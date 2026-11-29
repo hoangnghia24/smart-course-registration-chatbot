@@ -3,21 +3,40 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/dashboard_widgets.dart';
 import '../../data/mock/mock_dashboard_data.dart';
+import '../auth/data/f01_auth_gateway.dart';
 import 'course_management/course_management_quick_access.dart';
 
 class AdminDashboard extends StatelessWidget {
-  const AdminDashboard({super.key, this.onSignOut});
+  const AdminDashboard({
+    super.key,
+    this.onSignOut,
+    this.authenticatedUser,
+  });
 
   final VoidCallback? onSignOut;
+  final F01User? authenticatedUser;
 
   @override
   Widget build(BuildContext context) {
     final data = adminMockData;
+    final user = authenticatedUser;
+    final isRealSession = user != null;
+
+    final displayName = isRealSession
+        ? 'Quản trị viên #${user.accountId}'
+        : data.name;
+    final displayId = isRealSession
+        ? 'Mã tài khoản: #${user.accountId}'
+        : data.accountId;
+    final displaySubtitle = isRealSession
+        ? 'Tài khoản #${user.accountId} • Đã xác thực'
+        : data.organization;
+
     return DashboardScaffold(
       header: DashboardHeader(
         role: 'Quản trị viên',
-        name: data.name,
-        subtitle: data.organization,
+        name: displayName,
+        subtitle: displaySubtitle,
         avatarIcon: Icons.admin_panel_settings_outlined,
         onSignOut: onSignOut,
       ),
@@ -27,9 +46,9 @@ class AdminDashboard extends StatelessWidget {
           const InfoPill(label: 'Trung tâm quản trị', icon: Icons.tune_rounded),
           const SizedBox(height: 10),
           ProfileCard(
-            name: data.name,
-            id: data.accountId,
-            program: data.organization,
+            name: displayName,
+            id: displayId,
+            program: displaySubtitle,
             avatarIcon: Icons.admin_panel_settings_outlined,
             badge: 'Đang hoạt động',
           ),
