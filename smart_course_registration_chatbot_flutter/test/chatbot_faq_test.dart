@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart'
+    hide ChatbotMessageRole;
 import 'package:smart_course_registration_chatbot_flutter/app/smart_course_app.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/auth/data/f01_auth_gateway.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/chat/chatbot_figma_screen.dart';
@@ -148,7 +150,11 @@ void main() {
           sendMessageRpc: (message, conversationId, clientRequestId) async {
             recordedBackendMessages.add(message);
             recordedBackendConversationIds.add(conversationId);
-            return 'Theo CTĐT, bạn còn cần kiểm tra các môn tự chọn định hướng.';
+            return ChatbotReplyDto(
+              conversationId: 101,
+              answer:
+                  'Theo CTĐT, bạn còn cần kiểm tra các môn tự chọn định hướng.',
+            );
           },
         );
         final repository = ChatbotRepositoryImpl(dataSource: dataSource);
@@ -220,7 +226,17 @@ void main() {
           find.textContaining('Nhãn "Nên ưu tiên" chỉ là khuyến nghị'),
         );
 
-        // 5. Reset hội thoại xóa cả tin nhắn FAQ và tin nhắn AI khỏi RAM
+        // 4b. Gửi thêm câu hỏi AI thứ 2 sau khi đã chọn FAQ -> conversationId = 101 vẫn không bị FAQ làm thay đổi
+        await tester.enterText(textInput, 'Môn tự chọn đó có mấy tín chỉ?');
+        await tester.tap(sendButton);
+        await tester.pumpAndSettle();
+        expect(recordedBackendMessages, [
+          'Tôi còn thiếu những môn nào?',
+          'Môn tự chọn đó có mấy tín chỉ?',
+        ]);
+        expect(recordedBackendConversationIds, [null, 101]);
+
+        // 5. Reset hội thoại xóa cả tin nhắn FAQ, tin nhắn AI và conversationId khỏi RAM
         await tester.tap(resetButton);
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('chatbot_empty_state')), findsOneWidget);
@@ -236,7 +252,7 @@ void main() {
       final dataSource = ServerpodChatbotDataSource.fromRpc(
         sendMessageRpc: (_, _, _) async {
           backendCalls += 1;
-          return 'Trả lời AI';
+          return ChatbotReplyDto(conversationId: 101, answer: 'Trả lời AI');
         },
       );
       final repository = ChatbotRepositoryImpl(dataSource: dataSource);
@@ -340,16 +356,20 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         addTearDown(tester.view.resetViewInsets);
 
-        final pendingCompleter = Completer<String>();
+        final pendingCompleter = Completer<ChatbotReplyDto>();
         var callCount = 0;
         final dataSource = ServerpodChatbotDataSource.fromRpc(
           sendMessageRpc: (message, conversationId, clientRequestId) {
             callCount += 1;
             if (callCount <= 3) {
               return Future.value(
-                'Phản hồi chi tiết lượt $callCount cho câu hỏi "$message": '
-                'Theo CTĐT ngành CNTT, sinh viên cần kiểm tra kỹ học kỳ dự kiến, '
-                'điều kiện học trước và quy định số tín chỉ tối thiểu/tối đa.',
+                ChatbotReplyDto(
+                  conversationId: 101,
+                  answer:
+                      'Phản hồi chi tiết lượt $callCount cho câu hỏi "$message": '
+                      'Theo CTĐT ngành CNTT, sinh viên cần kiểm tra kỹ học kỳ dự kiến, '
+                      'điều kiện học trước và quy định số tín chỉ tối thiểu/tối đa.',
+                ),
               );
             }
             return pendingCompleter.future;
@@ -449,7 +469,12 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull);
 
-        pendingCompleter.complete('Câu trả lời hoàn tất.');
+        pendingCompleter.complete(
+          ChatbotReplyDto(
+            conversationId: 101,
+            answer: 'Câu trả lời hoàn tất.',
+          ),
+        );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       },

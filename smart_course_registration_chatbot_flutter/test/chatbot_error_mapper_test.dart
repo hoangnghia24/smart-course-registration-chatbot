@@ -43,30 +43,51 @@ void main() {
       expect(fromHttp.isRetryable, isFalse);
     });
 
-    test('maps validation error codes to validationError', () {
-      for (final code in [
-        'CHAT_MESSAGE_INVALID',
-        'CHAT_CONVERSATION_INVALID',
-        'AI_INVALID_INPUT',
-      ]) {
-        final mapped = mapChatbotDataSourceError(
-          AppException(code: code, message: 'Câu hỏi không hợp lệ.'),
-        );
-        expect(mapped.code, ChatbotFailureCode.validationError);
-        expect(mapped.isRetryable, isFalse);
-      }
-    });
+    test(
+      'maps validation error codes including CHAT_REQUEST_INVALID and CHAT_REQUEST_CONFLICT to non-retryable validationError',
+      () {
+        for (final code in [
+          'CHAT_MESSAGE_INVALID',
+          'CHAT_CONVERSATION_INVALID',
+          'CHAT_REQUEST_INVALID',
+          'CHAT_REQUEST_CONFLICT',
+          'AI_INVALID_INPUT',
+        ]) {
+          final mapped = mapChatbotDataSourceError(
+            AppException(code: code, message: 'Dữ liệu yêu cầu không hợp lệ.'),
+          );
+          expect(mapped.code, ChatbotFailureCode.validationError);
+          expect(mapped.isRetryable, isFalse);
+        }
+      },
+    );
 
-    test('maps CHAT_CONVERSATION_NOT_FOUND to conversationNotFound', () {
-      final mapped = mapChatbotDataSourceError(
-        AppException(
-          code: 'CHAT_CONVERSATION_NOT_FOUND',
-          message: 'Không tìm thấy hội thoại.',
-        ),
-      );
-      expect(mapped.code, ChatbotFailureCode.conversationNotFound);
-      expect(mapped.isRetryable, isFalse);
-    });
+    test(
+      'maps CHAT_CONVERSATION_NOT_FOUND and CHAT_CONVERSATION_EXPIRED to non-retryable conversationNotFound',
+      () {
+        final notFound = mapChatbotDataSourceError(
+          AppException(
+            code: 'CHAT_CONVERSATION_NOT_FOUND',
+            message: 'Không tìm thấy hội thoại.',
+          ),
+        );
+        expect(notFound.code, ChatbotFailureCode.conversationNotFound);
+        expect(notFound.isRetryable, isFalse);
+
+        final expired = mapChatbotDataSourceError(
+          AppException(
+            code: 'CHAT_CONVERSATION_EXPIRED',
+            message: 'Hội thoại đã hết hạn. Hãy bắt đầu hội thoại mới.',
+          ),
+        );
+        expect(expired.code, ChatbotFailureCode.conversationNotFound);
+        expect(expired.isRetryable, isFalse);
+        expect(
+          expired.message,
+          'Hội thoại đã hết hạn. Hãy bắt đầu hội thoại mới.',
+        );
+      },
+    );
 
     test('maps AI_TIMEOUT from server as retryable aiTimeout', () {
       final mapped = mapChatbotDataSourceError(
@@ -77,13 +98,13 @@ void main() {
     });
 
     test(
-      'maps client-side TimeoutException as non-retryable to avoid duplicate DB persistence',
+      'maps client-side TimeoutException as retryable aiTimeout because Backend deduplicates by clientRequestId',
       () {
         final mapped = mapChatbotDataSourceError(
-          TimeoutException('Client timeout after 20s'),
+          TimeoutException('Client timeout'),
         );
         expect(mapped.code, ChatbotFailureCode.aiTimeout);
-        expect(mapped.isRetryable, isFalse);
+        expect(mapped.isRetryable, isTrue);
       },
     );
 

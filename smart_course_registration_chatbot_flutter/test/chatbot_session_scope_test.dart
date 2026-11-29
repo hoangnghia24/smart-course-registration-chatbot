@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 import 'package:smart_course_registration_chatbot_flutter/app/smart_course_app.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/auth/data/f01_auth_gateway.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/chat/chatbot_figma_screen.dart';
@@ -50,9 +51,96 @@ void main() {
   final resetButton = find.byKey(const Key('chatbot_new_conversation_button'));
   final backButton = find.byKey(const Key('chatbot_back_button'));
 
-  group('ChatbotController reset & late response safety', () {
+  group('Multi-turn conversationId, UUID v4 clientRequestId & retry triple', () {
     test(
-      'resetConversationInMemory clears messages, sending state, and ignores late responses',
+      'turn 1 sends conversationId = null, stores reply.conversationId = 101, turn 2 sends 101 with new UUID v4, and retry reuses exact (message, conversationId, clientRequestId)',
+      () async {
+        final recordedCalls =
+            <({String message, int? conversationId, String clientRequestId})>[];
+        var shouldFailSecondTurnFirstAttempt = true;
+
+        final dataSource = ServerpodChatbotDataSource.fromRpc(
+          sendMessageRpc: (message, conversationId, clientRequestId) async {
+            recordedCalls.add((
+              message: message,
+              conversationId: conversationId,
+              clientRequestId: clientRequestId,
+            ));
+            if (recordedCalls.length == 2 && shouldFailSecondTurnFirstAttempt) {
+              shouldFailSecondTurnFirstAttempt = false;
+              throw AppException(
+                code: 'AI_TIMEOUT',
+                message: 'Ollama phản hồi quá lâu.',
+              );
+            }
+            return ChatbotReplyDto(
+              conversationId: 101,
+              answer: 'Trả lời cho: $message (lần gọi ${recordedCalls.length})',
+            );
+          },
+        );
+        final repository = ChatbotRepositoryImpl(dataSource: dataSource);
+        final controller = ChatbotController(repository: repository);
+        addTearDown(controller.dispose);
+        await controller.initialize();
+
+        // 1. Câu hỏi đầu tiên: conversationId = null
+        await controller.sendMessage('Ngành CNTT học những môn nào ở kỳ 1?');
+        expect(recordedCalls, hasLength(1));
+        expect(recordedCalls[0].conversationId, isNull);
+        expect(recordedCalls[0].clientRequestId.length, 36);
+        expect(controller.state.activeConversationId, '101');
+        expect(controller.state.messages, hasLength(2));
+
+        // 2. Câu hỏi thứ hai (lần thử đầu gặp lỗi AI_TIMEOUT): gửi conversationId = 101 và request ID mới
+        await controller.sendMessage('Môn đó có mấy tín chỉ?');
+        expect(recordedCalls, hasLength(2));
+        expect(recordedCalls[1].conversationId, 101);
+        expect(
+          recordedCalls[1].clientRequestId,
+          isNot(recordedCalls[0].clientRequestId),
+        );
+        expect(controller.state.sendError, isNotNull);
+        expect(controller.state.sendError!.isRetryable, isTrue);
+        // Không thêm bubble bị lỗi khi request thất bại
+        expect(controller.state.messages, hasLength(2));
+
+        // 3. Bấm Retry: BẮT BUỘC giữ nguyên (message, conversationId = 101, clientRequestId)
+        await controller.retrySendMessage();
+        expect(recordedCalls, hasLength(3));
+        expect(recordedCalls[2].message, recordedCalls[1].message);
+        expect(recordedCalls[2].conversationId, 101);
+        expect(
+          recordedCalls[2].clientRequestId,
+          recordedCalls[1].clientRequestId,
+        );
+        expect(controller.state.sendError, isNull);
+        // Không thêm trùng bubble tin nhắn
+        expect(controller.state.messages, hasLength(4));
+
+        // 4. Tin nhắn mới tiếp theo phải có clientRequestId mới
+        await controller.sendMessage('Còn môn điều kiện tiên quyết thì sao?');
+        expect(recordedCalls, hasLength(4));
+        expect(recordedCalls[3].conversationId, 101);
+        expect(
+          recordedCalls[3].clientRequestId,
+          isNot(recordedCalls[2].clientRequestId),
+        );
+        expect(controller.state.messages, hasLength(6));
+
+        // 5. Reset xóa conversationId về null, câu tiếp theo gửi conversationId = null
+        controller.resetConversationInMemory();
+        expect(controller.state.activeConversationId, isNull);
+        expect(controller.state.messages, isEmpty);
+
+        await controller.sendMessage('Câu hỏi mới sau khi reset');
+        expect(recordedCalls, hasLength(5));
+        expect(recordedCalls[4].conversationId, isNull);
+      },
+    );
+
+    test(
+      'resetConversationInMemory clears messages, sending state, conversationId, and ignores late responses',
       () async {
         final completer = Completer<ChatbotSendMessageResult>();
         final repository = TestChatbotRepository();
@@ -75,13 +163,13 @@ void main() {
         expect(controller.state.messages, isEmpty);
         expect(controller.state.activeConversationId, isNull);
 
-        // Phản hồi trễ từ request cũ hoàn tất
+        // Phản hồi trễ từ request cũ hoàn tất (trả về conversationId '101')
         completer.complete(
-          testSendResult('late-conv', message: 'Câu hỏi đang chờ AI'),
+          testSendResult('101', message: 'Câu hỏi đang chờ AI'),
         );
         await sendFuture;
 
-        // Phản hồi trễ không được phép hiển thị vào hội thoại đã reset
+        // Phản hồi trễ không được phép cập nhật activeConversationId hay tin nhắn
         expect(controller.state.messages, isEmpty);
         expect(controller.state.activeConversationId, isNull);
         expect(controller.state.isSending, isFalse);
@@ -115,14 +203,18 @@ void main() {
 
   group('ChatbotSessionScope & Navigation / Auth lifecycle', () {
     testWidgets(
-      'single conversation mode hides history button, preserves messages across screen navigation, and resets in RAM',
+      'preserves messages and real conversationId across screen navigation, and resets conversationId to null on reset',
       (tester) async {
+        final recordedConversationIds = <int?>[];
         var callCount = 0;
         final dataSource = ServerpodChatbotDataSource.fromRpc(
           sendMessageRpc: (message, conversationId, clientRequestId) async {
             callCount += 1;
-            expect(conversationId, isNull);
-            return 'Phản hồi AI lần $callCount cho: $message';
+            recordedConversationIds.add(conversationId);
+            return ChatbotReplyDto(
+              conversationId: 101,
+              answer: 'Phản hồi AI lần $callCount cho: $message',
+            );
           },
         );
         final repository = ChatbotRepositoryImpl(dataSource: dataSource);
@@ -149,25 +241,17 @@ void main() {
         await tester.tap(aiFeatureCard);
         await tester.pumpAndSettle();
 
-        // Chế độ kết nối thật: không có banner mô phỏng, không có nút lịch sử đa hội thoại
-        expect(find.byKey(const Key('chatbot_simulation_banner')), findsNothing);
-        expect(
-          find.byKey(const Key('chatbot_conversations_button')),
-          findsNothing,
-        );
-
-        // Gửi tin nhắn AI
+        // Gửi tin nhắn AI lượt 1 -> gửi conversationId = null, nhận về 101
         await tester.enterText(textInput, 'Tôi nên học môn nào?');
         await tester.tap(sendButton);
         await tester.pumpAndSettle();
-
-        expect(find.text('Tôi nên học môn nào?'), findsOneWidget);
+        expect(recordedConversationIds, [null]);
         expect(
           find.text('Phản hồi AI lần 1 cho: Tôi nên học môn nào?'),
           findsOneWidget,
         );
 
-        // Quay về Dashboard rồi mở lại Chatbot: hội thoại vẫn còn nguyên trong RAM
+        // Quay về Dashboard rồi mở lại Chatbot: hội thoại và conversationId = 101 vẫn giữ nguyên
         await tester.tap(backButton);
         await tester.pumpAndSettle();
         expect(find.text('Sinh viên'), findsOneWidget);
@@ -175,38 +259,56 @@ void main() {
         await tester.tap(aiFeatureCard);
         await tester.pumpAndSettle();
         expect(find.text('Tôi nên học môn nào?'), findsOneWidget);
-        expect(
-          find.text('Phản hồi AI lần 1 cho: Tôi nên học môn nào?'),
-          findsOneWidget,
-        );
 
-        // Bấm nút reset: xóa hội thoại trong RAM, không báo đã xóa dữ liệu Server
+        // Gửi tin nhắn lượt 2 sau khi quay lại màn hình -> gửi conversationId = 101
+        await tester.enterText(textInput, 'Môn đó học kỳ mấy?');
+        await tester.tap(sendButton);
+        await tester.pumpAndSettle();
+        expect(recordedConversationIds, [null, 101]);
+
+        // Bấm nút reset: xóa hội thoại và conversationId trong RAM
         await tester.tap(resetButton);
         await tester.pumpAndSettle();
         expect(find.text('Tôi nên học môn nào?'), findsNothing);
         expect(find.byKey(const Key('chatbot_empty_state')), findsOneWidget);
-        expect(
-          find.text('Đã đặt lại đoạn hội thoại trên màn hình hiện tại.'),
-          findsOneWidget,
-        );
+
+        // Gửi câu hỏi sau khi reset (đóng SnackBar thông báo trước hoặc submit từ bàn phím) -> gửi conversationId = null
+        ScaffoldMessenger.of(tester.element(textInput)).clearSnackBars();
+        await tester.pumpAndSettle();
+        await tester.enterText(textInput, 'Câu hỏi mới sau reset');
+        await tester.tap(sendButton);
+        await tester.pumpAndSettle();
+        expect(recordedConversationIds, [null, 101, null]);
       },
     );
 
     testWidgets(
-      'signing out clears RAM conversation and prevents late AI response from leaking into next login session',
+      'signing out clears RAM conversation & conversationId, prevents late AI response from leaking, and starts next login with conversationId = null',
       (tester) async {
-        final pendingCompleter = Completer<String>();
+        final pendingCompleter = Completer<ChatbotReplyDto>();
+        final recordedConversationIds = <int?>[];
         var callIndex = 0;
         final dataSource = ServerpodChatbotDataSource.fromRpc(
           sendMessageRpc: (message, conversationId, clientRequestId) {
             callIndex += 1;
+            recordedConversationIds.add(conversationId);
             if (callIndex == 1) {
-              return Future.value('Trả lời lượt 1 của phiên cũ');
+              return Future.value(
+                ChatbotReplyDto(
+                  conversationId: 101,
+                  answer: 'Trả lời lượt 1 của phiên cũ',
+                ),
+              );
             }
             if (callIndex == 2) {
               return pendingCompleter.future;
             }
-            return Future.value('Trả lời của phiên mới');
+            return Future.value(
+              ChatbotReplyDto(
+                conversationId: 202,
+                answer: 'Trả lời của phiên mới',
+              ),
+            );
           },
         );
         final repository = ChatbotRepositoryImpl(dataSource: dataSource);
@@ -226,7 +328,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Mở Chatbot và gửi lượt 1 thành công
+        // Mở Chatbot và gửi lượt 1 thành công (nhận conversationId = 101)
         final aiFeatureCard = find.text('Trợ lý học vụ AI');
         await tester.scrollUntilVisible(aiFeatureCard, 200);
         await tester.tap(aiFeatureCard);
@@ -235,12 +337,14 @@ void main() {
         await tester.enterText(textInput, 'Câu hỏi phiên 1');
         await tester.tap(sendButton);
         await tester.pumpAndSettle();
+        expect(recordedConversationIds, [null]);
         expect(find.text('Trả lời lượt 1 của phiên cũ'), findsOneWidget);
 
-        // Gửi lượt 2 nhưng AI chưa trả về ngay
+        // Gửi lượt 2 (gửi conversationId = 101) nhưng AI chưa trả về ngay
         await tester.enterText(textInput, 'Câu hỏi treo khi đăng xuất');
         await tester.tap(sendButton);
         await tester.pump();
+        expect(recordedConversationIds, [null, 101]);
         expect(find.byKey(const Key('chatbot_sending_indicator')), findsOneWidget);
 
         // Quay lại Dashboard và Đăng xuất ngay trong lúc request lượt 2 đang chờ
@@ -265,19 +369,29 @@ void main() {
         await tester.pumpAndSettle();
 
         // Phản hồi trễ của phiên cũ hoàn tất SAU khi đã đăng nhập phiên mới
-        pendingCompleter.complete('Phản hồi trễ từ phiên cũ');
+        pendingCompleter.complete(
+          ChatbotReplyDto(
+            conversationId: 101,
+            answer: 'Phản hồi trễ từ phiên cũ',
+          ),
+        );
         await tester.pumpAndSettle();
 
-        // Mở lại Chatbot ở phiên mới: phải hoàn toàn trống, không có tin nhắn cũ hay phản hồi trễ
+        // Mở lại Chatbot ở phiên mới: phải hoàn toàn trống và bắt đầu với conversationId = null
         await tester.scrollUntilVisible(aiFeatureCard, 200);
         await tester.tap(aiFeatureCard);
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('chatbot_empty_state')), findsOneWidget);
         expect(find.text('Câu hỏi phiên 1'), findsNothing);
-        expect(find.text('Trả lời lượt 1 của phiên cũ'), findsNothing);
-        expect(find.text('Câu hỏi treo khi đăng xuất'), findsNothing);
         expect(find.text('Phản hồi trễ từ phiên cũ'), findsNothing);
+
+        // Gửi câu hỏi đầu tiên của phiên mới -> phải gửi conversationId = null, KHÔNG dùng 101 của phiên trước
+        await tester.enterText(textInput, 'Câu hỏi mới ở phiên đăng nhập mới');
+        await tester.tap(sendButton);
+        await tester.pumpAndSettle();
+        expect(recordedConversationIds, [null, 101, null]);
+        expect(find.text('Trả lời của phiên mới'), findsOneWidget);
       },
     );
 

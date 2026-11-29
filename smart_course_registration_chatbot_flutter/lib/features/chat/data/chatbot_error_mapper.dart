@@ -8,11 +8,12 @@ import 'chatbot_data_source_exception.dart';
 
 /// Ánh xạ lỗi từ Serverpod Client / AppException sang [ChatbotDataSourceException].
 ///
-/// Tuân thủ nguyên tắc an toàn dữ liệu:
-/// - Không tự động retry những lỗi mà Backend có thể đã nhận và lưu vào PostgreSQL
-///   (ví dụ client hết thời gian chờ 20s trong khi Ollama ở server vẫn xử lý tiếp).
-/// - Chỉ đánh dấu `isRetryable: true` khi chắc chắn server chưa lưu dữ liệu hoặc
-///   server đã chủ động dừng trước transaction ghi DB.
+/// Theo hợp đồng API mới có bảng `ChatbotRequest` khử trùng lặp theo
+/// `(studentId, clientRequestId)`:
+/// - `TimeoutException` và các lỗi mạng/AI tạm thời có thể retry thủ công an toàn
+///   nếu Controller tái sử dụng chính xác bộ ba `(message, conversationId, clientRequestId)`.
+/// - `CHAT_REQUEST_CONFLICT`, `CHAT_REQUEST_INVALID`, `CHAT_CONVERSATION_EXPIRED`
+///   không được retry với cùng request đó.
 ChatbotDataSourceException mapChatbotDataSourceError(
   Object error, {
   String fallbackMessage = 'Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau.',
@@ -42,14 +43,15 @@ ChatbotDataSourceException mapChatbotDataSourceError(
   }
 
   if (error is TimeoutException) {
-    // Client-side timeout (mặc định 20s của ServerpodClient) có thể xảy ra
-    // trong khi server vẫn tiếp tục đợi Ollama (tối đa 180s) và ghi vào DB sau đó.
-    // Không đánh dấu retry tự động hoặc khuyến khích bấm gửi lại cùng request.
+    // Với hợp đồng API mới, Backend lưu `clientRequestId` trong bảng `ChatbotRequest`.
+    // Khi người dùng bấm Thử lại thủ công và Controller gửi lại nguyên vẹn
+    // `(message, conversationId, clientRequestId)`, Backend sẽ trả lại kết quả đã lưu
+    // nếu request trước đã hoàn tất, không tạo bản ghi trùng lặp.
     return ChatbotDataSourceException(
       code: ChatbotFailureCode.aiTimeout,
       message:
-          'Yêu cầu xử lý quá thời gian chờ kết nối. Hệ thống có thể vẫn đang xử lý câu hỏi của bạn.',
-      isRetryable: false,
+          'Yêu cầu xử lý quá thời gian chờ kết nối. Bạn có thể bấm Thử lại để kiểm tra hoặc gửi lại yêu cầu.',
+      isRetryable: true,
       cause: error,
     );
   }
@@ -91,12 +93,23 @@ ChatbotDataSourceException _mapAppException(
 
     case 'CHAT_MESSAGE_INVALID':
     case 'CHAT_CONVERSATION_INVALID':
+    case 'CHAT_REQUEST_INVALID':
     case 'AI_INVALID_INPUT':
       return ChatbotDataSourceException(
         code: ChatbotFailureCode.validationError,
         message: serverMessage.isNotEmpty
             ? serverMessage
-            : 'Câu hỏi hoặc mã hội thoại không hợp lệ.',
+            : 'Dữ liệu yêu cầu tư vấn không hợp lệ.',
+        isRetryable: false,
+        cause: error,
+      );
+
+    case 'CHAT_REQUEST_CONFLICT':
+      return ChatbotDataSourceException(
+        code: ChatbotFailureCode.validationError,
+        message: serverMessage.isNotEmpty
+            ? serverMessage
+            : 'Mã yêu cầu đã được sử dụng cho một câu hỏi khác. Vui lòng gửi lại câu hỏi mới.',
         isRetryable: false,
         cause: error,
       );
@@ -111,9 +124,17 @@ ChatbotDataSourceException _mapAppException(
         cause: error,
       );
 
+    case 'CHAT_CONVERSATION_EXPIRED':
+      return ChatbotDataSourceException(
+        code: ChatbotFailureCode.conversationNotFound,
+        message: serverMessage.isNotEmpty
+            ? serverMessage
+            : 'Hội thoại đã hết hạn. Hãy bắt đầu hội thoại mới.',
+        isRetryable: false,
+        cause: error,
+      );
+
     case 'AI_TIMEOUT':
-      // AI_TIMEOUT do AiService ném ra TRƯỚC transaction lưu DB, nên server
-      // chưa lưu gì vào PostgreSQL -> sinh viên có thể bấm gửi lại thủ công.
       return ChatbotDataSourceException(
         code: ChatbotFailureCode.aiTimeout,
         message:

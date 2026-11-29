@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 import '../domain/chatbot_conversation.dart';
@@ -8,56 +10,88 @@ import 'chatbot_data_source.dart';
 import 'chatbot_data_source_exception.dart';
 import 'chatbot_error_mapper.dart';
 
-/// Chữ ký RPC tương ứng với `client.chatbot.sendMessage`.
-typedef ChatbotSendMessageRpc = Future<String> Function(
+/// Chữ ký RPC mới tương ứng với `client.chatbot.sendMessage`.
+typedef ChatbotSendMessageRpc = Future<ChatbotReplyDto> Function(
   String message,
   int? conversationId,
-  String? clientRequestId,
+  String clientRequestId,
 );
 
-/// Adapter kết nối FE-08 với `EndpointChatbot` của Serverpod.
+/// Sinh UUID v4 hợp lệ (36 ký tự, nằm trong giới hạn 1..128 ký tự của Backend)
+/// mà không cần thêm dependency bên ngoài.
+String generateChatbotRequestUuidV4([Random? random]) {
+  final rng = _resolveRandom(random);
+  final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
+  // RFC 4122 version 4
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  // RFC 4122 variant 1
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+
+  String hex(int byte) => byte.toRadixString(16).padLeft(2, '0');
+  final b = bytes.map(hex).toList(growable: false);
+  return '${b[0]}${b[1]}${b[2]}${b[3]}-'
+      '${b[4]}${b[5]}-'
+      '${b[6]}${b[7]}-'
+      '${b[8]}${b[9]}-'
+      '${b[10]}${b[11]}${b[12]}${b[13]}${b[14]}${b[15]}';
+}
+
+Random _resolveRandom(Random? provided) {
+  if (provided != null) return provided;
+  try {
+    return Random.secure();
+  } on UnsupportedError {
+    return Random();
+  }
+}
+
+/// Adapter kết nối FE-08 với `EndpointChatbot` của Serverpod theo hợp đồng API mới.
 ///
-/// Đặc điểm theo contract Backend hiện tại:
+/// Đặc điểm:
 /// - `client.chatbot.sendMessage(message, conversationId, clientRequestId)`
-///   trả về `Future<String>` (chỉ văn bản câu trả lời).
-/// - Backend chưa trả về `conversationId` của PostgreSQL trong response và
-///   chưa nạp lịch sử nhiều lượt vào prompt AI/RAG.
-/// - Không tự bịa `conversationId` kiểu số để gửi lên Server. Các ID hội thoại
-///   cục bộ ở Flutter (bắt đầu bằng `localSessionConversationPrefix`) chỉ dùng
-///   để nhóm tin nhắn trên giao diện trong RAM và luôn được ánh xạ thành `null`
-///   khi gọi RPC trừ khi có ID số dương thực sự từ Backend.
+///   trả về `Future<ChatbotReplyDto>` gồm `int conversationId` và `String answer`.
+/// - Adapter hoàn toàn **stateless** đối với `conversationId` (không lưu
+///   `conversationId` trong singleton adapter dùng chung ở `main.dart`).
+///   Trạng thái `activeConversationId` chỉ được lưu trong RAM của
+///   `ChatbotController` thuộc phiên đăng nhập hiện tại (`ChatbotSessionScope`).
+/// - Không gửi ID RAM cục bộ lên Server: `conversationId == null` ở lượt đầu
+///   sẽ gửi `null`; khi Backend trả về `reply.conversationId` (ví dụ `101`),
+///   Controller lưu `'101'` và ở lượt sau adapter parse thành `101` gửi lên Server.
 /// - Không tự tạo dữ liệu học vụ, nguồn trích dẫn (`sources`), học phần liên quan
 ///   (`relatedCourses`) hay trạng thái căn cứ (`evidenceStatus`).
 class ServerpodChatbotDataSource implements ChatbotDataSource {
   ServerpodChatbotDataSource(
     Client client, {
     DateTime Function()? clock,
+    String Function()? requestIdGenerator,
   }) : this.fromRpc(
           sendMessageRpc: client.chatbot.sendMessage,
           clock: clock,
+          requestIdGenerator: requestIdGenerator,
         );
 
   ServerpodChatbotDataSource.fromRpc({
     required ChatbotSendMessageRpc sendMessageRpc,
     DateTime Function()? clock,
+    String Function()? requestIdGenerator,
   })  : _sendMessageRpc = sendMessageRpc,
-        _clock = clock ?? DateTime.now;
+        _clock = clock ?? DateTime.now,
+        _requestIdGenerator =
+            requestIdGenerator ?? generateChatbotRequestUuidV4;
 
-  /// Tiền tố phân biệt rõ ID hội thoại trong RAM của Flutter với ID số của PostgreSQL.
+  /// Tiền tố phân biệt ID nháp trong RAM của Flutter (nếu có) với ID số của PostgreSQL.
   static const String localSessionConversationPrefix = 'local-ram-session-';
-  static const String defaultLocalConversationId =
-      '${localSessionConversationPrefix}active';
 
   final ChatbotSendMessageRpc _sendMessageRpc;
   final DateTime Function() _clock;
+  final String Function() _requestIdGenerator;
 
   int _localMessageSequence = 0;
 
   /// Phân tích `conversationId` ở tầng domain sang `int?` của PostgreSQL.
   ///
   /// - Trả về `null` nếu là `null` hoặc là ID phiên RAM cục bộ (`local-ram-session-*`).
-  /// - Trả về `int` dương nếu chuỗi là số nguyên dương hợp lệ (sẵn sàng khi
-  ///   Backend nâng cấp trả về `conversationId` thật).
+  /// - Trả về `int` dương nếu chuỗi là số nguyên dương hợp lệ từ `ChatbotReplyDto.conversationId`.
   /// - Ném lỗi `validationError` nếu truyền ID không hợp lệ để không gửi ID giả.
   static int? resolveBackendConversationId(String? conversationId) {
     if (conversationId == null) return null;
@@ -81,6 +115,21 @@ class ServerpodChatbotDataSource implements ChatbotDataSource {
     return parsed;
   }
 
+  /// Chuẩn hóa và kiểm tra `clientRequestId` (bắt buộc 1..128 ký tự theo hợp đồng mới).
+  String _resolveClientRequestId(String? clientRequestId) {
+    final candidate =
+        (clientRequestId == null || clientRequestId.trim().isEmpty)
+            ? _requestIdGenerator().trim()
+            : clientRequestId.trim();
+    if (candidate.isEmpty || candidate.length > 128) {
+      throw const ChatbotDataSourceException(
+        code: ChatbotFailureCode.validationError,
+        message: 'Request ID phải có từ 1 đến 128 ký tự.',
+      );
+    }
+    return candidate;
+  }
+
   @override
   Future<ChatbotSendMessageResult> sendMessage({
     required String message,
@@ -96,19 +145,28 @@ class ServerpodChatbotDataSource implements ChatbotDataSource {
     }
 
     final backendConversationId = resolveBackendConversationId(conversationId);
+    final resolvedRequestId = _resolveClientRequestId(clientRequestId);
 
-    late final String rawAnswer;
+    late final ChatbotReplyDto reply;
     try {
-      rawAnswer = await _sendMessageRpc(
+      reply = await _sendMessageRpc(
         normalizedMessage,
         backendConversationId,
-        clientRequestId,
+        resolvedRequestId,
       );
     } catch (error) {
       throw mapChatbotDataSourceError(error);
     }
 
-    final answer = rawAnswer.trim();
+    if (reply.conversationId <= 0) {
+      throw const ChatbotDataSourceException(
+        code: ChatbotFailureCode.aiUnavailable,
+        message: 'Máy chủ trả về mã hội thoại không hợp lệ.',
+        isRetryable: false,
+      );
+    }
+
+    final answer = reply.answer.trim();
     if (answer.isEmpty) {
       throw const ChatbotDataSourceException(
         code: ChatbotFailureCode.aiUnavailable,
@@ -118,18 +176,14 @@ class ServerpodChatbotDataSource implements ChatbotDataSource {
     }
 
     final now = _clock();
-    final uiConversationId = backendConversationId != null
-        ? '$backendConversationId'
-        : (conversationId?.trim().isNotEmpty == true
-            ? conversationId!.trim()
-            : defaultLocalConversationId);
+    final savedConversationId = '${reply.conversationId}';
 
     final userMessageId = 'local-msg-${++_localMessageSequence}';
     final assistantMessageId = 'local-msg-${++_localMessageSequence}';
 
     final userMessage = domain.ChatbotMessage(
       id: userMessageId,
-      conversationId: uiConversationId,
+      conversationId: savedConversationId,
       role: domain.ChatbotMessageRole.user,
       content: normalizedMessage,
       createdAt: now,
@@ -137,14 +191,14 @@ class ServerpodChatbotDataSource implements ChatbotDataSource {
 
     final assistantMessage = domain.ChatbotMessage(
       id: assistantMessageId,
-      conversationId: uiConversationId,
+      conversationId: savedConversationId,
       role: domain.ChatbotMessageRole.assistant,
       content: answer,
       createdAt: now,
     );
 
     final conversation = ChatbotConversation(
-      id: uiConversationId,
+      id: savedConversationId,
       title: _buildTitle(normalizedMessage),
       createdAt: now,
       updatedAt: now,
@@ -170,8 +224,6 @@ class ServerpodChatbotDataSource implements ChatbotDataSource {
         message: 'Tham số phân trang không hợp lệ.',
       );
     }
-    // Backend hiện không cung cấp API lấy danh sách lịch sử hội thoại,
-    // và nghiệp vụ FE-08 chỉ duy trì một hội thoại trong RAM của phiên hiện tại.
     return ChatbotConversationPage(
       conversations: const [],
       page: page,
@@ -211,7 +263,6 @@ class ServerpodChatbotDataSource implements ChatbotDataSource {
         message: 'Mã hội thoại không được để trống.',
       );
     }
-    // Backend không có endpoint xóa hội thoại trong PostgreSQL.
   }
 
   static String _buildTitle(String message) {
