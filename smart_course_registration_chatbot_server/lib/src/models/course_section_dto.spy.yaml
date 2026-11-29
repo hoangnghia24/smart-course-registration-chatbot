@@ -1,0 +1,23 @@
+class: CourseSectionDto
+fields:
+  id: int
+  sectionCode: String
+  courseId: int
+  courseCode: String
+  courseName: String
+  credits: int
+  termId: int
+  academicYear: String
+  termName: String
+  teachingPhase: int
+  lecturerId: int
+  lecturerCode: String
+  lecturerName: String?
+  capacity: int
+  minimumEnrollment: int
+  reservedSeats: int
+  currentEnrollment: int
+  availableSeats: int
+  autoAssignmentCapacity: int
+  status: String
+  timetable: List<TimetableSlotDto>

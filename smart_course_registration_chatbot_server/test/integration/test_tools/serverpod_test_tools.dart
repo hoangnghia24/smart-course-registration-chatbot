@@ -16,24 +16,38 @@ import 'package:serverpod/serverpod.dart' as _i2;
 import 'dart:async' as _i3;
 import 'package:smart_course_registration_chatbot_server/src/generated/academic_progress_dto.dart'
     as _i4;
-import 'package:smart_course_registration_chatbot_server/src/generated/current_user_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/academic_term.dart'
     as _i5;
-import 'package:smart_course_registration_chatbot_server/src/generated/chatbot_reply_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/academic_term_input.dart'
     as _i6;
-import 'package:smart_course_registration_chatbot_server/src/generated/course_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/current_user_dto.dart'
     as _i7;
-import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/chatbot_reply_dto.dart'
     as _i8;
-import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_version_detail_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/course_dto.dart'
     as _i9;
-import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_version_summary_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/course_section_dto.dart'
     as _i10;
-import 'package:smart_course_registration_chatbot_server/src/generated/student_curriculum_assignment_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/course_section_input.dart'
     as _i11;
-import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/course_section_page_dto.dart'
     as _i12;
-import 'package:smart_course_registration_chatbot_server/src/generated/curriculum_details_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/auto_assignment_result.dart'
     as _i13;
+import 'package:smart_course_registration_chatbot_server/src/generated/auto_assignment_request.dart'
+    as _i14;
+import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_dto.dart'
+    as _i15;
+import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_version_detail_dto.dart'
+    as _i16;
+import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_version_summary_dto.dart'
+    as _i17;
+import 'package:smart_course_registration_chatbot_server/src/generated/student_curriculum_assignment_dto.dart'
+    as _i18;
+import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
+    as _i19;
+import 'package:smart_course_registration_chatbot_server/src/generated/curriculum_details_dto.dart'
+    as _i20;
 import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart';
 import 'package:smart_course_registration_chatbot_server/src/generated/endpoints.dart';
 export 'package:serverpod_test/serverpod_test_public_exports.dart';
@@ -150,6 +164,8 @@ void withServerpod(
 class TestEndpoints {
   late final _AcademicEndpoint academic;
 
+  late final _AcademicTermEndpoint academicTerm;
+
   late final _AccountEndpoint account;
 
   late final _AdminAccountEndpoint adminAccount;
@@ -157,6 +173,8 @@ class TestEndpoints {
   late final _ChatbotEndpoint chatbot;
 
   late final _CourseEndpoint course;
+
+  late final _CourseSectionEndpoint courseSection;
 
   late final _CurriculumAdminEndpoint curriculumAdmin;
 
@@ -176,6 +194,10 @@ class _InternalTestEndpoints extends TestEndpoints
       endpoints,
       serializationManager,
     );
+    academicTerm = _AcademicTermEndpoint(
+      endpoints,
+      serializationManager,
+    );
     account = _AccountEndpoint(
       endpoints,
       serializationManager,
@@ -189,6 +211,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     course = _CourseEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    courseSection = _CourseSectionEndpoint(
       endpoints,
       serializationManager,
     );
@@ -248,6 +274,140 @@ class _AcademicEndpoint {
   }
 }
 
+class _AcademicTermEndpoint {
+  _AcademicTermEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _i2.EndpointDispatch _endpointDispatch;
+
+  final _i2.SerializationManager _serializationManager;
+
+  _i3.Future<_i5.AcademicTerm> createTerm(
+    _i1.TestSessionBuilder sessionBuilder,
+    _i6.AcademicTermInput input,
+  ) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'academicTerm',
+            method: 'createTerm',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'academicTerm',
+          methodName: 'createTerm',
+          parameters: _i1.testObjectToJson({'input': input}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<_i5.AcademicTerm>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _i3.Future<_i5.AcademicTerm> updateTerm(
+    _i1.TestSessionBuilder sessionBuilder,
+    _i6.AcademicTermInput input,
+  ) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'academicTerm',
+            method: 'updateTerm',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'academicTerm',
+          methodName: 'updateTerm',
+          parameters: _i1.testObjectToJson({'input': input}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<_i5.AcademicTerm>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _i3.Future<List<_i5.AcademicTerm>> getTerms(
+    _i1.TestSessionBuilder sessionBuilder,
+  ) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'academicTerm',
+            method: 'getTerms',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'academicTerm',
+          methodName: 'getTerms',
+          parameters: _i1.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<List<_i5.AcademicTerm>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _i3.Future<_i5.AcademicTerm> getTermDetails(
+    _i1.TestSessionBuilder sessionBuilder,
+    int termId,
+  ) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'academicTerm',
+            method: 'getTermDetails',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'academicTerm',
+          methodName: 'getTermDetails',
+          parameters: _i1.testObjectToJson({'termId': termId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<_i5.AcademicTerm>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
 class _AccountEndpoint {
   _AccountEndpoint(
     this._endpointDispatch,
@@ -258,7 +418,7 @@ class _AccountEndpoint {
 
   final _i2.SerializationManager _serializationManager;
 
-  _i3.Future<_i5.CurrentUserDto> me(
+  _i3.Future<_i7.CurrentUserDto> me(
     _i1.TestSessionBuilder sessionBuilder,
   ) async {
     return _i1.callAwaitableFunctionAndHandleExceptions(() async {
@@ -280,7 +440,7 @@ class _AccountEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i5.CurrentUserDto>);
+                as _i3.Future<_i7.CurrentUserDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -401,7 +561,7 @@ class _ChatbotEndpoint {
 
   final _i2.SerializationManager _serializationManager;
 
-  _i3.Future<_i6.ChatbotReplyDto> sendMessage(
+  _i3.Future<_i8.ChatbotReplyDto> sendMessage(
     _i1.TestSessionBuilder sessionBuilder,
     String message,
     int? conversationId,
@@ -430,7 +590,7 @@ class _ChatbotEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i6.ChatbotReplyDto>);
+                as _i3.Future<_i8.ChatbotReplyDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -449,7 +609,7 @@ class _CourseEndpoint {
 
   final _i2.SerializationManager _serializationManager;
 
-  _i3.Future<List<_i7.CourseDto>> getCoursesPage(
+  _i3.Future<List<_i9.CourseDto>> getCoursesPage(
     _i1.TestSessionBuilder sessionBuilder,
     int page,
     int pageSize,
@@ -476,7 +636,7 @@ class _CourseEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<List<_i7.CourseDto>>);
+                as _i3.Future<List<_i9.CourseDto>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -484,9 +644,9 @@ class _CourseEndpoint {
     });
   }
 
-  _i3.Future<_i7.CourseDto> createCourse(
+  _i3.Future<_i9.CourseDto> createCourse(
     _i1.TestSessionBuilder sessionBuilder,
-    _i7.CourseDto courseDto,
+    _i9.CourseDto courseDto,
   ) async {
     return _i1.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -507,7 +667,7 @@ class _CourseEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i7.CourseDto>);
+                as _i3.Future<_i9.CourseDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -515,9 +675,9 @@ class _CourseEndpoint {
     });
   }
 
-  _i3.Future<_i7.CourseDto> updateCourse(
+  _i3.Future<_i9.CourseDto> updateCourse(
     _i1.TestSessionBuilder sessionBuilder,
-    _i7.CourseDto courseDto,
+    _i9.CourseDto courseDto,
   ) async {
     return _i1.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -538,7 +698,7 @@ class _CourseEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i7.CourseDto>);
+                as _i3.Future<_i9.CourseDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -577,7 +737,7 @@ class _CourseEndpoint {
     });
   }
 
-  _i3.Future<List<_i7.CourseDto>> searchCourses(
+  _i3.Future<List<_i9.CourseDto>> searchCourses(
     _i1.TestSessionBuilder sessionBuilder,
     String query,
     int page,
@@ -606,7 +766,7 @@ class _CourseEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<List<_i7.CourseDto>>);
+                as _i3.Future<List<_i9.CourseDto>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -614,7 +774,7 @@ class _CourseEndpoint {
     });
   }
 
-  _i3.Future<_i7.CourseDto> getCourseById(
+  _i3.Future<_i9.CourseDto> getCourseById(
     _i1.TestSessionBuilder sessionBuilder,
     int courseId,
   ) async {
@@ -637,7 +797,372 @@ class _CourseEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i7.CourseDto>);
+                as _i3.Future<_i9.CourseDto>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _CourseSectionEndpoint {
+  _CourseSectionEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _i2.EndpointDispatch _endpointDispatch;
+
+  final _i2.SerializationManager _serializationManager;
+
+  _i3.Future<_i10.CourseSectionDto> createSection(
+    _i1.TestSessionBuilder sessionBuilder,
+    _i11.CourseSectionInput input,
+  ) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'courseSection',
+            method: 'createSection',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'courseSection',
+          methodName: 'createSection',
+          parameters: _i1.testObjectToJson({'input': input}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<_i10.CourseSectionDto>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _i3.Future<_i10.CourseSectionDto> updateSection(
+    _i1.TestSessionBuilder sessionBuilder,
+    _i11.CourseSectionInput input,
+  ) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'courseSection',
+            method: 'updateSection',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'courseSection',
+          methodName: 'updateSection',
+          parameters: _i1.testObjectToJson({'input': input}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<_i10.CourseSectionDto>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _i3.Future<_i12.CourseSectionPageDto> getSections(
+    _i1.TestSessionBuilder sessionBuilder, {
+    int? termId,
+    int? teachingPhase,
+    int? courseId,
+    int? lecturerId,
+    String? status,
+    required int page,
+    required int pageSize,
+  }) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'courseSection',
+            method: 'getSections',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'courseSection',
+          methodName: 'getSections',
+          parameters: _i1.testObjectToJson({
+            'termId': termId,
+            'teachingPhase': teachingPhase,
+            'courseId': courseId,
+            'lecturerId': lecturerId,
+            'status': status,
+            'page': page,
+            'pageSize': pageSize,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<_i12.CourseSectionPageDto>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _i3.Future<_i10.CourseSectionDto> getSectionDetails(
+    _i1.TestSessionBuilder sessionBuilder,
+    int sectionId,
+  ) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'courseSection',
+            method: 'getSectionDetails',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'courseSection',
+          methodName: 'getSectionDetails',
+          parameters: _i1.testObjectToJson({'sectionId': sectionId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<_i10.CourseSectionDto>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _i3.Future<_i10.CourseSectionDto> openSection(
+    _i1.TestSessionBuilder sessionBuilder,
+    int sectionId,
+  ) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'courseSection',
+            method: 'openSection',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'courseSection',
+          methodName: 'openSection',
+          parameters: _i1.testObjectToJson({'sectionId': sectionId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<_i10.CourseSectionDto>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _i3.Future<_i10.CourseSectionDto> closeSection(
+    _i1.TestSessionBuilder sessionBuilder,
+    int sectionId,
+  ) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'courseSection',
+            method: 'closeSection',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'courseSection',
+          methodName: 'closeSection',
+          parameters: _i1.testObjectToJson({'sectionId': sectionId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<_i10.CourseSectionDto>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _i3.Future<_i10.CourseSectionDto> cancelSection(
+    _i1.TestSessionBuilder sessionBuilder,
+    int sectionId,
+  ) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'courseSection',
+            method: 'cancelSection',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'courseSection',
+          methodName: 'cancelSection',
+          parameters: _i1.testObjectToJson({'sectionId': sectionId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<_i10.CourseSectionDto>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _i3.Future<_i13.AutoAssignmentResult> previewAutoAssignment(
+    _i1.TestSessionBuilder sessionBuilder,
+    _i14.AutoAssignmentRequest request,
+  ) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'courseSection',
+            method: 'previewAutoAssignment',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'courseSection',
+          methodName: 'previewAutoAssignment',
+          parameters: _i1.testObjectToJson({'request': request}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<_i13.AutoAssignmentResult>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _i3.Future<_i13.AutoAssignmentResult> confirmAutoAssignment(
+    _i1.TestSessionBuilder sessionBuilder,
+    _i14.AutoAssignmentRequest request,
+  ) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'courseSection',
+            method: 'confirmAutoAssignment',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'courseSection',
+          methodName: 'confirmAutoAssignment',
+          parameters: _i1.testObjectToJson({'request': request}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<_i13.AutoAssignmentResult>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _i3.Future<List<_i10.CourseSectionDto>> getMyTeachingSections(
+    _i1.TestSessionBuilder sessionBuilder,
+  ) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'courseSection',
+            method: 'getMyTeachingSections',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'courseSection',
+          methodName: 'getMyTeachingSections',
+          parameters: _i1.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<List<_i10.CourseSectionDto>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _i3.Future<List<_i10.CourseSectionDto>> getAvailableSections(
+    _i1.TestSessionBuilder sessionBuilder, {
+    int? termId,
+  }) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'courseSection',
+            method: 'getAvailableSections',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'courseSection',
+          methodName: 'getAvailableSections',
+          parameters: _i1.testObjectToJson({'termId': termId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<List<_i10.CourseSectionDto>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -656,7 +1181,7 @@ class _CurriculumAdminEndpoint {
 
   final _i2.SerializationManager _serializationManager;
 
-  _i3.Future<List<_i8.AdminCurriculumDto>> listCurriculums(
+  _i3.Future<List<_i15.AdminCurriculumDto>> listCurriculums(
     _i1.TestSessionBuilder sessionBuilder,
     String query,
   ) async {
@@ -679,7 +1204,7 @@ class _CurriculumAdminEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<List<_i8.AdminCurriculumDto>>);
+                as _i3.Future<List<_i15.AdminCurriculumDto>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -687,7 +1212,7 @@ class _CurriculumAdminEndpoint {
     });
   }
 
-  _i3.Future<_i9.AdminCurriculumVersionDetailDto> getVersion(
+  _i3.Future<_i16.AdminCurriculumVersionDetailDto> getVersion(
     _i1.TestSessionBuilder sessionBuilder,
     int versionId,
   ) async {
@@ -710,7 +1235,7 @@ class _CurriculumAdminEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i9.AdminCurriculumVersionDetailDto>);
+                as _i3.Future<_i16.AdminCurriculumVersionDetailDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -718,7 +1243,7 @@ class _CurriculumAdminEndpoint {
     });
   }
 
-  _i3.Future<_i10.AdminCurriculumVersionSummaryDto?> previewVersionForAdmission(
+  _i3.Future<_i17.AdminCurriculumVersionSummaryDto?> previewVersionForAdmission(
     _i1.TestSessionBuilder sessionBuilder,
     String curriculumCode,
     int admissionYear,
@@ -745,7 +1270,7 @@ class _CurriculumAdminEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i10.AdminCurriculumVersionSummaryDto?>);
+                as _i3.Future<_i17.AdminCurriculumVersionSummaryDto?>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -753,7 +1278,7 @@ class _CurriculumAdminEndpoint {
     });
   }
 
-  _i3.Future<_i11.StudentCurriculumAssignmentDto> getStudentAssignment(
+  _i3.Future<_i18.StudentCurriculumAssignmentDto> getStudentAssignment(
     _i1.TestSessionBuilder sessionBuilder,
     String studentCode,
   ) async {
@@ -776,7 +1301,7 @@ class _CurriculumAdminEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i11.StudentCurriculumAssignmentDto>);
+                as _i3.Future<_i18.StudentCurriculumAssignmentDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -795,7 +1320,7 @@ class _EmailIdpEndpoint {
 
   final _i2.SerializationManager _serializationManager;
 
-  _i3.Future<_i12.AuthSuccess> login(
+  _i3.Future<_i19.AuthSuccess> login(
     _i1.TestSessionBuilder sessionBuilder, {
     required String email,
     required String password,
@@ -822,7 +1347,7 @@ class _EmailIdpEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i12.AuthSuccess>);
+                as _i3.Future<_i19.AuthSuccess>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -896,7 +1421,7 @@ class _EmailIdpEndpoint {
     });
   }
 
-  _i3.Future<_i12.AuthSuccess> finishRegistration(
+  _i3.Future<_i19.AuthSuccess> finishRegistration(
     _i1.TestSessionBuilder sessionBuilder, {
     required String registrationToken,
     required String password,
@@ -923,7 +1448,7 @@ class _EmailIdpEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i12.AuthSuccess>);
+                as _i3.Future<_i19.AuthSuccess>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -1071,7 +1596,7 @@ class _StudentEndpoint {
 
   final _i2.SerializationManager _serializationManager;
 
-  _i3.Future<_i13.CurriculumDetailsDto?> getMyCurriculum(
+  _i3.Future<_i20.CurriculumDetailsDto?> getMyCurriculum(
     _i1.TestSessionBuilder sessionBuilder,
   ) async {
     return _i1.callAwaitableFunctionAndHandleExceptions(() async {
@@ -1093,7 +1618,7 @@ class _StudentEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i13.CurriculumDetailsDto?>);
+                as _i3.Future<_i20.CurriculumDetailsDto?>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

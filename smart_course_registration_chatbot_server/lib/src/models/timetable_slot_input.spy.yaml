@@ -1,0 +1,7 @@
+class: TimetableSlotInput
+fields:
+  id: int?
+  dayOfWeek: int
+  startPeriod: int
+  endPeriod: int
+  room: String

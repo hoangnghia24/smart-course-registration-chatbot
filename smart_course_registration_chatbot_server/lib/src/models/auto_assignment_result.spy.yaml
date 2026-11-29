@@ -1,0 +1,10 @@
+class: AutoAssignmentResult
+fields:
+  totalStudents: int
+  eligibleStudents: int
+  assignedStudents: int
+  unassignedStudents: int
+  sections: List<AutoAssignmentSectionResult>
+  assignments: List<AutoAssignmentStudentResult>
+  unassigned: List<AutoAssignmentStudentResult>
+  confirmed: bool

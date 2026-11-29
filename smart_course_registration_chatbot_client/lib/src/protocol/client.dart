@@ -15,27 +15,41 @@ import 'package:serverpod_client/serverpod_client.dart' as _i1;
 import 'dart:async' as _i2;
 import 'package:smart_course_registration_chatbot_client/src/protocol/academic_progress_dto.dart'
     as _i3;
-import 'package:smart_course_registration_chatbot_client/src/protocol/current_user_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/academic_term.dart'
     as _i4;
-import 'package:smart_course_registration_chatbot_client/src/protocol/chatbot_reply_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/academic_term_input.dart'
     as _i5;
-import 'package:smart_course_registration_chatbot_client/src/protocol/course_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/current_user_dto.dart'
     as _i6;
-import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/chatbot_reply_dto.dart'
     as _i7;
-import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_version_detail_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/course_dto.dart'
     as _i8;
-import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_version_summary_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/course_section_dto.dart'
     as _i9;
-import 'package:smart_course_registration_chatbot_client/src/protocol/student_curriculum_assignment_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/course_section_input.dart'
     as _i10;
-import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/course_section_page_dto.dart'
     as _i11;
-import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/auto_assignment_result.dart'
     as _i12;
-import 'package:smart_course_registration_chatbot_client/src/protocol/curriculum_details_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/auto_assignment_request.dart'
     as _i13;
-import 'protocol.dart' as _i14;
+import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_dto.dart'
+    as _i14;
+import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_version_detail_dto.dart'
+    as _i15;
+import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_version_summary_dto.dart'
+    as _i16;
+import 'package:smart_course_registration_chatbot_client/src/protocol/student_curriculum_assignment_dto.dart'
+    as _i17;
+import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
+    as _i18;
+import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
+    as _i19;
+import 'package:smart_course_registration_chatbot_client/src/protocol/curriculum_details_dto.dart'
+    as _i20;
+import 'protocol.dart' as _i21;
 
 /// {@category Endpoint}
 class EndpointAcademic extends _i1.EndpointRef {
@@ -52,6 +66,42 @@ class EndpointAcademic extends _i1.EndpointRef {
       );
 }
 
+/// {@category Endpoint}
+class EndpointAcademicTerm extends _i1.EndpointRef {
+  EndpointAcademicTerm(_i1.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'academicTerm';
+
+  _i2.Future<_i4.AcademicTerm> createTerm(_i5.AcademicTermInput input) =>
+      caller.callServerEndpoint<_i4.AcademicTerm>(
+        'academicTerm',
+        'createTerm',
+        {'input': input},
+      );
+
+  _i2.Future<_i4.AcademicTerm> updateTerm(_i5.AcademicTermInput input) =>
+      caller.callServerEndpoint<_i4.AcademicTerm>(
+        'academicTerm',
+        'updateTerm',
+        {'input': input},
+      );
+
+  _i2.Future<List<_i4.AcademicTerm>> getTerms() =>
+      caller.callServerEndpoint<List<_i4.AcademicTerm>>(
+        'academicTerm',
+        'getTerms',
+        {},
+      );
+
+  _i2.Future<_i4.AcademicTerm> getTermDetails(int termId) =>
+      caller.callServerEndpoint<_i4.AcademicTerm>(
+        'academicTerm',
+        'getTermDetails',
+        {'termId': termId},
+      );
+}
+
 /// API dành cho người dùng đang đăng nhập.
 /// {@category Endpoint}
 class EndpointAccount extends _i1.EndpointRef {
@@ -61,8 +111,8 @@ class EndpointAccount extends _i1.EndpointRef {
   String get name => 'account';
 
   /// Lấy thông tin người dùng từ session.
-  _i2.Future<_i4.CurrentUserDto> me() =>
-      caller.callServerEndpoint<_i4.CurrentUserDto>(
+  _i2.Future<_i6.CurrentUserDto> me() =>
+      caller.callServerEndpoint<_i6.CurrentUserDto>(
         'account',
         'me',
         {},
@@ -117,11 +167,11 @@ class EndpointChatbot extends _i1.EndpointRef {
   String get name => 'chatbot';
 
   /// Hàm để sinh viên gửi câu hỏi.
-  _i2.Future<_i5.ChatbotReplyDto> sendMessage(
+  _i2.Future<_i7.ChatbotReplyDto> sendMessage(
     String message,
     int? conversationId,
     String clientRequestId,
-  ) => caller.callServerEndpoint<_i5.ChatbotReplyDto>(
+  ) => caller.callServerEndpoint<_i7.ChatbotReplyDto>(
     'chatbot',
     'sendMessage',
     {
@@ -139,10 +189,10 @@ class EndpointCourse extends _i1.EndpointRef {
   @override
   String get name => 'course';
 
-  _i2.Future<List<_i6.CourseDto>> getCoursesPage(
+  _i2.Future<List<_i8.CourseDto>> getCoursesPage(
     int page,
     int pageSize,
-  ) => caller.callServerEndpoint<List<_i6.CourseDto>>(
+  ) => caller.callServerEndpoint<List<_i8.CourseDto>>(
     'course',
     'getCoursesPage',
     {
@@ -151,16 +201,16 @@ class EndpointCourse extends _i1.EndpointRef {
     },
   );
 
-  _i2.Future<_i6.CourseDto> createCourse(_i6.CourseDto courseDto) =>
-      caller.callServerEndpoint<_i6.CourseDto>(
+  _i2.Future<_i8.CourseDto> createCourse(_i8.CourseDto courseDto) =>
+      caller.callServerEndpoint<_i8.CourseDto>(
         'course',
         'createCourse',
         {'courseDto': courseDto},
       );
 
   /// Cập nhật thông tin môn học.
-  _i2.Future<_i6.CourseDto> updateCourse(_i6.CourseDto courseDto) =>
-      caller.callServerEndpoint<_i6.CourseDto>(
+  _i2.Future<_i8.CourseDto> updateCourse(_i8.CourseDto courseDto) =>
+      caller.callServerEndpoint<_i8.CourseDto>(
         'course',
         'updateCourse',
         {'courseDto': courseDto},
@@ -176,11 +226,11 @@ class EndpointCourse extends _i1.EndpointRef {
   /// Tìm kiếm môn học có phân trang.
   /// Admin: Xem tất cả môn học.
   /// Student, Lecturer: Chỉ xem môn học đang hoạt động.
-  _i2.Future<List<_i6.CourseDto>> searchCourses(
+  _i2.Future<List<_i8.CourseDto>> searchCourses(
     String query,
     int page,
     int pageSize,
-  ) => caller.callServerEndpoint<List<_i6.CourseDto>>(
+  ) => caller.callServerEndpoint<List<_i8.CourseDto>>(
     'course',
     'searchCourses',
     {
@@ -190,11 +240,115 @@ class EndpointCourse extends _i1.EndpointRef {
     },
   );
 
-  _i2.Future<_i6.CourseDto> getCourseById(int courseId) =>
-      caller.callServerEndpoint<_i6.CourseDto>(
+  _i2.Future<_i8.CourseDto> getCourseById(int courseId) =>
+      caller.callServerEndpoint<_i8.CourseDto>(
         'course',
         'getCourseById',
         {'courseId': courseId},
+      );
+}
+
+/// {@category Endpoint}
+class EndpointCourseSection extends _i1.EndpointRef {
+  EndpointCourseSection(_i1.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'courseSection';
+
+  _i2.Future<_i9.CourseSectionDto> createSection(
+    _i10.CourseSectionInput input,
+  ) => caller.callServerEndpoint<_i9.CourseSectionDto>(
+    'courseSection',
+    'createSection',
+    {'input': input},
+  );
+
+  _i2.Future<_i9.CourseSectionDto> updateSection(
+    _i10.CourseSectionInput input,
+  ) => caller.callServerEndpoint<_i9.CourseSectionDto>(
+    'courseSection',
+    'updateSection',
+    {'input': input},
+  );
+
+  _i2.Future<_i11.CourseSectionPageDto> getSections({
+    int? termId,
+    int? teachingPhase,
+    int? courseId,
+    int? lecturerId,
+    String? status,
+    required int page,
+    required int pageSize,
+  }) => caller.callServerEndpoint<_i11.CourseSectionPageDto>(
+    'courseSection',
+    'getSections',
+    {
+      'termId': termId,
+      'teachingPhase': teachingPhase,
+      'courseId': courseId,
+      'lecturerId': lecturerId,
+      'status': status,
+      'page': page,
+      'pageSize': pageSize,
+    },
+  );
+
+  _i2.Future<_i9.CourseSectionDto> getSectionDetails(int sectionId) =>
+      caller.callServerEndpoint<_i9.CourseSectionDto>(
+        'courseSection',
+        'getSectionDetails',
+        {'sectionId': sectionId},
+      );
+
+  _i2.Future<_i9.CourseSectionDto> openSection(int sectionId) =>
+      caller.callServerEndpoint<_i9.CourseSectionDto>(
+        'courseSection',
+        'openSection',
+        {'sectionId': sectionId},
+      );
+
+  _i2.Future<_i9.CourseSectionDto> closeSection(int sectionId) =>
+      caller.callServerEndpoint<_i9.CourseSectionDto>(
+        'courseSection',
+        'closeSection',
+        {'sectionId': sectionId},
+      );
+
+  _i2.Future<_i9.CourseSectionDto> cancelSection(int sectionId) =>
+      caller.callServerEndpoint<_i9.CourseSectionDto>(
+        'courseSection',
+        'cancelSection',
+        {'sectionId': sectionId},
+      );
+
+  _i2.Future<_i12.AutoAssignmentResult> previewAutoAssignment(
+    _i13.AutoAssignmentRequest request,
+  ) => caller.callServerEndpoint<_i12.AutoAssignmentResult>(
+    'courseSection',
+    'previewAutoAssignment',
+    {'request': request},
+  );
+
+  _i2.Future<_i12.AutoAssignmentResult> confirmAutoAssignment(
+    _i13.AutoAssignmentRequest request,
+  ) => caller.callServerEndpoint<_i12.AutoAssignmentResult>(
+    'courseSection',
+    'confirmAutoAssignment',
+    {'request': request},
+  );
+
+  _i2.Future<List<_i9.CourseSectionDto>> getMyTeachingSections() =>
+      caller.callServerEndpoint<List<_i9.CourseSectionDto>>(
+        'courseSection',
+        'getMyTeachingSections',
+        {},
+      );
+
+  _i2.Future<List<_i9.CourseSectionDto>> getAvailableSections({int? termId}) =>
+      caller.callServerEndpoint<List<_i9.CourseSectionDto>>(
+        'courseSection',
+        'getAvailableSections',
+        {'termId': termId},
       );
 }
 
@@ -207,25 +361,25 @@ class EndpointCurriculumAdmin extends _i1.EndpointRef {
   @override
   String get name => 'curriculumAdmin';
 
-  _i2.Future<List<_i7.AdminCurriculumDto>> listCurriculums(String query) =>
-      caller.callServerEndpoint<List<_i7.AdminCurriculumDto>>(
+  _i2.Future<List<_i14.AdminCurriculumDto>> listCurriculums(String query) =>
+      caller.callServerEndpoint<List<_i14.AdminCurriculumDto>>(
         'curriculumAdmin',
         'listCurriculums',
         {'query': query},
       );
 
-  _i2.Future<_i8.AdminCurriculumVersionDetailDto> getVersion(int versionId) =>
-      caller.callServerEndpoint<_i8.AdminCurriculumVersionDetailDto>(
+  _i2.Future<_i15.AdminCurriculumVersionDetailDto> getVersion(int versionId) =>
+      caller.callServerEndpoint<_i15.AdminCurriculumVersionDetailDto>(
         'curriculumAdmin',
         'getVersion',
         {'versionId': versionId},
       );
 
   /// Chi xem phien ban phu hop theo khoa, khong thuc hien gan.
-  _i2.Future<_i9.AdminCurriculumVersionSummaryDto?> previewVersionForAdmission(
+  _i2.Future<_i16.AdminCurriculumVersionSummaryDto?> previewVersionForAdmission(
     String curriculumCode,
     int admissionYear,
-  ) => caller.callServerEndpoint<_i9.AdminCurriculumVersionSummaryDto?>(
+  ) => caller.callServerEndpoint<_i16.AdminCurriculumVersionSummaryDto?>(
     'curriculumAdmin',
     'previewVersionForAdmission',
     {
@@ -235,9 +389,9 @@ class EndpointCurriculumAdmin extends _i1.EndpointRef {
   );
 
   /// Chi xem phien ban dang gan cho sinh vien.
-  _i2.Future<_i10.StudentCurriculumAssignmentDto> getStudentAssignment(
+  _i2.Future<_i17.StudentCurriculumAssignmentDto> getStudentAssignment(
     String studentCode,
-  ) => caller.callServerEndpoint<_i10.StudentCurriculumAssignmentDto>(
+  ) => caller.callServerEndpoint<_i17.StudentCurriculumAssignmentDto>(
     'curriculumAdmin',
     'getStudentAssignment',
     {'studentCode': studentCode},
@@ -248,7 +402,7 @@ class EndpointCurriculumAdmin extends _i1.EndpointRef {
 /// are made available on the server and enable the corresponding sign-in widget
 /// on the client.
 /// {@category Endpoint}
-class EndpointEmailIdp extends _i11.EndpointEmailIdpBase {
+class EndpointEmailIdp extends _i18.EndpointEmailIdpBase {
   EndpointEmailIdp(_i1.EndpointCaller caller) : super(caller);
 
   @override
@@ -264,10 +418,10 @@ class EndpointEmailIdp extends _i11.EndpointEmailIdpBase {
   ///
   /// Throws an [AuthUserBlockedException] if the auth user is blocked.
   @override
-  _i2.Future<_i12.AuthSuccess> login({
+  _i2.Future<_i19.AuthSuccess> login({
     required String email,
     required String password,
-  }) => caller.callServerEndpoint<_i12.AuthSuccess>(
+  }) => caller.callServerEndpoint<_i19.AuthSuccess>(
     'emailIdp',
     'login',
     {
@@ -332,10 +486,10 @@ class EndpointEmailIdp extends _i11.EndpointEmailIdpBase {
   ///
   /// Returns a session for the newly created user.
   @override
-  _i2.Future<_i12.AuthSuccess> finishRegistration({
+  _i2.Future<_i19.AuthSuccess> finishRegistration({
     required String registrationToken,
     required String password,
-  }) => caller.callServerEndpoint<_i12.AuthSuccess>(
+  }) => caller.callServerEndpoint<_i19.AuthSuccess>(
     'emailIdp',
     'finishRegistration',
     {
@@ -435,8 +589,8 @@ class EndpointStudent extends _i1.EndpointRef {
   @override
   String get name => 'student';
 
-  _i2.Future<_i13.CurriculumDetailsDto?> getMyCurriculum() =>
-      caller.callServerEndpoint<_i13.CurriculumDetailsDto?>(
+  _i2.Future<_i20.CurriculumDetailsDto?> getMyCurriculum() =>
+      caller.callServerEndpoint<_i20.CurriculumDetailsDto?>(
         'student',
         'getMyCurriculum',
         {},
@@ -445,13 +599,13 @@ class EndpointStudent extends _i1.EndpointRef {
 
 class Modules {
   Modules(Client client) {
-    serverpod_auth_idp = _i11.Caller(client);
-    serverpod_auth_core = _i12.Caller(client);
+    serverpod_auth_idp = _i18.Caller(client);
+    serverpod_auth_core = _i19.Caller(client);
   }
 
-  late final _i11.Caller serverpod_auth_idp;
+  late final _i18.Caller serverpod_auth_idp;
 
-  late final _i12.Caller serverpod_auth_core;
+  late final _i19.Caller serverpod_auth_core;
 }
 
 class Client extends _i1.ServerpodClientShared {
@@ -474,7 +628,7 @@ class Client extends _i1.ServerpodClientShared {
     bool? disconnectStreamsOnLostInternetConnection,
   }) : super(
          host,
-         _i14.Protocol(),
+         _i21.Protocol(),
          securityContext: securityContext,
          streamingConnectionTimeout: streamingConnectionTimeout,
          connectionTimeout: connectionTimeout,
@@ -484,10 +638,12 @@ class Client extends _i1.ServerpodClientShared {
              disconnectStreamsOnLostInternetConnection,
        ) {
     academic = EndpointAcademic(this);
+    academicTerm = EndpointAcademicTerm(this);
     account = EndpointAccount(this);
     adminAccount = EndpointAdminAccount(this);
     chatbot = EndpointChatbot(this);
     course = EndpointCourse(this);
+    courseSection = EndpointCourseSection(this);
     curriculumAdmin = EndpointCurriculumAdmin(this);
     emailIdp = EndpointEmailIdp(this);
     student = EndpointStudent(this);
@@ -496,6 +652,8 @@ class Client extends _i1.ServerpodClientShared {
 
   late final EndpointAcademic academic;
 
+  late final EndpointAcademicTerm academicTerm;
+
   late final EndpointAccount account;
 
   late final EndpointAdminAccount adminAccount;
@@ -503,6 +661,8 @@ class Client extends _i1.ServerpodClientShared {
   late final EndpointChatbot chatbot;
 
   late final EndpointCourse course;
+
+  late final EndpointCourseSection courseSection;
 
   late final EndpointCurriculumAdmin curriculumAdmin;
 
@@ -515,10 +675,12 @@ class Client extends _i1.ServerpodClientShared {
   @override
   Map<String, _i1.EndpointRef> get endpointRefLookup => {
     'academic': academic,
+    'academicTerm': academicTerm,
     'account': account,
     'adminAccount': adminAccount,
     'chatbot': chatbot,
     'course': course,
+    'courseSection': courseSection,
     'curriculumAdmin': curriculumAdmin,
     'emailIdp': emailIdp,
     'student': student,

@@ -587,21 +587,42 @@ class DevSeedSampleData {
               academicYear: spec.academicYear,
               termName: spec.termName,
               status: status,
-              maxCreditsPerTerm: 25,
+              maxCreditsPerTerm: 28,
               startAt: spec.startAt,
               endAt: spec.endAt,
+              phase1StartAt: spec.startAt,
+              phase1EndAt: spec.startAt.add(const Duration(days: 69)),
+              phase2StartAt: spec.startAt.add(const Duration(days: 70)),
+              phase2EndAt: spec.endAt,
+              registrationStartAt: spec.startAt.subtract(const Duration(days: 21)),
+              registrationEndAt: spec.startAt.subtract(const Duration(days: 7)),
+              adjustmentStartAt: spec.startAt.subtract(const Duration(days: 6)),
+              adjustmentEndAt: spec.startAt.add(const Duration(days: 7)),
             ),
             transaction: transaction,
           );
           createdTerms++;
-        } else if (term.status != status || term.maxCreditsPerTerm != 25 || term.startAt != spec.startAt || term.endAt != spec.endAt) {
+        } else if (term.status != status ||
+            term.maxCreditsPerTerm != 28 ||
+            term.startAt != spec.startAt ||
+            term.endAt != spec.endAt ||
+            term.phase1StartAt == null ||
+            term.phase2StartAt == null) {
           term = await AcademicTerm.db.updateRow(
             session,
             term.copyWith(
               status: status,
-              maxCreditsPerTerm: 25,
+              maxCreditsPerTerm: 28,
               startAt: spec.startAt,
               endAt: spec.endAt,
+              phase1StartAt: spec.startAt,
+              phase1EndAt: spec.startAt.add(const Duration(days: 69)),
+              phase2StartAt: spec.startAt.add(const Duration(days: 70)),
+              phase2EndAt: spec.endAt,
+              registrationStartAt: spec.startAt.subtract(const Duration(days: 21)),
+              registrationEndAt: spec.startAt.subtract(const Duration(days: 7)),
+              adjustmentStartAt: spec.startAt.subtract(const Duration(days: 6)),
+              adjustmentEndAt: spec.startAt.add(const Duration(days: 7)),
             ),
             transaction: transaction,
           );
@@ -633,7 +654,7 @@ class DevSeedSampleData {
               ? 'COMPLETED'
               : 'DRAFT';
           if (section == null) {
-            await CourseSection.db.insertRow(
+            section = await CourseSection.db.insertRow(
               session,
               CourseSection(
                 courseId: course.id!,
@@ -643,6 +664,7 @@ class DevSeedSampleData {
                 sectionCode: sectionCode,
                 capacity: 40,
                 minimumEnrollment: 1,
+                reservedSeats: 5,
                 status: sectionStatus,
                 createdAt: spec.startAt.subtract(const Duration(days: 30)),
               ),
@@ -654,6 +676,7 @@ class DevSeedSampleData {
               section.teachingPhase != 1 ||
               section.capacity != 40 ||
               section.minimumEnrollment != 1 ||
+              section.reservedSeats != 5 ||
               section.status != sectionStatus) {
             section = await CourseSection.db.updateRow(
               session,
@@ -663,11 +686,126 @@ class DevSeedSampleData {
                 teachingPhase: 1,
                 capacity: 40,
                 minimumEnrollment: 1,
+                reservedSeats: 5,
                 status: sectionStatus,
               ),
               transaction: transaction,
             );
             updatedSections++;
+          }
+          final savedSection = section;
+          final existingSlots = await TimetableSlot.db.count(
+            session,
+            where: (t) => t.courseSectionId.equals(savedSection.id!),
+            transaction: transaction,
+          );
+          if (existingSlots == 0) {
+            final day = course.id! % 7 + 1;
+            final startPeriod = (course.id! % 3) * 3 + 1;
+            await TimetableSlot.db.insertRow(
+              session,
+              TimetableSlot(
+                courseSectionId: savedSection.id!,
+                dayOfWeek: day,
+                startPeriod: startPeriod,
+                endPeriod: startPeriod + 2,
+                room: 'DEV-${100 + course.id! % 20}',
+              ),
+              transaction: transaction,
+            );
+          }
+        }
+
+        // Lop thu hai cua mot mon mau o dot 2. Cung giang vien, cung thu/tiet
+        // nhung hai dot khong giao nhau, dung de kiem thu quy tac xung dot.
+        if (courses.isNotEmpty) {
+          final course = courses.first;
+          final secondCode = 'DEV-${course.code}-02';
+          final secondStatus = status == 'ACTIVE'
+              ? 'OPEN'
+              : status == 'COMPLETED'
+              ? 'COMPLETED'
+              : 'DRAFT';
+          var second = await CourseSection.db.findFirstRow(
+            session,
+            where: (t) => t.termId.equals(termId) & t.sectionCode.equals(secondCode),
+            transaction: transaction,
+          );
+          second ??= await CourseSection.db.insertRow(
+            session,
+            CourseSection(
+              courseId: course.id!,
+              termId: termId,
+              teachingPhase: 2,
+              lecturerId: lecturer.id!,
+              sectionCode: secondCode,
+              capacity: 40,
+              minimumEnrollment: 10,
+              reservedSeats: 5,
+              status: secondStatus,
+              createdAt: spec.startAt.subtract(const Duration(days: 30)),
+            ),
+            transaction: transaction,
+          );
+          final slotCount = await TimetableSlot.db.count(
+            session,
+            where: (t) => t.courseSectionId.equals(second!.id!),
+            transaction: transaction,
+          );
+          if (slotCount == 0) {
+            final day = course.id! % 7 + 1;
+            final startPeriod = (course.id! % 3) * 3 + 1;
+            await TimetableSlot.db.insertRow(
+              session,
+              TimetableSlot(
+                courseSectionId: second.id!,
+                dayOfWeek: day,
+                startPeriod: startPeriod,
+                endPeriod: startPeriod + 2,
+                room: 'DEV-${200 + course.id! % 20}',
+              ),
+              transaction: transaction,
+            );
+          }
+        }
+      }
+
+      // Mot ket qua hoc tap mau de kiem thu bo loc "da hoc dat". Chi tao
+      // tren du lieu DEV do seeder so huu va kiem tra ton tai truoc khi chen.
+      if (student?.id != null) {
+        final sampleSection = await CourseSection.db.findFirstRow(
+          session,
+          where: (t) => t.sectionCode.ilike('DEV-%-01'),
+          orderBy: (t) => t.id,
+          transaction: transaction,
+        );
+        if (sampleSection != null) {
+          final existingResult = await Enrollment.db.findFirstRow(
+            session,
+            where: (t) =>
+                t.studentId.equals(student!.id!) &
+                t.sectionId.equals(sampleSection.id!),
+            transaction: transaction,
+          );
+          if (existingResult == null) {
+            await Enrollment.db.insertRow(
+              session,
+              Enrollment(
+                studentId: student!.id!,
+                sectionId: sampleSection.id!,
+                enrollmentType: 'REGULAR',
+                status: 'COMPLETED',
+                registrationOrigin: RegistrationOrigin.initial,
+                source: EnrollmentSource.selfRegistered,
+                registeredAt: sampleSection.createdAt,
+                submittedAt: sampleSection.createdAt.add(const Duration(days: 100)),
+                score: 8.0,
+                gradeStatus: 'PUBLISHED',
+                resultStatus: 'PASSED',
+                publishedAt: sampleSection.createdAt.add(const Duration(days: 101)),
+              ),
+              transaction: transaction,
+            );
           }
         }
       }
@@ -836,9 +974,17 @@ class DevSeedSampleData {
                   academicYear: academicYear,
                   termName: termName,
                   status: status,
-                  maxCreditsPerTerm: 25.0,
+                  maxCreditsPerTerm: 28.0,
                   startAt: start,
                   endAt: end,
+                  phase1StartAt: start,
+                  phase1EndAt: start.add(const Duration(days: 69)),
+                  phase2StartAt: start.add(const Duration(days: 70)),
+                  phase2EndAt: end,
+                  registrationStartAt: start.subtract(const Duration(days: 21)),
+                  registrationEndAt: start.subtract(const Duration(days: 7)),
+                  adjustmentStartAt: start.subtract(const Duration(days: 6)),
+                  adjustmentEndAt: start.add(const Duration(days: 7)),
                 ),
                 transaction: transaction,
               );
@@ -880,6 +1026,7 @@ class DevSeedSampleData {
               sectionCode: code,
               capacity: 40,
               minimumEnrollment: 1,
+              reservedSeats: 5,
               status: status,
               createdAt: term.startAt.subtract(const Duration(days: 30)),
             ),

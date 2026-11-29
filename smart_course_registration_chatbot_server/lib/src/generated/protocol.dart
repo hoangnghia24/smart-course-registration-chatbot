@@ -20,51 +20,68 @@ import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
 import 'academic_course_progress_dto.dart' as _i5;
 import 'academic_progress_dto.dart' as _i6;
 import 'academic_term.dart' as _i7;
-import 'account_role.dart' as _i8;
-import 'account_status.dart' as _i9;
-import 'admin_curriculum_dto.dart' as _i10;
-import 'admin_curriculum_group_dto.dart' as _i11;
-import 'admin_curriculum_item_dto.dart' as _i12;
-import 'admin_curriculum_version_detail_dto.dart' as _i13;
-import 'admin_curriculum_version_summary_dto.dart' as _i14;
-import 'app_exception.dart' as _i15;
-import 'audit_log.dart' as _i16;
-import 'chatbot_conversation.dart' as _i17;
-import 'chatbot_message.dart' as _i18;
-import 'chatbot_message_role.dart' as _i19;
-import 'chatbot_reply_dto.dart' as _i20;
-import 'chatbot_request.dart' as _i21;
-import 'course.dart' as _i22;
-import 'course_dto.dart' as _i23;
-import 'course_item_dto.dart' as _i24;
-import 'course_section.dart' as _i25;
-import 'current_user_dto.dart' as _i26;
-import 'curriculum.dart' as _i27;
-import 'curriculum_cohort.dart' as _i28;
-import 'curriculum_details_dto.dart' as _i29;
-import 'curriculum_draft_input.dart' as _i30;
-import 'curriculum_dto.dart' as _i31;
-import 'curriculum_group.dart' as _i32;
-import 'curriculum_item.dart' as _i33;
-import 'curriculum_item_detail_dto.dart' as _i34;
-import 'curriculum_version.dart' as _i35;
-import 'curriculum_version_dto.dart' as _i36;
-import 'enrollment.dart' as _i37;
-import 'greetings/greeting.dart' as _i38;
-import 'lecturer.dart' as _i39;
-import 'lecturer_status.dart' as _i40;
-import 'prerequisite.dart' as _i41;
-import 'registration_origin.dart' as _i42;
-import 'student.dart' as _i43;
-import 'student_curriculum_assignment_dto.dart' as _i44;
-import 'user_account.dart' as _i45;
+import 'academic_term_input.dart' as _i8;
+import 'account_role.dart' as _i9;
+import 'account_status.dart' as _i10;
+import 'admin_curriculum_dto.dart' as _i11;
+import 'admin_curriculum_group_dto.dart' as _i12;
+import 'admin_curriculum_item_dto.dart' as _i13;
+import 'admin_curriculum_version_detail_dto.dart' as _i14;
+import 'admin_curriculum_version_summary_dto.dart' as _i15;
+import 'app_exception.dart' as _i16;
+import 'audit_log.dart' as _i17;
+import 'auto_assignment_request.dart' as _i18;
+import 'auto_assignment_result.dart' as _i19;
+import 'auto_assignment_section_result.dart' as _i20;
+import 'auto_assignment_student_result.dart' as _i21;
+import 'chatbot_conversation.dart' as _i22;
+import 'chatbot_message.dart' as _i23;
+import 'chatbot_message_role.dart' as _i24;
+import 'chatbot_reply_dto.dart' as _i25;
+import 'chatbot_request.dart' as _i26;
+import 'course.dart' as _i27;
+import 'course_dto.dart' as _i28;
+import 'course_item_dto.dart' as _i29;
+import 'course_section.dart' as _i30;
+import 'course_section_dto.dart' as _i31;
+import 'course_section_input.dart' as _i32;
+import 'course_section_page_dto.dart' as _i33;
+import 'current_user_dto.dart' as _i34;
+import 'curriculum.dart' as _i35;
+import 'curriculum_cohort.dart' as _i36;
+import 'curriculum_details_dto.dart' as _i37;
+import 'curriculum_draft_input.dart' as _i38;
+import 'curriculum_dto.dart' as _i39;
+import 'curriculum_group.dart' as _i40;
+import 'curriculum_item.dart' as _i41;
+import 'curriculum_item_detail_dto.dart' as _i42;
+import 'curriculum_version.dart' as _i43;
+import 'curriculum_version_dto.dart' as _i44;
+import 'enrollment.dart' as _i45;
+import 'enrollment_source.dart' as _i46;
+import 'greetings/greeting.dart' as _i47;
+import 'lecturer.dart' as _i48;
+import 'lecturer_status.dart' as _i49;
+import 'prerequisite.dart' as _i50;
+import 'registration_origin.dart' as _i51;
+import 'student.dart' as _i52;
+import 'student_curriculum_assignment_dto.dart' as _i53;
+import 'timetable_slot.dart' as _i54;
+import 'timetable_slot_dto.dart' as _i55;
+import 'timetable_slot_input.dart' as _i56;
+import 'user_account.dart' as _i57;
+import 'package:smart_course_registration_chatbot_server/src/generated/academic_term.dart'
+    as _i58;
 import 'package:smart_course_registration_chatbot_server/src/generated/course_dto.dart'
-    as _i46;
+    as _i59;
+import 'package:smart_course_registration_chatbot_server/src/generated/course_section_dto.dart'
+    as _i60;
 import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_dto.dart'
-    as _i47;
+    as _i61;
 export 'academic_course_progress_dto.dart';
 export 'academic_progress_dto.dart';
 export 'academic_term.dart';
+export 'academic_term_input.dart';
 export 'account_role.dart';
 export 'account_status.dart';
 export 'admin_curriculum_dto.dart';
@@ -74,6 +91,10 @@ export 'admin_curriculum_version_detail_dto.dart';
 export 'admin_curriculum_version_summary_dto.dart';
 export 'app_exception.dart';
 export 'audit_log.dart';
+export 'auto_assignment_request.dart';
+export 'auto_assignment_result.dart';
+export 'auto_assignment_section_result.dart';
+export 'auto_assignment_student_result.dart';
 export 'chatbot_conversation.dart';
 export 'chatbot_message.dart';
 export 'chatbot_message_role.dart';
@@ -83,6 +104,9 @@ export 'course.dart';
 export 'course_dto.dart';
 export 'course_item_dto.dart';
 export 'course_section.dart';
+export 'course_section_dto.dart';
+export 'course_section_input.dart';
+export 'course_section_page_dto.dart';
 export 'current_user_dto.dart';
 export 'curriculum.dart';
 export 'curriculum_cohort.dart';
@@ -95,6 +119,7 @@ export 'curriculum_item_detail_dto.dart';
 export 'curriculum_version.dart';
 export 'curriculum_version_dto.dart';
 export 'enrollment.dart';
+export 'enrollment_source.dart';
 export 'greetings/greeting.dart';
 export 'lecturer.dart';
 export 'lecturer_status.dart';
@@ -102,6 +127,9 @@ export 'prerequisite.dart';
 export 'registration_origin.dart';
 export 'student.dart';
 export 'student_curriculum_assignment_dto.dart';
+export 'timetable_slot.dart';
+export 'timetable_slot_dto.dart';
+export 'timetable_slot_input.dart';
 export 'user_account.dart';
 
 class Protocol extends _i1.SerializationManagerServer {
@@ -160,6 +188,54 @@ class Protocol extends _i1.SerializationManagerServer {
           columnType: _i2.ColumnType.timestampWithoutTimeZone,
           isNullable: false,
           dartType: 'DateTime',
+        ),
+        _i2.ColumnDefinition(
+          name: 'phase1StartAt',
+          columnType: _i2.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _i2.ColumnDefinition(
+          name: 'phase1EndAt',
+          columnType: _i2.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _i2.ColumnDefinition(
+          name: 'phase2StartAt',
+          columnType: _i2.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _i2.ColumnDefinition(
+          name: 'phase2EndAt',
+          columnType: _i2.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _i2.ColumnDefinition(
+          name: 'registrationStartAt',
+          columnType: _i2.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _i2.ColumnDefinition(
+          name: 'registrationEndAt',
+          columnType: _i2.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _i2.ColumnDefinition(
+          name: 'adjustmentStartAt',
+          columnType: _i2.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _i2.ColumnDefinition(
+          name: 'adjustmentEndAt',
+          columnType: _i2.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
         ),
       ],
       foreignKeys: [],
@@ -692,6 +768,13 @@ class Protocol extends _i1.SerializationManagerServer {
           dartType: 'int?',
         ),
         _i2.ColumnDefinition(
+          name: 'reservedSeats',
+          columnType: _i2.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+          columnDefault: '0',
+        ),
+        _i2.ColumnDefinition(
           name: 'status',
           columnType: _i2.ColumnType.text,
           isNullable: false,
@@ -702,6 +785,12 @@ class Protocol extends _i1.SerializationManagerServer {
           columnType: _i2.ColumnType.timestampWithoutTimeZone,
           isNullable: false,
           dartType: 'DateTime',
+        ),
+        _i2.ColumnDefinition(
+          name: 'updatedAt',
+          columnType: _i2.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
         ),
       ],
       foreignKeys: [
@@ -1355,6 +1444,13 @@ class Protocol extends _i1.SerializationManagerServer {
           dartType: 'protocol:RegistrationOrigin',
         ),
         _i2.ColumnDefinition(
+          name: 'source',
+          columnType: _i2.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:EnrollmentSource',
+          columnDefault: '\'selfRegistered\'::text',
+        ),
+        _i2.ColumnDefinition(
           name: 'registeredAt',
           columnType: _i2.ColumnType.timestampWithoutTimeZone,
           isNullable: false,
@@ -1816,6 +1912,117 @@ class Protocol extends _i1.SerializationManagerServer {
       managed: true,
     ),
     _i2.TableDefinition(
+      name: 'app_timetable_slot',
+      dartName: 'TimetableSlot',
+      schema: 'public',
+      module: 'smart_course_registration_chatbot',
+      columns: [
+        _i2.ColumnDefinition(
+          name: 'id',
+          columnType: _i2.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'nextval(\'app_timetable_slot_id_seq\'::regclass)',
+        ),
+        _i2.ColumnDefinition(
+          name: 'courseSectionId',
+          columnType: _i2.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _i2.ColumnDefinition(
+          name: 'dayOfWeek',
+          columnType: _i2.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _i2.ColumnDefinition(
+          name: 'startPeriod',
+          columnType: _i2.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _i2.ColumnDefinition(
+          name: 'endPeriod',
+          columnType: _i2.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _i2.ColumnDefinition(
+          name: 'room',
+          columnType: _i2.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+      ],
+      foreignKeys: [
+        _i2.ForeignKeyDefinition(
+          constraintName: 'app_timetable_slot_fk_0',
+          columns: ['courseSectionId'],
+          referenceTable: 'app_course_section',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _i2.ForeignKeyAction.noAction,
+          onDelete: _i2.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _i2.IndexDefinition(
+          indexName: 'app_timetable_slot_pkey',
+          tableSpace: null,
+          elements: [
+            _i2.IndexElementDefinition(
+              type: _i2.IndexElementDefinitionType.column,
+              definition: 'id',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: true,
+        ),
+        _i2.IndexDefinition(
+          indexName: 'timetable_slot_section_idx',
+          tableSpace: null,
+          elements: [
+            _i2.IndexElementDefinition(
+              type: _i2.IndexElementDefinitionType.column,
+              definition: 'courseSectionId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+        _i2.IndexDefinition(
+          indexName: 'timetable_slot_section_time_idx',
+          tableSpace: null,
+          elements: [
+            _i2.IndexElementDefinition(
+              type: _i2.IndexElementDefinitionType.column,
+              definition: 'courseSectionId',
+            ),
+            _i2.IndexElementDefinition(
+              type: _i2.IndexElementDefinitionType.column,
+              definition: 'dayOfWeek',
+            ),
+            _i2.IndexElementDefinition(
+              type: _i2.IndexElementDefinitionType.column,
+              definition: 'startPeriod',
+            ),
+            _i2.IndexElementDefinition(
+              type: _i2.IndexElementDefinitionType.column,
+              definition: 'endPeriod',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _i2.TableDefinition(
       name: 'app_user_account',
       dartName: 'UserAccount',
       schema: 'public',
@@ -1956,119 +2163,155 @@ class Protocol extends _i1.SerializationManagerServer {
     if (t == _i7.AcademicTerm) {
       return _i7.AcademicTerm.fromJson(data) as T;
     }
-    if (t == _i8.AccountRole) {
-      return _i8.AccountRole.fromJson(data) as T;
+    if (t == _i8.AcademicTermInput) {
+      return _i8.AcademicTermInput.fromJson(data) as T;
     }
-    if (t == _i9.AccountStatus) {
-      return _i9.AccountStatus.fromJson(data) as T;
+    if (t == _i9.AccountRole) {
+      return _i9.AccountRole.fromJson(data) as T;
     }
-    if (t == _i10.AdminCurriculumDto) {
-      return _i10.AdminCurriculumDto.fromJson(data) as T;
+    if (t == _i10.AccountStatus) {
+      return _i10.AccountStatus.fromJson(data) as T;
     }
-    if (t == _i11.AdminCurriculumGroupDto) {
-      return _i11.AdminCurriculumGroupDto.fromJson(data) as T;
+    if (t == _i11.AdminCurriculumDto) {
+      return _i11.AdminCurriculumDto.fromJson(data) as T;
     }
-    if (t == _i12.AdminCurriculumItemDto) {
-      return _i12.AdminCurriculumItemDto.fromJson(data) as T;
+    if (t == _i12.AdminCurriculumGroupDto) {
+      return _i12.AdminCurriculumGroupDto.fromJson(data) as T;
     }
-    if (t == _i13.AdminCurriculumVersionDetailDto) {
-      return _i13.AdminCurriculumVersionDetailDto.fromJson(data) as T;
+    if (t == _i13.AdminCurriculumItemDto) {
+      return _i13.AdminCurriculumItemDto.fromJson(data) as T;
     }
-    if (t == _i14.AdminCurriculumVersionSummaryDto) {
-      return _i14.AdminCurriculumVersionSummaryDto.fromJson(data) as T;
+    if (t == _i14.AdminCurriculumVersionDetailDto) {
+      return _i14.AdminCurriculumVersionDetailDto.fromJson(data) as T;
     }
-    if (t == _i15.AppException) {
-      return _i15.AppException.fromJson(data) as T;
+    if (t == _i15.AdminCurriculumVersionSummaryDto) {
+      return _i15.AdminCurriculumVersionSummaryDto.fromJson(data) as T;
     }
-    if (t == _i16.AuditLog) {
-      return _i16.AuditLog.fromJson(data) as T;
+    if (t == _i16.AppException) {
+      return _i16.AppException.fromJson(data) as T;
     }
-    if (t == _i17.ChatbotConversation) {
-      return _i17.ChatbotConversation.fromJson(data) as T;
+    if (t == _i17.AuditLog) {
+      return _i17.AuditLog.fromJson(data) as T;
     }
-    if (t == _i18.ChatbotMessage) {
-      return _i18.ChatbotMessage.fromJson(data) as T;
+    if (t == _i18.AutoAssignmentRequest) {
+      return _i18.AutoAssignmentRequest.fromJson(data) as T;
     }
-    if (t == _i19.ChatbotMessageRole) {
-      return _i19.ChatbotMessageRole.fromJson(data) as T;
+    if (t == _i19.AutoAssignmentResult) {
+      return _i19.AutoAssignmentResult.fromJson(data) as T;
     }
-    if (t == _i20.ChatbotReplyDto) {
-      return _i20.ChatbotReplyDto.fromJson(data) as T;
+    if (t == _i20.AutoAssignmentSectionResult) {
+      return _i20.AutoAssignmentSectionResult.fromJson(data) as T;
     }
-    if (t == _i21.ChatbotRequest) {
-      return _i21.ChatbotRequest.fromJson(data) as T;
+    if (t == _i21.AutoAssignmentStudentResult) {
+      return _i21.AutoAssignmentStudentResult.fromJson(data) as T;
     }
-    if (t == _i22.Course) {
-      return _i22.Course.fromJson(data) as T;
+    if (t == _i22.ChatbotConversation) {
+      return _i22.ChatbotConversation.fromJson(data) as T;
     }
-    if (t == _i23.CourseDto) {
-      return _i23.CourseDto.fromJson(data) as T;
+    if (t == _i23.ChatbotMessage) {
+      return _i23.ChatbotMessage.fromJson(data) as T;
     }
-    if (t == _i24.CourseItemDto) {
-      return _i24.CourseItemDto.fromJson(data) as T;
+    if (t == _i24.ChatbotMessageRole) {
+      return _i24.ChatbotMessageRole.fromJson(data) as T;
     }
-    if (t == _i25.CourseSection) {
-      return _i25.CourseSection.fromJson(data) as T;
+    if (t == _i25.ChatbotReplyDto) {
+      return _i25.ChatbotReplyDto.fromJson(data) as T;
     }
-    if (t == _i26.CurrentUserDto) {
-      return _i26.CurrentUserDto.fromJson(data) as T;
+    if (t == _i26.ChatbotRequest) {
+      return _i26.ChatbotRequest.fromJson(data) as T;
     }
-    if (t == _i27.Curriculum) {
-      return _i27.Curriculum.fromJson(data) as T;
+    if (t == _i27.Course) {
+      return _i27.Course.fromJson(data) as T;
     }
-    if (t == _i28.CurriculumCohort) {
-      return _i28.CurriculumCohort.fromJson(data) as T;
+    if (t == _i28.CourseDto) {
+      return _i28.CourseDto.fromJson(data) as T;
     }
-    if (t == _i29.CurriculumDetailsDto) {
-      return _i29.CurriculumDetailsDto.fromJson(data) as T;
+    if (t == _i29.CourseItemDto) {
+      return _i29.CourseItemDto.fromJson(data) as T;
     }
-    if (t == _i30.CurriculumDraftInput) {
-      return _i30.CurriculumDraftInput.fromJson(data) as T;
+    if (t == _i30.CourseSection) {
+      return _i30.CourseSection.fromJson(data) as T;
     }
-    if (t == _i31.CurriculumDto) {
-      return _i31.CurriculumDto.fromJson(data) as T;
+    if (t == _i31.CourseSectionDto) {
+      return _i31.CourseSectionDto.fromJson(data) as T;
     }
-    if (t == _i32.CurriculumGroup) {
-      return _i32.CurriculumGroup.fromJson(data) as T;
+    if (t == _i32.CourseSectionInput) {
+      return _i32.CourseSectionInput.fromJson(data) as T;
     }
-    if (t == _i33.CurriculumItem) {
-      return _i33.CurriculumItem.fromJson(data) as T;
+    if (t == _i33.CourseSectionPageDto) {
+      return _i33.CourseSectionPageDto.fromJson(data) as T;
     }
-    if (t == _i34.CurriculumItemDetailDto) {
-      return _i34.CurriculumItemDetailDto.fromJson(data) as T;
+    if (t == _i34.CurrentUserDto) {
+      return _i34.CurrentUserDto.fromJson(data) as T;
     }
-    if (t == _i35.CurriculumVersion) {
-      return _i35.CurriculumVersion.fromJson(data) as T;
+    if (t == _i35.Curriculum) {
+      return _i35.Curriculum.fromJson(data) as T;
     }
-    if (t == _i36.CurriculumVersionDto) {
-      return _i36.CurriculumVersionDto.fromJson(data) as T;
+    if (t == _i36.CurriculumCohort) {
+      return _i36.CurriculumCohort.fromJson(data) as T;
     }
-    if (t == _i37.Enrollment) {
-      return _i37.Enrollment.fromJson(data) as T;
+    if (t == _i37.CurriculumDetailsDto) {
+      return _i37.CurriculumDetailsDto.fromJson(data) as T;
     }
-    if (t == _i38.Greeting) {
-      return _i38.Greeting.fromJson(data) as T;
+    if (t == _i38.CurriculumDraftInput) {
+      return _i38.CurriculumDraftInput.fromJson(data) as T;
     }
-    if (t == _i39.Lecturer) {
-      return _i39.Lecturer.fromJson(data) as T;
+    if (t == _i39.CurriculumDto) {
+      return _i39.CurriculumDto.fromJson(data) as T;
     }
-    if (t == _i40.LecturerStatus) {
-      return _i40.LecturerStatus.fromJson(data) as T;
+    if (t == _i40.CurriculumGroup) {
+      return _i40.CurriculumGroup.fromJson(data) as T;
     }
-    if (t == _i41.Prerequisite) {
-      return _i41.Prerequisite.fromJson(data) as T;
+    if (t == _i41.CurriculumItem) {
+      return _i41.CurriculumItem.fromJson(data) as T;
     }
-    if (t == _i42.RegistrationOrigin) {
-      return _i42.RegistrationOrigin.fromJson(data) as T;
+    if (t == _i42.CurriculumItemDetailDto) {
+      return _i42.CurriculumItemDetailDto.fromJson(data) as T;
     }
-    if (t == _i43.Student) {
-      return _i43.Student.fromJson(data) as T;
+    if (t == _i43.CurriculumVersion) {
+      return _i43.CurriculumVersion.fromJson(data) as T;
     }
-    if (t == _i44.StudentCurriculumAssignmentDto) {
-      return _i44.StudentCurriculumAssignmentDto.fromJson(data) as T;
+    if (t == _i44.CurriculumVersionDto) {
+      return _i44.CurriculumVersionDto.fromJson(data) as T;
     }
-    if (t == _i45.UserAccount) {
-      return _i45.UserAccount.fromJson(data) as T;
+    if (t == _i45.Enrollment) {
+      return _i45.Enrollment.fromJson(data) as T;
+    }
+    if (t == _i46.EnrollmentSource) {
+      return _i46.EnrollmentSource.fromJson(data) as T;
+    }
+    if (t == _i47.Greeting) {
+      return _i47.Greeting.fromJson(data) as T;
+    }
+    if (t == _i48.Lecturer) {
+      return _i48.Lecturer.fromJson(data) as T;
+    }
+    if (t == _i49.LecturerStatus) {
+      return _i49.LecturerStatus.fromJson(data) as T;
+    }
+    if (t == _i50.Prerequisite) {
+      return _i50.Prerequisite.fromJson(data) as T;
+    }
+    if (t == _i51.RegistrationOrigin) {
+      return _i51.RegistrationOrigin.fromJson(data) as T;
+    }
+    if (t == _i52.Student) {
+      return _i52.Student.fromJson(data) as T;
+    }
+    if (t == _i53.StudentCurriculumAssignmentDto) {
+      return _i53.StudentCurriculumAssignmentDto.fromJson(data) as T;
+    }
+    if (t == _i54.TimetableSlot) {
+      return _i54.TimetableSlot.fromJson(data) as T;
+    }
+    if (t == _i55.TimetableSlotDto) {
+      return _i55.TimetableSlotDto.fromJson(data) as T;
+    }
+    if (t == _i56.TimetableSlotInput) {
+      return _i56.TimetableSlotInput.fromJson(data) as T;
+    }
+    if (t == _i57.UserAccount) {
+      return _i57.UserAccount.fromJson(data) as T;
     }
     if (t == _i1.getType<_i5.AcademicCourseProgressDto?>()) {
       return (data != null
@@ -2083,138 +2326,185 @@ class Protocol extends _i1.SerializationManagerServer {
     if (t == _i1.getType<_i7.AcademicTerm?>()) {
       return (data != null ? _i7.AcademicTerm.fromJson(data) : null) as T;
     }
-    if (t == _i1.getType<_i8.AccountRole?>()) {
-      return (data != null ? _i8.AccountRole.fromJson(data) : null) as T;
+    if (t == _i1.getType<_i8.AcademicTermInput?>()) {
+      return (data != null ? _i8.AcademicTermInput.fromJson(data) : null) as T;
     }
-    if (t == _i1.getType<_i9.AccountStatus?>()) {
-      return (data != null ? _i9.AccountStatus.fromJson(data) : null) as T;
+    if (t == _i1.getType<_i9.AccountRole?>()) {
+      return (data != null ? _i9.AccountRole.fromJson(data) : null) as T;
     }
-    if (t == _i1.getType<_i10.AdminCurriculumDto?>()) {
-      return (data != null ? _i10.AdminCurriculumDto.fromJson(data) : null)
+    if (t == _i1.getType<_i10.AccountStatus?>()) {
+      return (data != null ? _i10.AccountStatus.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i11.AdminCurriculumDto?>()) {
+      return (data != null ? _i11.AdminCurriculumDto.fromJson(data) : null)
           as T;
     }
-    if (t == _i1.getType<_i11.AdminCurriculumGroupDto?>()) {
-      return (data != null ? _i11.AdminCurriculumGroupDto.fromJson(data) : null)
+    if (t == _i1.getType<_i12.AdminCurriculumGroupDto?>()) {
+      return (data != null ? _i12.AdminCurriculumGroupDto.fromJson(data) : null)
           as T;
     }
-    if (t == _i1.getType<_i12.AdminCurriculumItemDto?>()) {
-      return (data != null ? _i12.AdminCurriculumItemDto.fromJson(data) : null)
+    if (t == _i1.getType<_i13.AdminCurriculumItemDto?>()) {
+      return (data != null ? _i13.AdminCurriculumItemDto.fromJson(data) : null)
           as T;
     }
-    if (t == _i1.getType<_i13.AdminCurriculumVersionDetailDto?>()) {
+    if (t == _i1.getType<_i14.AdminCurriculumVersionDetailDto?>()) {
       return (data != null
-              ? _i13.AdminCurriculumVersionDetailDto.fromJson(data)
+              ? _i14.AdminCurriculumVersionDetailDto.fromJson(data)
               : null)
           as T;
     }
-    if (t == _i1.getType<_i14.AdminCurriculumVersionSummaryDto?>()) {
+    if (t == _i1.getType<_i15.AdminCurriculumVersionSummaryDto?>()) {
       return (data != null
-              ? _i14.AdminCurriculumVersionSummaryDto.fromJson(data)
+              ? _i15.AdminCurriculumVersionSummaryDto.fromJson(data)
               : null)
           as T;
     }
-    if (t == _i1.getType<_i15.AppException?>()) {
-      return (data != null ? _i15.AppException.fromJson(data) : null) as T;
+    if (t == _i1.getType<_i16.AppException?>()) {
+      return (data != null ? _i16.AppException.fromJson(data) : null) as T;
     }
-    if (t == _i1.getType<_i16.AuditLog?>()) {
-      return (data != null ? _i16.AuditLog.fromJson(data) : null) as T;
+    if (t == _i1.getType<_i17.AuditLog?>()) {
+      return (data != null ? _i17.AuditLog.fromJson(data) : null) as T;
     }
-    if (t == _i1.getType<_i17.ChatbotConversation?>()) {
-      return (data != null ? _i17.ChatbotConversation.fromJson(data) : null)
+    if (t == _i1.getType<_i18.AutoAssignmentRequest?>()) {
+      return (data != null ? _i18.AutoAssignmentRequest.fromJson(data) : null)
           as T;
     }
-    if (t == _i1.getType<_i18.ChatbotMessage?>()) {
-      return (data != null ? _i18.ChatbotMessage.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i19.ChatbotMessageRole?>()) {
-      return (data != null ? _i19.ChatbotMessageRole.fromJson(data) : null)
+    if (t == _i1.getType<_i19.AutoAssignmentResult?>()) {
+      return (data != null ? _i19.AutoAssignmentResult.fromJson(data) : null)
           as T;
     }
-    if (t == _i1.getType<_i20.ChatbotReplyDto?>()) {
-      return (data != null ? _i20.ChatbotReplyDto.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i21.ChatbotRequest?>()) {
-      return (data != null ? _i21.ChatbotRequest.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i22.Course?>()) {
-      return (data != null ? _i22.Course.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i23.CourseDto?>()) {
-      return (data != null ? _i23.CourseDto.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i24.CourseItemDto?>()) {
-      return (data != null ? _i24.CourseItemDto.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i25.CourseSection?>()) {
-      return (data != null ? _i25.CourseSection.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i26.CurrentUserDto?>()) {
-      return (data != null ? _i26.CurrentUserDto.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i27.Curriculum?>()) {
-      return (data != null ? _i27.Curriculum.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i28.CurriculumCohort?>()) {
-      return (data != null ? _i28.CurriculumCohort.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i29.CurriculumDetailsDto?>()) {
-      return (data != null ? _i29.CurriculumDetailsDto.fromJson(data) : null)
-          as T;
-    }
-    if (t == _i1.getType<_i30.CurriculumDraftInput?>()) {
-      return (data != null ? _i30.CurriculumDraftInput.fromJson(data) : null)
-          as T;
-    }
-    if (t == _i1.getType<_i31.CurriculumDto?>()) {
-      return (data != null ? _i31.CurriculumDto.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i32.CurriculumGroup?>()) {
-      return (data != null ? _i32.CurriculumGroup.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i33.CurriculumItem?>()) {
-      return (data != null ? _i33.CurriculumItem.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i34.CurriculumItemDetailDto?>()) {
-      return (data != null ? _i34.CurriculumItemDetailDto.fromJson(data) : null)
-          as T;
-    }
-    if (t == _i1.getType<_i35.CurriculumVersion?>()) {
-      return (data != null ? _i35.CurriculumVersion.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i36.CurriculumVersionDto?>()) {
-      return (data != null ? _i36.CurriculumVersionDto.fromJson(data) : null)
-          as T;
-    }
-    if (t == _i1.getType<_i37.Enrollment?>()) {
-      return (data != null ? _i37.Enrollment.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i38.Greeting?>()) {
-      return (data != null ? _i38.Greeting.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i39.Lecturer?>()) {
-      return (data != null ? _i39.Lecturer.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i40.LecturerStatus?>()) {
-      return (data != null ? _i40.LecturerStatus.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i41.Prerequisite?>()) {
-      return (data != null ? _i41.Prerequisite.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i42.RegistrationOrigin?>()) {
-      return (data != null ? _i42.RegistrationOrigin.fromJson(data) : null)
-          as T;
-    }
-    if (t == _i1.getType<_i43.Student?>()) {
-      return (data != null ? _i43.Student.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i44.StudentCurriculumAssignmentDto?>()) {
+    if (t == _i1.getType<_i20.AutoAssignmentSectionResult?>()) {
       return (data != null
-              ? _i44.StudentCurriculumAssignmentDto.fromJson(data)
+              ? _i20.AutoAssignmentSectionResult.fromJson(data)
               : null)
           as T;
     }
-    if (t == _i1.getType<_i45.UserAccount?>()) {
-      return (data != null ? _i45.UserAccount.fromJson(data) : null) as T;
+    if (t == _i1.getType<_i21.AutoAssignmentStudentResult?>()) {
+      return (data != null
+              ? _i21.AutoAssignmentStudentResult.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _i1.getType<_i22.ChatbotConversation?>()) {
+      return (data != null ? _i22.ChatbotConversation.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i23.ChatbotMessage?>()) {
+      return (data != null ? _i23.ChatbotMessage.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i24.ChatbotMessageRole?>()) {
+      return (data != null ? _i24.ChatbotMessageRole.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i25.ChatbotReplyDto?>()) {
+      return (data != null ? _i25.ChatbotReplyDto.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i26.ChatbotRequest?>()) {
+      return (data != null ? _i26.ChatbotRequest.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i27.Course?>()) {
+      return (data != null ? _i27.Course.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i28.CourseDto?>()) {
+      return (data != null ? _i28.CourseDto.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i29.CourseItemDto?>()) {
+      return (data != null ? _i29.CourseItemDto.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i30.CourseSection?>()) {
+      return (data != null ? _i30.CourseSection.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i31.CourseSectionDto?>()) {
+      return (data != null ? _i31.CourseSectionDto.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i32.CourseSectionInput?>()) {
+      return (data != null ? _i32.CourseSectionInput.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i33.CourseSectionPageDto?>()) {
+      return (data != null ? _i33.CourseSectionPageDto.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i34.CurrentUserDto?>()) {
+      return (data != null ? _i34.CurrentUserDto.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i35.Curriculum?>()) {
+      return (data != null ? _i35.Curriculum.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i36.CurriculumCohort?>()) {
+      return (data != null ? _i36.CurriculumCohort.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i37.CurriculumDetailsDto?>()) {
+      return (data != null ? _i37.CurriculumDetailsDto.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i38.CurriculumDraftInput?>()) {
+      return (data != null ? _i38.CurriculumDraftInput.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i39.CurriculumDto?>()) {
+      return (data != null ? _i39.CurriculumDto.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i40.CurriculumGroup?>()) {
+      return (data != null ? _i40.CurriculumGroup.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i41.CurriculumItem?>()) {
+      return (data != null ? _i41.CurriculumItem.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i42.CurriculumItemDetailDto?>()) {
+      return (data != null ? _i42.CurriculumItemDetailDto.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i43.CurriculumVersion?>()) {
+      return (data != null ? _i43.CurriculumVersion.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i44.CurriculumVersionDto?>()) {
+      return (data != null ? _i44.CurriculumVersionDto.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i45.Enrollment?>()) {
+      return (data != null ? _i45.Enrollment.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i46.EnrollmentSource?>()) {
+      return (data != null ? _i46.EnrollmentSource.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i47.Greeting?>()) {
+      return (data != null ? _i47.Greeting.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i48.Lecturer?>()) {
+      return (data != null ? _i48.Lecturer.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i49.LecturerStatus?>()) {
+      return (data != null ? _i49.LecturerStatus.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i50.Prerequisite?>()) {
+      return (data != null ? _i50.Prerequisite.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i51.RegistrationOrigin?>()) {
+      return (data != null ? _i51.RegistrationOrigin.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i52.Student?>()) {
+      return (data != null ? _i52.Student.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i53.StudentCurriculumAssignmentDto?>()) {
+      return (data != null
+              ? _i53.StudentCurriculumAssignmentDto.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _i1.getType<_i54.TimetableSlot?>()) {
+      return (data != null ? _i54.TimetableSlot.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i55.TimetableSlotDto?>()) {
+      return (data != null ? _i55.TimetableSlotDto.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i56.TimetableSlotInput?>()) {
+      return (data != null ? _i56.TimetableSlotInput.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i57.UserAccount?>()) {
+      return (data != null ? _i57.UserAccount.fromJson(data) : null) as T;
     }
     if (t == List<_i5.AcademicCourseProgressDto>) {
       return (data as List)
@@ -2222,37 +2512,82 @@ class Protocol extends _i1.SerializationManagerServer {
               .toList()
           as T;
     }
-    if (t == List<_i14.AdminCurriculumVersionSummaryDto>) {
+    if (t == List<_i15.AdminCurriculumVersionSummaryDto>) {
       return (data as List)
-              .map((e) => deserialize<_i14.AdminCurriculumVersionSummaryDto>(e))
+              .map((e) => deserialize<_i15.AdminCurriculumVersionSummaryDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i11.AdminCurriculumGroupDto>) {
+    if (t == List<_i12.AdminCurriculumGroupDto>) {
       return (data as List)
-              .map((e) => deserialize<_i11.AdminCurriculumGroupDto>(e))
+              .map((e) => deserialize<_i12.AdminCurriculumGroupDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i12.AdminCurriculumItemDto>) {
+    if (t == List<_i13.AdminCurriculumItemDto>) {
       return (data as List)
-              .map((e) => deserialize<_i12.AdminCurriculumItemDto>(e))
+              .map((e) => deserialize<_i13.AdminCurriculumItemDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i34.CurriculumItemDetailDto>) {
+    if (t == List<int>) {
+      return (data as List).map((e) => deserialize<int>(e)).toList() as T;
+    }
+    if (t == List<_i20.AutoAssignmentSectionResult>) {
       return (data as List)
-              .map((e) => deserialize<_i34.CurriculumItemDetailDto>(e))
+              .map((e) => deserialize<_i20.AutoAssignmentSectionResult>(e))
               .toList()
           as T;
     }
-    if (t == List<_i46.CourseDto>) {
-      return (data as List).map((e) => deserialize<_i46.CourseDto>(e)).toList()
+    if (t == List<_i21.AutoAssignmentStudentResult>) {
+      return (data as List)
+              .map((e) => deserialize<_i21.AutoAssignmentStudentResult>(e))
+              .toList()
           as T;
     }
-    if (t == List<_i47.AdminCurriculumDto>) {
+    if (t == List<_i55.TimetableSlotDto>) {
       return (data as List)
-              .map((e) => deserialize<_i47.AdminCurriculumDto>(e))
+              .map((e) => deserialize<_i55.TimetableSlotDto>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i56.TimetableSlotInput>) {
+      return (data as List)
+              .map((e) => deserialize<_i56.TimetableSlotInput>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i31.CourseSectionDto>) {
+      return (data as List)
+              .map((e) => deserialize<_i31.CourseSectionDto>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i42.CurriculumItemDetailDto>) {
+      return (data as List)
+              .map((e) => deserialize<_i42.CurriculumItemDetailDto>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i58.AcademicTerm>) {
+      return (data as List)
+              .map((e) => deserialize<_i58.AcademicTerm>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i59.CourseDto>) {
+      return (data as List).map((e) => deserialize<_i59.CourseDto>(e)).toList()
+          as T;
+    }
+    if (t == List<_i60.CourseSectionDto>) {
+      return (data as List)
+              .map((e) => deserialize<_i60.CourseSectionDto>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i61.AdminCurriculumDto>) {
+      return (data as List)
+              .map((e) => deserialize<_i61.AdminCurriculumDto>(e))
               .toList()
           as T;
     }
@@ -2273,45 +2608,57 @@ class Protocol extends _i1.SerializationManagerServer {
       _i5.AcademicCourseProgressDto => 'AcademicCourseProgressDto',
       _i6.AcademicProgressDto => 'AcademicProgressDto',
       _i7.AcademicTerm => 'AcademicTerm',
-      _i8.AccountRole => 'AccountRole',
-      _i9.AccountStatus => 'AccountStatus',
-      _i10.AdminCurriculumDto => 'AdminCurriculumDto',
-      _i11.AdminCurriculumGroupDto => 'AdminCurriculumGroupDto',
-      _i12.AdminCurriculumItemDto => 'AdminCurriculumItemDto',
-      _i13.AdminCurriculumVersionDetailDto => 'AdminCurriculumVersionDetailDto',
-      _i14.AdminCurriculumVersionSummaryDto =>
+      _i8.AcademicTermInput => 'AcademicTermInput',
+      _i9.AccountRole => 'AccountRole',
+      _i10.AccountStatus => 'AccountStatus',
+      _i11.AdminCurriculumDto => 'AdminCurriculumDto',
+      _i12.AdminCurriculumGroupDto => 'AdminCurriculumGroupDto',
+      _i13.AdminCurriculumItemDto => 'AdminCurriculumItemDto',
+      _i14.AdminCurriculumVersionDetailDto => 'AdminCurriculumVersionDetailDto',
+      _i15.AdminCurriculumVersionSummaryDto =>
         'AdminCurriculumVersionSummaryDto',
-      _i15.AppException => 'AppException',
-      _i16.AuditLog => 'AuditLog',
-      _i17.ChatbotConversation => 'ChatbotConversation',
-      _i18.ChatbotMessage => 'ChatbotMessage',
-      _i19.ChatbotMessageRole => 'ChatbotMessageRole',
-      _i20.ChatbotReplyDto => 'ChatbotReplyDto',
-      _i21.ChatbotRequest => 'ChatbotRequest',
-      _i22.Course => 'Course',
-      _i23.CourseDto => 'CourseDto',
-      _i24.CourseItemDto => 'CourseItemDto',
-      _i25.CourseSection => 'CourseSection',
-      _i26.CurrentUserDto => 'CurrentUserDto',
-      _i27.Curriculum => 'Curriculum',
-      _i28.CurriculumCohort => 'CurriculumCohort',
-      _i29.CurriculumDetailsDto => 'CurriculumDetailsDto',
-      _i30.CurriculumDraftInput => 'CurriculumDraftInput',
-      _i31.CurriculumDto => 'CurriculumDto',
-      _i32.CurriculumGroup => 'CurriculumGroup',
-      _i33.CurriculumItem => 'CurriculumItem',
-      _i34.CurriculumItemDetailDto => 'CurriculumItemDetailDto',
-      _i35.CurriculumVersion => 'CurriculumVersion',
-      _i36.CurriculumVersionDto => 'CurriculumVersionDto',
-      _i37.Enrollment => 'Enrollment',
-      _i38.Greeting => 'Greeting',
-      _i39.Lecturer => 'Lecturer',
-      _i40.LecturerStatus => 'LecturerStatus',
-      _i41.Prerequisite => 'Prerequisite',
-      _i42.RegistrationOrigin => 'RegistrationOrigin',
-      _i43.Student => 'Student',
-      _i44.StudentCurriculumAssignmentDto => 'StudentCurriculumAssignmentDto',
-      _i45.UserAccount => 'UserAccount',
+      _i16.AppException => 'AppException',
+      _i17.AuditLog => 'AuditLog',
+      _i18.AutoAssignmentRequest => 'AutoAssignmentRequest',
+      _i19.AutoAssignmentResult => 'AutoAssignmentResult',
+      _i20.AutoAssignmentSectionResult => 'AutoAssignmentSectionResult',
+      _i21.AutoAssignmentStudentResult => 'AutoAssignmentStudentResult',
+      _i22.ChatbotConversation => 'ChatbotConversation',
+      _i23.ChatbotMessage => 'ChatbotMessage',
+      _i24.ChatbotMessageRole => 'ChatbotMessageRole',
+      _i25.ChatbotReplyDto => 'ChatbotReplyDto',
+      _i26.ChatbotRequest => 'ChatbotRequest',
+      _i27.Course => 'Course',
+      _i28.CourseDto => 'CourseDto',
+      _i29.CourseItemDto => 'CourseItemDto',
+      _i30.CourseSection => 'CourseSection',
+      _i31.CourseSectionDto => 'CourseSectionDto',
+      _i32.CourseSectionInput => 'CourseSectionInput',
+      _i33.CourseSectionPageDto => 'CourseSectionPageDto',
+      _i34.CurrentUserDto => 'CurrentUserDto',
+      _i35.Curriculum => 'Curriculum',
+      _i36.CurriculumCohort => 'CurriculumCohort',
+      _i37.CurriculumDetailsDto => 'CurriculumDetailsDto',
+      _i38.CurriculumDraftInput => 'CurriculumDraftInput',
+      _i39.CurriculumDto => 'CurriculumDto',
+      _i40.CurriculumGroup => 'CurriculumGroup',
+      _i41.CurriculumItem => 'CurriculumItem',
+      _i42.CurriculumItemDetailDto => 'CurriculumItemDetailDto',
+      _i43.CurriculumVersion => 'CurriculumVersion',
+      _i44.CurriculumVersionDto => 'CurriculumVersionDto',
+      _i45.Enrollment => 'Enrollment',
+      _i46.EnrollmentSource => 'EnrollmentSource',
+      _i47.Greeting => 'Greeting',
+      _i48.Lecturer => 'Lecturer',
+      _i49.LecturerStatus => 'LecturerStatus',
+      _i50.Prerequisite => 'Prerequisite',
+      _i51.RegistrationOrigin => 'RegistrationOrigin',
+      _i52.Student => 'Student',
+      _i53.StudentCurriculumAssignmentDto => 'StudentCurriculumAssignmentDto',
+      _i54.TimetableSlot => 'TimetableSlot',
+      _i55.TimetableSlotDto => 'TimetableSlotDto',
+      _i56.TimetableSlotInput => 'TimetableSlotInput',
+      _i57.UserAccount => 'UserAccount',
       _ => null,
     };
   }
@@ -2335,81 +2682,105 @@ class Protocol extends _i1.SerializationManagerServer {
         return 'AcademicProgressDto';
       case _i7.AcademicTerm():
         return 'AcademicTerm';
-      case _i8.AccountRole():
+      case _i8.AcademicTermInput():
+        return 'AcademicTermInput';
+      case _i9.AccountRole():
         return 'AccountRole';
-      case _i9.AccountStatus():
+      case _i10.AccountStatus():
         return 'AccountStatus';
-      case _i10.AdminCurriculumDto():
+      case _i11.AdminCurriculumDto():
         return 'AdminCurriculumDto';
-      case _i11.AdminCurriculumGroupDto():
+      case _i12.AdminCurriculumGroupDto():
         return 'AdminCurriculumGroupDto';
-      case _i12.AdminCurriculumItemDto():
+      case _i13.AdminCurriculumItemDto():
         return 'AdminCurriculumItemDto';
-      case _i13.AdminCurriculumVersionDetailDto():
+      case _i14.AdminCurriculumVersionDetailDto():
         return 'AdminCurriculumVersionDetailDto';
-      case _i14.AdminCurriculumVersionSummaryDto():
+      case _i15.AdminCurriculumVersionSummaryDto():
         return 'AdminCurriculumVersionSummaryDto';
-      case _i15.AppException():
+      case _i16.AppException():
         return 'AppException';
-      case _i16.AuditLog():
+      case _i17.AuditLog():
         return 'AuditLog';
-      case _i17.ChatbotConversation():
+      case _i18.AutoAssignmentRequest():
+        return 'AutoAssignmentRequest';
+      case _i19.AutoAssignmentResult():
+        return 'AutoAssignmentResult';
+      case _i20.AutoAssignmentSectionResult():
+        return 'AutoAssignmentSectionResult';
+      case _i21.AutoAssignmentStudentResult():
+        return 'AutoAssignmentStudentResult';
+      case _i22.ChatbotConversation():
         return 'ChatbotConversation';
-      case _i18.ChatbotMessage():
+      case _i23.ChatbotMessage():
         return 'ChatbotMessage';
-      case _i19.ChatbotMessageRole():
+      case _i24.ChatbotMessageRole():
         return 'ChatbotMessageRole';
-      case _i20.ChatbotReplyDto():
+      case _i25.ChatbotReplyDto():
         return 'ChatbotReplyDto';
-      case _i21.ChatbotRequest():
+      case _i26.ChatbotRequest():
         return 'ChatbotRequest';
-      case _i22.Course():
+      case _i27.Course():
         return 'Course';
-      case _i23.CourseDto():
+      case _i28.CourseDto():
         return 'CourseDto';
-      case _i24.CourseItemDto():
+      case _i29.CourseItemDto():
         return 'CourseItemDto';
-      case _i25.CourseSection():
+      case _i30.CourseSection():
         return 'CourseSection';
-      case _i26.CurrentUserDto():
+      case _i31.CourseSectionDto():
+        return 'CourseSectionDto';
+      case _i32.CourseSectionInput():
+        return 'CourseSectionInput';
+      case _i33.CourseSectionPageDto():
+        return 'CourseSectionPageDto';
+      case _i34.CurrentUserDto():
         return 'CurrentUserDto';
-      case _i27.Curriculum():
+      case _i35.Curriculum():
         return 'Curriculum';
-      case _i28.CurriculumCohort():
+      case _i36.CurriculumCohort():
         return 'CurriculumCohort';
-      case _i29.CurriculumDetailsDto():
+      case _i37.CurriculumDetailsDto():
         return 'CurriculumDetailsDto';
-      case _i30.CurriculumDraftInput():
+      case _i38.CurriculumDraftInput():
         return 'CurriculumDraftInput';
-      case _i31.CurriculumDto():
+      case _i39.CurriculumDto():
         return 'CurriculumDto';
-      case _i32.CurriculumGroup():
+      case _i40.CurriculumGroup():
         return 'CurriculumGroup';
-      case _i33.CurriculumItem():
+      case _i41.CurriculumItem():
         return 'CurriculumItem';
-      case _i34.CurriculumItemDetailDto():
+      case _i42.CurriculumItemDetailDto():
         return 'CurriculumItemDetailDto';
-      case _i35.CurriculumVersion():
+      case _i43.CurriculumVersion():
         return 'CurriculumVersion';
-      case _i36.CurriculumVersionDto():
+      case _i44.CurriculumVersionDto():
         return 'CurriculumVersionDto';
-      case _i37.Enrollment():
+      case _i45.Enrollment():
         return 'Enrollment';
-      case _i38.Greeting():
+      case _i46.EnrollmentSource():
+        return 'EnrollmentSource';
+      case _i47.Greeting():
         return 'Greeting';
-      case _i39.Lecturer():
+      case _i48.Lecturer():
         return 'Lecturer';
-      case _i40.LecturerStatus():
+      case _i49.LecturerStatus():
         return 'LecturerStatus';
-      case _i41.Prerequisite():
+      case _i50.Prerequisite():
         return 'Prerequisite';
-      case _i42.RegistrationOrigin():
+      case _i51.RegistrationOrigin():
         return 'RegistrationOrigin';
-      case _i43.Student():
+      case _i52.Student():
         return 'Student';
-      case _i44.StudentCurriculumAssignmentDto():
+      case _i53.StudentCurriculumAssignmentDto():
         return 'StudentCurriculumAssignmentDto';
-      case _i45.UserAccount():
+      case _i54.TimetableSlot():
+        return 'TimetableSlot';
+      case _i55.TimetableSlotDto():
+        return 'TimetableSlotDto';
+      case _i56.TimetableSlotInput():
+        return 'TimetableSlotInput';
+      case _i57.UserAccount():
         return 'UserAccount';
     }
     className = _i2.Protocol().getClassNameForObject(data);
@@ -2442,119 +2813,155 @@ class Protocol extends _i1.SerializationManagerServer {
     if (dataClassName == 'AcademicTerm') {
       return deserialize<_i7.AcademicTerm>(data['data']);
     }
+    if (dataClassName == 'AcademicTermInput') {
+      return deserialize<_i8.AcademicTermInput>(data['data']);
+    }
     if (dataClassName == 'AccountRole') {
-      return deserialize<_i8.AccountRole>(data['data']);
+      return deserialize<_i9.AccountRole>(data['data']);
     }
     if (dataClassName == 'AccountStatus') {
-      return deserialize<_i9.AccountStatus>(data['data']);
+      return deserialize<_i10.AccountStatus>(data['data']);
     }
     if (dataClassName == 'AdminCurriculumDto') {
-      return deserialize<_i10.AdminCurriculumDto>(data['data']);
+      return deserialize<_i11.AdminCurriculumDto>(data['data']);
     }
     if (dataClassName == 'AdminCurriculumGroupDto') {
-      return deserialize<_i11.AdminCurriculumGroupDto>(data['data']);
+      return deserialize<_i12.AdminCurriculumGroupDto>(data['data']);
     }
     if (dataClassName == 'AdminCurriculumItemDto') {
-      return deserialize<_i12.AdminCurriculumItemDto>(data['data']);
+      return deserialize<_i13.AdminCurriculumItemDto>(data['data']);
     }
     if (dataClassName == 'AdminCurriculumVersionDetailDto') {
-      return deserialize<_i13.AdminCurriculumVersionDetailDto>(data['data']);
+      return deserialize<_i14.AdminCurriculumVersionDetailDto>(data['data']);
     }
     if (dataClassName == 'AdminCurriculumVersionSummaryDto') {
-      return deserialize<_i14.AdminCurriculumVersionSummaryDto>(data['data']);
+      return deserialize<_i15.AdminCurriculumVersionSummaryDto>(data['data']);
     }
     if (dataClassName == 'AppException') {
-      return deserialize<_i15.AppException>(data['data']);
+      return deserialize<_i16.AppException>(data['data']);
     }
     if (dataClassName == 'AuditLog') {
-      return deserialize<_i16.AuditLog>(data['data']);
+      return deserialize<_i17.AuditLog>(data['data']);
+    }
+    if (dataClassName == 'AutoAssignmentRequest') {
+      return deserialize<_i18.AutoAssignmentRequest>(data['data']);
+    }
+    if (dataClassName == 'AutoAssignmentResult') {
+      return deserialize<_i19.AutoAssignmentResult>(data['data']);
+    }
+    if (dataClassName == 'AutoAssignmentSectionResult') {
+      return deserialize<_i20.AutoAssignmentSectionResult>(data['data']);
+    }
+    if (dataClassName == 'AutoAssignmentStudentResult') {
+      return deserialize<_i21.AutoAssignmentStudentResult>(data['data']);
     }
     if (dataClassName == 'ChatbotConversation') {
-      return deserialize<_i17.ChatbotConversation>(data['data']);
+      return deserialize<_i22.ChatbotConversation>(data['data']);
     }
     if (dataClassName == 'ChatbotMessage') {
-      return deserialize<_i18.ChatbotMessage>(data['data']);
+      return deserialize<_i23.ChatbotMessage>(data['data']);
     }
     if (dataClassName == 'ChatbotMessageRole') {
-      return deserialize<_i19.ChatbotMessageRole>(data['data']);
+      return deserialize<_i24.ChatbotMessageRole>(data['data']);
     }
     if (dataClassName == 'ChatbotReplyDto') {
-      return deserialize<_i20.ChatbotReplyDto>(data['data']);
+      return deserialize<_i25.ChatbotReplyDto>(data['data']);
     }
     if (dataClassName == 'ChatbotRequest') {
-      return deserialize<_i21.ChatbotRequest>(data['data']);
+      return deserialize<_i26.ChatbotRequest>(data['data']);
     }
     if (dataClassName == 'Course') {
-      return deserialize<_i22.Course>(data['data']);
+      return deserialize<_i27.Course>(data['data']);
     }
     if (dataClassName == 'CourseDto') {
-      return deserialize<_i23.CourseDto>(data['data']);
+      return deserialize<_i28.CourseDto>(data['data']);
     }
     if (dataClassName == 'CourseItemDto') {
-      return deserialize<_i24.CourseItemDto>(data['data']);
+      return deserialize<_i29.CourseItemDto>(data['data']);
     }
     if (dataClassName == 'CourseSection') {
-      return deserialize<_i25.CourseSection>(data['data']);
+      return deserialize<_i30.CourseSection>(data['data']);
+    }
+    if (dataClassName == 'CourseSectionDto') {
+      return deserialize<_i31.CourseSectionDto>(data['data']);
+    }
+    if (dataClassName == 'CourseSectionInput') {
+      return deserialize<_i32.CourseSectionInput>(data['data']);
+    }
+    if (dataClassName == 'CourseSectionPageDto') {
+      return deserialize<_i33.CourseSectionPageDto>(data['data']);
     }
     if (dataClassName == 'CurrentUserDto') {
-      return deserialize<_i26.CurrentUserDto>(data['data']);
+      return deserialize<_i34.CurrentUserDto>(data['data']);
     }
     if (dataClassName == 'Curriculum') {
-      return deserialize<_i27.Curriculum>(data['data']);
+      return deserialize<_i35.Curriculum>(data['data']);
     }
     if (dataClassName == 'CurriculumCohort') {
-      return deserialize<_i28.CurriculumCohort>(data['data']);
+      return deserialize<_i36.CurriculumCohort>(data['data']);
     }
     if (dataClassName == 'CurriculumDetailsDto') {
-      return deserialize<_i29.CurriculumDetailsDto>(data['data']);
+      return deserialize<_i37.CurriculumDetailsDto>(data['data']);
     }
     if (dataClassName == 'CurriculumDraftInput') {
-      return deserialize<_i30.CurriculumDraftInput>(data['data']);
+      return deserialize<_i38.CurriculumDraftInput>(data['data']);
     }
     if (dataClassName == 'CurriculumDto') {
-      return deserialize<_i31.CurriculumDto>(data['data']);
+      return deserialize<_i39.CurriculumDto>(data['data']);
     }
     if (dataClassName == 'CurriculumGroup') {
-      return deserialize<_i32.CurriculumGroup>(data['data']);
+      return deserialize<_i40.CurriculumGroup>(data['data']);
     }
     if (dataClassName == 'CurriculumItem') {
-      return deserialize<_i33.CurriculumItem>(data['data']);
+      return deserialize<_i41.CurriculumItem>(data['data']);
     }
     if (dataClassName == 'CurriculumItemDetailDto') {
-      return deserialize<_i34.CurriculumItemDetailDto>(data['data']);
+      return deserialize<_i42.CurriculumItemDetailDto>(data['data']);
     }
     if (dataClassName == 'CurriculumVersion') {
-      return deserialize<_i35.CurriculumVersion>(data['data']);
+      return deserialize<_i43.CurriculumVersion>(data['data']);
     }
     if (dataClassName == 'CurriculumVersionDto') {
-      return deserialize<_i36.CurriculumVersionDto>(data['data']);
+      return deserialize<_i44.CurriculumVersionDto>(data['data']);
     }
     if (dataClassName == 'Enrollment') {
-      return deserialize<_i37.Enrollment>(data['data']);
+      return deserialize<_i45.Enrollment>(data['data']);
+    }
+    if (dataClassName == 'EnrollmentSource') {
+      return deserialize<_i46.EnrollmentSource>(data['data']);
     }
     if (dataClassName == 'Greeting') {
-      return deserialize<_i38.Greeting>(data['data']);
+      return deserialize<_i47.Greeting>(data['data']);
     }
     if (dataClassName == 'Lecturer') {
-      return deserialize<_i39.Lecturer>(data['data']);
+      return deserialize<_i48.Lecturer>(data['data']);
     }
     if (dataClassName == 'LecturerStatus') {
-      return deserialize<_i40.LecturerStatus>(data['data']);
+      return deserialize<_i49.LecturerStatus>(data['data']);
     }
     if (dataClassName == 'Prerequisite') {
-      return deserialize<_i41.Prerequisite>(data['data']);
+      return deserialize<_i50.Prerequisite>(data['data']);
     }
     if (dataClassName == 'RegistrationOrigin') {
-      return deserialize<_i42.RegistrationOrigin>(data['data']);
+      return deserialize<_i51.RegistrationOrigin>(data['data']);
     }
     if (dataClassName == 'Student') {
-      return deserialize<_i43.Student>(data['data']);
+      return deserialize<_i52.Student>(data['data']);
     }
     if (dataClassName == 'StudentCurriculumAssignmentDto') {
-      return deserialize<_i44.StudentCurriculumAssignmentDto>(data['data']);
+      return deserialize<_i53.StudentCurriculumAssignmentDto>(data['data']);
+    }
+    if (dataClassName == 'TimetableSlot') {
+      return deserialize<_i54.TimetableSlot>(data['data']);
+    }
+    if (dataClassName == 'TimetableSlotDto') {
+      return deserialize<_i55.TimetableSlotDto>(data['data']);
+    }
+    if (dataClassName == 'TimetableSlotInput') {
+      return deserialize<_i56.TimetableSlotInput>(data['data']);
     }
     if (dataClassName == 'UserAccount') {
-      return deserialize<_i45.UserAccount>(data['data']);
+      return deserialize<_i57.UserAccount>(data['data']);
     }
     if (dataClassName.startsWith('serverpod.')) {
       data['className'] = dataClassName.substring(10);
@@ -2594,38 +3001,40 @@ class Protocol extends _i1.SerializationManagerServer {
     switch (t) {
       case _i7.AcademicTerm:
         return _i7.AcademicTerm.t;
-      case _i16.AuditLog:
-        return _i16.AuditLog.t;
-      case _i17.ChatbotConversation:
-        return _i17.ChatbotConversation.t;
-      case _i18.ChatbotMessage:
-        return _i18.ChatbotMessage.t;
-      case _i21.ChatbotRequest:
-        return _i21.ChatbotRequest.t;
-      case _i22.Course:
-        return _i22.Course.t;
-      case _i25.CourseSection:
-        return _i25.CourseSection.t;
-      case _i27.Curriculum:
-        return _i27.Curriculum.t;
-      case _i28.CurriculumCohort:
-        return _i28.CurriculumCohort.t;
-      case _i32.CurriculumGroup:
-        return _i32.CurriculumGroup.t;
-      case _i33.CurriculumItem:
-        return _i33.CurriculumItem.t;
-      case _i35.CurriculumVersion:
-        return _i35.CurriculumVersion.t;
-      case _i37.Enrollment:
-        return _i37.Enrollment.t;
-      case _i39.Lecturer:
-        return _i39.Lecturer.t;
-      case _i41.Prerequisite:
-        return _i41.Prerequisite.t;
-      case _i43.Student:
-        return _i43.Student.t;
-      case _i45.UserAccount:
-        return _i45.UserAccount.t;
+      case _i17.AuditLog:
+        return _i17.AuditLog.t;
+      case _i22.ChatbotConversation:
+        return _i22.ChatbotConversation.t;
+      case _i23.ChatbotMessage:
+        return _i23.ChatbotMessage.t;
+      case _i26.ChatbotRequest:
+        return _i26.ChatbotRequest.t;
+      case _i27.Course:
+        return _i27.Course.t;
+      case _i30.CourseSection:
+        return _i30.CourseSection.t;
+      case _i35.Curriculum:
+        return _i35.Curriculum.t;
+      case _i36.CurriculumCohort:
+        return _i36.CurriculumCohort.t;
+      case _i40.CurriculumGroup:
+        return _i40.CurriculumGroup.t;
+      case _i41.CurriculumItem:
+        return _i41.CurriculumItem.t;
+      case _i43.CurriculumVersion:
+        return _i43.CurriculumVersion.t;
+      case _i45.Enrollment:
+        return _i45.Enrollment.t;
+      case _i48.Lecturer:
+        return _i48.Lecturer.t;
+      case _i50.Prerequisite:
+        return _i50.Prerequisite.t;
+      case _i52.Student:
+        return _i52.Student.t;
+      case _i54.TimetableSlot:
+        return _i54.TimetableSlot.t;
+      case _i57.UserAccount:
+        return _i57.UserAccount.t;
     }
     return null;
   }

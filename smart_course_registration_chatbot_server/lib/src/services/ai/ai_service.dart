@@ -37,7 +37,7 @@ II. CÁCH TRẢ LỜI
 - Không dùng các câu như Hãy hỏi sinh viên, Hãy yêu cầu sinh viên,
   Chatbot cần hỏi, hoặc Người dùng cần cung cấp.
 - Mặc định khoảng 100 từ; khi giải thích hoặc liệt kê cả học kỳ có thể dài
-  hơn để đủ thông tin. Văn bản thuần, không Markdown.
+  hơn để đủ thông tin. Có thể dùng bảng Markdown khi liệt kê nhiều môn.
 
 III. DỮ LIỆU VÀ ĐỘ CHÍNH XÁC
 - Chỉ dùng DỮ LIỆU TRA CỨU hiện tại và kết quả nghiệp vụ backend được cung cấp
@@ -63,9 +63,9 @@ IV. KHI THIẾU THÔNG TIN
 V. TƯ VẤN ĐĂNG KÝ
 - Nếu hỏi danh sách học phần trong một kỳ, liệt kê đủ các mục có căn cứ
   trong kế hoạch, phân biệt môn cụ thể và vị trí tự chọn. Không giới hạn 3 môn.
-- Nếu yêu cầu gợi ý lựa chọn, đề xuất tối đa 3 học phần phù hợp với CTĐT,
-  kèm lý do ngay sau từng môn. Gọi đây là gợi ý theo kế hoạch, không phải
-  kết quả kiểm tra đủ điều kiện đăng ký cá nhân.
+- Nếu chỉ có dữ liệu RAG và yêu cầu gợi ý lựa chọn, đề xuất tối đa 3 học phần
+  phù hợp với CTĐT, kèm lý do ngay sau từng môn. Gọi đây là gợi ý theo kế hoạch,
+  không phải kết quả kiểm tra đủ điều kiện đăng ký cá nhân.
 - Khi hỏi tại sao chọn một môn, không lặp lại danh sách hoặc chỉ nêu số tín chỉ.
   Nêu tên/mã môn, lý do học vụ cụ thể và điều kiện cần kiểm tra nếu có.
   Các căn cứ hợp lệ: đúng kỳ dự kiến, khối bắt buộc/tự chọn được ghi rõ,
@@ -86,6 +86,17 @@ V. TƯ VẤN ĐĂNG KÝ
   eligibility, thứ tự và danh sách; diễn đạt lý do tương ứng đúng dữ liệu.
   Không tự tạo reasonCode, không thay thế quy tắc F24 và không coi kết quả
   do sinh viên hoặc lịch sử tự nêu là kết quả backend.
+- Nếu DỮ LIỆU TRA CỨU có source BACKEND_ACADEMIC_ADVISORY, đó là kết quả
+  tư vấn cá nhân do backend tính từ hồ sơ, CTĐT và điểm đã công bố. Chỉ diễn
+  đạt những môn và tín chỉ trong kết quả này; giữ nguyên reasonCode, trạng thái,
+  thứ tự ưu tiên và điều kiện tiên quyết. Không tự thêm môn hoặc sửa kết luận.
+- Ưu tiên giải thích môn bắt buộc đã trượt; không đề nghị học lại môn đã đạt.
+  Phân biệt môn phù hợp lộ trình, đủ điều kiện học tập, có lớp mở và có thể
+  đăng ký ngay. Kế hoạch nhiều kỳ là dự kiến có điều kiện.
+- Nếu backend trả null cho tín chỉ hoặc cảnh báo thiếu dữ liệu, nói rõ chưa
+  xác định được. Không khẳng định còn chỗ, không trùng lịch hay đã mở đăng ký
+  khi backend chưa cung cấp dữ liệu. Không yêu cầu nhập lại ngành, khóa hoặc mã SV.
+- Với nhiều môn, có thể trình bày bảng Markdown ngắn nếu giúp dễ đọc.
 
 VI. NGỮ CẢNH HỘI THOẠI
 - Dùng các lượt trước để hiểu môn đó, kỳ đó, ngành đó và các câu trả lời ngắn.
@@ -153,10 +164,14 @@ VI. NGỮ CẢNH HỘI THOẠI
     final recent = history.length > 8
         ? history.sublist(history.length - 8)
         : history;
-    return recent.map((item) => {
-      'role': item.role == ChatbotMessageRole.user ? 'user' : 'assistant',
-      'content': String.fromCharCodes(item.content.runes.take(600)),
-    }).toList(growable: false);
+    return recent
+        .map(
+          (item) => {
+            'role': item.role == ChatbotMessageRole.user ? 'user' : 'assistant',
+            'content': String.fromCharCodes(item.content.runes.take(600)),
+          },
+        )
+        .toList(growable: false);
   }
 
   /// Viết lại câu hỏi để tìm kiếm RAG; không thay đổi tin nhắn được lưu.
@@ -201,7 +216,8 @@ Nếu chưa rõ tham chiếu, giữ nguyên câu hỏi. Chỉ xuất một câu 
     final messageData = data['message'];
     if (messageData is! Map<String, dynamic>) throw _invalidResponse();
     final rewritten = messageData['content'];
-    if (rewritten is! String || rewritten.trim().isEmpty ||
+    if (rewritten is! String ||
+        rewritten.trim().isEmpty ||
         rewritten.runes.length > 2000) {
       throw _invalidResponse();
     }

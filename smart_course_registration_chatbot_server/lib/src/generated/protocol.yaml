@@ -1,5 +1,10 @@
 academic:
   - getMyProgress:
+academicTerm:
+  - createTerm:
+  - updateTerm:
+  - getTerms:
+  - getTermDetails:
 account:
   - me:
   - logoutAll:
@@ -15,6 +20,18 @@ course:
   - deleteCourse:
   - searchCourses:
   - getCourseById:
+courseSection:
+  - createSection:
+  - updateSection:
+  - getSections:
+  - getSectionDetails:
+  - openSection:
+  - closeSection:
+  - cancelSection:
+  - previewAutoAssignment:
+  - confirmAutoAssignment:
+  - getMyTeachingSections:
+  - getAvailableSections:
 curriculumAdmin:
   - listCurriculums:
   - getVersion:

@@ -24,6 +24,9 @@ fields:
   ### Thời điểm đăng ký
   registrationOrigin: RegistrationOrigin
 
+  ### Nguon tao dang ky: phan lop tu dong hoac sinh vien tu dang ky.
+  source: EnrollmentSource, default=selfRegistered
+
   ### Thoi gian dang ky
   registeredAt: DateTime
 

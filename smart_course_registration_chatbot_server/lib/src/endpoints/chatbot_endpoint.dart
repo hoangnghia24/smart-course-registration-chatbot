@@ -4,6 +4,7 @@ import '../generated/protocol.dart';
 import '../security/account_guard.dart';
 import '../services/ai/ai_service.dart';
 import '../services/ai/rag_service.dart';
+import '../services/academic_advisory_service.dart';
 
 typedef ChatbotAnswerGenerator =
     Future<String> Function(
@@ -37,8 +38,41 @@ class ChatbotEndpoint extends Endpoint {
     final program = _resolveRagProgram(curriculum, student?.studentCode);
     final cohort = _resolveRagCohort(student, version);
     final retrievalQuery = await AiService.instance.rewriteRetrievalQuery(
-      question, history,
+      question,
+      history,
     );
+    if (_isPersonalAdvisory(retrievalQuery, history)) {
+      if (student == null) {
+        return 'Chưa tìm thấy hồ sơ sinh viên để lập lộ trình học tập.';
+      }
+      final academic = await AcademicAdvisoryService.getStudentAcademicContext(
+        session,
+        student,
+      );
+      if (academic == null) {
+        return 'Chưa đủ dữ liệu chương trình đào tạo để tư vấn lộ trình cá nhân.';
+      }
+      final target =
+          _requestedSemester(retrievalQuery) ??
+          AcademicAdvisoryService.nextSemester(academic);
+      final termCount = _asksTwoTerms(retrievalQuery) ? 2 : 1;
+      final requestedCredits = _requestedCredits(retrievalQuery);
+      final advisoryData = AcademicAdvisoryService.buildPromptData(
+        academic,
+        retrievalQuery,
+        targetSemester: target,
+        termCount: termCount,
+        requestedCredits: requestedCredits,
+        allowAdvance: RegExp(
+          r'học vượt|hoc vuot|học trước|hoc truoc|tốt nghiệp sớm|tot nghiep som|tín chỉ trống|tin chi trong',
+        ).hasMatch(retrievalQuery.toLowerCase()),
+      );
+      return AiService.instance.generateAnswer(
+        question,
+        advisoryData,
+        history: history,
+      );
+    }
     final context = await RagService.instance().retrieve(
       retrievalQuery,
       defaultProgram: program,
@@ -52,8 +86,71 @@ class ChatbotEndpoint extends Endpoint {
 
     if (_requiresRagClarification(context)) return context;
     return AiService.instance.generateAnswer(
-      question, context, history: history,
+      question,
+      context,
+      history: history,
     );
+  }
+
+  static bool _isPersonalAdvisory(
+    String question,
+    List<ChatbotMessage> history,
+  ) {
+    final q = question.toLowerCase();
+    final personal = RegExp(
+      r'\b(tôi|toi|mình|minh|em|của tôi|cua toi)\b',
+    ).hasMatch(q);
+    final intent = RegExp(
+      r'tín chỉ|tin chi|tiến độ|tien do|đã học|da hoc|còn thiếu|con thieu|'
+      r'trượt|truot|học lại|hoc lai|học vượt|hoc vuot|học trước|hoc truoc|tốt nghiệp sớm|tot nghiep som|'
+      r'nen hoc|nên học|đăng ký môn|dang ky mon|lộ trình|lo trinh|'
+      r'ưu tiên|uu tien|đủ điều kiện|du dieu kien|chưa học|chua hoc|hoàn thành|hoan thanh|môn bắt buộc|mon bat buoc|chưa thể học|chua the hoc|tiên quyết|tien quyet|đợt 1|đợt 2|dot 1|dot 2',
+    ).hasMatch(q);
+    if (personal && intent) return true;
+    if (RegExp(
+          r'kỳ tiếp theo|ky tiep theo|kỳ tới|ky toi|hai học kỳ|hai hoc ky',
+        ).hasMatch(q) &&
+        personal) {
+      return true;
+    }
+    final followUp = RegExp(
+      r'môn đó|mon do|tại sao|tai sao|18 tín chỉ|18 tin chi|chỉ muốn|chi muon|không muốn|khong muon|hai kỳ|2 kỳ',
+    ).hasMatch(q);
+    if (!followUp) return false;
+    return history
+        .where((m) => m.role == ChatbotMessageRole.user)
+        .toList()
+        .reversed
+        .take(2)
+        .any((m) => _isPersonalAdvisory(m.content, const []));
+  }
+
+  static int? _requestedSemester(String question) {
+    final match = RegExp(
+      r'(?:học kỳ|hoc ky|kỳ|ky)\s*(\d{1,2})',
+      caseSensitive: false,
+    ).firstMatch(question);
+    final value = int.tryParse(match?.group(1) ?? '');
+    return value != null && value >= 1 && value <= 12 ? value : null;
+  }
+
+  static bool _asksTwoTerms(String question) => RegExp(
+    r'(?:hai|2)\s*(?:học\s*)?kỳ',
+    caseSensitive: false,
+  ).hasMatch(question);
+
+  static double? _requestedCredits(String question) {
+    if (!RegExp(
+      r'chỉ muốn|chi muon|muốn học|muon hoc|đăng ký|dang ky|tối đa|toi da',
+      caseSensitive: false,
+    ).hasMatch(question)) {
+      return null;
+    }
+    final match = RegExp(
+      r'(\d{1,2})\s*(?:tín chỉ|tin chi)',
+      caseSensitive: false,
+    ).firstMatch(question);
+    return double.tryParse(match?.group(1) ?? '');
   }
 
   static bool _requiresRagClarification(String context) =>
@@ -170,7 +267,11 @@ class ChatbotEndpoint extends Endpoint {
 
     final studentId = await AccountGuard.requireStudentId(session);
     final existing = await _findExistingReply(
-      session, studentId, requestId, question, conversationId,
+      session,
+      studentId,
+      requestId,
+      question,
+      conversationId,
     );
     if (existing != null) return existing;
 
@@ -270,7 +371,11 @@ class ChatbotEndpoint extends Endpoint {
       if (e.code == '23505' &&
           e.constraintName == 'chatbot_request_student_request_idx') {
         final existing = await _findExistingReply(
-          session, studentId, requestId, question, conversationId,
+          session,
+          studentId,
+          requestId,
+          question,
+          conversationId,
         );
         if (existing != null) return existing;
       }
@@ -301,8 +406,8 @@ class ChatbotEndpoint extends Endpoint {
   ) async {
     final request = await ChatbotRequest.db.findFirstRow(
       session,
-      where: (t) => t.studentId.equals(studentId) &
-          t.clientRequestId.equals(requestId),
+      where: (t) =>
+          t.studentId.equals(studentId) & t.clientRequestId.equals(requestId),
     );
     if (request == null) return null;
     if (request.question != question ||

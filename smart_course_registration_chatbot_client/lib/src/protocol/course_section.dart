@@ -23,9 +23,11 @@ abstract class CourseSection implements _i1.SerializableModel {
     required this.sectionCode,
     required this.capacity,
     this.minimumEnrollment,
+    int? reservedSeats,
     required this.status,
     required this.createdAt,
-  });
+    this.updatedAt,
+  }) : reservedSeats = reservedSeats ?? 0;
 
   factory CourseSection({
     int? id,
@@ -36,8 +38,10 @@ abstract class CourseSection implements _i1.SerializableModel {
     required String sectionCode,
     required int capacity,
     int? minimumEnrollment,
+    int? reservedSeats,
     required String status,
     required DateTime createdAt,
+    DateTime? updatedAt,
   }) = _CourseSectionImpl;
 
   factory CourseSection.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -50,10 +54,14 @@ abstract class CourseSection implements _i1.SerializableModel {
       sectionCode: jsonSerialization['sectionCode'] as String,
       capacity: jsonSerialization['capacity'] as int,
       minimumEnrollment: jsonSerialization['minimumEnrollment'] as int?,
+      reservedSeats: jsonSerialization['reservedSeats'] as int?,
       status: jsonSerialization['status'] as String,
       createdAt: _i1.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
       ),
+      updatedAt: jsonSerialization['updatedAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(jsonSerialization['updatedAt']),
     );
   }
 
@@ -83,12 +91,19 @@ abstract class CourseSection implements _i1.SerializableModel {
   /// Si so toi thieu de mo lop
   int? minimumEnrollment;
 
+  /// Cho giu lai cho dang ky bo sung. Phan lop tu dong chi dung
+  /// capacity - reservedSeats.
+  int reservedSeats;
+
   /// Trang thai lop hoc phan
-  /// DRAFT, OPEN, CLOSED, CANCELLED, COMPLETED
+  /// DRAFT, OPEN, CLOSED, IN_PROGRESS, COMPLETED, CANCELLED
   String status;
 
   /// Thoi gian tao lop
   DateTime createdAt;
+
+  /// Thoi gian cap nhat gan nhat
+  DateTime? updatedAt;
 
   /// Returns a shallow copy of this [CourseSection]
   /// with some or all fields replaced by the given arguments.
@@ -102,8 +117,10 @@ abstract class CourseSection implements _i1.SerializableModel {
     String? sectionCode,
     int? capacity,
     int? minimumEnrollment,
+    int? reservedSeats,
     String? status,
     DateTime? createdAt,
+    DateTime? updatedAt,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -117,8 +134,10 @@ abstract class CourseSection implements _i1.SerializableModel {
       'sectionCode': sectionCode,
       'capacity': capacity,
       if (minimumEnrollment != null) 'minimumEnrollment': minimumEnrollment,
+      'reservedSeats': reservedSeats,
       'status': status,
       'createdAt': createdAt.toJson(),
+      if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
     };
   }
 
@@ -140,8 +159,10 @@ class _CourseSectionImpl extends CourseSection {
     required String sectionCode,
     required int capacity,
     int? minimumEnrollment,
+    int? reservedSeats,
     required String status,
     required DateTime createdAt,
+    DateTime? updatedAt,
   }) : super._(
          id: id,
          courseId: courseId,
@@ -151,8 +172,10 @@ class _CourseSectionImpl extends CourseSection {
          sectionCode: sectionCode,
          capacity: capacity,
          minimumEnrollment: minimumEnrollment,
+         reservedSeats: reservedSeats,
          status: status,
          createdAt: createdAt,
+         updatedAt: updatedAt,
        );
 
   /// Returns a shallow copy of this [CourseSection]
@@ -168,8 +191,10 @@ class _CourseSectionImpl extends CourseSection {
     String? sectionCode,
     int? capacity,
     Object? minimumEnrollment = _Undefined,
+    int? reservedSeats,
     String? status,
     DateTime? createdAt,
+    Object? updatedAt = _Undefined,
   }) {
     return CourseSection(
       id: id is int? ? id : this.id,
@@ -182,8 +207,10 @@ class _CourseSectionImpl extends CourseSection {
       minimumEnrollment: minimumEnrollment is int?
           ? minimumEnrollment
           : this.minimumEnrollment,
+      reservedSeats: reservedSeats ?? this.reservedSeats,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt is DateTime? ? updatedAt : this.updatedAt,
     );
   }
 }
