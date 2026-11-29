@@ -1,12 +1,34 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 import '../core/theme/app_theme.dart';
 import '../data/mock/mock_auth.dart';
+import '../features/academic_progress/academic_progress_repository_scope.dart';
+import '../features/academic_progress/data/academic_progress_repository.dart';
 import '../features/admin/admin_dashboard.dart';
+import '../features/admin/course_management/data/course_management_repository.dart';
+import '../features/admin/course_management/data/course_management_repository_scope.dart';
+import '../features/admin/course_management/domain/admin_course.dart';
+import '../features/admin/curriculum_management/data/curriculum_management_repository.dart';
+import '../features/admin/curriculum_management/data/curriculum_management_repository_scope.dart';
+import '../features/admin/curriculum_management/domain/managed_curriculum.dart';
 import '../features/auth/data/f01_auth_gateway.dart';
 import '../features/auth/f01_auth_controller.dart';
+import '../features/auth/f01_auth_scope.dart';
 import '../features/auth/login_demo_screen.dart';
+import '../features/chat/chatbot_repository_scope.dart';
+import '../features/chat/chatbot_session_scope.dart';
+import '../features/chat/data/chatbot_repository.dart';
+import '../features/chat/domain/chatbot_response.dart';
+import '../features/course_lookup/course_lookup_repository_scope.dart';
+import '../features/course_lookup/data/course_lookup_repository.dart';
+import '../features/curriculum_lookup/curriculum_lookup_repository_scope.dart';
+import '../features/curriculum_lookup/data/curriculum_lookup_repository.dart';
 import '../features/lecturer/lecturer_dashboard.dart';
+import '../features/recommendation/data/recommendation_repository.dart';
+import '../features/recommendation/recommendation_repository_scope.dart';
 import '../features/student/student_dashboard.dart';
 
 /// Ứng dụng thống nhất, giữ nguyên 3 Dashboard và điều hướng đã có.
@@ -22,23 +44,243 @@ class SmartCourseApp extends StatefulWidget {
   State<SmartCourseApp> createState() => _SmartCourseAppState();
 }
 
-class _SmartCourseAppState extends State<SmartCourseApp> {
+class _SmartCourseAppState extends State<SmartCourseApp>
+    with WidgetsBindingObserver {
   DemoAuthController? _demoController;
   F01AuthController? _realController;
+  int _authSessionEpoch = 0;
+  String? _lastPrincipalKey;
+  String _activeNavigationKey = 'guest';
+  GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+  CourseLookupRepository? _rawCourseLookupRepo;
+  CourseLookupRepository? _wrappedCourseLookupRepo;
+  CurriculumLookupRepository? _rawCurriculumLookupRepo;
+  CurriculumLookupRepository? _wrappedCurriculumLookupRepo;
+  AcademicProgressRepository? _rawAcademicProgressRepo;
+  AcademicProgressRepository? _wrappedAcademicProgressRepo;
+  CourseManagementRepository? _rawCourseManagementRepo;
+  CourseManagementRepository? _wrappedCourseManagementRepo;
+  CurriculumManagementRepository? _rawCurriculumManagementRepo;
+  CurriculumManagementRepository? _wrappedCurriculumManagementRepo;
+  RecommendationRepository? _rawRecommendationRepo;
+  RecommendationRepository? _wrappedRecommendationRepo;
+  ChatbotRepository? _rawChatbotRepo;
+  ChatbotRepository? _wrappedChatbotRepo;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.f01Gateway == null) {
-      _demoController = DemoAuthController();
+      _demoController = DemoAuthController()..addListener(_onAuthStateChanged);
     } else {
-      _realController = F01AuthController(widget.f01Gateway!);
+      _realController = F01AuthController(widget.f01Gateway!)
+        ..addListener(_onAuthStateChanged);
       _realController!.restoreSession();
     }
+    _syncSessionState();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      final controller = _realController;
+      if (controller != null) {
+        unawaited(controller.revalidateSession());
+      }
+    }
+  }
+
+  void _onAuthStateChanged() {
+    _syncSessionState();
+  }
+
+  String? _currentPrincipalKey() {
+    if (_realController != null) {
+      final user = _realController!.user;
+      if (user == null) return null;
+      return 'real-${user.accountId}-${user.role.name}';
+    }
+    final demoUser = _demoController?.currentUser;
+    if (demoUser == null) return null;
+    return 'demo-${demoUser.username}-${demoUser.role.name}';
+  }
+
+  void _syncSessionState() {
+    final principalKey = _currentPrincipalKey();
+    if (principalKey != null && principalKey != _lastPrincipalKey) {
+      _authSessionEpoch += 1;
+    }
+    _lastPrincipalKey = principalKey;
+
+    final nextNavKey = principalKey == null
+        ? 'guest-$_authSessionEpoch'
+        : '$principalKey-$_authSessionEpoch';
+    if (nextNavKey != _activeNavigationKey) {
+      _activeNavigationKey = nextNavKey;
+      // Tạo NavigatorState mới khi đăng nhập, đăng xuất, hết phiên hoặc đổi
+      // tài khoản/vai trò để đóng toàn bộ route con của phiên cũ và xóa lịch sử Back.
+      _navigatorKey = GlobalKey<NavigatorState>();
+    }
+  }
+
+  String? _currentChatbotSessionKey() {
+    if (_realController != null) {
+      final user = _realController!.user;
+      if (user == null) return null;
+      return 'real-${user.accountId}-$_authSessionEpoch';
+    }
+    final demoUser = _demoController?.currentUser;
+    if (demoUser == null) return null;
+    return 'demo-${demoUser.username}-$_authSessionEpoch';
+  }
+
+  F01Role? _currentEffectiveRole() {
+    if (_realController != null) {
+      return _realController!.user?.role;
+    }
+    final demoRole = _demoController?.currentUser?.role;
+    if (demoRole == null) return null;
+    return switch (demoRole) {
+      DemoRole.student => F01Role.student,
+      DemoRole.lecturer => F01Role.lecturer,
+      DemoRole.admin => F01Role.admin,
+    };
+  }
+
+  Widget _wrapWithAuthObservingScopes(BuildContext context, Widget child) {
+    final auth = _realController;
+    if (auth == null) {
+      return child;
+    }
+
+    var current = child;
+
+    final outerChatbot = ChatbotRepositoryScope.maybeOf(context);
+    if (outerChatbot != null) {
+      if (!identical(_rawChatbotRepo, outerChatbot)) {
+        _rawChatbotRepo = outerChatbot;
+        _wrappedChatbotRepo = _AuthObservingChatbotRepository(
+          outerChatbot,
+          auth,
+        );
+      }
+      current = ChatbotRepositoryScope(
+        repository: _wrappedChatbotRepo!,
+        child: current,
+      );
+    }
+
+    final outerRecommendation = RecommendationRepositoryScope.maybeOf(context);
+    if (outerRecommendation != null) {
+      if (!identical(_rawRecommendationRepo, outerRecommendation)) {
+        _rawRecommendationRepo = outerRecommendation;
+        _wrappedRecommendationRepo = _AuthObservingRecommendationRepository(
+          outerRecommendation,
+          auth,
+        );
+      }
+      current = RecommendationRepositoryScope(
+        repository: _wrappedRecommendationRepo!,
+        child: current,
+      );
+    }
+
+    final outerCourseManagement = CourseManagementRepositoryScope.maybeOf(
+      context,
+    );
+    if (outerCourseManagement != null) {
+      if (!identical(_rawCourseManagementRepo, outerCourseManagement)) {
+        _rawCourseManagementRepo = outerCourseManagement;
+        _wrappedCourseManagementRepo = _AuthObservingCourseManagementRepository(
+          outerCourseManagement,
+          auth,
+        );
+      }
+      current = CourseManagementRepositoryScope(
+        repository: _wrappedCourseManagementRepo!,
+        child: current,
+      );
+    }
+
+    final outerCurriculumManagement =
+        CurriculumManagementRepositoryScope.maybeOf(context);
+    if (outerCurriculumManagement != null) {
+      if (!identical(_rawCurriculumManagementRepo, outerCurriculumManagement)) {
+        _rawCurriculumManagementRepo = outerCurriculumManagement;
+        _wrappedCurriculumManagementRepo =
+            _AuthObservingCurriculumManagementRepository(
+              outerCurriculumManagement,
+              auth,
+            );
+      }
+      current = CurriculumManagementRepositoryScope(
+        repository: _wrappedCurriculumManagementRepo!,
+        child: current,
+      );
+    }
+
+    final outerAcademicProgress = AcademicProgressRepositoryScope.maybeOf(
+      context,
+    );
+    if (outerAcademicProgress != null) {
+      if (!identical(_rawAcademicProgressRepo, outerAcademicProgress)) {
+        _rawAcademicProgressRepo = outerAcademicProgress;
+        _wrappedAcademicProgressRepo = _AuthObservingAcademicProgressRepository(
+          outerAcademicProgress,
+          auth,
+        );
+      }
+      current = AcademicProgressRepositoryScope(
+        repository: _wrappedAcademicProgressRepo!,
+        child: current,
+      );
+    }
+
+    final outerCurriculumLookup = CurriculumLookupRepositoryScope.maybeOf(
+      context,
+    );
+    if (outerCurriculumLookup != null) {
+      if (!identical(_rawCurriculumLookupRepo, outerCurriculumLookup)) {
+        _rawCurriculumLookupRepo = outerCurriculumLookup;
+        _wrappedCurriculumLookupRepo = _AuthObservingCurriculumLookupRepository(
+          outerCurriculumLookup,
+          auth,
+        );
+      }
+      current = CurriculumLookupRepositoryScope(
+        repository: _wrappedCurriculumLookupRepo!,
+        child: current,
+      );
+    }
+
+    final outerCourseLookup = CourseLookupRepositoryScope.maybeOf(context);
+    if (outerCourseLookup != null) {
+      if (!identical(_rawCourseLookupRepo, outerCourseLookup)) {
+        _rawCourseLookupRepo = outerCourseLookup;
+        _wrappedCourseLookupRepo = outerCourseLookup is CourseDetailsRepository
+            ? _AuthObservingCourseLookupWithDetailsRepository(
+                outerCourseLookup,
+                outerCourseLookup as CourseDetailsRepository,
+                auth,
+              )
+            : _AuthObservingCourseLookupRepository(outerCourseLookup, auth);
+      }
+      current = CourseLookupRepositoryScope(
+        repository: _wrappedCourseLookupRepo!,
+        child: current,
+      );
+    }
+
+    return current;
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _demoController?.removeListener(_onAuthStateChanged);
+    _realController?.removeListener(_onAuthStateChanged);
     _demoController?.dispose();
     _realController?.dispose();
     super.dispose();
@@ -50,14 +292,29 @@ class _SmartCourseAppState extends State<SmartCourseApp> {
     return AnimatedBuilder(
       animation: listenable,
       builder: (context, _) {
-        return MaterialApp(
-          title: 'Đăng ký học phần thông minh',
-          debugShowCheckedModeBanner: false,
-          theme: buildAppTheme(),
-          home: _realController != null
-              ? _buildRealHome(_realController!)
-              : _buildDemoHome(_demoController!),
+        final appTree = F01AuthScope(
+          currentRole: _currentEffectiveRole(),
+          authenticatedUser: _realController?.user,
+          isServerMode: _realController != null,
+          authController: _realController,
+          onSignOut: _realController != null
+              ? () => _realController!.signOut()
+              : _demoController?.signOut,
+          child: ChatbotSessionScope(
+            sessionKey: _currentChatbotSessionKey(),
+            isSimulatedSource: _realController == null,
+            child: MaterialApp(
+              navigatorKey: _navigatorKey,
+              title: 'Đăng ký học phần thông minh',
+              debugShowCheckedModeBanner: false,
+              theme: buildAppTheme(),
+              home: _realController != null
+                  ? _buildRealHome(_realController!)
+                  : _buildDemoHome(_demoController!),
+            ),
+          ),
         );
+        return _wrapWithAuthObservingScopes(context, appTree);
       },
     );
   }
@@ -71,6 +328,8 @@ class _SmartCourseAppState extends State<SmartCourseApp> {
     final user = auth.user;
     if (user == null) {
       return LoginDemoScreen(
+        externalError: auth.error,
+        externalBusy: auth.isBusy,
         onServerSignIn: (email, password) =>
             auth.signIn(email: email, password: password),
       );
@@ -108,13 +367,20 @@ class _VerifiedRoleDashboard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final page = switch (user.role) {
-      F01Role.student => StudentDashboard(onSignOut: onSignOut),
-      F01Role.lecturer => LecturerDashboard(onSignOut: onSignOut),
-      F01Role.admin => AdminDashboard(onSignOut: onSignOut),
+      F01Role.student => StudentDashboard(
+        onSignOut: onSignOut,
+        authenticatedUser: user,
+      ),
+      F01Role.lecturer => LecturerDashboard(
+        onSignOut: onSignOut,
+        authenticatedUser: user,
+      ),
+      F01Role.admin => AdminDashboard(
+        onSignOut: onSignOut,
+        authenticatedUser: user,
+      ),
     };
 
-    // F01 chứng minh role đã được xác thực nhưng các Dashboard hiện vẫn dùng
-    // mock_dashboard_data.dart. Dán nhãn để tránh nhầm là dữ liệu học tập thật.
     return Column(
       children: [
         Material(
@@ -130,7 +396,7 @@ class _VerifiedRoleDashboard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       'Đã xác thực tài khoản #${user.accountId} • '
-                      'Thông tin Dashboard hiện là dữ liệu mẫu',
+                      'Thông tin thống kê trên Dashboard chưa kết nối API',
                       style: const TextStyle(fontSize: 11),
                     ),
                   ),
@@ -141,6 +407,299 @@ class _VerifiedRoleDashboard extends StatelessWidget {
         ),
         Expanded(child: page),
       ],
+    );
+  }
+}
+
+Future<T> _runGuardedRepositoryCall<T>(
+  F01AuthController auth,
+  Set<F01Role> allowedRoles,
+  Future<T> Function() action,
+) async {
+  final user = auth.user;
+  if (user == null) {
+    await auth.handleSessionError(const F01NotSignedInException());
+    throw AppException(
+      code: 'AUTH_REQUIRED',
+      message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+    );
+  }
+  if (!allowedRoles.contains(user.role)) {
+    throw AppException(
+      code: 'FORBIDDEN',
+      message: 'Bạn không có quyền truy cập.',
+    );
+  }
+  try {
+    return await action();
+  } catch (error) {
+    await auth.handleSessionError(error);
+    rethrow;
+  }
+}
+
+class _AuthObservingCourseLookupRepository implements CourseLookupRepository {
+  const _AuthObservingCourseLookupRepository(this._delegate, this._auth);
+
+  final CourseLookupRepository _delegate;
+  final F01AuthController _auth;
+
+  @override
+  Future<List<CourseInfo>> lookup({
+    required String query,
+    required CourseLookupFilter filter,
+  }) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student, F01Role.lecturer, F01Role.admin},
+      () => _delegate.lookup(query: query, filter: filter),
+    );
+  }
+}
+
+class _AuthObservingCourseLookupWithDetailsRepository
+    extends _AuthObservingCourseLookupRepository
+    implements CourseDetailsRepository {
+  const _AuthObservingCourseLookupWithDetailsRepository(
+    super.delegate,
+    this._detailsDelegate,
+    super.auth,
+  );
+
+  final CourseDetailsRepository _detailsDelegate;
+
+  @override
+  Future<CourseInfo> getCourseById(int courseId) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student, F01Role.lecturer, F01Role.admin},
+      () => _detailsDelegate.getCourseById(courseId),
+    );
+  }
+}
+
+class _AuthObservingCurriculumLookupRepository
+    implements CurriculumLookupRepository {
+  const _AuthObservingCurriculumLookupRepository(this._delegate, this._auth);
+
+  final CurriculumLookupRepository _delegate;
+  final F01AuthController _auth;
+
+  @override
+  Future<CurriculumDetails?> getMyCurriculum() {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student},
+      _delegate.getMyCurriculum,
+    );
+  }
+}
+
+class _AuthObservingAcademicProgressRepository
+    implements AcademicProgressRepository {
+  const _AuthObservingAcademicProgressRepository(this._delegate, this._auth);
+
+  final AcademicProgressRepository _delegate;
+  final F01AuthController _auth;
+
+  @override
+  Future<AcademicProgressDetails?> getMyProgress() {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student},
+      _delegate.getMyProgress,
+    );
+  }
+}
+
+class _AuthObservingRecommendationRepository
+    implements RecommendationRepository {
+  const _AuthObservingRecommendationRepository(this._delegate, this._auth);
+
+  final RecommendationRepository _delegate;
+  final F01AuthController _auth;
+
+  @override
+  Future<RecommendationOverview?> getOverview() {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student},
+      _delegate.getOverview,
+    );
+  }
+}
+
+class _AuthObservingCourseManagementRepository
+    implements CourseManagementRepository {
+  const _AuthObservingCourseManagementRepository(this._delegate, this._auth);
+
+  final CourseManagementRepository _delegate;
+  final F01AuthController _auth;
+
+  @override
+  Future<List<AdminCourse>> getPage({
+    required int page,
+    int pageSize = 20,
+  }) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.getPage(page: page, pageSize: pageSize),
+    );
+  }
+
+  @override
+  Future<List<AdminCourse>> search({
+    required String query,
+    int page = 1,
+    int pageSize = 20,
+  }) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.search(query: query, page: page, pageSize: pageSize),
+    );
+  }
+
+  @override
+  Future<AdminCourse> getById(int courseId) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.getById(courseId),
+    );
+  }
+
+  @override
+  Future<AdminCourse> create(AdminCourse course) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.create(course),
+    );
+  }
+
+  @override
+  Future<AdminCourse> update(AdminCourse course) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.update(course),
+    );
+  }
+
+  @override
+  Future<bool> deactivate(int courseId) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.deactivate(courseId),
+    );
+  }
+}
+
+class _AuthObservingCurriculumManagementRepository
+    implements CurriculumManagementRepository {
+  const _AuthObservingCurriculumManagementRepository(
+    this._delegate,
+    this._auth,
+  );
+
+  final CurriculumManagementRepository _delegate;
+  final F01AuthController _auth;
+
+  @override
+  Future<List<ManagedCurriculum>> listCurriculums({String query = ''}) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.listCurriculums(query: query),
+    );
+  }
+
+  @override
+  Future<ManagedCurriculumVersionDetail> getVersionById(int versionId) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.getVersionById(versionId),
+    );
+  }
+
+  @override
+  Future<ManagedCurriculumVersionDetail> saveDraftVersion(
+    ManagedCurriculumVersionDetail version, {
+    required int expectedRevision,
+  }) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.saveDraftVersion(
+        version,
+        expectedRevision: expectedRevision,
+      ),
+    );
+  }
+}
+
+class _AuthObservingChatbotRepository implements ChatbotRepository {
+  const _AuthObservingChatbotRepository(this._delegate, this._auth);
+
+  final ChatbotRepository _delegate;
+  final F01AuthController _auth;
+
+  @override
+  Future<ChatbotSendMessageResult> sendMessage({
+    required String message,
+    String? conversationId,
+    String? clientRequestId,
+  }) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student},
+      () => _delegate.sendMessage(
+        message: message,
+        conversationId: conversationId,
+        clientRequestId: clientRequestId,
+      ),
+    );
+  }
+
+  @override
+  Future<ChatbotConversationPage> getConversations({
+    int page = 1,
+    int pageSize = 20,
+  }) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student},
+      () => _delegate.getConversations(page: page, pageSize: pageSize),
+    );
+  }
+
+  @override
+  Future<ChatbotMessagePage> getMessages({
+    required String conversationId,
+    String? cursor,
+    int limit = 30,
+  }) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student},
+      () => _delegate.getMessages(
+        conversationId: conversationId,
+        cursor: cursor,
+        limit: limit,
+      ),
+    );
+  }
+
+  @override
+  Future<void> deleteConversation({required String conversationId}) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student},
+      () => _delegate.deleteConversation(conversationId: conversationId),
     );
   }
 }

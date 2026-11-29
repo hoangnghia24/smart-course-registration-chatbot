@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 
 import '../data/chatbot_repository.dart';
+import '../data/serverpod_chatbot_data_source.dart';
 import '../domain/chatbot_conversation.dart';
+import '../domain/chatbot_faq.dart';
 import '../domain/chatbot_message.dart';
 import '../domain/chatbot_repository_exception.dart';
 import 'chatbot_state.dart';
@@ -16,8 +18,19 @@ class ChatbotController extends ChangeNotifier {
     String? initialConversationId,
     this.conversationPageSize = 20,
     this.messagePageSize = 30,
+    List<ChatbotFaqItem> faqs = kApprovedChatbotFaqs,
+    DateTime Function()? clock,
+    String Function()? requestIdGenerator,
+    this.faqDuplicateDebounce = const Duration(milliseconds: 350),
   })  : _repository = repository,
-        _initialConversationId = initialConversationId {
+        _initialConversationId = initialConversationId,
+        _clock = clock ?? DateTime.now,
+        _requestIdGenerator =
+            requestIdGenerator ?? generateChatbotRequestUuidV4,
+        _faqs = List<ChatbotFaqItem>.unmodifiable(faqs),
+        _faqById = <String, ChatbotFaqItem>{
+          for (final item in faqs) item.id: item,
+        } {
     if (conversationPageSize < 1) {
       throw ArgumentError.value(
         conversationPageSize,
@@ -36,6 +49,13 @@ class ChatbotController extends ChangeNotifier {
 
   final ChatbotRepository _repository;
   final String? _initialConversationId;
+  final DateTime Function() _clock;
+  final String Function() _requestIdGenerator;
+  final List<ChatbotFaqItem> _faqs;
+  final Map<String, ChatbotFaqItem> _faqById;
+  final Duration faqDuplicateDebounce;
+
+  List<ChatbotFaqItem> get faqs => _faqs;
 
   final int conversationPageSize;
   final int messagePageSize;
@@ -49,8 +69,11 @@ class ChatbotController extends ChangeNotifier {
   int _conversationGeneration = 0;
   int _messageGeneration = 0;
   int _olderMessagesGeneration = 0;
+  int _sendGeneration = 0;
   int _draftSequence = 0;
-  int _clientRequestSequence = 0;
+  int _faqMessageSequence = 0;
+  String? _lastSelectedFaqId;
+  DateTime? _lastSelectedFaqAt;
 
   String _activeDraftKey = 'draft-0';
   final Set<String> _sendingKeys = <String>{};
@@ -201,6 +224,33 @@ class ChatbotController extends ChangeNotifier {
 
   Future<void> retryConversations() => loadConversations(refresh: true);
 
+  /// Đặt lại toàn bộ cuộc hội thoại hiện tại trong RAM về trạng thái trống.
+  ///
+  /// Lưu ý: Thao tác này chỉ xóa trạng thái trên RAM của Flutter và hủy bỏ
+  /// các phản hồi đang chờ hiển thị, không xóa bản ghi đã lưu trong PostgreSQL.
+  void resetConversationInMemory() {
+    _sendGeneration += 1;
+    _conversationGeneration += 1;
+    _messageGeneration += 1;
+    _olderMessagesGeneration += 1;
+    _draftSequence += 1;
+    _activeDraftKey = 'draft-$_draftSequence';
+    _sendingKeys.clear();
+    _failedSends.clear();
+    _deletingIds.clear();
+    _deletedConversationIds.clear();
+    _lastSelectedFaqId = null;
+    _lastSelectedFaqAt = null;
+
+    _emit(
+      ChatbotState(
+        conversationsStatus: ChatbotRequestStatus.loaded,
+        messagesStatus: ChatbotRequestStatus.loaded,
+        isInitialized: _state.isInitialized,
+      ),
+    );
+  }
+
   /// Tạo một vùng hội thoại mới ở phía giao diện.
   /// Backend chỉ tạo conversation thật khi gửi tin nhắn đầu tiên.
   void createNewConversation() {
@@ -208,6 +258,8 @@ class ChatbotController extends ChangeNotifier {
     _activeDraftKey = 'draft-$_draftSequence';
     _messageGeneration += 1;
     _olderMessagesGeneration += 1;
+    _lastSelectedFaqId = null;
+    _lastSelectedFaqAt = null;
 
     final failed = _failedSends[_activeDraftKey];
     _emit(
@@ -312,16 +364,100 @@ class ChatbotController extends ChangeNotifier {
     }
   }
 
-  /// Gửi tin nhắn trong hội thoại hiện tại.
-  /// Một hội thoại không thể gửi hai request đồng thời; các hội thoại khác
-  /// vẫn có thể tiếp tục hoạt động độc lập.
-  Future<void> sendMessage(String message) async {
+  /// Xử lý trả lời nhanh khi sinh viên chọn một câu hỏi thường gặp (FAQ) theo [faqId].
+  ///
+  /// - Tra cứu theo `id`, không so sánh chuỗi văn bản.
+  /// - Thêm ngay cặp tin nhắn (câu hỏi sinh viên + câu trả lời cố định) vào cùng
+  ///   danh sách tin nhắn của hội thoại RAM hiện tại.
+  /// - Tuyệt đối không hiển thị trạng thái đang gửi AI (`isSending`), không gọi
+  ///   Backend Serverpod, không gọi AI/RAG/Ollama và không lưu PostgreSQL.
+  /// - Không đổi `activeConversationId` để không tạo mã hội thoại giả gửi lên Server.
+  /// - Chống nhấn đúp ngoài ý muốn trong khoảng [faqDuplicateDebounce] nhưng vẫn
+  ///   cho phép sinh viên chọn lại câu hỏi đó khi cần.
+  bool selectFaqById(String faqId) {
+    if (_disposed) return false;
+    final normalizedId = faqId.trim();
+    if (normalizedId.isEmpty) return false;
+
+    final faq = _faqById[normalizedId];
+    if (faq == null) return false;
+
+    final now = _clock();
+    if (_lastSelectedFaqId == normalizedId &&
+        _lastSelectedFaqAt != null &&
+        now.difference(_lastSelectedFaqAt!) < faqDuplicateDebounce) {
+      return false;
+    }
+
+    _lastSelectedFaqId = normalizedId;
+    _lastSelectedFaqAt = now;
+
+    final localConversationKey = _state.activeConversationId ?? _activeDraftKey;
+    final userMsg = ChatbotMessage(
+      id: 'faq-user-${++_faqMessageSequence}',
+      conversationId: localConversationKey,
+      role: ChatbotMessageRole.user,
+      content: faq.question,
+      createdAt: now,
+    );
+    final assistantMsg = ChatbotMessage(
+      id: 'faq-assistant-${++_faqMessageSequence}',
+      conversationId: localConversationKey,
+      role: ChatbotMessageRole.assistant,
+      content: faq.answer,
+      createdAt: now,
+    );
+
+    _emit(
+      _state.copyWith(
+        messages: _mergeMessages(_state.messages, [userMsg, assistantMsg]),
+        messagesStatus: ChatbotRequestStatus.loaded,
+        messagesError: null,
+        isInitialized: true,
+      ),
+    );
+    return true;
+  }
+
+  /// Gửi tin nhắn mới trong hội thoại hiện tại.
+  ///
+  /// - Mỗi tin nhắn mới được cấp một `clientRequestId` duy nhất (UUID v4).
+  /// - Lượt hỏi AI đầu tiên của phiên gửi `conversationId = null`.
+  /// - Sau khi Backend trả về `ChatbotReplyDto(conversationId, answer)` hợp lệ
+  ///   và request vẫn thuộc phiên hiện tại, `activeConversationId` được cập nhật
+  ///   để các lượt tiếp theo gửi đúng `conversationId` đó.
+  Future<void> sendMessage(String message) {
+    return _performSendMessage(
+      message: message,
+      conversationIdSnapshot: _state.activeConversationId,
+      clientRequestIdSnapshot: null,
+    );
+  }
+
+  /// Gửi lại tin nhắn thất bại gần nhất của hội thoại đang mở.
+  ///
+  /// Tái sử dụng chính xác bộ ba `(message, conversationId, clientRequestId)`
+  /// tại thời điểm gửi ban đầu để khớp với cơ chế khử trùng lặp của Backend.
+  Future<void> retrySendMessage() async {
+    final failed = _failedSends[_activeContextKey];
+    if (failed == null || !failed.error.isRetryable) return;
+    await _performSendMessage(
+      message: failed.message,
+      conversationIdSnapshot: failed.conversationId,
+      clientRequestIdSnapshot: failed.clientRequestId,
+    );
+  }
+
+  Future<void> _performSendMessage({
+    required String message,
+    required String? conversationIdSnapshot,
+    required String? clientRequestIdSnapshot,
+  }) async {
     final normalizedMessage = message.trim();
     final contextKey = _activeContextKey;
-    final conversationId = _state.activeConversationId;
 
     if (_sendingKeys.contains(contextKey)) return;
-    if (conversationId != null &&
+    if (conversationIdSnapshot != null &&
         _state.messagesStatus == ChatbotRequestStatus.loading) {
       return;
     }
@@ -338,7 +474,8 @@ class ChatbotController extends ChangeNotifier {
       );
       return;
     }
-    if (normalizedMessage.length > 2000) {
+    if (normalizedMessage.runes.length > 2000 ||
+        normalizedMessage.length > 2000) {
       _emit(
         _state.copyWith(
           sendError: const ChatbotRepositoryException(
@@ -351,8 +488,15 @@ class ChatbotController extends ChangeNotifier {
       return;
     }
 
+    final clientRequestId =
+        (clientRequestIdSnapshot != null &&
+                clientRequestIdSnapshot.trim().isNotEmpty)
+            ? clientRequestIdSnapshot.trim()
+            : _requestIdGenerator().trim();
+
     _sendingKeys.add(contextKey);
     _failedSends.remove(contextKey);
+    final sendGeneration = _sendGeneration;
     _emitForActiveContext(
       contextKey,
       _state.copyWith(
@@ -362,14 +506,13 @@ class ChatbotController extends ChangeNotifier {
       ),
     );
 
-    final clientRequestId = 'fe08-request-${++_clientRequestSequence}';
     try {
       final result = await _repository.sendMessage(
         message: normalizedMessage,
-        conversationId: conversationId,
+        conversationId: conversationIdSnapshot,
         clientRequestId: clientRequestId,
       );
-      if (_disposed) return;
+      if (_disposed || sendGeneration != _sendGeneration) return;
 
       if (!_deletedConversationIds.contains(result.conversation.id)) {
         _conversationGeneration += 1;
@@ -412,13 +555,15 @@ class ChatbotController extends ChangeNotifier {
         _emit(next);
       }
     } catch (error) {
-      if (_disposed) return;
+      if (_disposed || sendGeneration != _sendGeneration) return;
       final exception = _asRepositoryException(
         error,
         fallbackMessage: 'Không thể gửi tin nhắn chatbot.',
       );
       _failedSends[contextKey] = _FailedChatbotSend(
         message: normalizedMessage,
+        conversationId: conversationIdSnapshot,
+        clientRequestId: clientRequestId,
         error: exception,
       );
       _emitForActiveContext(
@@ -430,7 +575,7 @@ class ChatbotController extends ChangeNotifier {
       );
     } finally {
       _sendingKeys.remove(contextKey);
-      if (!_disposed) {
+      if (!_disposed && sendGeneration == _sendGeneration) {
         _emit(
           _state.copyWith(
             isSending: _sendingKeys.contains(_activeContextKey),
@@ -438,13 +583,6 @@ class ChatbotController extends ChangeNotifier {
         );
       }
     }
-  }
-
-  /// Gửi lại tin nhắn thất bại gần nhất của hội thoại đang mở.
-  Future<void> retrySendMessage() async {
-    final failed = _failedSends[_activeContextKey];
-    if (failed == null || !failed.error.isRetryable) return;
-    await sendMessage(failed.message);
   }
 
   /// Tải thêm các tin nhắn cũ hơn theo cursor, chèn vào đầu lịch sử.
@@ -676,16 +814,26 @@ class ChatbotController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _sendGeneration += 1;
     _conversationGeneration += 1;
     _messageGeneration += 1;
     _olderMessagesGeneration += 1;
+    _sendingKeys.clear();
+    _failedSends.clear();
     super.dispose();
   }
 }
 
 class _FailedChatbotSend {
-  const _FailedChatbotSend({required this.message, required this.error});
+  const _FailedChatbotSend({
+    required this.message,
+    required this.conversationId,
+    required this.clientRequestId,
+    required this.error,
+  });
 
   final String message;
+  final String? conversationId;
+  final String clientRequestId;
   final ChatbotRepositoryException error;
 }
