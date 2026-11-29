@@ -14,6 +14,9 @@ import '../features/admin/course_management/domain/admin_course.dart';
 import '../features/admin/curriculum_management/data/curriculum_management_repository.dart';
 import '../features/admin/curriculum_management/data/curriculum_management_repository_scope.dart';
 import '../features/admin/curriculum_management/domain/managed_curriculum.dart';
+import '../features/admin/term_management/data/term_management_repository.dart';
+import '../features/admin/term_management/data/term_management_repository_scope.dart';
+import '../features/admin/term_management/domain/admin_academic_term.dart';
 import '../features/auth/data/f01_auth_gateway.dart';
 import '../features/auth/f01_auth_controller.dart';
 import '../features/auth/f01_auth_scope.dart';
@@ -61,6 +64,8 @@ class _SmartCourseAppState extends State<SmartCourseApp>
   AcademicProgressRepository? _wrappedAcademicProgressRepo;
   CourseManagementRepository? _rawCourseManagementRepo;
   CourseManagementRepository? _wrappedCourseManagementRepo;
+  TermManagementRepository? _rawTermManagementRepo;
+  TermManagementRepository? _wrappedTermManagementRepo;
   CurriculumManagementRepository? _rawCurriculumManagementRepo;
   CurriculumManagementRepository? _wrappedCurriculumManagementRepo;
   RecommendationRepository? _rawRecommendationRepo;
@@ -200,6 +205,21 @@ class _SmartCourseAppState extends State<SmartCourseApp>
       }
       current = CourseManagementRepositoryScope(
         repository: _wrappedCourseManagementRepo!,
+        child: current,
+      );
+    }
+
+    final outerTermManagement = TermManagementRepositoryScope.maybeOf(context);
+    if (outerTermManagement != null) {
+      if (!identical(_rawTermManagementRepo, outerTermManagement)) {
+        _rawTermManagementRepo = outerTermManagement;
+        _wrappedTermManagementRepo = _AuthObservingTermManagementRepository(
+          outerTermManagement,
+          auth,
+        );
+      }
+      current = TermManagementRepositoryScope(
+        repository: _wrappedTermManagementRepo!,
         child: current,
       );
     }
@@ -527,6 +547,38 @@ class _AuthObservingRecommendationRepository
       _delegate.getOverview,
     );
   }
+}
+
+class _AuthObservingTermManagementRepository
+    implements TermManagementRepository {
+  const _AuthObservingTermManagementRepository(this._delegate, this._auth);
+  final TermManagementRepository _delegate;
+  final F01AuthController _auth;
+
+  @override
+  Future<List<AdminAcademicTerm>> getTerms() => _runGuardedRepositoryCall(
+    _auth,
+    const {F01Role.admin},
+    _delegate.getTerms,
+  );
+
+  @override
+  Future<AdminAcademicTerm> getTermDetails(int termId) =>
+      _runGuardedRepositoryCall(_auth, const {
+        F01Role.admin,
+      }, () => _delegate.getTermDetails(termId));
+
+  @override
+  Future<AdminAcademicTerm> createTerm(AdminAcademicTerm term) =>
+      _runGuardedRepositoryCall(_auth, const {
+        F01Role.admin,
+      }, () => _delegate.createTerm(term));
+
+  @override
+  Future<AdminAcademicTerm> updateTerm(AdminAcademicTerm term) =>
+      _runGuardedRepositoryCall(_auth, const {
+        F01Role.admin,
+      }, () => _delegate.updateTerm(term));
 }
 
 class _AuthObservingCourseManagementRepository
