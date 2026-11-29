@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/dashboard_widgets.dart';
+import '../auth/data/f01_auth_gateway.dart';
+import '../auth/f01_auth_scope.dart';
 import 'recommendation_repository_scope.dart';
 import 'recommendation_screen.dart';
 
@@ -29,6 +31,12 @@ class RecommendationQuickAccess extends StatelessWidget {
         iconColor: AppColors.primary,
         iconBackground: AppColors.blueSoft,
         onTap: () {
+          if (!F01AuthScope.ensureRole(
+            context,
+            allowedRoles: const {F01Role.student},
+          )) {
+            return;
+          }
           if (repo == null) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -41,13 +49,16 @@ class RecommendationQuickAccess extends StatelessWidget {
           }
           Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => RecommendationScreen(
-                repository: repo,
-                studentDisplayName: [studentName, studentCode]
-                    .whereType<String>()
-                    .where((s) => s.trim().isNotEmpty)
-                    .join(' - '),
-                studentIdentifier: program,
+              builder: (_) => F01RoleGuard(
+                allowedRoles: const {F01Role.student},
+                child: RecommendationScreen(
+                  repository: repo,
+                  studentDisplayName: [studentName, studentCode]
+                      .whereType<String>()
+                      .where((s) => s.trim().isNotEmpty)
+                      .join(' - '),
+                  studentIdentifier: program,
+                ),
               ),
             ),
           );

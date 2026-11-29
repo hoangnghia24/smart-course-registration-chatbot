@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/dashboard_widgets.dart';
-import 'course_lookup_screen.dart';
+import '../auth/data/f01_auth_gateway.dart';
+import '../auth/f01_auth_scope.dart';
 import 'course_lookup_repository_scope.dart';
+import 'course_lookup_screen.dart';
 
 /// Thẻ dẫn đường F03 dành cho Dashboard Sinh viên.
 /// Tách riêng để không phải ghi đè student_dashboard.dart/Chatbot đang hoạt động.
@@ -34,14 +36,25 @@ class CourseLookupQuickAccess extends StatelessWidget {
         iconColor: AppColors.primary,
         iconBackground: AppColors.blueSoft,
         onTap: () {
+          if (!F01AuthScope.ensureRole(
+            context,
+            allowedRoles: const {F01Role.student},
+          )) {
+            return;
+          }
           Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => CourseLookupScreen(
-                studentName: isLiveData ? 'Sinh viên đã xác thực' : studentName,
-                studentCode: isLiveData ? '' : studentCode,
-                program: isLiveData ? 'Tra cứu danh mục học phần' : program,
-                repository: liveRepository,
-                isLiveData: isLiveData,
+              builder: (_) => F01RoleGuard(
+                allowedRoles: const {F01Role.student},
+                child: CourseLookupScreen(
+                  studentName: isLiveData
+                      ? 'Sinh viên đã xác thực'
+                      : studentName,
+                  studentCode: isLiveData ? '' : studentCode,
+                  program: isLiveData ? 'Tra cứu danh mục học phần' : program,
+                  repository: liveRepository,
+                  isLiveData: isLiveData,
+                ),
               ),
             ),
           );

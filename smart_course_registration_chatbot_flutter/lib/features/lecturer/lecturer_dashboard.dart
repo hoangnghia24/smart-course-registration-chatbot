@@ -3,20 +3,43 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/dashboard_widgets.dart';
 import '../../data/mock/mock_dashboard_data.dart';
+import '../auth/data/f01_auth_gateway.dart';
 
 class LecturerDashboard extends StatelessWidget {
-  const LecturerDashboard({super.key, this.onSignOut});
+  const LecturerDashboard({
+    super.key,
+    this.onSignOut,
+    this.authenticatedUser,
+  });
 
   final VoidCallback? onSignOut;
+  final F01User? authenticatedUser;
 
   @override
   Widget build(BuildContext context) {
     final data = lecturerMockData;
+    final user = authenticatedUser;
+    final isRealSession = user != null;
+    final realCode = user?.lecturerCode?.trim();
+    final hasRealCode = realCode != null && realCode.isNotEmpty;
+
+    final displayName = isRealSession
+        ? (hasRealCode
+              ? 'Giảng viên $realCode'
+              : 'Giảng viên #${user.accountId}')
+        : data.name;
+    final displayId = isRealSession
+        ? (hasRealCode ? 'MSGV: $realCode' : 'Mã tài khoản: #${user.accountId}')
+        : data.staffId;
+    final displaySubtitle = isRealSession
+        ? 'Tài khoản #${user.accountId} • Đã xác thực'
+        : data.department;
+
     return DashboardScaffold(
       header: DashboardHeader(
         role: 'Giảng viên',
-        name: data.name,
-        subtitle: data.department,
+        name: displayName,
+        subtitle: displaySubtitle,
         avatarIcon: Icons.co_present_outlined,
         onSignOut: onSignOut,
       ),
@@ -29,9 +52,9 @@ class LecturerDashboard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           ProfileCard(
-            name: data.name,
-            id: data.staffId,
-            program: data.department,
+            name: displayName,
+            id: displayId,
+            program: displaySubtitle,
             avatarIcon: Icons.co_present_outlined,
             badge: 'Đang công tác',
           ),

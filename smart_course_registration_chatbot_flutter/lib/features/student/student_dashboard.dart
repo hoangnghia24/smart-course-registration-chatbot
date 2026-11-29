@@ -3,25 +3,55 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/dashboard_widgets.dart';
 import '../../data/mock/mock_dashboard_data.dart';
+import '../academic_progress/academic_progress_quick_access.dart';
+import '../auth/data/f01_auth_gateway.dart';
+import '../auth/f01_auth_scope.dart';
 import '../chat/chatbot_figma_screen.dart';
 import '../course_lookup/course_lookup_quick_access.dart';
 import '../curriculum_lookup/curriculum_lookup_quick_access.dart';
-import '../academic_progress/academic_progress_quick_access.dart';
 import '../recommendation/recommendation_quick_access.dart';
 
 class StudentDashboard extends StatelessWidget {
-  const StudentDashboard({super.key, this.onSignOut});
+  const StudentDashboard({
+    super.key,
+    this.onSignOut,
+    this.authenticatedUser,
+  });
 
   final VoidCallback? onSignOut;
+  final F01User? authenticatedUser;
 
   @override
   Widget build(BuildContext context) {
     final data = studentMockData;
+    final user = authenticatedUser;
+    final isRealSession = user != null;
+    final realCode = user?.studentCode?.trim();
+    final hasRealCode = realCode != null && realCode.isNotEmpty;
+
+    final displayName = isRealSession
+        ? (hasRealCode ? 'Sinh viên $realCode' : 'Sinh viên #${user.accountId}')
+        : data.name;
+    final displayId = isRealSession
+        ? (hasRealCode ? 'MSSV: $realCode' : 'Mã tài khoản: #${user.accountId}')
+        : data.studentId;
+    final displaySubtitle = isRealSession
+        ? 'Tài khoản #${user.accountId} • Đã xác thực'
+        : data.semester;
+    final displayProgram = isRealSession
+        ? 'Xem chi tiết tại Chương trình đào tạo'
+        : data.program;
+    final quickAccessName = isRealSession ? 'Sinh viên đã xác thực' : data.name;
+    final quickAccessCode = isRealSession
+        ? (hasRealCode ? realCode : 'TK #${user.accountId}')
+        : data.studentId;
+    final quickAccessProgram = isRealSession ? null : data.program;
+
     return DashboardScaffold(
       header: DashboardHeader(
         role: 'Sinh viên',
-        name: data.name,
-        subtitle: data.semester,
+        name: displayName,
+        subtitle: displaySubtitle,
         avatarIcon: Icons.person_outline_rounded,
         onSignOut: onSignOut,
       ),
@@ -34,9 +64,9 @@ class StudentDashboard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           ProfileCard(
-            name: data.name,
-            id: data.studentId,
-            program: data.program,
+            name: displayName,
+            id: displayId,
+            program: displayProgram,
             avatarIcon: Icons.person_outline_rounded,
             badge: 'Đang theo học',
           ),
@@ -48,8 +78,8 @@ class StudentDashboard extends StatelessWidget {
               Expanded(
                 child: StatisticCard(
                   label: 'GPA tích lũy',
-                  value: data.gpa,
-                  caption: 'Tốt',
+                  value: isRealSession ? '--' : data.gpa,
+                  caption: isRealSession ? 'Xem tại Kết quả học tập' : 'Tốt',
                   icon: Icons.trending_up_rounded,
                   iconColor: AppColors.primary,
                   iconBackground: AppColors.blueSoft,
@@ -59,8 +89,10 @@ class StudentDashboard extends StatelessWidget {
               Expanded(
                 child: StatisticCard(
                   label: 'Tín chỉ tích lũy',
-                  value: '${data.credits}',
-                  caption: 'Đã hoàn thành',
+                  value: isRealSession ? '--' : '${data.credits}',
+                  caption: isRealSession
+                      ? 'Xem tại Kết quả học tập'
+                      : 'Đã hoàn thành',
                   icon: Icons.school_outlined,
                   iconColor: AppColors.green,
                   iconBackground: AppColors.greenSoft,
@@ -68,16 +100,18 @@ class StudentDashboard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          const SectionTitle(title: 'Tiến độ chương trình đào tạo'),
-          const SizedBox(height: 10),
-          ProgressCard(
-            title: 'Tiến độ hoàn thành',
-            completed: data.credits,
-            total: data.totalCredits,
-            caption:
-                'Còn ${data.totalCredits - data.credits} tín chỉ để hoàn thành chương trình.',
-          ),
+          if (!isRealSession) ...[
+            const SizedBox(height: 16),
+            const SectionTitle(title: 'Tiến độ chương trình đào tạo'),
+            const SizedBox(height: 10),
+            ProgressCard(
+              title: 'Tiến độ hoàn thành',
+              completed: data.credits,
+              total: data.totalCredits,
+              caption:
+                  'Còn ${data.totalCredits - data.credits} tín chỉ để hoàn thành chương trình.',
+            ),
+          ],
           const SizedBox(height: 16),
           const SectionTitle(title: 'Chức năng nhanh'),
           const SizedBox(height: 10),
@@ -92,17 +126,17 @@ class StudentDashboard extends StatelessWidget {
 
           // F24/F27 - Lộ trình học tập và gợi ý học phần
           RecommendationQuickAccess(
-            studentName: data.name,
-            studentCode: data.studentId,
-            program: data.program,
+            studentName: quickAccessName,
+            studentCode: quickAccessCode,
+            program: quickAccessProgram,
           ),
           const SizedBox(height: 10),
 
           // F03 - Tra cứu học phần
           CourseLookupQuickAccess(
-            studentName: data.name,
-            studentCode: data.studentId,
-            program: data.program,
+            studentName: quickAccessName,
+            studentCode: quickAccessCode,
+            program: displayProgram,
           ),
           ...data.features.map(
             (feature) => Padding(
@@ -114,11 +148,22 @@ class StudentDashboard extends StatelessWidget {
                 iconColor: feature.iconColor,
                 iconBackground: feature.iconBackground,
                 onTap: feature.title == 'Trợ lý học vụ AI'
-                    ? () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const ChatbotFigmaScreen(),
-                        ),
-                      )
+                    ? () {
+                        if (!F01AuthScope.ensureRole(
+                          context,
+                          allowedRoles: const {F01Role.student},
+                        )) {
+                          return;
+                        }
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const F01RoleGuard(
+                              allowedRoles: {F01Role.student},
+                              child: ChatbotFigmaScreen(),
+                            ),
+                          ),
+                        );
+                      }
                     : null,
               ),
             ),
