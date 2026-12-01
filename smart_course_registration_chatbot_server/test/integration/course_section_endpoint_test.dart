@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/academic_term_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/course_section_endpoint.dart';
+import 'package:smart_course_registration_chatbot_server/src/endpoints/student_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -336,6 +337,621 @@ void main() {
           )).single.id,
           created.id,
         );
+      },
+    );
+
+    test(
+      'student registers, switches, cancels and sees official timetable',
+      () async {
+        final fixture = await _studentFixture(setup, course);
+        final now = DateTime.now().toUtc();
+        term = await AcademicTerm.db.updateRow(
+          setup,
+          term.copyWith(
+            registrationStartAt: now.subtract(const Duration(days: 1)),
+            registrationEndAt: now.add(const Duration(days: 1)),
+          ),
+        );
+        final first = await sectionEndpoint.createSection(
+          adminSession,
+          _sectionInput(course, term, lecturer, 'CS101-REG-1'),
+        );
+        final second = await sectionEndpoint.createSection(
+          adminSession,
+          _sectionInput(
+            course,
+            term,
+            lecturer,
+            'CS101-REG-2',
+            day: 3,
+            capacity: 1,
+            reserved: 0,
+          ),
+        );
+        await sectionEndpoint.openSection(adminSession, first.id);
+        await sectionEndpoint.openSection(adminSession, second.id);
+        final studentSession = sessionBuilder
+            .copyWith(
+              authentication: AuthenticationOverride.authenticationInfo(
+                fixture.authUserId,
+                <Scope>{},
+              ),
+            )
+            .build();
+        final lecturerSession = sessionBuilder
+            .copyWith(
+              authentication: AuthenticationOverride.authenticationInfo(
+                'lecturer-course-section',
+                <Scope>{},
+              ),
+            )
+            .build();
+        final endpoint = StudentEndpoint();
+        final registered = await endpoint.registerSection(
+          studentSession,
+          first.id,
+        );
+        expect(registered.isOfficial, isTrue);
+        expect(registered.section.id, first.id);
+        expect(
+          (await sectionEndpoint.getRegisteredStudents(
+            lecturerSession,
+            first.id,
+          )).single.studentCode,
+          fixture.student.studentCode,
+        );
+        await expectLater(
+          endpoint.registerSection(studentSession, first.id),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'ALREADY_ENROLLED',
+            ),
+          ),
+        );
+        final otherAccount = await _account(
+          setup,
+          'student-switch-seat',
+          AccountRole.student,
+        );
+        final otherStudent = await Student.db.insertRow(
+          setup,
+          Student(
+            userAccountId: otherAccount.id!,
+            studentCode: 'SV-SWITCH-SEAT',
+            curriculumVersionId: fixture.version.id!,
+            academicStatus: 'ACTIVE',
+          ),
+        );
+        final seat = await Enrollment.db.insertRow(
+          setup,
+          Enrollment(
+            studentId: otherStudent.id!,
+            sectionId: second.id,
+            enrollmentType: 'REGULAR',
+            status: 'ENROLLED',
+            registrationOrigin: RegistrationOrigin.initial,
+            registeredAt: now,
+            gradeStatus: 'NOT_ENTERED',
+            resultStatus: 'PENDING',
+          ),
+        );
+        await expectLater(
+          endpoint.switchSection(
+            studentSession,
+            registered.enrollmentId,
+            second.id,
+          ),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'SECTION_FULL',
+            ),
+          ),
+        );
+        expect(
+          (await endpoint.getMyTimetable(
+            studentSession,
+            term.id!,
+          )).single.section.id,
+          first.id,
+        );
+        await Enrollment.db.updateRow(
+          setup,
+          seat.copyWith(
+            status: 'CANCELLED',
+            cancelledAt: now,
+          ),
+        );
+        final switched = await endpoint.switchSection(
+          studentSession,
+          registered.enrollmentId,
+          second.id,
+        );
+        expect(switched.section.id, second.id);
+        expect(
+          (await endpoint.getMyTimetable(
+            studentSession,
+            term.id!,
+          )).single.section.id,
+          second.id,
+        );
+        expect(
+          (await endpoint.getMyRegistrations(
+            studentSession,
+            termId: term.id,
+          )).length,
+          2,
+        );
+        expect(
+          await sectionEndpoint.getRegisteredStudents(
+            lecturerSession,
+            first.id,
+          ),
+          isEmpty,
+        );
+        final cancelled = await endpoint.cancelRegistration(
+          studentSession,
+          switched.enrollmentId,
+        );
+        expect(cancelled.isOfficial, isFalse);
+        expect(
+          await endpoint.getMyTimetable(studentSession, term.id!),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'registration requires open course and section, deadline and seats',
+      () async {
+        final fixture = await _studentFixture(setup, course);
+        final studentSession = sessionBuilder
+            .copyWith(
+              authentication: AuthenticationOverride.authenticationInfo(
+                fixture.authUserId,
+                <Scope>{},
+              ),
+            )
+            .build();
+        final endpoint = StudentEndpoint();
+        final section = await sectionEndpoint.createSection(
+          adminSession,
+          _sectionInput(
+            course, term, lecturer, 'CS101-GATE', capacity: 1, reserved: 0,
+          ),
+        );
+        final now = DateTime.now().toUtc();
+        term = await AcademicTerm.db.updateRow(
+          setup,
+          term.copyWith(
+            registrationStartAt: now.add(const Duration(days: 2)),
+            registrationEndAt: now.add(const Duration(days: 3)),
+            adjustmentStartAt: now.add(const Duration(days: 4)),
+            adjustmentEndAt: now.add(const Duration(days: 5)),
+          ),
+        );
+        await expectLater(
+          endpoint.registerSection(studentSession, section.id),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'REGISTRATION_CLOSED',
+            ),
+          ),
+        );
+        term = await AcademicTerm.db.updateRow(
+          setup,
+          term.copyWith(
+            registrationStartAt: now.subtract(const Duration(days: 1)),
+            registrationEndAt: now.add(const Duration(days: 1)),
+          ),
+        );
+        await expectLater(
+          endpoint.registerSection(studentSession, section.id),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'SECTION_NOT_OPEN',
+            ),
+          ),
+        );
+        await sectionEndpoint.openSection(adminSession, section.id);
+        await Course.db.updateRow(setup, course.copyWith(isActive: false));
+        await expectLater(
+          endpoint.registerSection(studentSession, section.id),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'COURSE_NOT_OPEN',
+            ),
+          ),
+        );
+        await Course.db.updateRow(setup, course.copyWith(isActive: true));
+        await Enrollment.db.insertRow(
+          setup,
+          Enrollment(
+            studentId: fixture.student.id!,
+            sectionId: section.id,
+            enrollmentType: 'REGULAR',
+            status: 'ENROLLED',
+            registrationOrigin: RegistrationOrigin.initial,
+            registeredAt: now,
+            gradeStatus: 'NOT_ENTERED',
+            resultStatus: 'PENDING',
+          ),
+        );
+        final otherAccount = await _account(
+          setup,
+          'student-seat',
+          AccountRole.student,
+        );
+        final otherStudent = await Student.db.insertRow(
+          setup,
+          Student(
+            userAccountId: otherAccount.id!,
+            studentCode: 'SV-SEAT',
+            curriculumVersionId: fixture.version.id!,
+            academicStatus: 'ACTIVE',
+          ),
+        );
+        final otherSession = sessionBuilder
+            .copyWith(
+              authentication: AuthenticationOverride.authenticationInfo(
+                'student-seat',
+                <Scope>{},
+              ),
+            )
+            .build();
+        expect(otherStudent.id, isNotNull);
+        await expectLater(
+          endpoint.registerSection(otherSession, section.id),
+          throwsA(
+            isA<AppException>().having((e) => e.code, 'code', 'SECTION_FULL'),
+          ),
+        );
+      },
+    );
+    test(
+      'registration rejects unmet prerequisites and schedule overlap',
+      () async {
+        final fixture = await _studentFixture(setup, course);
+        final now = DateTime.now().toUtc();
+        term = await AcademicTerm.db.updateRow(
+          setup,
+          term.copyWith(
+            registrationStartAt: now.subtract(const Duration(days: 1)),
+            registrationEndAt: now.add(const Duration(days: 1)),
+          ),
+        );
+        final candidate = await sectionEndpoint.createSection(
+          adminSession,
+          _sectionInput(course, term, lecturer, 'CS101-CHECK'),
+        );
+        await sectionEndpoint.openSection(adminSession, candidate.id);
+        final prerequisiteCourse = await Course.db.insertRow(
+          setup,
+          Course(
+            code: 'CS090',
+            name: 'Nhập môn',
+            credits: 2,
+            isActive: true,
+          ),
+        );
+        await Prerequisite.db.insertRow(
+          setup,
+          Prerequisite(
+            courseId: course.id!,
+            prerequisiteCourseId: prerequisiteCourse.id!,
+          ),
+        );
+        final studentSession = sessionBuilder
+            .copyWith(
+              authentication: AuthenticationOverride.authenticationInfo(
+                fixture.authUserId,
+                <Scope>{},
+              ),
+            )
+            .build();
+        final endpoint = StudentEndpoint();
+        await expectLater(
+          endpoint.registerSection(studentSession, candidate.id),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'PREREQUISITE_NOT_MET',
+            ),
+          ),
+        );
+        final completed = await CourseSection.db.insertRow(
+          setup,
+          CourseSection(
+            courseId: prerequisiteCourse.id!,
+            termId: term.id!,
+            teachingPhase: 1,
+            lecturerId: lecturer.id!,
+            sectionCode: 'CS090-OLD',
+            capacity: 30,
+            status: 'COMPLETED',
+            createdAt: now,
+          ),
+        );
+        await Enrollment.db.insertRow(
+          setup,
+          Enrollment(
+            studentId: fixture.student.id!,
+            sectionId: completed.id!,
+            enrollmentType: 'REGULAR',
+            status: 'COMPLETED',
+            registrationOrigin: RegistrationOrigin.initial,
+            registeredAt: now.subtract(const Duration(days: 30)),
+            gradeStatus: 'PUBLISHED',
+            resultStatus: 'PASSED',
+            publishedAt: now.subtract(const Duration(days: 2)),
+          ),
+        );
+        final otherCourse = await Course.db.insertRow(
+          setup,
+          Course(
+            code: 'CS102',
+            name: 'Môn khác',
+            credits: 3,
+            isActive: true,
+          ),
+        );
+        final conflict = await CourseSection.db.insertRow(
+          setup,
+          CourseSection(
+            courseId: otherCourse.id!,
+            termId: term.id!,
+            teachingPhase: 1,
+            lecturerId: lecturer.id!,
+            sectionCode: 'CS102-CONFLICT',
+            capacity: 30,
+            status: 'OPEN',
+            createdAt: now,
+          ),
+        );
+        await TimetableSlot.db.insertRow(
+          setup,
+          TimetableSlot(
+            courseSectionId: conflict.id!,
+            dayOfWeek: 2,
+            startPeriod: 3,
+            endPeriod: 5,
+            room: 'B101',
+          ),
+        );
+        final active = await Enrollment.db.insertRow(
+          setup,
+          Enrollment(
+            studentId: fixture.student.id!,
+            sectionId: conflict.id!,
+            enrollmentType: 'REGULAR',
+            status: 'ENROLLED',
+            registrationOrigin: RegistrationOrigin.initial,
+            registeredAt: now,
+            gradeStatus: 'NOT_ENTERED',
+            resultStatus: 'PENDING',
+          ),
+        );
+        await expectLater(
+          endpoint.registerSection(studentSession, candidate.id),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'TIMETABLE_CONFLICT',
+            ),
+          ),
+        );
+        await Enrollment.db.updateRow(
+          setup,
+          active.copyWith(
+            status: 'CANCELLED',
+            cancelledAt: now,
+          ),
+        );
+        expect(
+          (await endpoint.registerSection(
+            studentSession,
+            candidate.id,
+          )).isOfficial,
+          isTrue,
+        );
+      },
+    );
+
+    test('registration enforces the absolute 28 credit limit', () async {
+      final fixture = await _studentFixture(setup, course);
+      final now = DateTime.now().toUtc();
+      term = await AcademicTerm.db.updateRow(
+        setup,
+        term.copyWith(
+          maxCreditsPerTerm: 40,
+          registrationStartAt: now.subtract(const Duration(days: 1)),
+          registrationEndAt: now.add(const Duration(days: 1)),
+        ),
+      );
+      final candidate = await sectionEndpoint.createSection(
+        adminSession,
+        _sectionInput(course, term, lecturer, 'CS101-LIMIT'),
+      );
+      await sectionEndpoint.openSection(adminSession, candidate.id);
+      for (var i = 0; i < 3; i++) {
+        final extra = await Course.db.insertRow(
+          setup,
+          Course(
+            code: 'EXTRA-$i',
+            name: 'Môn $i',
+            credits: i == 2 ? 2 : 12,
+            isActive: true,
+          ),
+        );
+        final section = await CourseSection.db.insertRow(
+          setup,
+          CourseSection(
+            courseId: extra.id!,
+            termId: term.id!,
+            teachingPhase: 1,
+            lecturerId: lecturer.id!,
+            sectionCode: 'EXTRA-SECTION-$i',
+            capacity: 30,
+            status: 'OPEN',
+            createdAt: now,
+          ),
+        );
+        await Enrollment.db.insertRow(
+          setup,
+          Enrollment(
+            studentId: fixture.student.id!,
+            sectionId: section.id!,
+            enrollmentType: 'REGULAR',
+            status: 'ENROLLED',
+            registrationOrigin: RegistrationOrigin.initial,
+            registeredAt: now,
+            gradeStatus: 'NOT_ENTERED',
+            resultStatus: 'PENDING',
+          ),
+        );
+      }
+      final studentSession = sessionBuilder
+          .copyWith(
+            authentication: AuthenticationOverride.authenticationInfo(
+              fixture.authUserId,
+              <Scope>{},
+            ),
+          )
+          .build();
+      await expectLater(
+        StudentEndpoint().registerSection(studentSession, candidate.id),
+        throwsA(
+          isA<AppException>().having(
+            (e) => e.code,
+            'code',
+            'CREDIT_LIMIT_EXCEEDED',
+          ),
+        ),
+      );
+    });
+    test(
+      'recommends only registerable sections and removes enrolled courses',
+      () async {
+        final fixture = await _studentFixture(setup, course);
+        final now = DateTime.now().toUtc();
+        term = await AcademicTerm.db.updateRow(
+          setup,
+          term.copyWith(
+            registrationStartAt: now.subtract(const Duration(days: 1)),
+            registrationEndAt: now.add(const Duration(days: 1)),
+          ),
+        );
+        final requiredSection = await sectionEndpoint.createSection(
+          adminSession,
+          _sectionInput(course, term, lecturer, 'CS101-SUGGEST'),
+        );
+        final fullSection = await sectionEndpoint.createSection(
+          adminSession,
+          _sectionInput(
+            course,
+            term,
+            lecturer,
+            'CS101-FULL-SUGGEST',
+            day: 3,
+            capacity: 1,
+            reserved: 0,
+          ),
+        );
+        await sectionEndpoint.openSection(adminSession, requiredSection.id);
+        await sectionEndpoint.openSection(adminSession, fullSection.id);
+        final otherAccount = await _account(
+          setup,
+          'student-suggest-seat',
+          AccountRole.student,
+        );
+        final otherStudent = await Student.db.insertRow(
+          setup,
+          Student(
+            userAccountId: otherAccount.id!,
+            studentCode: 'SV-SUGGEST-SEAT',
+            curriculumVersionId: fixture.version.id!,
+            academicStatus: 'ACTIVE',
+          ),
+        );
+        await Enrollment.db.insertRow(
+          setup,
+          Enrollment(
+            studentId: otherStudent.id!,
+            sectionId: fullSection.id,
+            enrollmentType: 'REGULAR',
+            status: 'ENROLLED',
+            registrationOrigin: RegistrationOrigin.initial,
+            registeredAt: now,
+            gradeStatus: 'NOT_ENTERED',
+            resultStatus: 'PENDING',
+          ),
+        );
+        final elective = await Course.db.insertRow(
+          setup,
+          Course(
+            code: 'CS103',
+            name: 'Môn tự chọn',
+            credits: 2,
+            isActive: true,
+          ),
+        );
+        await CurriculumItem.db.insertRow(
+          setup,
+          CurriculumItem(
+            curriculumVersionId: fixture.version.id!,
+            courseId: elective.id!,
+            semester: 1,
+            isRequired: false,
+            credits: 2,
+          ),
+        );
+        final electiveSection = await sectionEndpoint.createSection(
+          adminSession,
+          _sectionInput(
+            elective,
+            term,
+            lecturer,
+            'CS103-SUGGEST',
+            day: 4,
+          ),
+        );
+        await sectionEndpoint.openSection(adminSession, electiveSection.id);
+        final studentSession = sessionBuilder
+            .copyWith(
+              authentication: AuthenticationOverride.authenticationInfo(
+                fixture.authUserId,
+                <Scope>{},
+              ),
+            )
+            .build();
+        final endpoint = StudentEndpoint();
+        final suggestions = await endpoint.getRegistrationRecommendations(
+          studentSession,
+          term.id!,
+        );
+        expect(suggestions.map((e) => e.courseId).toList(), [
+          course.id,
+          elective.id,
+        ]);
+        expect(suggestions.first.reasonCode, 'REQUIRED_CURRICULUM');
+        expect(suggestions.first.sections.single.id, requiredSection.id);
+        await endpoint.registerSection(studentSession, requiredSection.id);
+        final after = await endpoint.getRegistrationRecommendations(
+          studentSession,
+          term.id!,
+        );
+        expect(after.map((e) => e.courseId).toList(), [elective.id]);
       },
     );
   });

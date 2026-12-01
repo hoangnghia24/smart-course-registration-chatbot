@@ -21,6 +21,7 @@ course:
   - searchCourses:
   - getCourseById:
 courseSection:
+  - getRegisteredStudents:
   - createSection:
   - updateSection:
   - getSections:
@@ -47,4 +48,10 @@ emailIdp:
   - finishPasswordReset:
   - hasAccount:
 student:
+  - registerSection:
+  - cancelRegistration:
+  - switchSection:
+  - getMyRegistrations:
+  - getMyTimetable:
+  - getRegistrationRecommendations:
   - getMyCurriculum:
