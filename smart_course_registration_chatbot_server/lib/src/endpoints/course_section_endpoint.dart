@@ -4,10 +4,26 @@ import '../generated/protocol.dart';
 import '../security/account_guard.dart';
 import '../services/auto_assignment_service.dart';
 import '../services/course_section_service.dart';
+import '../services/student_registration_service.dart';
 
 class CourseSectionEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
+
+  Future<List<RegisteredStudentDto>> getRegisteredStudents(
+    Session session,
+    int sectionId,
+  ) async {
+    final lecturerId = await AccountGuard.requireLecturerId(session);
+    final section = await CourseSection.db.findById(session, sectionId);
+    if (section == null || section.lecturerId != lecturerId) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Bạn không được xem danh sách sinh viên của lớp này.',
+      );
+    }
+    return StudentRegistrationService.studentsInSection(session, sectionId);
+  }
 
   Future<CourseSectionDto> createSection(
     Session session,
@@ -213,6 +229,8 @@ class CourseSectionEndpoint extends Endpoint {
     }
     final result = <CourseSectionDto>[];
     for (final row in rows) {
+      final course = await Course.db.findById(session, row.courseId);
+      if (course?.isActive != true) continue;
       result.add(await CourseSectionService.toDto(session, row));
     }
     return result;

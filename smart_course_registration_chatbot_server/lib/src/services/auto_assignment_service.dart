@@ -13,6 +13,31 @@ class AutoAssignmentService {
     AutoAssignmentRequest request,
   ) {
     return session.db.transaction((tx) async {
+      // Use the same lock order as student registration so both paths count
+      // committed enrollments before assigning the remaining seats.
+      final students = await Student.db.find(
+        session,
+        where: (t) =>
+            t.curriculumVersionId.equals(request.curriculumVersionId) &
+            t.admissionYear.equals(request.admissionYear),
+        transaction: tx,
+      );
+      final studentIds = students.map((s) => s.id!).toList()..sort();
+      for (final id in studentIds) {
+        await session.db.unsafeQuery(
+          'SELECT id FROM app_student WHERE id = @id FOR UPDATE',
+          transaction: tx,
+          parameters: QueryParameters.named({'id': id}),
+        );
+      }
+      final sectionIds = request.sectionIds.toSet().toList()..sort();
+      for (final id in sectionIds) {
+        await session.db.unsafeQuery(
+          'SELECT id FROM app_course_section WHERE id = @id FOR UPDATE',
+          transaction: tx,
+          parameters: QueryParameters.named({'id': id}),
+        );
+      }
       final result = await _build(
         session,
         request,
@@ -244,7 +269,8 @@ class AutoAssignmentService {
         );
         registeredCredits += enrolledCourse?.credits ?? 0;
       }
-      if (registeredCredits + course.credits > term.maxCreditsPerTerm) {
+      if (registeredCredits + course.credits > 28 ||
+          registeredCredits + course.credits > term.maxCreditsPerTerm) {
         unassigned.add(_unassigned(student, 'Vượt giới hạn tín chỉ học kỳ.'));
         continue;
       }

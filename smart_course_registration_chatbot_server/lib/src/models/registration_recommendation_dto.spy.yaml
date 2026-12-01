@@ -1,0 +1,11 @@
+class: RegistrationRecommendationDto
+fields:
+  courseId: int
+  courseCode: String
+  courseName: String
+  credits: int
+  curriculumSemester: int
+  isRequired: bool
+  reasonCode: String
+  reason: String
+  sections: List<CourseSectionDto>

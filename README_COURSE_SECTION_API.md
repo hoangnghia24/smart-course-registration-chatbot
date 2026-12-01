@@ -10,6 +10,40 @@ Backend: Serverpod 3.4.13. Các API dưới đây là Serverpod RPC, phía Flutt
 
 Mọi endpoint đều yêu cầu đăng nhập và dùng `AccountGuard` hiện có.
 
+## Đăng ký học phần của sinh viên
+
+Hợp đồng chi tiết cho FE (chữ ký RPC, DTO, mã lỗi và luồng gọi): [README_STUDENT_REGISTRATION_API.md](README_STUDENT_REGISTRATION_API.md).
+
+Các RPC dưới đây yêu cầu đăng nhập với vai trò `student`; ID sinh viên luôn lấy từ phiên đăng nhập.
+
+### `StudentEndpoint.registerSection(int sectionId) -> StudentEnrollmentDto`
+
+Chỉ đăng ký khi đang trong cửa sổ đăng ký hoặc điều chỉnh của học kỳ, môn đang hoạt động (`Course.isActive` do admin quản lý), lớp có trạng thái `OPEN`, môn thuộc CTĐT đã công bố của sinh viên, các môn tiên quyết đã có kết quả đạt và công bố, tổng tín chỉ học kỳ không vượt 28 hoặc mức thấp hơn do học kỳ quy định, lịch học không trùng với đăng ký hiệu lực, lớp còn chỗ, và sinh viên chưa đăng ký lớp hoặc môn đó trong kỳ. Ghi đăng ký với `status = ENROLLED`, `source = selfRegistered`.
+
+### `StudentEndpoint.cancelRegistration(int enrollmentId) -> StudentEnrollmentDto`
+
+Chỉ hủy đăng ký hiệu lực của chính sinh viên trong cửa sổ đăng ký hoặc điều chỉnh. Lưu lịch sử bằng `status = CANCELLED` và `cancelledAt`.
+
+### `StudentEndpoint.switchSection(int enrollmentId, int targetSectionId) -> StudentEnrollmentDto`
+
+Chỉ chuyển sang lớp khác cùng môn, cùng học kỳ. Lớp đích phải mở, còn chỗ, lịch không trùng với các lớp còn lại và đáp ứng các điều kiện đăng ký. Hủy đăng ký cũ và tạo đăng ký mới trong một transaction; nếu thất bại, đăng ký cũ vẫn hiệu lực.
+
+### `StudentEndpoint.getMyRegistrations({int? termId}) -> List<StudentEnrollmentDto>`
+
+Trả cả đăng ký hiện tại và lịch sử hủy, kèm lớp, giảng viên, lịch học, `status` và `isOfficial`.
+
+### `StudentEndpoint.getMyTimetable(int termId) -> List<StudentEnrollmentDto>`
+
+Trả các lớp đang đăng ký hiệu lực trong kỳ, gồm các tiết học và giảng viên.
+
+### `StudentEndpoint.getRegistrationRecommendations(int termId) -> List<RegistrationRecommendationDto>`
+
+Gợi ý các môn chưa đạt hoặc chưa học trong CTĐT đã công bố, ưu tiên môn bắt buộc cần học lại, rồi các môn bắt buộc khác, rồi môn tự chọn. Mỗi môn có lý do và danh sách lớp `OPEN` thực sự đăng ký được tại thời điểm truy vấn: còn chỗ, không trùng lịch, đáp ứng tiên quyết và giới hạn tín chỉ. Chỉ trả gợi ý trong thời hạn đăng ký hoặc điều chỉnh; khi sinh viên thực hiện đăng ký, server kiểm tra lại toàn bộ điều kiện trong transaction.
+
+### `CourseSectionEndpoint.getRegisteredStudents(int sectionId) -> List<RegisteredStudentDto>`
+
+Chỉ giảng viên được phân công lớp đó xem sinh viên có đăng ký `ENROLLED`.
+
 ## AcademicTermEndpoint
 
 ### `createTerm(AcademicTermInput input) -> AcademicTerm`
@@ -101,7 +135,7 @@ Chỉ dành cho lecturer; không trả lớp đã hủy.
 
 ### `getAvailableSections({int? termId}) -> List<CourseSectionDto>`
 
-Chỉ dành cho student. Chỉ trả lớp `OPEN` có môn thuộc CTĐT chính thức của sinh viên. DTO không chứa danh sách sinh viên khác.
+Chỉ dành cho student. Chỉ trả lớp `OPEN` có môn đang hoạt động và thuộc CTĐT của sinh viên. DTO không chứa danh sách sinh viên khác; các điều kiện đăng ký cá nhân được kiểm tra ở RPC đăng ký/gợi ý.
 
 ## Phân lớp tự động
 
@@ -195,7 +229,6 @@ dart test test/integration/course_section_endpoint_test.dart
 
 ## Giới hạn hiện tại
 
-- Chưa có API student tự đăng ký/hủy/chuyển lớp.
 - Chưa có rule engine đầy đủ hay tự động tạo thêm lớp khi thiếu chỗ.
 - Chưa xếp thời khóa biểu tự động và chưa quản lý phòng học thành thực thể riêng.
 - Kiểm tra xung đột phòng chưa được bật; xung đột giảng viên và sinh viên đã được kiểm tra.

@@ -46,23 +46,32 @@ import 'curriculum_version_dto.dart' as _i32;
 import 'enrollment_source.dart' as _i33;
 import 'greetings/greeting.dart' as _i34;
 import 'lecturer_status.dart' as _i35;
-import 'registration_origin.dart' as _i36;
-import 'student_curriculum_assignment_dto.dart' as _i37;
-import 'timetable_slot.dart' as _i38;
-import 'timetable_slot_dto.dart' as _i39;
-import 'timetable_slot_input.dart' as _i40;
+import 'registered_student_dto.dart' as _i36;
+import 'registration_origin.dart' as _i37;
+import 'registration_recommendation_dto.dart' as _i38;
+import 'student_curriculum_assignment_dto.dart' as _i39;
+import 'student_enrollment_dto.dart' as _i40;
+import 'timetable_slot.dart' as _i41;
+import 'timetable_slot_dto.dart' as _i42;
+import 'timetable_slot_input.dart' as _i43;
 import 'package:smart_course_registration_chatbot_client/src/protocol/academic_term.dart'
-    as _i41;
-import 'package:smart_course_registration_chatbot_client/src/protocol/course_dto.dart'
-    as _i42;
-import 'package:smart_course_registration_chatbot_client/src/protocol/course_section_dto.dart'
-    as _i43;
-import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_dto.dart'
     as _i44;
-import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/course_dto.dart'
     as _i45;
-import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/registered_student_dto.dart'
     as _i46;
+import 'package:smart_course_registration_chatbot_client/src/protocol/course_section_dto.dart'
+    as _i47;
+import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_dto.dart'
+    as _i48;
+import 'package:smart_course_registration_chatbot_client/src/protocol/student_enrollment_dto.dart'
+    as _i49;
+import 'package:smart_course_registration_chatbot_client/src/protocol/registration_recommendation_dto.dart'
+    as _i50;
+import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
+    as _i51;
+import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
+    as _i52;
 export 'academic_course_progress_dto.dart';
 export 'academic_progress_dto.dart';
 export 'academic_term.dart';
@@ -97,8 +106,11 @@ export 'curriculum_version_dto.dart';
 export 'enrollment_source.dart';
 export 'greetings/greeting.dart';
 export 'lecturer_status.dart';
+export 'registered_student_dto.dart';
 export 'registration_origin.dart';
+export 'registration_recommendation_dto.dart';
 export 'student_curriculum_assignment_dto.dart';
+export 'student_enrollment_dto.dart';
 export 'timetable_slot.dart';
 export 'timetable_slot_dto.dart';
 export 'timetable_slot_input.dart';
@@ -240,20 +252,29 @@ class Protocol extends _i1.SerializationManager {
     if (t == _i35.LecturerStatus) {
       return _i35.LecturerStatus.fromJson(data) as T;
     }
-    if (t == _i36.RegistrationOrigin) {
-      return _i36.RegistrationOrigin.fromJson(data) as T;
+    if (t == _i36.RegisteredStudentDto) {
+      return _i36.RegisteredStudentDto.fromJson(data) as T;
     }
-    if (t == _i37.StudentCurriculumAssignmentDto) {
-      return _i37.StudentCurriculumAssignmentDto.fromJson(data) as T;
+    if (t == _i37.RegistrationOrigin) {
+      return _i37.RegistrationOrigin.fromJson(data) as T;
     }
-    if (t == _i38.TimetableSlot) {
-      return _i38.TimetableSlot.fromJson(data) as T;
+    if (t == _i38.RegistrationRecommendationDto) {
+      return _i38.RegistrationRecommendationDto.fromJson(data) as T;
     }
-    if (t == _i39.TimetableSlotDto) {
-      return _i39.TimetableSlotDto.fromJson(data) as T;
+    if (t == _i39.StudentCurriculumAssignmentDto) {
+      return _i39.StudentCurriculumAssignmentDto.fromJson(data) as T;
     }
-    if (t == _i40.TimetableSlotInput) {
-      return _i40.TimetableSlotInput.fromJson(data) as T;
+    if (t == _i40.StudentEnrollmentDto) {
+      return _i40.StudentEnrollmentDto.fromJson(data) as T;
+    }
+    if (t == _i41.TimetableSlot) {
+      return _i41.TimetableSlot.fromJson(data) as T;
+    }
+    if (t == _i42.TimetableSlotDto) {
+      return _i42.TimetableSlotDto.fromJson(data) as T;
+    }
+    if (t == _i43.TimetableSlotInput) {
+      return _i43.TimetableSlotInput.fromJson(data) as T;
     }
     if (t == _i1.getType<_i2.AcademicCourseProgressDto?>()) {
       return (data != null
@@ -384,24 +405,38 @@ class Protocol extends _i1.SerializationManager {
     if (t == _i1.getType<_i35.LecturerStatus?>()) {
       return (data != null ? _i35.LecturerStatus.fromJson(data) : null) as T;
     }
-    if (t == _i1.getType<_i36.RegistrationOrigin?>()) {
-      return (data != null ? _i36.RegistrationOrigin.fromJson(data) : null)
+    if (t == _i1.getType<_i36.RegisteredStudentDto?>()) {
+      return (data != null ? _i36.RegisteredStudentDto.fromJson(data) : null)
           as T;
     }
-    if (t == _i1.getType<_i37.StudentCurriculumAssignmentDto?>()) {
+    if (t == _i1.getType<_i37.RegistrationOrigin?>()) {
+      return (data != null ? _i37.RegistrationOrigin.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i38.RegistrationRecommendationDto?>()) {
       return (data != null
-              ? _i37.StudentCurriculumAssignmentDto.fromJson(data)
+              ? _i38.RegistrationRecommendationDto.fromJson(data)
               : null)
           as T;
     }
-    if (t == _i1.getType<_i38.TimetableSlot?>()) {
-      return (data != null ? _i38.TimetableSlot.fromJson(data) : null) as T;
+    if (t == _i1.getType<_i39.StudentCurriculumAssignmentDto?>()) {
+      return (data != null
+              ? _i39.StudentCurriculumAssignmentDto.fromJson(data)
+              : null)
+          as T;
     }
-    if (t == _i1.getType<_i39.TimetableSlotDto?>()) {
-      return (data != null ? _i39.TimetableSlotDto.fromJson(data) : null) as T;
+    if (t == _i1.getType<_i40.StudentEnrollmentDto?>()) {
+      return (data != null ? _i40.StudentEnrollmentDto.fromJson(data) : null)
+          as T;
     }
-    if (t == _i1.getType<_i40.TimetableSlotInput?>()) {
-      return (data != null ? _i40.TimetableSlotInput.fromJson(data) : null)
+    if (t == _i1.getType<_i41.TimetableSlot?>()) {
+      return (data != null ? _i41.TimetableSlot.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i42.TimetableSlotDto?>()) {
+      return (data != null ? _i42.TimetableSlotDto.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i43.TimetableSlotInput?>()) {
+      return (data != null ? _i43.TimetableSlotInput.fromJson(data) : null)
           as T;
     }
     if (t == List<_i2.AcademicCourseProgressDto>) {
@@ -443,15 +478,15 @@ class Protocol extends _i1.SerializationManager {
               .toList()
           as T;
     }
-    if (t == List<_i39.TimetableSlotDto>) {
+    if (t == List<_i42.TimetableSlotDto>) {
       return (data as List)
-              .map((e) => deserialize<_i39.TimetableSlotDto>(e))
+              .map((e) => deserialize<_i42.TimetableSlotDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i40.TimetableSlotInput>) {
+    if (t == List<_i43.TimetableSlotInput>) {
       return (data as List)
-              .map((e) => deserialize<_i40.TimetableSlotInput>(e))
+              .map((e) => deserialize<_i43.TimetableSlotInput>(e))
               .toList()
           as T;
     }
@@ -467,33 +502,51 @@ class Protocol extends _i1.SerializationManager {
               .toList()
           as T;
     }
-    if (t == List<_i41.AcademicTerm>) {
+    if (t == List<_i44.AcademicTerm>) {
       return (data as List)
-              .map((e) => deserialize<_i41.AcademicTerm>(e))
+              .map((e) => deserialize<_i44.AcademicTerm>(e))
               .toList()
           as T;
     }
-    if (t == List<_i42.CourseDto>) {
-      return (data as List).map((e) => deserialize<_i42.CourseDto>(e)).toList()
+    if (t == List<_i45.CourseDto>) {
+      return (data as List).map((e) => deserialize<_i45.CourseDto>(e)).toList()
           as T;
     }
-    if (t == List<_i43.CourseSectionDto>) {
+    if (t == List<_i46.RegisteredStudentDto>) {
       return (data as List)
-              .map((e) => deserialize<_i43.CourseSectionDto>(e))
+              .map((e) => deserialize<_i46.RegisteredStudentDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i44.AdminCurriculumDto>) {
+    if (t == List<_i47.CourseSectionDto>) {
       return (data as List)
-              .map((e) => deserialize<_i44.AdminCurriculumDto>(e))
+              .map((e) => deserialize<_i47.CourseSectionDto>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i48.AdminCurriculumDto>) {
+      return (data as List)
+              .map((e) => deserialize<_i48.AdminCurriculumDto>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i49.StudentEnrollmentDto>) {
+      return (data as List)
+              .map((e) => deserialize<_i49.StudentEnrollmentDto>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i50.RegistrationRecommendationDto>) {
+      return (data as List)
+              .map((e) => deserialize<_i50.RegistrationRecommendationDto>(e))
               .toList()
           as T;
     }
     try {
-      return _i45.Protocol().deserialize<T>(data, t);
+      return _i51.Protocol().deserialize<T>(data, t);
     } on _i1.DeserializationTypeNotFoundException catch (_) {}
     try {
-      return _i46.Protocol().deserialize<T>(data, t);
+      return _i52.Protocol().deserialize<T>(data, t);
     } on _i1.DeserializationTypeNotFoundException catch (_) {}
     return super.deserialize<T>(data, t);
   }
@@ -535,11 +588,14 @@ class Protocol extends _i1.SerializationManager {
       _i33.EnrollmentSource => 'EnrollmentSource',
       _i34.Greeting => 'Greeting',
       _i35.LecturerStatus => 'LecturerStatus',
-      _i36.RegistrationOrigin => 'RegistrationOrigin',
-      _i37.StudentCurriculumAssignmentDto => 'StudentCurriculumAssignmentDto',
-      _i38.TimetableSlot => 'TimetableSlot',
-      _i39.TimetableSlotDto => 'TimetableSlotDto',
-      _i40.TimetableSlotInput => 'TimetableSlotInput',
+      _i36.RegisteredStudentDto => 'RegisteredStudentDto',
+      _i37.RegistrationOrigin => 'RegistrationOrigin',
+      _i38.RegistrationRecommendationDto => 'RegistrationRecommendationDto',
+      _i39.StudentCurriculumAssignmentDto => 'StudentCurriculumAssignmentDto',
+      _i40.StudentEnrollmentDto => 'StudentEnrollmentDto',
+      _i41.TimetableSlot => 'TimetableSlot',
+      _i42.TimetableSlotDto => 'TimetableSlotDto',
+      _i43.TimetableSlotInput => 'TimetableSlotInput',
       _ => null,
     };
   }
@@ -625,22 +681,28 @@ class Protocol extends _i1.SerializationManager {
         return 'Greeting';
       case _i35.LecturerStatus():
         return 'LecturerStatus';
-      case _i36.RegistrationOrigin():
+      case _i36.RegisteredStudentDto():
+        return 'RegisteredStudentDto';
+      case _i37.RegistrationOrigin():
         return 'RegistrationOrigin';
-      case _i37.StudentCurriculumAssignmentDto():
+      case _i38.RegistrationRecommendationDto():
+        return 'RegistrationRecommendationDto';
+      case _i39.StudentCurriculumAssignmentDto():
         return 'StudentCurriculumAssignmentDto';
-      case _i38.TimetableSlot():
+      case _i40.StudentEnrollmentDto():
+        return 'StudentEnrollmentDto';
+      case _i41.TimetableSlot():
         return 'TimetableSlot';
-      case _i39.TimetableSlotDto():
+      case _i42.TimetableSlotDto():
         return 'TimetableSlotDto';
-      case _i40.TimetableSlotInput():
+      case _i43.TimetableSlotInput():
         return 'TimetableSlotInput';
     }
-    className = _i45.Protocol().getClassNameForObject(data);
+    className = _i51.Protocol().getClassNameForObject(data);
     if (className != null) {
       return 'serverpod_auth_idp.$className';
     }
-    className = _i46.Protocol().getClassNameForObject(data);
+    className = _i52.Protocol().getClassNameForObject(data);
     if (className != null) {
       return 'serverpod_auth_core.$className';
     }
@@ -755,28 +817,37 @@ class Protocol extends _i1.SerializationManager {
     if (dataClassName == 'LecturerStatus') {
       return deserialize<_i35.LecturerStatus>(data['data']);
     }
+    if (dataClassName == 'RegisteredStudentDto') {
+      return deserialize<_i36.RegisteredStudentDto>(data['data']);
+    }
     if (dataClassName == 'RegistrationOrigin') {
-      return deserialize<_i36.RegistrationOrigin>(data['data']);
+      return deserialize<_i37.RegistrationOrigin>(data['data']);
+    }
+    if (dataClassName == 'RegistrationRecommendationDto') {
+      return deserialize<_i38.RegistrationRecommendationDto>(data['data']);
     }
     if (dataClassName == 'StudentCurriculumAssignmentDto') {
-      return deserialize<_i37.StudentCurriculumAssignmentDto>(data['data']);
+      return deserialize<_i39.StudentCurriculumAssignmentDto>(data['data']);
+    }
+    if (dataClassName == 'StudentEnrollmentDto') {
+      return deserialize<_i40.StudentEnrollmentDto>(data['data']);
     }
     if (dataClassName == 'TimetableSlot') {
-      return deserialize<_i38.TimetableSlot>(data['data']);
+      return deserialize<_i41.TimetableSlot>(data['data']);
     }
     if (dataClassName == 'TimetableSlotDto') {
-      return deserialize<_i39.TimetableSlotDto>(data['data']);
+      return deserialize<_i42.TimetableSlotDto>(data['data']);
     }
     if (dataClassName == 'TimetableSlotInput') {
-      return deserialize<_i40.TimetableSlotInput>(data['data']);
+      return deserialize<_i43.TimetableSlotInput>(data['data']);
     }
     if (dataClassName.startsWith('serverpod_auth_idp.')) {
       data['className'] = dataClassName.substring(19);
-      return _i45.Protocol().deserializeByClassName(data);
+      return _i51.Protocol().deserializeByClassName(data);
     }
     if (dataClassName.startsWith('serverpod_auth_core.')) {
       data['className'] = dataClassName.substring(20);
-      return _i46.Protocol().deserializeByClassName(data);
+      return _i52.Protocol().deserializeByClassName(data);
     }
     return super.deserializeByClassName(data);
   }
@@ -791,10 +862,10 @@ class Protocol extends _i1.SerializationManager {
       return null;
     }
     try {
-      return _i45.Protocol().mapRecordToJson(record);
+      return _i51.Protocol().mapRecordToJson(record);
     } catch (_) {}
     try {
-      return _i46.Protocol().mapRecordToJson(record);
+      return _i52.Protocol().mapRecordToJson(record);
     } catch (_) {}
     throw Exception('Unsupported record type ${record.runtimeType}');
   }
