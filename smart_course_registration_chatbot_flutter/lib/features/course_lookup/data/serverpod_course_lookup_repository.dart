@@ -6,23 +6,51 @@ import 'course_lookup_repository.dart';
 /// Theo contract 31/10: searchCourses(query, page, pageSize), getCourseById(id).
 /// Backend ILIKE chưa bảo đảm tìm không dấu; không tự khẳng định có khả năng này.
 class ServerpodCourseLookupRepository
-    implements CourseLookupRepository, CourseDetailsRepository {
+    implements
+        CourseLookupRepository,
+        CourseDetailsRepository,
+        CourseSectionLookupRepository {
   ServerpodCourseLookupRepository(Client client)
     : this.fromRpc(
         search: (query, page, pageSize) =>
             client.course.searchCourses(query, page, pageSize),
         detail: (courseId) => client.course.getCourseById(courseId),
+        terms: () => client.academicTerm.getTerms(),
+        sections: (termId) =>
+            client.courseSection.getAvailableSections(termId: termId),
+        sectionDetail: (sectionId) =>
+            client.courseSection.getSectionDetails(sectionId),
       );
 
   /// Cho phép test adapter bằng fake RPC, không cần Serverpod đang chạy.
   const ServerpodCourseLookupRepository.fromRpc({
     required Future<List<CourseDto>> Function(String, int, int) search,
     required Future<CourseDto> Function(int) detail,
+    required Future<List<AcademicTerm>> Function() terms,
+    required Future<List<CourseSectionDto>> Function(int) sections,
+    required Future<CourseSectionDto> Function(int) sectionDetail,
   }) : _search = search,
-       _detail = detail;
+       _detail = detail,
+       _terms = terms,
+       _sections = sections,
+       _sectionDetail = sectionDetail;
 
   final Future<List<CourseDto>> Function(String, int, int) _search;
   final Future<CourseDto> Function(int) _detail;
+  final Future<List<AcademicTerm>> Function() _terms;
+  final Future<List<CourseSectionDto>> Function(int) _sections;
+  final Future<CourseSectionDto> Function(int) _sectionDetail;
+
+  @override
+  Future<List<AcademicTerm>> getTerms() => _terms();
+
+  @override
+  Future<List<CourseSectionDto>> getAvailableSections(int termId) =>
+      _sections(termId);
+
+  @override
+  Future<CourseSectionDto> getSectionDetails(int sectionId) =>
+      _sectionDetail(sectionId);
 
   static const int pageSize = 50;
 
@@ -63,7 +91,7 @@ class ServerpodCourseLookupRepository
     credits: row.credits,
     description: row.description,
     isActive: row.isActive,
-    // Chưa có API F05/F09/điểm/CTĐT. Không suy diễn dữ liệu cá nhân.
+    // F03 không trả điểm hoặc quan hệ CTĐT; F05 tải riêng theo học kỳ.
     inMajor: false,
     isCompleted: false,
   );

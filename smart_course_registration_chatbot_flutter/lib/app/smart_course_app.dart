@@ -279,7 +279,16 @@ class _SmartCourseAppState extends State<SmartCourseApp>
     if (outerCourseLookup != null) {
       if (!identical(_rawCourseLookupRepo, outerCourseLookup)) {
         _rawCourseLookupRepo = outerCourseLookup;
-        _wrappedCourseLookupRepo = outerCourseLookup is CourseDetailsRepository
+        _wrappedCourseLookupRepo =
+            outerCourseLookup is CourseDetailsRepository &&
+                outerCourseLookup is CourseSectionLookupRepository
+            ? _AuthObservingCourseLookupWithSectionsRepository(
+                outerCourseLookup,
+                outerCourseLookup as CourseDetailsRepository,
+                outerCourseLookup as CourseSectionLookupRepository,
+                auth,
+              )
+            : outerCourseLookup is CourseDetailsRepository
             ? _AuthObservingCourseLookupWithDetailsRepository(
                 outerCourseLookup,
                 outerCourseLookup as CourseDetailsRepository,
@@ -496,6 +505,42 @@ class _AuthObservingCourseLookupWithDetailsRepository
       () => _detailsDelegate.getCourseById(courseId),
     );
   }
+}
+
+class _AuthObservingCourseLookupWithSectionsRepository
+    extends _AuthObservingCourseLookupWithDetailsRepository
+    implements CourseSectionLookupRepository {
+  const _AuthObservingCourseLookupWithSectionsRepository(
+    super.delegate,
+    super.detailsDelegate,
+    this._sectionsDelegate,
+    super.auth,
+  );
+
+  final CourseSectionLookupRepository _sectionsDelegate;
+
+  @override
+  Future<List<AcademicTerm>> getTerms() => _runGuardedRepositoryCall(
+    _auth,
+    const {F01Role.student},
+    _sectionsDelegate.getTerms,
+  );
+
+  @override
+  Future<List<CourseSectionDto>> getAvailableSections(int termId) =>
+      _runGuardedRepositoryCall(
+        _auth,
+        const {F01Role.student},
+        () => _sectionsDelegate.getAvailableSections(termId),
+      );
+
+  @override
+  Future<CourseSectionDto> getSectionDetails(int sectionId) =>
+      _runGuardedRepositoryCall(
+        _auth,
+        const {F01Role.student},
+        () => _sectionsDelegate.getSectionDetails(sectionId),
+      );
 }
 
 class _AuthObservingCurriculumLookupRepository
