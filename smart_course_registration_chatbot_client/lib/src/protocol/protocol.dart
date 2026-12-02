@@ -568,6 +568,9 @@ class Protocol extends _i1.SerializationManager {
       return (data as List).map((e) => deserialize<_i49.CourseDto>(e)).toList()
           as T;
     }
+    if (t == List<int>) {
+      return (data as List).map((e) => deserialize<int>(e)).toList() as T;
+    }
     if (t == List<_i50.RegisteredStudentDto>) {
       return (data as List)
               .map((e) => deserialize<_i50.RegisteredStudentDto>(e))
