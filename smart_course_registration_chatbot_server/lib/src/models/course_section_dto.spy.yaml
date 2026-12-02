@@ -20,4 +20,7 @@ fields:
   availableSeats: int
   autoAssignmentCapacity: int
   status: String
+  gradeEntryStartAt: DateTime?
+  gradeEntryEndAt: DateTime?
+  gradeExtensionRequestedAt: DateTime?
   timetable: List<TimetableSlotDto>

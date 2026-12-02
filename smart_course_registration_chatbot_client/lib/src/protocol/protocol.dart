@@ -577,7 +577,7 @@ class Protocol extends _i1.SerializationManager {
       return (data as List).map((e) => deserialize<_i50.CourseDto>(e)).toList()
           as T;
     }
-    if (t == List<_i51.RegisteredStudentDto>) {
+    if (t == List<_i50.RegisteredStudentDto>) {
       return (data as List)
               .map((e) => deserialize<_i51.RegisteredStudentDto>(e))
               .toList()

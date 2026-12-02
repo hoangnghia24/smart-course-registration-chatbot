@@ -1,4 +1,5 @@
 import 'package:serverpod/serverpod.dart';
+import 'package:excel/excel.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/academic_term_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/course_section_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/student_endpoint.dart';
@@ -1111,6 +1112,108 @@ void main() {
           term.id!,
         );
         expect(after.map((e) => e.courseId).toList(), [elective.id]);
+      },
+    );
+    test(
+      'lecturer imports XLSX only in the admin window and can request 3 days',
+      () async {
+        final fixture = await _studentFixture(setup, course);
+        final section = await sectionEndpoint.createSection(
+          adminSession,
+          _sectionInput(course, term, lecturer, 'CS101-GRADES'),
+        );
+        final enrollment = await Enrollment.db.insertRow(
+          setup,
+          Enrollment(
+            studentId: fixture.student.id!,
+            sectionId: section.id,
+            enrollmentType: 'REGULAR',
+            status: 'ENROLLED',
+            registrationOrigin: RegistrationOrigin.initial,
+            registeredAt: DateTime.now().toUtc(),
+            gradeStatus: 'NOT_ENTERED',
+            resultStatus: 'PENDING',
+          ),
+        );
+        final lecturerSession = sessionBuilder
+            .copyWith(
+              authentication: AuthenticationOverride.authenticationInfo(
+                'lecturer-course-section',
+                <Scope>{},
+              ),
+            )
+            .build();
+        final now = DateTime.now().toUtc();
+        await sectionEndpoint.setGradeEntryWindow(
+          adminSession,
+          section.id,
+          now.subtract(const Duration(days: 2)),
+          now.subtract(const Duration(days: 1)),
+        );
+        final bytes = await sectionEndpoint.downloadGradeTemplate(
+          lecturerSession,
+          section.id,
+        );
+        final excel = Excel.decodeBytes(bytes);
+        excel['Grades'].updateCell(
+          CellIndex.indexByString('C3'),
+          DoubleCellValue(8.5),
+        );
+        final filled = excel.encode()!;
+        await expectLater(
+          sectionEndpoint.uploadGrades(lecturerSession, section.id, filled),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'GRADE_WINDOW_CLOSED',
+            ),
+          ),
+        );
+        await sectionEndpoint.requestGradeExtension(
+          lecturerSession,
+          section.id,
+        );
+        final extended = await sectionEndpoint.reviewGradeExtension(
+          adminSession,
+          section.id,
+          true,
+        );
+        expect(
+          extended.gradeEntryEndAt!.isAfter(now.add(const Duration(days: 2))),
+          isTrue,
+        );
+        final invalidExcel = Excel.decodeBytes(bytes);
+        invalidExcel['Grades'].updateCell(
+          CellIndex.indexByString('C3'),
+          DoubleCellValue(11),
+        );
+        await expectLater(
+          sectionEndpoint.uploadGrades(
+            lecturerSession,
+            section.id,
+            invalidExcel.encode()!,
+          ),
+          throwsA(
+            isA<AppException>().having((e) => e.code, 'code', 'INVALID_GRADE'),
+          ),
+        );
+        expect(
+          (await Enrollment.db.findById(setup, enrollment.id!))!.score,
+          isNull,
+        );
+        expect(
+          await sectionEndpoint.uploadGrades(
+            lecturerSession,
+            section.id,
+            filled,
+          ),
+          1,
+        );
+        final saved = await Enrollment.db.findById(setup, enrollment.id!);
+        expect(saved!.score, 8.5);
+        expect(saved.gradeStatus, 'FINALIZED');
+        expect(saved.enteredByLecturerId, lecturer.id);
       },
     );
   });

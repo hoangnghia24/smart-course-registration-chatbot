@@ -21,6 +21,11 @@ course:
   - searchCourses:
   - getCourseById:
 courseSection:
+  - setGradeEntryWindow:
+  - requestGradeExtension:
+  - reviewGradeExtension:
+  - downloadGradeTemplate:
+  - uploadGrades:
   - getRegisteredStudents:
   - createSection:
   - updateSection:

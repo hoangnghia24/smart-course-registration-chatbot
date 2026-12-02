@@ -104,6 +104,9 @@ class CourseSectionService {
         status: input.status.trim().toUpperCase(),
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
+        gradeEntryStartAt: existing?.gradeEntryStartAt,
+        gradeEntryEndAt: existing?.gradeEntryEndAt,
+        gradeExtensionRequestedAt: existing?.gradeExtensionRequestedAt,
       );
       CourseSection saved;
       if (isCreate) {
@@ -269,6 +272,9 @@ class CourseSectionService {
           : 0,
       autoAssignmentCapacity: section.capacity - section.reservedSeats,
       status: section.status,
+      gradeEntryStartAt: section.gradeEntryStartAt,
+      gradeEntryEndAt: section.gradeEntryEndAt,
+      gradeExtensionRequestedAt: section.gradeExtensionRequestedAt,
       timetable: timetable,
     );
   }

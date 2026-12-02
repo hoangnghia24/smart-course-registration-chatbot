@@ -39,6 +39,9 @@ abstract class CourseSectionDto
     required this.availableSeats,
     required this.autoAssignmentCapacity,
     required this.status,
+    this.gradeEntryStartAt,
+    this.gradeEntryEndAt,
+    this.gradeExtensionRequestedAt,
     required this.timetable,
   });
 
@@ -63,6 +66,9 @@ abstract class CourseSectionDto
     required int availableSeats,
     required int autoAssignmentCapacity,
     required String status,
+    DateTime? gradeEntryStartAt,
+    DateTime? gradeEntryEndAt,
+    DateTime? gradeExtensionRequestedAt,
     required List<_i2.TimetableSlotDto> timetable,
   }) = _CourseSectionDtoImpl;
 
@@ -89,6 +95,22 @@ abstract class CourseSectionDto
       autoAssignmentCapacity:
           jsonSerialization['autoAssignmentCapacity'] as int,
       status: jsonSerialization['status'] as String,
+      gradeEntryStartAt: jsonSerialization['gradeEntryStartAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gradeEntryStartAt'],
+            ),
+      gradeEntryEndAt: jsonSerialization['gradeEntryEndAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gradeEntryEndAt'],
+            ),
+      gradeExtensionRequestedAt:
+          jsonSerialization['gradeExtensionRequestedAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gradeExtensionRequestedAt'],
+            ),
       timetable: _i3.Protocol().deserialize<List<_i2.TimetableSlotDto>>(
         jsonSerialization['timetable'],
       ),
@@ -135,6 +157,12 @@ abstract class CourseSectionDto
 
   String status;
 
+  DateTime? gradeEntryStartAt;
+
+  DateTime? gradeEntryEndAt;
+
+  DateTime? gradeExtensionRequestedAt;
+
   List<_i2.TimetableSlotDto> timetable;
 
   /// Returns a shallow copy of this [CourseSectionDto]
@@ -161,6 +189,9 @@ abstract class CourseSectionDto
     int? availableSeats,
     int? autoAssignmentCapacity,
     String? status,
+    DateTime? gradeEntryStartAt,
+    DateTime? gradeEntryEndAt,
+    DateTime? gradeExtensionRequestedAt,
     List<_i2.TimetableSlotDto>? timetable,
   });
   @override
@@ -187,6 +218,11 @@ abstract class CourseSectionDto
       'availableSeats': availableSeats,
       'autoAssignmentCapacity': autoAssignmentCapacity,
       'status': status,
+      if (gradeEntryStartAt != null)
+        'gradeEntryStartAt': gradeEntryStartAt?.toJson(),
+      if (gradeEntryEndAt != null) 'gradeEntryEndAt': gradeEntryEndAt?.toJson(),
+      if (gradeExtensionRequestedAt != null)
+        'gradeExtensionRequestedAt': gradeExtensionRequestedAt?.toJson(),
       'timetable': timetable.toJson(valueToJson: (v) => v.toJson()),
     };
   }
@@ -215,6 +251,11 @@ abstract class CourseSectionDto
       'availableSeats': availableSeats,
       'autoAssignmentCapacity': autoAssignmentCapacity,
       'status': status,
+      if (gradeEntryStartAt != null)
+        'gradeEntryStartAt': gradeEntryStartAt?.toJson(),
+      if (gradeEntryEndAt != null) 'gradeEntryEndAt': gradeEntryEndAt?.toJson(),
+      if (gradeExtensionRequestedAt != null)
+        'gradeExtensionRequestedAt': gradeExtensionRequestedAt?.toJson(),
       'timetable': timetable.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
@@ -249,6 +290,9 @@ class _CourseSectionDtoImpl extends CourseSectionDto {
     required int availableSeats,
     required int autoAssignmentCapacity,
     required String status,
+    DateTime? gradeEntryStartAt,
+    DateTime? gradeEntryEndAt,
+    DateTime? gradeExtensionRequestedAt,
     required List<_i2.TimetableSlotDto> timetable,
   }) : super._(
          id: id,
@@ -271,6 +315,9 @@ class _CourseSectionDtoImpl extends CourseSectionDto {
          availableSeats: availableSeats,
          autoAssignmentCapacity: autoAssignmentCapacity,
          status: status,
+         gradeEntryStartAt: gradeEntryStartAt,
+         gradeEntryEndAt: gradeEntryEndAt,
+         gradeExtensionRequestedAt: gradeExtensionRequestedAt,
          timetable: timetable,
        );
 
@@ -299,6 +346,9 @@ class _CourseSectionDtoImpl extends CourseSectionDto {
     int? availableSeats,
     int? autoAssignmentCapacity,
     String? status,
+    Object? gradeEntryStartAt = _Undefined,
+    Object? gradeEntryEndAt = _Undefined,
+    Object? gradeExtensionRequestedAt = _Undefined,
     List<_i2.TimetableSlotDto>? timetable,
   }) {
     return CourseSectionDto(
@@ -323,6 +373,15 @@ class _CourseSectionDtoImpl extends CourseSectionDto {
       autoAssignmentCapacity:
           autoAssignmentCapacity ?? this.autoAssignmentCapacity,
       status: status ?? this.status,
+      gradeEntryStartAt: gradeEntryStartAt is DateTime?
+          ? gradeEntryStartAt
+          : this.gradeEntryStartAt,
+      gradeEntryEndAt: gradeEntryEndAt is DateTime?
+          ? gradeEntryEndAt
+          : this.gradeEntryEndAt,
+      gradeExtensionRequestedAt: gradeExtensionRequestedAt is DateTime?
+          ? gradeExtensionRequestedAt
+          : this.gradeExtensionRequestedAt,
       timetable:
           timetable ?? this.timetable.map((e0) => e0.copyWith()).toList(),
     );
