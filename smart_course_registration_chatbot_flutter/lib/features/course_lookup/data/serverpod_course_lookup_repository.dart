@@ -15,7 +15,7 @@ class ServerpodCourseLookupRepository
         search: (query, page, pageSize) =>
             client.course.searchCourses(query, page, pageSize),
         detail: (courseId) => client.course.getCourseById(courseId),
-        terms: () => client.academicTerm.getTerms(),
+        registrationContext: () => client.student.getRegistrationContext(),
         sections: (termId) =>
             client.courseSection.getAvailableSections(termId: termId),
         sectionDetail: (sectionId) =>
@@ -26,23 +26,24 @@ class ServerpodCourseLookupRepository
   const ServerpodCourseLookupRepository.fromRpc({
     required Future<List<CourseDto>> Function(String, int, int) search,
     required Future<CourseDto> Function(int) detail,
-    required Future<List<AcademicTerm>> Function() terms,
+    required Future<RegistrationContextDto> Function() registrationContext,
     required Future<List<CourseSectionDto>> Function(int) sections,
     required Future<CourseSectionDto> Function(int) sectionDetail,
   }) : _search = search,
        _detail = detail,
-       _terms = terms,
+       _registrationContext = registrationContext,
        _sections = sections,
        _sectionDetail = sectionDetail;
 
   final Future<List<CourseDto>> Function(String, int, int) _search;
   final Future<CourseDto> Function(int) _detail;
-  final Future<List<AcademicTerm>> Function() _terms;
+  final Future<RegistrationContextDto> Function() _registrationContext;
   final Future<List<CourseSectionDto>> Function(int) _sections;
   final Future<CourseSectionDto> Function(int) _sectionDetail;
 
   @override
-  Future<List<AcademicTerm>> getTerms() => _terms();
+  Future<RegistrationContextDto> getRegistrationContext() =>
+      _registrationContext();
 
   @override
   Future<List<CourseSectionDto>> getAvailableSections(int termId) =>

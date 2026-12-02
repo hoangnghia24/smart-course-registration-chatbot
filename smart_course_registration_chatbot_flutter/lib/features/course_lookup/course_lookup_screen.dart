@@ -21,7 +21,8 @@ class CourseLookupScreen extends StatefulWidget {
     this.program = 'Công nghệ phần mềm',
     this.repository,
     this.isLiveData = false,
-    this.clock,
+    this.elapsed,
+    this.requestTimeout = const Duration(seconds: 20),
   });
 
   final String studentName;
@@ -32,8 +33,9 @@ class CourseLookupScreen extends StatefulWidget {
   /// True khi repository lấy dữ liệu từ Serverpod, không hiển thị mock như thật.
   final bool isLiveData;
 
-  /// Đồng hồ có thể thay thế trong test để kiểm tra ranh giới cửa sổ đăng ký.
-  final DateTime Function()? clock;
+  /// Đồng hồ monotonic có thể thay thế trong test để kiểm tra ranh giới cửa sổ đăng ký.
+  final Duration Function()? elapsed;
+  final Duration requestTimeout;
 
   @override
   State<CourseLookupScreen> createState() => _CourseLookupScreenState();
@@ -42,8 +44,10 @@ class CourseLookupScreen extends StatefulWidget {
 class _CourseLookupScreenState extends State<CourseLookupScreen>
     with WidgetsBindingObserver {
   late final TextEditingController _searchController;
-  late final CourseLookupRepository _repository;
-  late final bool _studentSectionsMode;
+  late CourseLookupRepository _repository;
+  late bool _studentSectionsMode;
+  late final Duration Function() _defaultElapsed;
+  final ValueNotifier<int> _windowStateNotifier = ValueNotifier<int>(0);
   Timer? _debounce;
   Timer? _registrationExpiry;
   CourseLookupFilter _filter = CourseLookupFilter.all;
@@ -53,7 +57,12 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
   bool _loading = true;
   int _requestId = 0;
   Future<CourseInfo>? _detailFuture;
-  AcademicTerm? _currentTerm;
+  RegistrationWindowContext _window = const RegistrationWindowContext(
+    status: RegistrationWindowStatus.closed,
+  );
+  Duration? _windowDeadlineElapsed;
+  (int, DateTime)? _zeroRemainingGuardKey;
+  AcademicTerm? get _currentTerm => _window.term;
   String? _registrationMessage;
   List<CourseSectionDto> _sections = const [];
   bool _termsLoading = false;
@@ -62,12 +71,13 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
   Object? _sectionsError;
   int _termRequestId = 0;
   int _sectionRequestId = 0;
-  DateTime get _now => widget.clock?.call() ?? DateTime.now();
+  Duration Function() get _elapsed => widget.elapsed ?? _defaultElapsed;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _defaultElapsed = RegistrationWindowTiming.createMonotonicElapsed();
     _repository = widget.repository ?? const DemoCourseLookupRepository();
     _studentSectionsMode =
         widget.isLiveData && _repository is CourseSectionLookupRepository;
@@ -78,7 +88,7 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         if (_studentSectionsMode) {
-          _loadTerms();
+          _loadRegistrationContext();
         } else {
           _loadCourses();
         }
@@ -87,9 +97,32 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
   }
 
   @override
+  void didUpdateWidget(covariant CourseLookupScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.repository, oldWidget.repository) ||
+        widget.isLiveData != oldWidget.isLiveData) {
+      _repository = widget.repository ?? const DemoCourseLookupRepository();
+      _studentSectionsMode =
+          widget.isLiveData && _repository is CourseSectionLookupRepository;
+      _zeroRemainingGuardKey = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_studentSectionsMode) {
+          _loadRegistrationContext();
+        } else {
+          _loadCourses();
+        }
+      });
+    }
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _studentSectionsMode && mounted) {
-      _loadTerms();
+      if (_isMonotonicWindowExpired()) {
+        _lockExpiredWindow();
+      }
+      _loadRegistrationContext();
     }
   }
 
@@ -98,6 +131,7 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
     WidgetsBinding.instance.removeObserver(this);
     _debounce?.cancel();
     _registrationExpiry?.cancel();
+    _windowStateNotifier.dispose();
     _requestId++;
     _termRequestId++;
     _sectionRequestId++;
@@ -105,12 +139,52 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
     super.dispose();
   }
 
-  Future<void> _loadTerms() async {
+  bool _isMonotonicWindowExpired() {
+    final deadline = _windowDeadlineElapsed;
+    if (deadline == null || _window.status != RegistrationWindowStatus.open) {
+      return false;
+    }
+    return _elapsed() > deadline;
+  }
+
+  bool _isStudentWindowActiveForTerm(int termId) =>
+      _window.status == RegistrationWindowStatus.open &&
+      _currentTerm?.id == termId &&
+      !_isMonotonicWindowExpired();
+
+  void _lockExpiredWindow({
+    RegistrationWindowStatus status = RegistrationWindowStatus.closed,
+  }) {
+    _registrationExpiry?.cancel();
+    _debounce?.cancel();
+    _sectionRequestId++;
+    _windowDeadlineElapsed = null;
+    setState(() {
+      _window = RegistrationWindowContext(status: status);
+      _courses = const [];
+      _expandedCode = null;
+      _detailFuture = null;
+      _sections = const [];
+      _sectionsLoading = false;
+      _sectionsError = null;
+      _registrationMessage =
+          status == RegistrationWindowStatus.multipleOpenTerms
+          ? 'Không xác định được đợt đăng ký hiện tại. Vui lòng liên hệ nhà trường.'
+          : 'Hiện chưa có đợt đăng ký đang diễn ra.';
+    });
+    _windowStateNotifier.value++;
+  }
+
+  Future<void> _loadRegistrationContext({
+    bool triggeredByBoundary = false,
+    bool reverifyOnWindowError = true,
+  }) async {
     _registrationExpiry?.cancel();
     _debounce?.cancel();
     ++_requestId;
     final request = ++_termRequestId;
     ++_sectionRequestId;
+    _windowDeadlineElapsed = null;
     setState(() {
       _courses = const [];
       _expandedCode = null;
@@ -119,45 +193,123 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
       _error = null;
       _termsLoading = true;
       _termsError = null;
-      _currentTerm = null;
+      _window = const RegistrationWindowContext(
+        status: RegistrationWindowStatus.closed,
+      );
       _registrationMessage = null;
       _sections = const [];
       _sectionsError = null;
       _sectionsLoading = false;
     });
+    _windowStateNotifier.value++;
+    final requestStartedElapsed = _elapsed();
     try {
-      final terms = await (_repository as CourseSectionLookupRepository)
-          .getTerms();
+      final dto = await (_repository as CourseSectionLookupRepository)
+          .getRegistrationContext()
+          .timeout(widget.requestTimeout);
       if (!mounted || request != _termRequestId) return;
-      final eligible = currentRegistrationTerms(terms, _now);
+      final responseReceivedElapsed = _elapsed();
+      final resolved = resolveRegistrationWindowFromContext(dto);
+
+      if (resolved.status != RegistrationWindowStatus.open) {
+        _zeroRemainingGuardKey = null;
+        setState(() {
+          _termsLoading = false;
+          _window = resolved;
+          _registrationMessage =
+              resolved.status == RegistrationWindowStatus.multipleOpenTerms
+              ? 'Không xác định được đợt đăng ký hiện tại. Vui lòng liên hệ nhà trường.'
+              : 'Hiện chưa có đợt đăng ký đang diễn ra.';
+        });
+        _windowStateNotifier.value++;
+        return;
+      }
+
+      final timing = RegistrationWindowTiming.fromOpenContext(
+        context: resolved,
+        requestStartedElapsed: requestStartedElapsed,
+        responseReceivedElapsed: responseReceivedElapsed,
+      );
+
+      if (timing.adjustedRemaining.isNegative) {
+        if (!triggeredByBoundary &&
+            _zeroRemainingGuardKey != timing.boundaryKey) {
+          _zeroRemainingGuardKey = timing.boundaryKey;
+          await _loadRegistrationContext(
+            triggeredByBoundary: true,
+            reverifyOnWindowError: reverifyOnWindowError,
+          );
+          return;
+        }
+        _zeroRemainingGuardKey = timing.boundaryKey;
+        setState(() {
+          _termsLoading = false;
+          _window = const RegistrationWindowContext(
+            status: RegistrationWindowStatus.closed,
+          );
+          _termsError = AppException(
+            code: 'REGISTRATION_CLOSED',
+            message: 'Đợt đăng ký đã đóng trong lúc tải dữ liệu.',
+          );
+        });
+        _windowStateNotifier.value++;
+        return;
+      }
+
+      _windowDeadlineElapsed = timing.deadlineElapsed;
       setState(() {
         _termsLoading = false;
-        _currentTerm = eligible.length == 1 ? eligible.single : null;
-        _registrationMessage = eligible.isEmpty
-            ? 'Hiện chưa có đợt đăng ký đang diễn ra.'
-            : eligible.length > 1
-            ? 'Không xác định được đợt đăng ký hiện tại. Vui lòng liên hệ nhà trường.'
-            : null;
+        _window = resolved;
+        _registrationMessage = null;
       });
-      if (_currentTerm != null) {
-        final term = _currentTerm!;
-        _loadSections(term);
-        final untilEnd = term.registrationEndAt!.difference(_now);
-        _registrationExpiry = Timer(
-          untilEnd + const Duration(milliseconds: 1),
-          _loadTerms,
-        );
-      }
+      _windowStateNotifier.value++;
+      _scheduleBoundaryTimer(
+        timing,
+        triggeredByBoundary: triggeredByBoundary,
+      );
+      _loadSections(
+        resolved.term!,
+        reverifyOnWindowError: reverifyOnWindowError,
+      );
     } catch (error) {
       if (!mounted || request != _termRequestId) return;
+      _windowDeadlineElapsed = null;
       setState(() {
         _termsLoading = false;
+        _window = const RegistrationWindowContext(
+          status: RegistrationWindowStatus.closed,
+        );
         _termsError = error;
       });
+      _windowStateNotifier.value++;
     }
   }
 
-  void _loadSections(AcademicTerm term) {
+  void _scheduleBoundaryTimer(
+    RegistrationWindowTiming timing, {
+    required bool triggeredByBoundary,
+  }) {
+    _registrationExpiry?.cancel();
+    if (!mounted) return;
+    final delay = timing.nextTimerDelay(
+      triggeredByBoundary: triggeredByBoundary,
+      zeroRemainingGuardKey: _zeroRemainingGuardKey,
+    );
+    if (delay == null) return;
+    if (timing.adjustedRemaining == Duration.zero) {
+      _zeroRemainingGuardKey = timing.boundaryKey;
+    } else {
+      _zeroRemainingGuardKey = null;
+    }
+    _registrationExpiry = Timer(delay, () {
+      if (mounted) _loadRegistrationContext(triggeredByBoundary: true);
+    });
+  }
+
+  void _loadSections(
+    AcademicTerm term, {
+    bool reverifyOnWindowError = true,
+  }) {
     _debounce?.cancel();
     final request = ++_sectionRequestId;
     final termId = term.id!;
@@ -172,11 +324,11 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
     () async {
       try {
         final sections = await (_repository as CourseSectionLookupRepository)
-            .getAvailableSections(termId);
+            .getAvailableSections(termId)
+            .timeout(widget.requestTimeout);
         if (!mounted || request != _sectionRequestId) return;
-        if (_currentTerm?.id != termId ||
-            currentRegistrationTerms([term], _now).isEmpty) {
-          _loadTerms();
+        if (!_isStudentWindowActiveForTerm(termId)) {
+          _loadRegistrationContext(triggeredByBoundary: true);
           return;
         }
         setState(() {
@@ -188,6 +340,33 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
         _applySectionFilters();
       } catch (error) {
         if (!mounted || request != _sectionRequestId) return;
+        if (error is AppException) {
+          final code = error.code.toUpperCase();
+          if (code == 'REGISTRATION_CLOSED' || code == 'MULTIPLE_OPEN_TERMS') {
+            if (reverifyOnWindowError) {
+              _lockExpiredWindow(
+                status: code == 'MULTIPLE_OPEN_TERMS'
+                    ? RegistrationWindowStatus.multipleOpenTerms
+                    : RegistrationWindowStatus.closed,
+              );
+              await _loadRegistrationContext(
+                triggeredByBoundary: true,
+                reverifyOnWindowError: false,
+              );
+            } else {
+              _lockExpiredWindow(
+                status: code == 'MULTIPLE_OPEN_TERMS'
+                    ? RegistrationWindowStatus.multipleOpenTerms
+                    : RegistrationWindowStatus.closed,
+              );
+            }
+            return;
+          }
+        }
+        if (!_isStudentWindowActiveForTerm(termId)) {
+          _loadRegistrationContext(triggeredByBoundary: true);
+          return;
+        }
         setState(() {
           _sectionsLoading = false;
           _sectionsError = error;
@@ -240,17 +419,18 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
     final term = _currentTerm;
     return _studentSectionsMode &&
         term != null &&
+        term.id != null &&
         !_termsLoading &&
         !_sectionsLoading &&
         _sectionsError == null &&
-        currentRegistrationTerms([term], _now).isNotEmpty;
+        _isStudentWindowActiveForTerm(term.id!);
   }
 
   void _applySectionFilters() {
     if (!_studentCanSearch) {
       final term = _currentTerm;
-      if (term != null && currentRegistrationTerms([term], _now).isEmpty) {
-        _loadTerms();
+      if (term != null && _isMonotonicWindowExpired()) {
+        _loadRegistrationContext(triggeredByBoundary: true);
       }
       return;
     }
@@ -624,22 +804,28 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
           icon: Icons.wifi_off_rounded,
           message: sectionErrorMessage(_termsError ?? _sectionsError!),
           actionLabel: 'Tải lại',
-          onAction: _loadTerms,
+          onAction: _loadRegistrationContext,
         );
       }
-      if (_currentTerm == null ||
-          currentRegistrationTerms([_currentTerm!], _now).isEmpty) {
+      final activeTerm = _currentTerm;
+      if (activeTerm == null ||
+          activeTerm.id == null ||
+          !_isStudentWindowActiveForTerm(activeTerm.id!)) {
         return _StatusCard(
           key: const ValueKey('course-registration-closed'),
           icon: Icons.event_busy_rounded,
-          title: _registrationMessage?.startsWith('Không xác định') == true
+          title:
+              _window.status == RegistrationWindowStatus.multipleOpenTerms ||
+                  _registrationMessage?.startsWith('Không xác định') == true
               ? 'Không xác định được đợt đăng ký hiện tại'
               : 'Chưa có đợt đăng ký học phần đang diễn ra',
-          message: _registrationMessage?.startsWith('Không xác định') == true
+          message:
+              _window.status == RegistrationWindowStatus.multipleOpenTerms ||
+                  _registrationMessage?.startsWith('Không xác định') == true
               ? 'Vui lòng liên hệ nhà trường để kiểm tra lịch đăng ký.'
               : 'Danh sách học phần sẽ được cập nhật khi nhà trường mở đợt đăng ký.',
           actionLabel: 'Tải lại',
-          onAction: _loadTerms,
+          onAction: _loadRegistrationContext,
         );
       }
       if (_courses.isEmpty) {
@@ -650,7 +836,9 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
               ? 'Hiện chưa có lớp học phần đang mở phù hợp để tra cứu.'
               : 'Không có học phần phù hợp với từ khóa hoặc bộ lọc.',
           actionLabel: _sections.isEmpty ? 'Tải lại' : 'Xóa tìm kiếm',
-          onAction: _sections.isEmpty ? _loadTerms : _onClearSearch,
+          onAction: _sections.isEmpty
+              ? _loadRegistrationContext
+              : _onClearSearch,
         );
       }
     }
@@ -742,7 +930,7 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
       sectionsLoading: _sectionsLoading,
       termsError: _termsError,
       sectionsError: _sectionsError,
-      onRetryTerms: _loadTerms,
+      onRetryTerms: _loadRegistrationContext,
       onRetrySections: _currentTerm == null
           ? null
           : () => _loadSections(_currentTerm!),
@@ -752,8 +940,11 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
 
   void _showSectionDetails(CourseSectionDto section) {
     final term = _currentTerm;
-    if (term == null || currentRegistrationTerms([term], _now).isEmpty) {
-      _loadTerms();
+    final termId = term?.id;
+    if (term == null ||
+        termId == null ||
+        !_isStudentWindowActiveForTerm(termId)) {
+      _loadRegistrationContext(triggeredByBoundary: true);
       return;
     }
     showModalBottomSheet<void>(
@@ -763,10 +954,20 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
       builder: (context) => CourseSectionDetailSheet(
         sectionId: section.id,
         term: term,
+        isWindowActive: () => mounted && _isStudentWindowActiveForTerm(termId),
+        windowListenable: _windowStateNotifier,
+        onWindowInvalidated: () {
+          if (mounted) _loadRegistrationContext(triggeredByBoundary: true);
+        },
         load: (id) => (_repository as CourseSectionLookupRepository)
-            .getSectionDetails(id),
+            .getSectionDetails(id)
+            .timeout(widget.requestTimeout),
         onRefreshList: () {
-          if (_currentTerm != null) _loadSections(_currentTerm!);
+          if (_currentTerm != null && _isStudentWindowActiveForTerm(termId)) {
+            _loadSections(_currentTerm!);
+          } else if (mounted) {
+            _loadRegistrationContext(triggeredByBoundary: true);
+          }
         },
       ),
     );
@@ -774,7 +975,7 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
 
   void _toggleLiveCourse(CourseInfo course) {
     if (_studentSectionsMode && !_studentCanSearch) {
-      _loadTerms();
+      _loadRegistrationContext(triggeredByBoundary: true);
       return;
     }
     if (_expandedCode == course.code) {

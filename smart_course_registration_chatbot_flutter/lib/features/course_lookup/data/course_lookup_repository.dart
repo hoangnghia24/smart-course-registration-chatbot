@@ -61,7 +61,7 @@ abstract class CourseDetailsRepository {
 
 /// F05 được dùng trong màn F03; danh sách đã được backend lọc theo CTĐT.
 abstract class CourseSectionLookupRepository {
-  Future<List<AcademicTerm>> getTerms();
+  Future<RegistrationContextDto> getRegistrationContext();
   Future<List<CourseSectionDto>> getAvailableSections(int termId);
   Future<CourseSectionDto> getSectionDetails(int sectionId);
 }

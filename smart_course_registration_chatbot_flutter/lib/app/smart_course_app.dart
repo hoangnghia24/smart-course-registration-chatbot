@@ -33,6 +33,8 @@ import '../features/lecturer/lecturer_dashboard.dart';
 import '../features/recommendation/data/recommendation_repository.dart';
 import '../features/recommendation/recommendation_repository_scope.dart';
 import '../features/student/student_dashboard.dart';
+import '../features/student_registration/data/student_registration_repository.dart';
+import '../features/student_registration/student_registration_repository_scope.dart';
 
 /// Ứng dụng thống nhất, giữ nguyên 3 Dashboard và điều hướng đã có.
 ///
@@ -58,6 +60,7 @@ class _SmartCourseAppState extends State<SmartCourseApp>
 
   CourseLookupRepository? _rawCourseLookupRepo;
   CourseLookupRepository? _wrappedCourseLookupRepo;
+  int _wrappedCourseLookupEpoch = -1;
   CurriculumLookupRepository? _rawCurriculumLookupRepo;
   CurriculumLookupRepository? _wrappedCurriculumLookupRepo;
   AcademicProgressRepository? _rawAcademicProgressRepo;
@@ -72,6 +75,9 @@ class _SmartCourseAppState extends State<SmartCourseApp>
   RecommendationRepository? _wrappedRecommendationRepo;
   ChatbotRepository? _rawChatbotRepo;
   ChatbotRepository? _wrappedChatbotRepo;
+  StudentRegistrationRepository? _rawRegistrationRepo;
+  StudentRegistrationRepository? _wrappedRegistrationRepo;
+  int? _wrappedRegistrationEpoch;
 
   @override
   void initState() {
@@ -161,6 +167,27 @@ class _SmartCourseAppState extends State<SmartCourseApp>
     }
 
     var current = child;
+
+    final outerRegistration = StudentRegistrationRepositoryScope.maybeOf(
+      context,
+    );
+    if (outerRegistration != null) {
+      if (!identical(_rawRegistrationRepo, outerRegistration) ||
+          _wrappedRegistrationEpoch != _authSessionEpoch) {
+        _rawRegistrationRepo = outerRegistration;
+        final sessionEpoch = _authSessionEpoch;
+        _wrappedRegistrationEpoch = sessionEpoch;
+        _wrappedRegistrationRepo = _AuthObservingStudentRegistrationRepository(
+          outerRegistration,
+          auth,
+          () => _authSessionEpoch == sessionEpoch,
+        );
+      }
+      current = StudentRegistrationRepositoryScope(
+        repository: _wrappedRegistrationRepo!,
+        child: current,
+      );
+    }
 
     final outerChatbot = ChatbotRepositoryScope.maybeOf(context);
     if (outerChatbot != null) {
@@ -277,8 +304,12 @@ class _SmartCourseAppState extends State<SmartCourseApp>
 
     final outerCourseLookup = CourseLookupRepositoryScope.maybeOf(context);
     if (outerCourseLookup != null) {
-      if (!identical(_rawCourseLookupRepo, outerCourseLookup)) {
+      if (!identical(_rawCourseLookupRepo, outerCourseLookup) ||
+          _wrappedCourseLookupEpoch != _authSessionEpoch) {
         _rawCourseLookupRepo = outerCourseLookup;
+        final sessionEpoch = _authSessionEpoch;
+        _wrappedCourseLookupEpoch = sessionEpoch;
+        bool isCurrentSession() => _authSessionEpoch == sessionEpoch;
         _wrappedCourseLookupRepo =
             outerCourseLookup is CourseDetailsRepository &&
                 outerCourseLookup is CourseSectionLookupRepository
@@ -287,6 +318,7 @@ class _SmartCourseAppState extends State<SmartCourseApp>
                 outerCourseLookup as CourseDetailsRepository,
                 outerCourseLookup as CourseSectionLookupRepository,
                 auth,
+                isCurrentSession,
               )
             : outerCourseLookup is CourseDetailsRepository
             ? _AuthObservingCourseLookupWithDetailsRepository(
@@ -467,6 +499,68 @@ Future<T> _runGuardedRepositoryCall<T>(
   }
 }
 
+class _AuthObservingStudentRegistrationRepository
+    implements StudentRegistrationRepository {
+  const _AuthObservingStudentRegistrationRepository(
+    this._delegate,
+    this._auth,
+    this._isCurrentSession,
+  );
+
+  final StudentRegistrationRepository _delegate;
+  final F01AuthController _auth;
+  final bool Function() _isCurrentSession;
+
+  Future<T> _run<T>(Future<T> Function() action) async {
+    if (!_isCurrentSession()) {
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã thay đổi.',
+      );
+    }
+    final user = _auth.user;
+    if (user == null) {
+      await _auth.handleSessionError(const F01NotSignedInException());
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      );
+    }
+    if (user.role != F01Role.student) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Bạn không có quyền truy cập.',
+      );
+    }
+    try {
+      return await action();
+    } catch (error) {
+      if (_isCurrentSession()) {
+        await _auth.handleSessionError(error);
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<RegistrationContextDto> getRegistrationContext() =>
+      _run(_delegate.getRegistrationContext);
+
+  @override
+  Future<List<StudentEnrollmentDto>> getMyRegistrations(int termId) =>
+      _run(() => _delegate.getMyRegistrations(termId));
+
+  @override
+  Future<List<CourseSectionDto>> getAvailableSections(int termId) =>
+      _run(() => _delegate.getAvailableSections(termId));
+
+  @override
+  Future<StudentEnrollmentDto> switchSection(
+    int enrollmentId,
+    int targetSectionId,
+  ) => _run(() => _delegate.switchSection(enrollmentId, targetSectionId));
+}
+
 class _AuthObservingCourseLookupRepository implements CourseLookupRepository {
   const _AuthObservingCourseLookupRepository(this._delegate, this._auth);
 
@@ -515,30 +609,56 @@ class _AuthObservingCourseLookupWithSectionsRepository
     super.detailsDelegate,
     this._sectionsDelegate,
     super.auth,
+    this._isCurrentSession,
   );
 
   final CourseSectionLookupRepository _sectionsDelegate;
+  final bool Function() _isCurrentSession;
+
+  Future<T> _runStudentSectionCall<T>(Future<T> Function() action) async {
+    if (!_isCurrentSession()) {
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã thay đổi.',
+      );
+    }
+    final user = _auth.user;
+    if (user == null) {
+      await _auth.handleSessionError(const F01NotSignedInException());
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      );
+    }
+    if (user.role != F01Role.student) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Bạn không có quyền truy cập.',
+      );
+    }
+    try {
+      return await action();
+    } catch (error) {
+      if (_isCurrentSession()) {
+        await _auth.handleSessionError(error);
+      }
+      rethrow;
+    }
+  }
 
   @override
-  Future<List<AcademicTerm>> getTerms() => _runGuardedRepositoryCall(
-    _auth,
-    const {F01Role.student},
-    _sectionsDelegate.getTerms,
-  );
+  Future<RegistrationContextDto> getRegistrationContext() =>
+      _runStudentSectionCall(_sectionsDelegate.getRegistrationContext);
 
   @override
   Future<List<CourseSectionDto>> getAvailableSections(int termId) =>
-      _runGuardedRepositoryCall(
-        _auth,
-        const {F01Role.student},
+      _runStudentSectionCall(
         () => _sectionsDelegate.getAvailableSections(termId),
       );
 
   @override
   Future<CourseSectionDto> getSectionDetails(int sectionId) =>
-      _runGuardedRepositoryCall(
-        _auth,
-        const {F01Role.student},
+      _runStudentSectionCall(
         () => _sectionsDelegate.getSectionDetails(sectionId),
       );
 }

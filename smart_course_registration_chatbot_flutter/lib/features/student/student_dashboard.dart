@@ -10,6 +10,7 @@ import '../chat/chatbot_figma_screen.dart';
 import '../course_lookup/course_lookup_quick_access.dart';
 import '../curriculum_lookup/curriculum_lookup_quick_access.dart';
 import '../recommendation/recommendation_quick_access.dart';
+import '../student_registration/student_registration_quick_access.dart';
 
 class StudentDashboard extends StatelessWidget {
   const StudentDashboard({
@@ -116,6 +117,8 @@ class StudentDashboard extends StatelessWidget {
           const SectionTitle(title: 'Chức năng nhanh'),
           const SizedBox(height: 10),
 
+          const StudentRegistrationQuickAccess(),
+
           // F04 - Chương trình đào tạo
           const CurriculumLookupQuickAccess(),
           const SizedBox(height: 10),
@@ -138,36 +141,38 @@ class StudentDashboard extends StatelessWidget {
             studentCode: quickAccessCode,
             program: displayProgram,
           ),
-          ...data.features.map(
-            (feature) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: FeatureCard(
-                title: feature.title,
-                subtitle: feature.subtitle,
-                icon: feature.icon,
-                iconColor: feature.iconColor,
-                iconBackground: feature.iconBackground,
-                onTap: feature.title == 'Trợ lý học vụ AI'
-                    ? () {
-                        if (!F01AuthScope.ensureRole(
-                          context,
-                          allowedRoles: const {F01Role.student},
-                        )) {
-                          return;
-                        }
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const F01RoleGuard(
-                              allowedRoles: {F01Role.student},
-                              child: ChatbotFigmaScreen(),
-                            ),
-                          ),
-                        );
-                      }
-                    : null,
+          ...data.features
+              .where((feature) => feature.title != 'Đăng ký học phần')
+              .map(
+                (feature) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: FeatureCard(
+                    title: feature.title,
+                    subtitle: feature.subtitle,
+                    icon: feature.icon,
+                    iconColor: feature.iconColor,
+                    iconBackground: feature.iconBackground,
+                    onTap: feature.title == 'Trợ lý học vụ AI'
+                        ? () {
+                            if (!F01AuthScope.ensureRole(
+                              context,
+                              allowedRoles: const {F01Role.student},
+                            )) {
+                              return;
+                            }
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const F01RoleGuard(
+                                  allowedRoles: {F01Role.student},
+                                  child: ChatbotFigmaScreen(),
+                                ),
+                              ),
+                            );
+                          }
+                        : null,
+                  ),
+                ),
               ),
-            ),
-          ),
         ],
       ),
     );

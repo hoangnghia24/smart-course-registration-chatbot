@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
@@ -6,6 +8,12 @@ import '../auth/f01_auth_controller.dart';
 import 'course_registration_period.dart';
 
 String sectionErrorMessage(Object error, {bool detail = false}) {
+  if (error is RegistrationContextInconsistentException) {
+    return 'Dữ liệu đợt đăng ký chưa nhất quán. Vui lòng thử lại.';
+  }
+  if (error is TimeoutException) {
+    return 'Kết nối quá thời gian chờ. Vui lòng thử lại.';
+  }
   if (F01AuthController.isSessionInvalidError(error)) {
     return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
   }
@@ -13,6 +21,12 @@ String sectionErrorMessage(Object error, {bool detail = false}) {
     switch (error.code.toUpperCase()) {
       case 'STUDENT_NOT_FOUND':
         return 'Không tìm thấy hồ sơ sinh viên. Vui lòng liên hệ nhà trường.';
+      case 'STUDENT_INACTIVE':
+        return 'Sinh viên không ở trạng thái được đăng ký hoặc tra cứu lớp học phần.';
+      case 'REGISTRATION_CLOSED':
+        return 'Hiện chưa có đợt đăng ký học phần đang diễn ra.';
+      case 'MULTIPLE_OPEN_TERMS':
+        return 'Không xác định được đợt đăng ký hiện tại. Vui lòng liên hệ nhà trường.';
       case 'FORBIDDEN':
         return detail
             ? 'Không có quyền xem chi tiết hoặc lớp đã đóng/thay đổi trạng thái. Hãy tải lại danh sách.'
@@ -234,11 +248,17 @@ class CourseSectionDetailSheet extends StatefulWidget {
     required this.term,
     required this.load,
     required this.onRefreshList,
+    this.isWindowActive,
+    this.windowListenable,
+    this.onWindowInvalidated,
   });
   final int sectionId;
   final AcademicTerm term;
   final Future<CourseSectionDto> Function(int) load;
   final VoidCallback onRefreshList;
+  final bool Function()? isWindowActive;
+  final Listenable? windowListenable;
+  final VoidCallback? onWindowInvalidated;
 
   @override
   State<CourseSectionDetailSheet> createState() =>
@@ -247,121 +267,185 @@ class CourseSectionDetailSheet extends StatefulWidget {
 
 class _CourseSectionDetailSheetState extends State<CourseSectionDetailSheet> {
   late Future<CourseSectionDto> _future;
+  bool _notifiedInvalidation = false;
+
+  bool get _windowActive => widget.isWindowActive?.call() ?? true;
 
   @override
   void initState() {
     super.initState();
+    widget.windowListenable?.addListener(_onWindowStateChanged);
     _future = widget.load(widget.sectionId);
   }
 
+  @override
+  void didUpdateWidget(covariant CourseSectionDetailSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.windowListenable, widget.windowListenable)) {
+      oldWidget.windowListenable?.removeListener(_onWindowStateChanged);
+      widget.windowListenable?.addListener(_onWindowStateChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.windowListenable?.removeListener(_onWindowStateChanged);
+    super.dispose();
+  }
+
+  void _onWindowStateChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _retry() {
+    if (!_windowActive) {
+      widget.onWindowInvalidated?.call();
+      Navigator.of(context).maybePop();
+      return;
+    }
+    _notifiedInvalidation = false;
     setState(() => _future = widget.load(widget.sectionId));
     widget.onRefreshList();
+  }
+
+  void _notifyInvalidationOnce() {
+    if (_notifiedInvalidation || widget.onWindowInvalidated == null) return;
+    _notifiedInvalidation = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onWindowInvalidated?.call();
+    });
   }
 
   @override
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
       padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-      child: FutureBuilder<CourseSectionDto>(
-        future: _future,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const _SectionLoading(
-              key: ValueKey('section-detail-loading'),
-              label: 'Đang tải chi tiết lớp...',
-            );
-          }
-          if (snapshot.hasError || !snapshot.hasData) {
-            return _SectionStatus(
-              message: sectionErrorMessage(
-                snapshot.error ?? StateError('No data'),
-                detail: true,
-              ),
+      child: !_windowActive
+          ? _SectionStatus(
+              key: const ValueKey('section-detail-window-closed'),
+              message: 'Hiện chưa có đợt đăng ký học phần đang diễn ra.',
               onRetry: _retry,
-            );
-          }
-          final section = snapshot.data!;
-          if (section.status != 'OPEN' ||
-              section.termId != widget.term.id ||
-              currentRegistrationTerms([widget.term], DateTime.now()).isEmpty) {
-            return _SectionStatus(
-              message:
-                  'Lớp đã đóng hoặc thay đổi trạng thái. Hãy tải lại danh sách.',
-              onRetry: _retry,
-            );
-          }
-          final teachingPeriod = sectionTeachingPeriod(
-            widget.term,
-            section.teachingPhase,
-          );
-          return ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * .8,
+            )
+          : FutureBuilder<CourseSectionDto>(
+              future: _future,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const _SectionLoading(
+                    key: ValueKey('section-detail-loading'),
+                    label: 'Đang tải chi tiết lớp...',
+                  );
+                }
+                if (snapshot.hasError || !snapshot.hasData) {
+                  final error = snapshot.error ?? StateError('No data');
+                  if (error is AppException) {
+                    final code = error.code.toUpperCase();
+                    if (code == 'REGISTRATION_CLOSED' ||
+                        code == 'MULTIPLE_OPEN_TERMS') {
+                      _notifyInvalidationOnce();
+                    }
+                  }
+                  return _SectionStatus(
+                    message: sectionErrorMessage(error, detail: true),
+                    onRetry: _retry,
+                  );
+                }
+                final section = snapshot.data!;
+                if (!_windowActive) {
+                  _notifyInvalidationOnce();
+                  return _SectionStatus(
+                    key: const ValueKey('section-detail-window-closed'),
+                    message: 'Hiện chưa có đợt đăng ký học phần đang diễn ra.',
+                    onRetry: _retry,
+                  );
+                }
+                if (section.status != 'OPEN' ||
+                    section.termId != widget.term.id) {
+                  return _SectionStatus(
+                    message:
+                        'Lớp đã đóng hoặc thay đổi trạng thái. Hãy tải lại danh sách.',
+                    onRetry: _retry,
+                  );
+                }
+                final teachingPeriod = sectionTeachingPeriod(
+                  widget.term,
+                  section.teachingPhase,
+                );
+                return ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * .8,
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      key: const ValueKey('section-detail-content'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          section.sectionCode,
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _detailLine(
+                          'Học phần',
+                          '${section.courseName} (${section.courseCode})',
+                        ),
+                        _detailLine('Số tín chỉ', '${section.credits}'),
+                        _detailLine(
+                          'Học kỳ',
+                          '${section.termName} · ${section.academicYear}',
+                        ),
+                        _detailLine(
+                          'Đợt giảng dạy',
+                          '${section.teachingPhase}',
+                        ),
+                        if (teachingPeriod == null)
+                          _detailLine(
+                            'Thời gian giảng dạy',
+                            'Chưa có thời gian giảng dạy cho đợt này',
+                          )
+                        else ...[
+                          _detailLine(
+                            'Ngày bắt đầu giảng dạy',
+                            sectionVietnamDate(teachingPeriod.start),
+                          ),
+                          _detailLine(
+                            'Ngày kết thúc giảng dạy',
+                            sectionVietnamDate(teachingPeriod.end),
+                          ),
+                        ],
+                        _detailLine(
+                          sectionLecturerLabel(section),
+                          sectionLecturer(section),
+                        ),
+                        _detailLine(
+                          'Sĩ số hiện tại',
+                          '${section.currentEnrollment}',
+                        ),
+                        _detailLine('Sức chứa tối đa', '${section.capacity}'),
+                        _detailLine(
+                          'Số chỗ còn lại',
+                          '${section.availableSeats}',
+                        ),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Lịch học',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        if (section.timetable.isEmpty)
+                          const Text('Chưa có lịch học')
+                        else
+                          for (final slot in section.timetable)
+                            Text(sectionSchedule(slot)),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
-            child: SingleChildScrollView(
-              child: Column(
-                key: const ValueKey('section-detail-content'),
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    section.sectionCode,
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _detailLine(
-                    'Học phần',
-                    '${section.courseName} (${section.courseCode})',
-                  ),
-                  _detailLine('Số tín chỉ', '${section.credits}'),
-                  _detailLine(
-                    'Học kỳ',
-                    '${section.termName} · ${section.academicYear}',
-                  ),
-                  _detailLine('Đợt giảng dạy', '${section.teachingPhase}'),
-                  if (teachingPeriod == null)
-                    _detailLine(
-                      'Thời gian giảng dạy',
-                      'Chưa có thời gian giảng dạy cho đợt này',
-                    )
-                  else ...[
-                    _detailLine(
-                      'Ngày bắt đầu giảng dạy',
-                      sectionVietnamDate(teachingPeriod.start),
-                    ),
-                    _detailLine(
-                      'Ngày kết thúc giảng dạy',
-                      sectionVietnamDate(teachingPeriod.end),
-                    ),
-                  ],
-                  _detailLine(
-                    sectionLecturerLabel(section),
-                    sectionLecturer(section),
-                  ),
-                  _detailLine('Sĩ số hiện tại', '${section.currentEnrollment}'),
-                  _detailLine('Sức chứa tối đa', '${section.capacity}'),
-                  _detailLine('Số chỗ còn lại', '${section.availableSeats}'),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Lịch học',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  if (section.timetable.isEmpty)
-                    const Text('Chưa có lịch học')
-                  else
-                    for (final slot in section.timetable)
-                      Text(sectionSchedule(slot)),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
     ),
   );
 
@@ -392,7 +476,11 @@ class _SectionLoading extends StatelessWidget {
 }
 
 class _SectionStatus extends StatelessWidget {
-  const _SectionStatus({required this.message, required this.onRetry});
+  const _SectionStatus({
+    super.key,
+    required this.message,
+    required this.onRetry,
+  });
   final String message;
   final VoidCallback? onRetry;
   @override

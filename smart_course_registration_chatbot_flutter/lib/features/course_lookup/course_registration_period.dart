@@ -1,21 +1,13 @@
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
-/// Chỉ cửa sổ đăng ký được dùng để xác định F05; đợt điều chỉnh là nghiệp vụ khác.
-List<AcademicTerm> currentRegistrationTerms(
-  List<AcademicTerm> terms,
-  DateTime now,
-) => terms
-    .where((term) {
-      final start = term.registrationStartAt;
-      final end = term.registrationEndAt;
-      return term.id != null &&
-          (term.status == 'PLANNED' || term.status == 'ACTIVE') &&
-          start != null &&
-          end != null &&
-          !now.isBefore(start) &&
-          !now.isAfter(end);
-    })
-    .toList(growable: false);
+export '../student_registration/domain/registration_window_policy.dart'
+    show
+        RegistrationContextInconsistentException,
+        RegistrationWindowContext,
+        RegistrationWindowStatus,
+        RegistrationWindowTiming,
+        RegistrationWindowType,
+        resolveRegistrationWindowFromContext;
 
 ({DateTime start, DateTime end})? sectionTeachingPeriod(
   AcademicTerm term,
