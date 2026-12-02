@@ -6,6 +6,7 @@ fields:
   userAccountId: int, relation(parent=app_user_account)
   studentCode: String
   curriculumVersionId: int, relation(parent=app_curriculum_version)
+  ### STUDYING is the canonical status eligible for registration.
   academicStatus: String
 
   ### F07 - Nam nhap hoc. Dung de tu dong chon phien ban CTDT theo nam

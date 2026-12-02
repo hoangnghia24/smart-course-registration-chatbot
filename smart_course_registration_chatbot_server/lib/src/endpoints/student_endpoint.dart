@@ -10,12 +10,51 @@ class StudentEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
 
+  Future<RegistrationContextDto> getRegistrationContext(Session session) async {
+    await AccountGuard.requireStudentId(session);
+    return StudentRegistrationService.getRegistrationContext(session);
+  }
+
+  // Serverpod 3.4 generates non-nullable named parameters as required even
+  // when Dart declares a default. Nullable keeps older RPC clients working.
   Future<StudentEnrollmentDto> registerSection(
     Session session,
-    int sectionId,
+    int sectionId, {
+    String? enrollmentType = 'REGULAR',
+  }) async {
+    final studentId = await AccountGuard.requireStudentId(session);
+    return StudentRegistrationService.register(
+      session,
+      studentId,
+      sectionId,
+      enrollmentType: enrollmentType ?? 'REGULAR',
+    );
+  }
+
+  Future<StudentRegistrationPlanDto> getRegistrationPlan(
+    Session session,
+    int termId,
   ) async {
     final studentId = await AccountGuard.requireStudentId(session);
-    return StudentRegistrationService.register(session, studentId, sectionId);
+    return StudentRegistrationService.getRegistrationPlan(
+      session,
+      studentId,
+      termId,
+    );
+  }
+
+  Future<RegistrationEligibilityDto> checkRegistrationEligibility(
+    Session session,
+    int sectionId, {
+    String? enrollmentType = 'REGULAR',
+  }) async {
+    final studentId = await AccountGuard.requireStudentId(session);
+    return StudentRegistrationService.checkRegistrationEligibility(
+      session,
+      studentId,
+      sectionId,
+      enrollmentType: enrollmentType ?? 'REGULAR',
+    );
   }
 
   Future<StudentEnrollmentDto> cancelRegistration(
@@ -45,7 +84,11 @@ class StudentEndpoint extends Endpoint {
     int? termId,
   }) async {
     final studentId = await AccountGuard.requireStudentId(session);
-    return StudentRegistrationService.list(session, studentId, termId: termId);
+    return StudentRegistrationService.listRegistrations(
+      session,
+      studentId,
+      termId: termId,
+    );
   }
 
   Future<List<StudentEnrollmentDto>> getMyTimetable(

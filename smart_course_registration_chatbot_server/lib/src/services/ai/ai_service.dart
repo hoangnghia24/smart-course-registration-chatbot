@@ -266,14 +266,16 @@ Nếu chưa rõ tham chiếu, giữ nguyên câu hỏi. Chỉ xuất một câu 
     }
 
     try {
-      return [
-        for (final embedding in embeddings)
-          _checkDimensions(
-            (embedding as List)
-                .map((value) => (value as num).toDouble())
-                .toList(growable: false),
-          ),
-      ];
+      final vectors = <List<double>>[];
+      for (final embedding in embeddings) {
+        final values = <double>[];
+        for (final value in embedding as List) {
+          values.add((value as num).toDouble());
+        }
+        final vector = _checkDimensions(values.toList(growable: false));
+        vectors.add(vector);
+      }
+      return vectors;
     } on TypeError {
       throw _invalidResponse();
     }
@@ -383,15 +385,16 @@ Nếu chưa rõ tham chiếu, giữ nguyên câu hỏi. Chỉ xuất một câu 
 
   /// Bỏ Markdown để client hiển thị văn bản thuần.
   String _cleanAnswer(String answer) {
-    final lines = answer.trim().split('\n').map((line) {
+    final lines = <String>[];
+    for (final line in answer.trim().split('\n')) {
       var cleaned = line.replaceAll('**', '').replaceAll('__', '');
       cleaned = cleaned.replaceFirst(RegExp(r'^\s*#{1,6}\s*'), '');
       cleaned = cleaned.replaceFirstMapped(
         RegExp(r'^(\s*)[*•]\s+'),
         (match) => '${match.group(1)}- ',
       );
-      return cleaned.trimRight();
-    });
+      lines.add(cleaned.trimRight());
+    }
     return lines.join('\n').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
   }
 

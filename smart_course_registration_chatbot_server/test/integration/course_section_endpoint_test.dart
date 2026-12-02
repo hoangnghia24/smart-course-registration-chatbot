@@ -3,6 +3,7 @@ import 'package:smart_course_registration_chatbot_server/src/endpoints/academic_
 import 'package:smart_course_registration_chatbot_server/src/endpoints/course_section_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/student_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart';
+import 'package:smart_course_registration_chatbot_server/src/services/academic_progress_service.dart';
 import 'package:test/test.dart';
 
 import 'test_tools/serverpod_test_tools.dart';
@@ -267,7 +268,7 @@ void main() {
             userAccountId: secondAccount.id!,
             studentCode: 'SV-CAPACITY-2',
             curriculumVersionId: fixture.version.id!,
-            academicStatus: 'ACTIVE',
+            academicStatus: 'STUDYING',
             admissionYear: 2026,
           ),
         );
@@ -304,6 +305,14 @@ void main() {
       'student sees open curriculum sections and lecturer sees own sections',
       () async {
         final fixture = await _studentFixture(setup, course);
+        final now = DateTime.now().toUtc();
+        term = await AcademicTerm.db.updateRow(
+          setup,
+          term.copyWith(
+            registrationStartAt: now.subtract(const Duration(days: 1)),
+            registrationEndAt: now.add(const Duration(days: 1)),
+          ),
+        );
         final created = await sectionEndpoint.createSection(
           adminSession,
           _sectionInput(course, term, lecturer, 'CS101-OPEN'),
@@ -406,7 +415,7 @@ void main() {
             isA<AppException>().having(
               (e) => e.code,
               'code',
-              'ALREADY_ENROLLED',
+              'COURSE_IN_PROGRESS',
             ),
           ),
         );
@@ -421,7 +430,7 @@ void main() {
             userAccountId: otherAccount.id!,
             studentCode: 'SV-SWITCH-SEAT',
             curriculumVersionId: fixture.version.id!,
-            academicStatus: 'ACTIVE',
+            academicStatus: 'STUDYING',
           ),
         );
         final seat = await Enrollment.db.insertRow(
@@ -520,7 +529,12 @@ void main() {
         final section = await sectionEndpoint.createSection(
           adminSession,
           _sectionInput(
-            course, term, lecturer, 'CS101-GATE', capacity: 1, reserved: 0,
+            course,
+            term,
+            lecturer,
+            'CS101-GATE',
+            capacity: 1,
+            reserved: 0,
           ),
         );
         final now = DateTime.now().toUtc();
@@ -597,7 +611,7 @@ void main() {
             userAccountId: otherAccount.id!,
             studentCode: 'SV-SEAT',
             curriculumVersionId: fixture.version.id!,
-            academicStatus: 'ACTIVE',
+            academicStatus: 'STUDYING',
           ),
         );
         final otherSession = sessionBuilder
@@ -768,6 +782,151 @@ void main() {
       },
     );
 
+    test(
+      'progress uses published results and curriculum credit snapshots',
+      () async {
+        final fixture = await _studentFixture(setup, course);
+        final section = await sectionEndpoint.createSection(
+          adminSession,
+          _sectionInput(course, term, lecturer, 'PROGRESS-01'),
+        );
+        // Sửa danh mục môn không được làm đổi tín chỉ đã chốt trong CTĐT.
+        await Course.db.updateRow(setup, course.copyWith(credits: 4));
+        var progress = (await AcademicProgressService.getProgress(
+          setup,
+          fixture.student,
+        ))!;
+        expect(progress.courses.single.status, 'NOT_STARTED');
+        expect(progress.totalCredits, 3);
+        expect(progress.earnedCredits, 0);
+        expect(progress.remainingCredits, 3);
+
+        var enrollment = await Enrollment.db.insertRow(
+          setup,
+          Enrollment(
+            studentId: fixture.student.id!,
+            sectionId: section.id,
+            enrollmentType: 'REGULAR',
+            status: 'ENROLLED',
+            registrationOrigin: RegistrationOrigin.initial,
+            registeredAt: DateTime.now().toUtc(),
+            gradeStatus: 'NOT_ENTERED',
+            resultStatus: 'PENDING',
+          ),
+        );
+        progress = (await AcademicProgressService.getProgress(
+          setup,
+          fixture.student,
+        ))!;
+        expect(progress.courses.single.status, 'IN_PROGRESS');
+        expect(progress.courses.single.statusDetail, 'CURRENTLY_ENROLLED');
+
+        enrollment = await Enrollment.db.updateRow(
+          setup,
+          enrollment.copyWith(status: 'COMPLETED', gradeStatus: 'DRAFT'),
+        );
+        progress = (await AcademicProgressService.getProgress(
+          setup,
+          fixture.student,
+        ))!;
+        expect(progress.courses.single.statusDetail, 'PENDING_GRADE');
+        expect(progress.courses.single.scoreStatus, 'NOT_PUBLISHED');
+
+        enrollment = await Enrollment.db.updateRow(
+          setup,
+          enrollment.copyWith(
+            gradeStatus: 'PUBLISHED',
+            resultStatus: 'PASSED',
+            score: 8,
+          ),
+        );
+        progress = (await AcademicProgressService.getProgress(
+          setup,
+          fixture.student,
+        ))!;
+        expect(progress.courses.single.status, 'IN_PROGRESS');
+        expect(progress.earnedCredits, 0);
+
+        enrollment = await Enrollment.db.updateRow(
+          setup,
+          enrollment.copyWith(publishedAt: DateTime.now().toUtc()),
+        );
+        progress = (await AcademicProgressService.getProgress(
+          setup,
+          fixture.student,
+        ))!;
+        expect(progress.courses.single.status, 'PASSED');
+        expect(progress.courses.single.score, 8);
+        expect(progress.courses.single.scoreStatus, 'AVAILABLE');
+        expect(progress.earnedCredits, 3);
+        expect(progress.remainingCredits, 0);
+
+        final failedAttempt = await Enrollment.db.insertRow(
+          setup,
+          Enrollment(
+            studentId: fixture.student.id!,
+            sectionId: section.id,
+            enrollmentType: 'REGULAR',
+            status: 'COMPLETED',
+            registrationOrigin: RegistrationOrigin.initial,
+            registeredAt: DateTime.now().toUtc(),
+            gradeStatus: 'PUBLISHED',
+            resultStatus: 'FAILED',
+            score: 4,
+            publishedAt: DateTime.now().toUtc(),
+          ),
+        );
+        progress = (await AcademicProgressService.getProgress(
+          setup,
+          fixture.student,
+        ))!;
+        expect(progress.courses.single.status, 'PASSED');
+        expect(progress.courses.single.score, isNull);
+        expect(progress.courses.single.scoreStatus, 'POLICY_PENDING');
+        expect(progress.earnedCredits, 3);
+
+        await Enrollment.db.updateRow(
+          setup,
+          enrollment.copyWith(status: 'CANCELLED'),
+        );
+        progress = (await AcademicProgressService.getProgress(
+          setup,
+          fixture.student,
+        ))!;
+        expect(progress.courses.single.status, 'FAILED');
+        expect(progress.courses.single.score, 4);
+        expect(progress.earnedCredits, 0);
+
+        await Enrollment.db.updateRow(
+          setup,
+          failedAttempt.copyWith(status: 'SECTION_CANCELLED'),
+        );
+        progress = (await AcademicProgressService.getProgress(
+          setup,
+          fixture.student,
+        ))!;
+        expect(progress.courses.single.status, 'NOT_STARTED');
+        expect(progress.courses.single.scoreStatus, 'NO_DATA');
+
+        final item = (await CurriculumItem.db.findFirstRow(
+          setup,
+          where: (t) => t.curriculumVersionId.equals(fixture.version.id!),
+        ))!;
+        await CurriculumItem.db.updateRow(
+          setup,
+          item.copyWith(isRequired: false),
+        );
+        progress = (await AcademicProgressService.getProgress(
+          setup,
+          fixture.student,
+        ))!;
+        expect(progress.creditStatus, 'POLICY_PENDING');
+        expect(progress.totalCredits, isNull);
+        expect(progress.earnedCredits, isNull);
+        expect(progress.remainingCredits, isNull);
+      },
+    );
+
     test('registration enforces the absolute 28 credit limit', () async {
       final fixture = await _studentFixture(setup, course);
       final now = DateTime.now().toUtc();
@@ -881,7 +1040,7 @@ void main() {
             userAccountId: otherAccount.id!,
             studentCode: 'SV-SUGGEST-SEAT',
             curriculumVersionId: fixture.version.id!,
-            academicStatus: 'ACTIVE',
+            academicStatus: 'STUDYING',
           ),
         );
         await Enrollment.db.insertRow(
@@ -1065,7 +1224,7 @@ _studentFixture(
       userAccountId: account.id!,
       studentCode: 'SV-$suffix',
       curriculumVersionId: version.id!,
-      academicStatus: 'ACTIVE',
+      academicStatus: 'STUDYING',
       admissionYear: 2026,
     ),
   );

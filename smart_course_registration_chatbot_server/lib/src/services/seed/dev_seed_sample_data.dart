@@ -1100,6 +1100,12 @@ class DevSeedSampleData {
             'No existing data changed. Review the DEV database or domain.',
           );
         }
+        if (account!.name == null || account.name!.trim().isEmpty) {
+          await UserAccount.db.updateRow(
+            session,
+            account.copyWith(name: 'Sinh viên $studentCode'),
+          );
+        }
         reused++;
         stdout.writeln('[RAG STUDENTS] Existing $studentCode preserved.');
         continue;
@@ -1124,6 +1130,7 @@ class DevSeedSampleData {
         session,
         email: email,
         password: password,
+        name: 'Sinh viên $studentCode',
         role: AccountRole.student,
         studentCode: studentCode,
         curriculumVersionId: versionId,

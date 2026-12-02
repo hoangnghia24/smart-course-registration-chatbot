@@ -105,9 +105,12 @@ class CourseSectionService {
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       );
-      final saved = isCreate
-          ? await CourseSection.db.insertRow(session, row, transaction: tx)
-          : await CourseSection.db.updateRow(session, row, transaction: tx);
+      CourseSection saved;
+      if (isCreate) {
+        saved = await CourseSection.db.insertRow(session, row, transaction: tx);
+      } else {
+        saved = await CourseSection.db.updateRow(session, row, transaction: tx);
+      }
       if (!isCreate) {
         await TimetableSlot.db.deleteWhere(
           session,
@@ -116,19 +119,21 @@ class CourseSectionService {
         );
       }
       if (input.timetable.isNotEmpty) {
+        final timetable = <TimetableSlot>[];
+        for (final slot in input.timetable) {
+          timetable.add(
+            TimetableSlot(
+              courseSectionId: saved.id!,
+              dayOfWeek: slot.dayOfWeek,
+              startPeriod: slot.startPeriod,
+              endPeriod: slot.endPeriod,
+              room: slot.room.trim(),
+            ),
+          );
+        }
         await TimetableSlot.db.insert(
           session,
-          input.timetable
-              .map(
-                (slot) => TimetableSlot(
-                  courseSectionId: saved.id!,
-                  dayOfWeek: slot.dayOfWeek,
-                  startPeriod: slot.startPeriod,
-                  endPeriod: slot.endPeriod,
-                  room: slot.room.trim(),
-                ),
-              )
-              .toList(),
+          timetable,
           transaction: tx,
         );
       }
@@ -229,6 +234,18 @@ class CourseSectionService {
       where: (t) =>
           t.sectionId.equals(section.id!) & t.status.equals('ENROLLED'),
     );
+    final timetable = <TimetableSlotDto>[];
+    for (final slot in slots) {
+      timetable.add(
+        TimetableSlotDto(
+          id: slot.id,
+          dayOfWeek: slot.dayOfWeek,
+          startPeriod: slot.startPeriod,
+          endPeriod: slot.endPeriod,
+          room: slot.room,
+        ),
+      );
+    }
     return CourseSectionDto(
       id: section.id!,
       sectionCode: section.sectionCode,
@@ -242,7 +259,7 @@ class CourseSectionService {
       teachingPhase: section.teachingPhase,
       lecturerId: lecturer.id!,
       lecturerCode: lecturer.lecturerCode,
-      lecturerName: account?.schoolEmail,
+      lecturerName: account?.name ?? account?.schoolEmail,
       capacity: section.capacity,
       minimumEnrollment: section.minimumEnrollment ?? 0,
       reservedSeats: section.reservedSeats,
@@ -252,17 +269,7 @@ class CourseSectionService {
           : 0,
       autoAssignmentCapacity: section.capacity - section.reservedSeats,
       status: section.status,
-      timetable: slots
-          .map(
-            (slot) => TimetableSlotDto(
-              id: slot.id,
-              dayOfWeek: slot.dayOfWeek,
-              startPeriod: slot.startPeriod,
-              endPeriod: slot.endPeriod,
-              room: slot.room,
-            ),
-          )
-          .toList(),
+      timetable: timetable,
     );
   }
 
@@ -270,7 +277,9 @@ class CourseSectionService {
     CourseSectionInput input, {
     required bool isCreate,
   }) {
-    if (isCreate && input.id != null || !isCreate && input.id == null) {
+    final hasInvalidId =
+        (isCreate && input.id != null) || (!isCreate && input.id == null);
+    if (hasInvalidId) {
       throw AppException(
         code: 'INVALID_ID',
         message: 'ID lớp học phần không hợp lệ.',

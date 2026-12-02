@@ -15,6 +15,7 @@ class SchoolAccountProvisioner {
     Session session, {
     required String email,
     required String password,
+    required String name,
     required AccountRole role,
     String? studentCode,
     int? curriculumVersionId,
@@ -25,6 +26,10 @@ class SchoolAccountProvisioner {
     int? admissionYear,
   }) async {
     final normalizedEmail = email.trim().toLowerCase();
+    final normalizedName = name.trim();
+    if (normalizedName.isEmpty || normalizedName.runes.length > 150) {
+      throw ArgumentError('Tên phải có từ 1 đến 150 ký tự.');
+    }
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(normalizedEmail)) {
       throw ArgumentError('Email không hợp lệ.');
     }
@@ -113,6 +118,7 @@ class SchoolAccountProvisioner {
         UserAccount(
           authUserId: authUserId.toString(),
           schoolEmail: normalizedEmail,
+          name: normalizedName,
           role: role,
           status: AccountStatus.inactive,
           createdAt: now,
@@ -161,7 +167,9 @@ class SchoolAccountProvisioner {
             transaction: transaction,
           );
           if (curriculum?.code != normalizedCurriculum) {
-            throw StateError('Phiên bản không thuộc CTĐT $normalizedCurriculum.');
+            throw StateError(
+              'Phiên bản không thuộc CTĐT $normalizedCurriculum.',
+            );
           }
         }
         await Student.db.insertRow(
@@ -170,7 +178,7 @@ class SchoolAccountProvisioner {
             userAccountId: account.id!,
             studentCode: studentCode!.trim(),
             curriculumVersionId: versionId,
-            academicStatus: 'STUDYING', // Demo; use official enum later.
+            academicStatus: 'STUDYING',
             admissionYear: admissionYear,
           ),
           transaction: transaction,

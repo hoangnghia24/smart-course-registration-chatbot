@@ -311,7 +311,7 @@ Future<Student> _seedStudent(
       userAccountId: account.id!,
       studentCode: 'SV-$suffix',
       curriculumVersionId: version.id!,
-      academicStatus: 'ACTIVE',
+      academicStatus: 'STUDYING',
       admissionYear: 2026,
     ),
   );

@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'registration_plan_rules.dart';
 
 class AutoAssignmentService {
   static Future<AutoAssignmentResult> preview(
@@ -22,7 +23,8 @@ class AutoAssignmentService {
             t.admissionYear.equals(request.admissionYear),
         transaction: tx,
       );
-      final studentIds = students.map((s) => s.id!).toList()..sort();
+      final studentIds = students.map((s) => s.id!).toList();
+      studentIds.sort();
       for (final id in studentIds) {
         await session.db.unsafeQuery(
           'SELECT id FROM app_student WHERE id = @id FOR UPDATE',
@@ -30,7 +32,8 @@ class AutoAssignmentService {
           parameters: QueryParameters.named({'id': id}),
         );
       }
-      final sectionIds = request.sectionIds.toSet().toList()..sort();
+      final sectionIds = request.sectionIds.toSet().toList();
+      sectionIds.sort();
       for (final id in sectionIds) {
         await session.db.unsafeQuery(
           'SELECT id FROM app_course_section WHERE id = @id FOR UPDATE',
@@ -82,18 +85,7 @@ class AutoAssignmentService {
     required bool confirmed,
     Transaction? transaction,
   }) async {
-    if (request.termId <= 0 ||
-        request.courseId <= 0 ||
-        request.curriculumVersionId <= 0 ||
-        request.admissionYear <= 0 ||
-        request.plannedSemester < 1 ||
-        request.sectionIds.isEmpty ||
-        request.sectionIds.toSet().length != request.sectionIds.length) {
-      throw AppException(
-        code: 'INVALID_AUTO_ASSIGNMENT_REQUEST',
-        message: 'Yêu cầu phân lớp không hợp lệ.',
-      );
-    }
+    _validateRequest(request);
     final term = await AcademicTerm.db.findById(
       session,
       request.termId,
@@ -118,12 +110,31 @@ class AutoAssignmentService {
         message: 'Học kỳ, môn học hoặc CTĐT không hợp lệ.',
       );
     }
+    final plannedSemester = resolveCohortPlannedSemester(
+      request.admissionYear,
+      version,
+      term,
+    );
+    if (plannedSemester == null) {
+      throw AppException(
+        code: 'PLANNED_SEMESTER_UNRESOLVED',
+        message:
+            'Không xác định được học kỳ kế hoạch của khóa trong kỳ đã chọn.',
+      );
+    }
+    if (request.plannedSemester != plannedSemester) {
+      throw AppException(
+        code: 'INVALID_AUTO_ASSIGNMENT_REQUEST',
+        message:
+            'Học kỳ kế hoạch không khớp khóa tuyển sinh và kỳ học đã chọn.',
+      );
+    }
     final curriculumItem = await CurriculumItem.db.findFirstRow(
       session,
       where: (t) =>
           t.curriculumVersionId.equals(request.curriculumVersionId) &
           t.courseId.equals(request.courseId) &
-          t.semester.equals(request.plannedSemester),
+          t.semester.equals(plannedSemester),
       transaction: transaction,
     );
     final students = await Student.db.find(
@@ -135,6 +146,14 @@ class AutoAssignmentService {
       transaction: transaction,
     );
     if (curriculumItem == null || !curriculumItem.isRequired) {
+      var reason = 'Không tự động phân lớp môn tự chọn.';
+      if (curriculumItem == null) {
+        reason = 'Môn không thuộc học kỳ CTĐT đã chọn.';
+      }
+      final unassigned = <AutoAssignmentStudentResult>[];
+      for (final student in students) {
+        unassigned.add(_unassigned(student, reason));
+      }
       return AutoAssignmentResult(
         totalStudents: students.length,
         eligibleStudents: 0,
@@ -142,39 +161,12 @@ class AutoAssignmentService {
         unassignedStudents: students.length,
         sections: const [],
         assignments: const [],
-        unassigned: students
-            .map(
-              (student) => AutoAssignmentStudentResult(
-                studentId: student.id!,
-                studentCode: student.studentCode,
-                reason: curriculumItem == null
-                    ? 'Môn không thuộc học kỳ CTĐT đã chọn.'
-                    : 'Không tự động phân lớp môn tự chọn.',
-              ),
-            )
-            .toList(),
+        unassigned: unassigned,
         confirmed: confirmed,
       );
     }
 
-    final sections = await CourseSection.db.find(
-      session,
-      where: (t) => t.id.inSet(request.sectionIds.toSet()),
-      transaction: transaction,
-    );
-    if (sections.length != request.sectionIds.length ||
-        sections.any(
-          (s) =>
-              s.termId != request.termId ||
-              s.courseId != request.courseId ||
-              s.status == 'CANCELLED' ||
-              s.status == 'COMPLETED',
-        )) {
-      throw AppException(
-        code: 'INVALID_AUTO_ASSIGNMENT_SECTIONS',
-        message: 'Các lớp phải cùng môn, cùng học kỳ và còn sử dụng được.',
-      );
-    }
+    final sections = await _loadSections(session, request, transaction);
     final sectionSlots = <int, List<TimetableSlot>>{};
     final baseCounts = <int, int>{};
     for (final section in sections) {
@@ -209,6 +201,12 @@ class AutoAssignmentService {
     var eligibleStudents = 0;
 
     for (final student in students) {
+      if (student.academicStatus != 'STUDYING') {
+        unassigned.add(
+          _unassigned(student, 'Sinh viên không ở trạng thái được đăng ký.'),
+        );
+        continue;
+      }
       final enrollments = await Enrollment.db.find(
         session,
         where: (t) => t.studentId.equals(student.id!),
@@ -223,67 +221,29 @@ class AutoAssignmentService {
               transaction: transaction,
             );
       final sectionById = {for (final s in enrolledSections) s.id!: s};
-      final passedCourseIds = <int>{};
-      for (final enrollment in enrollments) {
-        final enrolledSection = sectionById[enrollment.sectionId];
-        if (enrolledSection != null &&
-            enrollment.resultStatus == 'PASSED' &&
-            enrollment.gradeStatus == 'PUBLISHED') {
-          passedCourseIds.add(enrolledSection.courseId);
-        }
-      }
-      if (passedCourseIds.contains(request.courseId)) {
-        unassigned.add(_unassigned(student, 'Sinh viên đã học đạt môn này.'));
-        continue;
-      }
-      final hasActiveSameCourse = enrollments.any((enrollment) {
-        final enrolledSection = sectionById[enrollment.sectionId];
-        return enrollment.status == 'ENROLLED' &&
-            enrolledSection?.courseId == request.courseId &&
-            enrolledSection?.termId == request.termId;
-      });
-      if (hasActiveSameCourse) {
-        unassigned.add(
-          _unassigned(student, 'Sinh viên đã có đăng ký môn này trong học kỳ.'),
-        );
-        continue;
-      }
-      if (prerequisites.any(
-        (p) => !passedCourseIds.contains(p.prerequisiteCourseId),
-      )) {
-        unassigned.add(
-          _unassigned(student, 'Chưa đáp ứng điều kiện tiên quyết.'),
-        );
-        continue;
-      }
-      var registeredCredits = 0;
-      for (final enrollment in enrollments.where(
-        (e) => e.status == 'ENROLLED',
-      )) {
-        final enrolledSection = sectionById[enrollment.sectionId];
-        if (enrolledSection?.termId != request.termId) continue;
-        final enrolledCourse = await Course.db.findById(
-          session,
-          enrolledSection!.courseId,
-          transaction: transaction,
-        );
-        registeredCredits += enrolledCourse?.credits ?? 0;
-      }
-      if (registeredCredits + course.credits > 28 ||
-          registeredCredits + course.credits > term.maxCreditsPerTerm) {
-        unassigned.add(_unassigned(student, 'Vượt giới hạn tín chỉ học kỳ.'));
+      final reason = await _studentIneligibilityReason(
+        session,
+        request,
+        term,
+        course,
+        prerequisites,
+        enrollments,
+        sectionById,
+        transaction,
+      );
+      if (reason != null) {
+        unassigned.add(_unassigned(student, reason));
         continue;
       }
       eligibleStudents++;
-      final candidates = [...sections]
-        ..sort((a, b) {
-          final aCount = baseCounts[a.id!]! + assignedBySection[a.id!]!;
-          final bCount = baseCounts[b.id!]! + assignedBySection[b.id!]!;
-          final byCount = aCount.compareTo(bCount);
-          return byCount != 0
-              ? byCount
-              : a.sectionCode.compareTo(b.sectionCode);
-        });
+      final candidates = List<CourseSection>.from(sections);
+      candidates.sort((a, b) {
+        final aCount = baseCounts[a.id!]! + assignedBySection[a.id!]!;
+        final bCount = baseCounts[b.id!]! + assignedBySection[b.id!]!;
+        final byCount = aCount.compareTo(bCount);
+        if (byCount != 0) return byCount;
+        return a.sectionCode.compareTo(b.sectionCode);
+      });
       CourseSection? selected;
       var sawCapacity = false;
       for (final candidate in candidates) {
@@ -305,14 +265,11 @@ class AutoAssignmentService {
         break;
       }
       if (selected == null) {
-        unassigned.add(
-          _unassigned(
-            student,
-            sawCapacity
-                ? 'Trùng lịch với các lớp đang học.'
-                : 'Không còn chỗ phân lớp tự động.',
-          ),
-        );
+        var reason = 'Không còn chỗ phân lớp tự động.';
+        if (sawCapacity) {
+          reason = 'Trùng lịch với các lớp đang học.';
+        }
+        unassigned.add(_unassigned(student, reason));
         continue;
       }
       assignedBySection[selected.id!] = assignedBySection[selected.id!]! + 1;
@@ -326,24 +283,28 @@ class AutoAssignmentService {
       );
     }
 
-    final sectionResults = sections.map((section) {
+    final sectionResults = <AutoAssignmentSectionResult>[];
+    for (final section in sections) {
       final current = baseCounts[section.id!]!;
       final assigned = assignedBySection[section.id!]!;
       final autoCapacity = section.capacity - section.reservedSeats;
-      return AutoAssignmentSectionResult(
-        sectionId: section.id!,
-        sectionCode: section.sectionCode,
-        assignedCount: assigned,
-        currentEnrollment: current,
-        autoAssignmentCapacity: autoCapacity,
-        remainingAutoCapacity: autoCapacity > current + assigned
-            ? autoCapacity - current - assigned
-            : 0,
-        availableSeats: section.capacity > current + assigned
-            ? section.capacity - current - assigned
-            : 0,
+      var remainingAutoCapacity = autoCapacity - current - assigned;
+      if (remainingAutoCapacity < 0) remainingAutoCapacity = 0;
+      var availableSeats = section.capacity - current - assigned;
+      if (availableSeats < 0) availableSeats = 0;
+      sectionResults.add(
+        AutoAssignmentSectionResult(
+          sectionId: section.id!,
+          sectionCode: section.sectionCode,
+          assignedCount: assigned,
+          currentEnrollment: current,
+          autoAssignmentCapacity: autoCapacity,
+          remainingAutoCapacity: remainingAutoCapacity,
+          availableSeats: availableSeats,
+        ),
       );
-    }).toList()..sort((a, b) => a.sectionCode.compareTo(b.sectionCode));
+    }
+    sectionResults.sort((a, b) => a.sectionCode.compareTo(b.sectionCode));
     return AutoAssignmentResult(
       totalStudents: students.length,
       eligibleStudents: eligibleStudents,
@@ -354,6 +315,111 @@ class AutoAssignmentService {
       unassigned: unassigned,
       confirmed: confirmed,
     );
+  }
+
+  static void _validateRequest(AutoAssignmentRequest request) {
+    if (request.termId <= 0 ||
+        request.courseId <= 0 ||
+        request.curriculumVersionId <= 0 ||
+        request.admissionYear <= 0 ||
+        request.plannedSemester < 1 ||
+        request.sectionIds.isEmpty ||
+        request.sectionIds.toSet().length != request.sectionIds.length) {
+      throw AppException(
+        code: 'INVALID_AUTO_ASSIGNMENT_REQUEST',
+        message: 'Yêu cầu phân lớp không hợp lệ.',
+      );
+    }
+  }
+
+  static Future<List<CourseSection>> _loadSections(
+    Session session,
+    AutoAssignmentRequest request,
+    Transaction? transaction,
+  ) async {
+    final sections = await CourseSection.db.find(
+      session,
+      where: (t) => t.id.inSet(request.sectionIds.toSet()),
+      transaction: transaction,
+    );
+    if (sections.length != request.sectionIds.length ||
+        sections.any(
+          (s) =>
+              s.termId != request.termId ||
+              s.courseId != request.courseId ||
+              s.status == 'CANCELLED' ||
+              s.status == 'COMPLETED',
+        )) {
+      throw AppException(
+        code: 'INVALID_AUTO_ASSIGNMENT_SECTIONS',
+        message: 'Các lớp phải cùng môn, cùng học kỳ và còn sử dụng được.',
+      );
+    }
+    return sections;
+  }
+
+  // Trả về lý do không thể phân lớp; null nghĩa là sinh viên đủ điều kiện.
+  static Future<String?> _studentIneligibilityReason(
+    Session session,
+    AutoAssignmentRequest request,
+    AcademicTerm term,
+    Course course,
+    List<Prerequisite> prerequisites,
+    List<Enrollment> enrollments,
+    Map<int, CourseSection> sectionById,
+    Transaction? transaction,
+  ) async {
+    final passedCourseIds = <int>{};
+    for (final enrollment in enrollments) {
+      final enrolledSection = sectionById[enrollment.sectionId];
+      if (enrolledSection != null &&
+          enrolledSection.status != 'CANCELLED' &&
+          enrollment.status != 'CANCELLED' &&
+          enrollment.status != 'SECTION_CANCELLED' &&
+          enrollment.resultStatus == 'PASSED' &&
+          enrollment.gradeStatus == 'PUBLISHED' &&
+          enrollment.publishedAt != null) {
+        passedCourseIds.add(enrolledSection.courseId);
+      }
+    }
+    if (passedCourseIds.contains(request.courseId)) {
+      return 'Sinh viên đã học đạt môn này.';
+    }
+
+    for (final enrollment in enrollments) {
+      final enrolledSection = sectionById[enrollment.sectionId];
+      if (enrollment.status == 'ENROLLED' &&
+          enrolledSection?.courseId == request.courseId &&
+          enrolledSection?.termId == request.termId) {
+        return 'Sinh viên đã có đăng ký môn này trong học kỳ.';
+      }
+    }
+    for (final prerequisite in prerequisites) {
+      if (!passedCourseIds.contains(prerequisite.prerequisiteCourseId)) {
+        return 'Chưa đáp ứng điều kiện tiên quyết.';
+      }
+    }
+
+    var registeredCredits = 0;
+    for (final enrollment in enrollments) {
+      if (enrollment.status != 'ENROLLED') continue;
+      final enrolledSection = sectionById[enrollment.sectionId];
+      if (enrolledSection?.termId != request.termId ||
+          enrolledSection?.status == 'CANCELLED') {
+        continue;
+      }
+      final enrolledCourse = await Course.db.findById(
+        session,
+        enrolledSection!.courseId,
+        transaction: transaction,
+      );
+      registeredCredits += enrolledCourse?.credits ?? 0;
+    }
+    if (registeredCredits + course.credits > 28 ||
+        registeredCredits + course.credits > term.maxCreditsPerTerm) {
+      return 'Vượt giới hạn tín chỉ học kỳ.';
+    }
+    return null;
   }
 
   static AutoAssignmentStudentResult _unassigned(

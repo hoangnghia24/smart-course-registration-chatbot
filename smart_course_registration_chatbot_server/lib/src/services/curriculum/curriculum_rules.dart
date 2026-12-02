@@ -142,7 +142,8 @@ NormalizedDraft validateDraftInput(CurriculumDraftInput input) {
   );
 
   final total = input.totalCreditsRequired;
-  if (total != null && (total < 1 || total > CurriculumLimits.maxTotalCredits)) {
+  if (total != null &&
+      (total < 1 || total > CurriculumLimits.maxTotalCredits)) {
     throw _err(
       'INVALID_TOTAL_CREDITS',
       'Tổng tín chỉ phải từ 1 đến ${CurriculumLimits.maxTotalCredits}.',
@@ -254,7 +255,16 @@ void validatePublishable({
     );
   }
 
-  final inactive = items.where((i) => !i.courseActive).map((i) => i.courseCode);
+  final inactive = <String>[];
+  final missingCredits = <String>[];
+  for (final item in items) {
+    if (!item.courseActive) {
+      inactive.add(item.courseCode);
+    }
+    if (item.credits == null) {
+      missingCredits.add(item.courseCode);
+    }
+  }
   if (inactive.isNotEmpty) {
     throw _err(
       'INACTIVE_COURSE',
@@ -262,32 +272,35 @@ void validatePublishable({
     );
   }
 
-  final missingCredits = items.where((i) => i.credits == null);
   if (missingCredits.isNotEmpty) {
     throw _err(
       'MISSING_CREDITS',
       'Thiếu số tín chỉ cho: '
-          '${missingCredits.map((i) => i.courseCode).join(', ')}.',
+          '${missingCredits.join(', ')}.',
     );
   }
 
-  final all = items.fold<int>(0, (s, i) => s + i.credits!);
-  final required = items
-      .where((i) => i.isRequired)
-      .fold<int>(0, (s, i) => s + i.credits!);
+  var allCredits = 0;
+  var requiredCredits = 0;
+  for (final item in items) {
+    allCredits += item.credits!;
+    if (item.isRequired) {
+      requiredCredits += item.credits!;
+    }
+  }
 
-  if (totalCreditsRequired < required) {
+  if (totalCreditsRequired < requiredCredits) {
     throw _err(
       'TOTAL_CREDITS_TOO_LOW',
       'Tổng tín chỉ ($totalCreditsRequired) nhỏ hơn tổng tín chỉ '
-          'môn bắt buộc ($required).',
+          'môn bắt buộc ($requiredCredits).',
     );
   }
-  if (totalCreditsRequired > all) {
+  if (totalCreditsRequired > allCredits) {
     throw _err(
       'TOTAL_CREDITS_TOO_HIGH',
       'Tổng tín chỉ ($totalCreditsRequired) lớn hơn tổng tín chỉ '
-          'của tất cả học phần ($all).',
+          'của tất cả học phần ($allCredits).',
     );
   }
 }
@@ -295,7 +308,8 @@ void validatePublishable({
 /// Ly do bat buoc khi Admin doi phien ban cua sinh vien.
 String requireReason(String raw) {
   final reason = raw.trim();
-  if (reason.isEmpty || reason.runes.length > CurriculumLimits.maxReasonLength) {
+  if (reason.isEmpty ||
+      reason.runes.length > CurriculumLimits.maxReasonLength) {
     throw _err(
       'REASON_REQUIRED',
       'Cần ghi lý do (tối đa ${CurriculumLimits.maxReasonLength} ký tự).',

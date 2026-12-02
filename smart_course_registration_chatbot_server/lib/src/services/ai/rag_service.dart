@@ -97,20 +97,12 @@ class RagService {
         )
         .toList(growable: false);
 
-    // Ưu tiên bằng chứng đúng học phần khi người học hỏi lý do lựa chọn.
-    var hits = _asksSelectionReason(normalizedQuestion)
-        ? _selectionEvidence(normalizedQuestion, candidates, cohorts)
-        : <RagRecord>[];
-    if (hits.isEmpty) {
-      hits = _structuredSearch(question, normalizedQuestion, candidates);
-    }
-    if (hits.isEmpty) {
-      hits = await _semanticOrKeywordSearch(
-        question,
-        normalizedQuestion,
-        candidates,
-      );
-    }
+    final hits = await _findRelevantRecords(
+      question,
+      normalizedQuestion,
+      candidates,
+      cohorts,
+    );
 
     if (hits.isEmpty) {
       return 'Không tìm thấy dữ liệu phù hợp trong chương trình $program, '
@@ -118,6 +110,36 @@ class RagService {
     }
 
     return _buildContext(_balanceByCohort(hits, cohorts));
+  }
+
+  /// Thử từng cách tìm theo thứ tự, dừng khi đã có kết quả.
+  Future<List<RagRecord>> _findRelevantRecords(
+    String question,
+    String normalizedQuestion,
+    List<RagRecord> candidates,
+    Set<int> cohorts,
+  ) async {
+    if (_asksSelectionReason(normalizedQuestion)) {
+      final evidence = _selectionEvidence(
+        normalizedQuestion,
+        candidates,
+        cohorts,
+      );
+      if (evidence.isNotEmpty) return evidence;
+    }
+
+    final structured = _structuredSearch(
+      question,
+      normalizedQuestion,
+      candidates,
+    );
+    if (structured.isNotEmpty) return structured;
+
+    return _semanticOrKeywordSearch(
+      question,
+      normalizedQuestion,
+      candidates,
+    );
   }
 
   /// Tạo cache tài liệu bằng lệnh riêng trước khi khởi động ứng dụng.
@@ -193,9 +215,18 @@ class RagService {
 
   static bool _asksSelectionReason(String question) {
     const phrases = [
-      'tai sao', 'vi sao', 'ly do', 'giai thich', 'vi ly do gi',
-      'co nen chon', 'co nen hoc', 'co nen dang ky',
-      'nen chon', 'nen dang ky', 'uu tien', 'loi ich',
+      'tai sao',
+      'vi sao',
+      'ly do',
+      'giai thich',
+      'vi ly do gi',
+      'co nen chon',
+      'co nen hoc',
+      'co nen dang ky',
+      'nen chon',
+      'nen dang ky',
+      'uu tien',
+      'loi ich',
     ];
     return phrases.any(question.contains);
   }
@@ -213,57 +244,83 @@ class RagService {
   static bool _containsPhrase(String text, String phrase) =>
       phrase.isNotEmpty && ' $text '.contains(' $phrase ');
 
+  List<RagRecord> _findMentionedCourses(
+    String question,
+    List<RagRecord> courses,
+  ) {
+    final matched = <String, RagRecord>{};
+    final matchedByName = <RagRecord>[];
+    for (final course in courses) {
+      final code = course.courseCode;
+      if (code != null && _containsPhrase(question, _normalize(code))) {
+        matched[course.id] = course;
+      }
+
+      final name = _normalize(course.courseName ?? '');
+      if (name.length < 5 || !_containsPhrase(question, name)) continue;
+      final isProgramName =
+          _containsPhrase(question, 'nganh $name') ||
+          _containsPhrase(question, 'chuong trinh $name');
+      final isCourseName =
+          _containsPhrase(question, 'mon $name') ||
+          _containsPhrase(question, 'hoc phan $name');
+      if (!isProgramName || isCourseName) {
+        matchedByName.add(course);
+      }
+    }
+
+    // Ưu tiên tên đầy đủ: "Hệ quản trị cơ sở dữ liệu" khác "Cơ sở dữ liệu".
+    for (final course in matchedByName) {
+      final name = _normalize(course.courseName ?? '');
+      var hasLongerName = false;
+      for (final other in matchedByName) {
+        if (other.id == course.id) continue;
+        final otherName = _normalize(other.courseName ?? '');
+        if (otherName.length > name.length &&
+            _containsPhrase(otherName, name)) {
+          hasLongerName = true;
+          break;
+        }
+      }
+      if (!hasLongerName) {
+        matched[course.id] = course;
+      }
+    }
+    return matched.values.toList();
+  }
+
   List<RagRecord> _selectionEvidence(
     String question,
     List<RagRecord> candidates,
     Set<int> cohorts,
   ) {
     final output = <RagRecord>[];
-    final semesters = RegExp(r'\b(?:hoc ky|hoc ki|hk|ky|ki)\s*(\d{1,2})\b')
-        .allMatches(question)
-        .map((match) => int.parse(match.group(1)!))
-        .toSet();
+    final semesters = RegExp(
+      r'\b(?:hoc ky|hoc ki|hk|ky|ki)\s*(\d{1,2})\b',
+    ).allMatches(question).map((match) => int.parse(match.group(1)!)).toSet();
 
     // Xử lý từng khóa độc lập để không lẫn căn cứ giữa các CTĐT.
     for (final cohort in cohorts.toList()..sort()) {
       final scoped = candidates.where((r) => r.cohort == cohort).toList();
       final courses = scoped.where((r) => r.type == 'course').toList();
-      final byCode = courses.where((r) => r.courseCode != null &&
-          _containsPhrase(question, _normalize(r.courseCode!))).toList();
-      final byName = courses.where((r) {
-        final name = _normalize(r.courseName ?? '');
-        if (name.length < 5 || !_containsPhrase(question, name)) return false;
-        final programPhrase = _containsPhrase(question, 'nganh $name') ||
-            _containsPhrase(question, 'chuong trinh $name');
-        return !programPhrase || _containsPhrase(question, 'mon $name') ||
-            _containsPhrase(question, 'hoc phan $name');
-      }).toList();
-      // Tránh nhầm Cơ sở dữ liệu với Hệ quản trị cơ sở dữ liệu.
-      final named = byName.where((r) => !byName.any((other) =>
-          other.id != r.id &&
-          _normalize(other.courseName ?? '').length >
-              _normalize(r.courseName ?? '').length &&
-          _containsPhrase(_normalize(other.courseName ?? ''),
-              _normalize(r.courseName ?? ''))));
-      final matched = <String, RagRecord>{
-        for (final r in byCode) r.id: r,
-        for (final r in named) r.id: r,
-      }.values.toList();
+      final matched = _findMentionedCourses(question, courses);
       final plans = scoped.where(_isTeachingPlan).toList();
       final selected = <String, RagRecord>{};
-      void add(RagRecord record) => selected[record.id] = record;
 
       // Có tên/mã môn rõ ràng: ưu tiên bản ghi môn và bảng kế hoạch
       // có mã đó. Mã xuất hiện có thể là môn học trước của môn khác,
       // nên giữ nguyên bảng để AI đọc đúng cột, không suy luận từ vị trí.
       if (matched.isNotEmpty) {
         for (final course in matched.take(3)) {
-          add(course);
+          selected[course.id] = course;
         }
-        final codes = matched.take(3).map((r) => _normalize(r.courseCode ?? ''))
-            .where((code) => code.isNotEmpty).toSet();
-        bool mentionsCourse(RagRecord r) => codes.any(
-            (code) => _containsPhrase(_normalize(r.text), code));
+        final codes = matched
+            .take(3)
+            .map((r) => _normalize(r.courseCode ?? ''))
+            .where((code) => code.isNotEmpty)
+            .toSet();
+        bool mentionsCourse(RagRecord r) =>
+            codes.any((code) => _containsPhrase(_normalize(r.text), code));
         final relevantPlans = plans.where(mentionsCourse).toList();
         relevantPlans.sort((a, b) {
           final aRequested = semesters.contains(a.semester) ? 0 : 1;
@@ -272,23 +329,29 @@ class RagService {
           return priority != 0 ? priority : a.semester!.compareTo(b.semester!);
         });
         for (final plan in relevantPlans.take(3)) {
-          add(plan);
+          selected[plan.id] = plan;
         }
         // Bảng khối kiến thức có thể cung cấp loại môn và điều kiện.
         // Chỉ đưa bảng chứa đúng mã; không tự gán bắt buộc/tự chọn.
-        for (final record in scoped.where((r) => r.type == 'information' &&
-            mentionsCourse(r) &&
-            (_normalize(r.text).contains('bat buoc') ||
-                _normalize(r.text).contains('tu chon') ||
-                _normalize(r.text).contains('tien quyet') ||
-                _normalize(r.text).contains('hoc phan truoc'))).take(2)) {
-          add(record);
+        var informationCount = 0;
+        for (final record in scoped) {
+          if (record.type != 'information' || !mentionsCourse(record)) continue;
+          final text = _normalize(record.text);
+          final hasConditions =
+              text.contains('bat buoc') ||
+              text.contains('tu chon') ||
+              text.contains('tien quyet') ||
+              text.contains('hoc phan truoc');
+          if (!hasConditions) continue;
+          selected[record.id] = record;
+          informationCount++;
+          if (informationCount == 2) break;
         }
       } else if (semesters.isNotEmpty) {
         // Tư vấn theo kỳ: chỉ lấy bảng kế hoạch đúng kỳ, không dùng PLO/PI
         // làm danh sách đăng ký và không tự chọn môn ngoài bảng.
         for (final plan in plans.where((r) => semesters.contains(r.semester))) {
-          add(plan);
+          selected[plan.id] = plan;
         }
       }
       output.addAll(selected.values);
@@ -334,8 +397,12 @@ class RagService {
 
     if (semesters.isNotEmpty) {
       for (final semester in semesters) {
-        final records = candidates.where((record) =>
-            record.type == 'semester' && record.semester == semester).toList();
+        final records = candidates
+            .where(
+              (record) =>
+                  record.type == 'semester' && record.semester == semester,
+            )
+            .toList();
         final plans = records.where(_isTeachingPlan).toList();
         // Giữ cách truy xuất cũ nếu chưa có bảng kế hoạch chuẩn.
         for (final record in (plans.isEmpty ? records : plans).take(3)) {
@@ -609,12 +676,12 @@ class RagService {
     return sorted;
   }
 
-  static int _typePriority(String type) => switch (type) {
-    'course' => 0,
-    'semester' => 1,
-    'overview' => 2,
-    _ => 3,
-  };
+  static int _typePriority(String type) {
+    if (type == 'course') return 0;
+    if (type == 'semester') return 1;
+    if (type == 'overview') return 2;
+    return 3;
+  }
 
   static bool _hasDirectIntent(String question) {
     const phrases = [
