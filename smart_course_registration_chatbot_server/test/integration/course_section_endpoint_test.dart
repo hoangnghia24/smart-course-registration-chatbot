@@ -305,6 +305,14 @@ void main() {
       'student sees open curriculum sections and lecturer sees own sections',
       () async {
         final fixture = await _studentFixture(setup, course);
+        final now = DateTime.now().toUtc();
+        term = await AcademicTerm.db.updateRow(
+          setup,
+          term.copyWith(
+            registrationStartAt: now.subtract(const Duration(days: 1)),
+            registrationEndAt: now.add(const Duration(days: 1)),
+          ),
+        );
         final created = await sectionEndpoint.createSection(
           adminSession,
           _sectionInput(course, term, lecturer, 'CS101-OPEN'),
@@ -407,7 +415,7 @@ void main() {
             isA<AppException>().having(
               (e) => e.code,
               'code',
-              'ALREADY_ENROLLED',
+              'COURSE_IN_PROGRESS',
             ),
           ),
         );

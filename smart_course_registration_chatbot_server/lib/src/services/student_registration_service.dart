@@ -11,6 +11,74 @@ class StudentRegistrationService {
   // responsibility of academic progress (POLICY_PENDING for multiple results).
   static const improvementAllowed = true;
 
+  /// Uses the same inclusive UTC windows as the write path. Term status alone
+  /// never selects the registration term.
+  static Future<RegistrationContextDto> getRegistrationContext(
+    Session session, {
+    Transaction? transaction,
+  }) async {
+    final now = DateTime.now().toUtc();
+    final terms = await AcademicTerm.db.find(session, transaction: transaction);
+    final open = <(AcademicTerm, RegistrationOrigin)>[];
+    for (final term in terms) {
+      try {
+        open.add((term, _registrationOrigin(term, now)));
+      } on AppException catch (error) {
+        if (error.code != 'REGISTRATION_CLOSED') rethrow;
+      }
+    }
+    if (open.length != 1) {
+      return RegistrationContextDto(
+        status: open.isEmpty ? 'CLOSED' : 'MULTIPLE_OPEN_TERMS',
+        serverTime: now,
+      );
+    }
+    final (term, origin) = open.single;
+    final initial = origin == RegistrationOrigin.initial;
+    return RegistrationContextDto(
+      status: 'OPEN',
+      term: term,
+      serverTime: now,
+      windowType: initial ? 'INITIAL' : 'ADJUSTMENT',
+      windowStartAt: initial
+          ? term.registrationStartAt
+          : term.adjustmentStartAt,
+      windowEndAt: initial ? term.registrationEndAt : term.adjustmentEndAt,
+    );
+  }
+
+  static Future<void> _requireCurrentTerm(
+    Session session,
+    Transaction? tx,
+    AcademicTerm term,
+  ) async {
+    await requireOpenTermId(session, transaction: tx, termId: term.id);
+  }
+
+  static Future<int> requireOpenTermId(
+    Session session, {
+    Transaction? transaction,
+    int? termId,
+  }) async {
+    final context = await getRegistrationContext(
+      session,
+      transaction: transaction,
+    );
+    if (context.status == 'MULTIPLE_OPEN_TERMS') {
+      _fail('MULTIPLE_OPEN_TERMS', 'Có nhiều học kỳ cùng mở đăng ký.');
+    }
+    final openTermId = context.term?.id;
+    if (context.status != 'OPEN' ||
+        openTermId == null ||
+        (termId != null && termId != openTermId)) {
+      _fail(
+        'REGISTRATION_CLOSED',
+        'Học kỳ không nằm trong đợt đăng ký hiện tại.',
+      );
+    }
+    return openTermId;
+  }
+
   static const requiredConditionCodes = [
     'REGISTRATION_PERIOD',
     'STUDENT_STATUS',
@@ -98,7 +166,7 @@ class StudentRegistrationService {
     }) async {
       String? errorCode;
       var message = applicable ? 'Đủ điều kiện.' : 'Không áp dụng.';
-      var status = applicable ? 'PASSED' : 'NOT_EVALUATED';
+      var status = applicable ? 'PASSED' : 'NOT_APPLICABLE';
       if (applicable) {
         try {
           await validate();
@@ -146,6 +214,7 @@ class StudentRegistrationService {
     final requested = course?.credits.toDouble() ?? 0;
 
     await check('REGISTRATION_PERIOD', 'Thời hạn đăng ký', () async {
+      await _requireCurrentTerm(session, tx, term);
       _registrationOrigin(term, DateTime.now().toUtc());
     });
     await check('STUDENT_STATUS', 'Trạng thái học vụ', () async {
@@ -184,6 +253,17 @@ class StudentRegistrationService {
       }
     });
     await check('ACADEMIC_RESULT', 'Kết quả học tập', () async {
+      if (enrollments.any(
+        (e) =>
+            e.id != excludedEnrollmentId &&
+            sections[e.sectionId]?.courseId == section.courseId &&
+            sections[e.sectionId]?.status != 'CANCELLED' &&
+            (e.status == 'ENROLLED' ||
+                (e.status == 'COMPLETED' &&
+                    (e.gradeStatus != 'PUBLISHED' || e.publishedAt == null))),
+      )) {
+        _fail('COURSE_IN_PROGRESS', 'Môn đang học hoặc chờ công bố điểm.');
+      }
       if (enrollmentType == 'IMPROVEMENT') {
         if (!improvementAllowed) {
           _fail('IMPROVEMENT_NOT_ALLOWED', 'Chưa cho phép học cải thiện.');
@@ -245,7 +325,11 @@ class StudentRegistrationService {
     if (student == null) {
       _fail('STUDENT_NOT_FOUND', 'Không tìm thấy hồ sơ sinh viên.');
     }
+    if (student.academicStatus != 'STUDYING') {
+      _fail('STUDENT_INACTIVE', 'Sinh viên không ở trạng thái được đăng ký.');
+    }
     final term = await _term(session, null, termId);
+    await _requireCurrentTerm(session, null, term);
     final version = await CurriculumVersion.db.findById(
       session,
       student.curriculumVersionId,
@@ -314,12 +398,6 @@ class StudentRegistrationService {
         ),
       );
     }
-    var registrationOpen = true;
-    try {
-      _registrationOrigin(term, DateTime.now().toUtc());
-    } on AppException {
-      registrationOpen = false;
-    }
     return StudentRegistrationPlanDto(
       term: term,
       plannedSemester: planned,
@@ -327,7 +405,7 @@ class StudentRegistrationService {
       planResolutionMessage: planned == null
           ? 'Cần năm nhập học, phiên bản CTĐT công bố phù hợp và kỳ HK1/HK2 của năm học YYYY-YYYY.'
           : null,
-      registrationOpen: registrationOpen,
+      registrationOpen: true,
       maxAllowedCredits: _maxCredits(term),
       registeredCredits: await _registeredCredits(
         session,
@@ -351,6 +429,7 @@ class StudentRegistrationService {
       await _lockStudent(session, tx, studentId);
       final section = await _lockSection(session, tx, sectionId);
       final term = await _term(session, tx, section.termId);
+      await _requireCurrentTerm(session, tx, term);
       final origin = _registrationOrigin(term, DateTime.now().toUtc());
       _requireEligible(
         await _evaluate(
@@ -400,6 +479,7 @@ class StudentRegistrationService {
       }
       final section = await _lockSection(session, tx, current.sectionId);
       final term = await _term(session, tx, section.termId);
+      await _requireCurrentTerm(session, tx, term);
       _registrationOrigin(term, DateTime.now().toUtc());
       return Enrollment.db.updateRow(
         session,
@@ -450,6 +530,7 @@ class StudentRegistrationService {
         );
       }
       final term = await _term(session, tx, target.termId);
+      await _requireCurrentTerm(session, tx, term);
       final origin = _registrationOrigin(term, DateTime.now().toUtc());
       _checkEnrollmentType(current.enrollmentType);
       _requireEligible(
@@ -514,6 +595,16 @@ class StudentRegistrationService {
     return result;
   }
 
+  /// F17 is scoped to the sole open term; historical reads use list() directly.
+  static Future<List<StudentEnrollmentDto>> listRegistrations(
+    Session session,
+    int studentId, {
+    int? termId,
+  }) async {
+    final openTermId = await requireOpenTermId(session, termId: termId);
+    return list(session, studentId, termId: openTermId);
+  }
+
   static Future<List<StudentEnrollmentDto>> timetable(
     Session session,
     int studentId,
@@ -536,6 +627,7 @@ class StudentRegistrationService {
       _fail('STUDENT_INACTIVE', 'Sinh viên không ở trạng thái được đăng ký.');
     }
     final term = await _term(session, null, termId);
+    await _requireCurrentTerm(session, null, term);
     _registrationOrigin(term, DateTime.now().toUtc());
     final version = await CurriculumVersion.db.findById(
       session,

@@ -979,6 +979,16 @@ class Endpoints extends _i1.EndpointDispatch {
       name: 'student',
       endpoint: endpoints['student']!,
       methodConnectors: {
+        'getRegistrationContext': _i1.MethodConnector(
+          name: 'getRegistrationContext',
+          params: {},
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['student'] as _i11.StudentEndpoint)
+                  .getRegistrationContext(session),
+        ),
         'registerSection': _i1.MethodConnector(
           name: 'registerSection',
           params: {

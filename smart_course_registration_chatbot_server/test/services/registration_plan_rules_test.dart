@@ -96,6 +96,56 @@ void main() {
     );
   });
   test(
+    'recognizes existing regular term names and semesters beyond curriculum',
+    () {
+      for (final name in ['HK1', 'Học kỳ 1', 'DEV-HK1']) {
+        expect(
+          resolvePlannedSemester(
+            student(2026),
+            version,
+            term.copyWith(termName: name),
+          ),
+          1,
+        );
+      }
+      for (final name in ['HK2', 'Học kỳ 2', 'DEV-HK2']) {
+        expect(
+          resolvePlannedSemester(
+            student(2026),
+            version,
+            term.copyWith(termName: name),
+          ),
+          2,
+        );
+      }
+      expect(
+        resolvePlannedSemester(
+          student(2022),
+          version.copyWith(effectiveYear: 2022),
+          term.copyWith(termName: 'HK1'),
+        ),
+        9,
+      );
+      expect(registrationCategory('NOT_STARTED', 8, 9), 'MAKE_UP');
+      expect(
+        resolvePlannedSemester(
+          student(2026),
+          version,
+          term.copyWith(termName: 'Học kỳ hè'),
+        ),
+        isNull,
+      );
+      expect(
+        resolvePlannedSemester(
+          student(2026),
+          version,
+          term.copyWith(academicYear: '2026/2027'),
+        ),
+        isNull,
+      );
+    },
+  );
+  test(
     'all five categories follow academic result before planned semester',
     () {
       expect(registrationCategory('PASSED', 1, 3), 'IMPROVEMENT');

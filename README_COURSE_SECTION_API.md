@@ -30,11 +30,12 @@ Chỉ chuyển sang lớp khác cùng môn, cùng học kỳ. Lớp đích phả
 
 ### `StudentEndpoint.getMyRegistrations({int? termId}) -> List<StudentEnrollmentDto>`
 
-Trả cả đăng ký hiện tại và lịch sử hủy, kèm lớp, giảng viên, lịch học, `status` và `isOfficial`.
+Chỉ khả dụng trong cửa sổ đăng ký hoặc điều chỉnh của học kỳ duy nhất đang mở. Trả đăng ký và lịch sử của kỳ này, kèm lớp, giảng viên, lịch học, `status` và `isOfficial`. `termId` khác kỳ mở hoặc hết hạn trả `REGISTRATION_CLOSED`. FE chỉ hiển thị bản ghi `isOfficial`.
 
 ### `StudentEndpoint.getMyTimetable(int termId) -> List<StudentEnrollmentDto>`
 
 Trả các lớp đang đăng ký hiệu lực trong kỳ, gồm các tiết học và giảng viên.
+F18 giữ quyền truy vấn theo học kỳ kể cả sau khi đóng đăng ký.
 
 ### `StudentEndpoint.getRegistrationRecommendations(int termId) -> List<RegistrationRecommendationDto>`
 
@@ -135,7 +136,7 @@ Chỉ dành cho lecturer; không trả lớp đã hủy.
 
 ### `getAvailableSections({int? termId}) -> List<CourseSectionDto>`
 
-Chỉ dành cho student. Chỉ trả lớp `OPEN` có môn đang hoạt động và thuộc CTĐT của sinh viên. DTO không chứa danh sách sinh viên khác; các điều kiện đăng ký cá nhân được kiểm tra ở RPC đăng ký/gợi ý.
+Chỉ dành cho student `STUDYING` trong cửa sổ đăng ký của học kỳ duy nhất đang mở. Chỉ trả lớp `OPEN` có môn đang hoạt động và thuộc CTĐT của sinh viên trong kỳ này. `termId` khác kỳ đang mở hoặc ngoài cửa sổ trả `REGISTRATION_CLOSED`. DTO không chứa danh sách sinh viên khác; các điều kiện đăng ký cá nhân được kiểm tra ở RPC đăng ký/gợi ý.
 
 ## Phân lớp tự động
 

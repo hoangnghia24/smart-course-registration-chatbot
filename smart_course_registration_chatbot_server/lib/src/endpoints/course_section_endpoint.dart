@@ -133,10 +133,20 @@ class CourseSectionEndpoint extends Endpoint {
         );
       }
     } else if (account.role == AccountRole.student) {
+      await StudentRegistrationService.requireOpenTermId(
+        session,
+        termId: section.termId,
+      );
       final student = await Student.db.findFirstRow(
         session,
         where: (t) => t.userAccountId.equals(account.id!),
       );
+      if (student?.academicStatus != 'STUDYING') {
+        throw AppException(
+          code: 'STUDENT_INACTIVE',
+          message: 'Sinh viên không ở trạng thái được đăng ký.',
+        );
+      }
       final curriculumItem = student == null
           ? null
           : await CurriculumItem.db.findFirstRow(
@@ -211,7 +221,17 @@ class CourseSectionEndpoint extends Endpoint {
     int? termId,
   }) async {
     final studentId = await AccountGuard.requireStudentId(session);
+    final openTermId = await StudentRegistrationService.requireOpenTermId(
+      session,
+      termId: termId,
+    );
     final student = await Student.db.findById(session, studentId);
+    if (student?.academicStatus != 'STUDYING') {
+      throw AppException(
+        code: 'STUDENT_INACTIVE',
+        message: 'Sinh viên không ở trạng thái được đăng ký.',
+      );
+    }
     final items = await CurriculumItem.db.find(
       session,
       where: (t) => t.curriculumVersionId.equals(student!.curriculumVersionId),
@@ -224,9 +244,7 @@ class CourseSectionEndpoint extends Endpoint {
           t.status.equals('OPEN') & t.courseId.inSet(allowedCourseIds),
       orderBy: (t) => t.sectionCode,
     );
-    if (termId != null) {
-      rows = rows.where((row) => row.termId == termId).toList();
-    }
+    rows = rows.where((row) => row.termId == openTermId).toList();
     final result = <CourseSectionDto>[];
     for (final row in rows) {
       final course = await Course.db.findById(session, row.courseId);

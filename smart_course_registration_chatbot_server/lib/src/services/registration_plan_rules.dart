@@ -18,11 +18,10 @@ int? resolveCohortPlannedSemester(
   AcademicTerm term,
 ) {
   final match = RegExp(r'^(\d{4})-(\d{4})$').firstMatch(term.academicYear);
-  final number = switch (term.termName.trim().toUpperCase()) {
-    'HK1' => 1,
-    'HK2' => 2,
-    _ => null,
-  };
+  final normalizedName = term.termName.trim().toUpperCase();
+  final number = RegExp(
+    r'^(?:DEV-)?(?:HK|HỌC KỲ)\s*([12])$',
+  ).firstMatch(normalizedName);
   if (year == null ||
       year <= 0 ||
       version == null ||
@@ -34,7 +33,7 @@ int? resolveCohortPlannedSemester(
   }
   final startYear = int.parse(match[1]!);
   if (int.parse(match[2]!) != startYear + 1 || startYear < year) return null;
-  return (startYear - year) * 2 + number;
+  return (startYear - year) * 2 + int.parse(number[1]!);
 }
 
 String? registrationCategory(

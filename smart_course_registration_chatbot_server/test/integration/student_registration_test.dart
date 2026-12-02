@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:serverpod/serverpod.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/student_endpoint.dart';
+import 'package:smart_course_registration_chatbot_server/src/endpoints/course_section_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/student_registration_service.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/academic_progress_service.dart';
@@ -58,6 +59,215 @@ void main() {
         'SECTION_CAPACITY',
       ]);
       expect(await Enrollment.db.count(session), before);
+    });
+    test(
+      'context and F17 follow the sole open term; F18 remains independent',
+      () async {
+        final endpoint = StudentEndpoint();
+        final now = DateTime.now().toUtc();
+        var context = await endpoint.getRegistrationContext(studentSession);
+        expect(context.status, 'OPEN');
+        expect(context.term?.id, f.term.id);
+        expect(context.windowType, 'INITIAL');
+        expect(context.windowStartAt, f.term.registrationStartAt);
+        expect(context.serverTime.isUtc, isTrue);
+        final enrollment = await endpoint.registerSection(
+          studentSession,
+          f.section.id!,
+        );
+        await f.result(session, 'PASSED');
+        expect(
+          (await endpoint.getMyRegistrations(
+            studentSession,
+          )).single.enrollmentId,
+          enrollment.enrollmentId,
+        );
+        await expectLater(
+          endpoint.getMyRegistrations(studentSession, termId: f.pastTerm.id!),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'REGISTRATION_CLOSED',
+            ),
+          ),
+        );
+        await expectLater(
+          CourseSectionEndpoint().getAvailableSections(
+            studentSession,
+            termId: f.pastTerm.id!,
+          ),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'REGISTRATION_CLOSED',
+            ),
+          ),
+        );
+        await expectLater(
+          endpoint.getRegistrationPlan(studentSession, f.pastTerm.id!),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'REGISTRATION_CLOSED',
+            ),
+          ),
+        );
+
+        final adjustment = await AcademicTerm.db.updateRow(
+          session,
+          f.term.copyWith(
+            registrationEndAt: now.subtract(const Duration(hours: 1)),
+            adjustmentStartAt: now.subtract(const Duration(minutes: 1)),
+            adjustmentEndAt: now.add(const Duration(minutes: 1)),
+          ),
+        );
+        context = await endpoint.getRegistrationContext(studentSession);
+        expect(context.status, 'OPEN');
+        expect(context.windowType, 'ADJUSTMENT');
+        expect(context.windowStartAt, adjustment.adjustmentStartAt);
+
+        await AcademicTerm.db.updateRow(
+          session,
+          adjustment.copyWith(
+            adjustmentEndAt: now.subtract(const Duration(seconds: 1)),
+          ),
+        );
+        context = await endpoint.getRegistrationContext(studentSession);
+        expect(context.status, 'CLOSED');
+        expect(context.term, isNull);
+        await expectLater(
+          CourseSectionEndpoint().getAvailableSections(studentSession),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'REGISTRATION_CLOSED',
+            ),
+          ),
+        );
+        await expectLater(
+          endpoint.getMyRegistrations(studentSession),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'REGISTRATION_CLOSED',
+            ),
+          ),
+        );
+        await expectLater(
+          endpoint.getRegistrationPlan(studentSession, f.term.id!),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'REGISTRATION_CLOSED',
+            ),
+          ),
+        );
+        final expiredCheck = await endpoint.checkRegistrationEligibility(
+          studentSession,
+          f.section.id!,
+        );
+        expect(expiredCheck.checks.first.errorCode, 'REGISTRATION_CLOSED');
+        await expectLater(
+          endpoint.registerSection(studentSession, f.section.id!),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'REGISTRATION_CLOSED',
+            ),
+          ),
+        );
+        await expectLater(
+          endpoint.cancelRegistration(studentSession, enrollment.enrollmentId),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'REGISTRATION_CLOSED',
+            ),
+          ),
+        );
+        expect(
+          (await endpoint.getMyTimetable(
+            studentSession,
+            f.term.id!,
+          )).single.enrollmentId,
+          enrollment.enrollmentId,
+        );
+      },
+    );
+    test('multiple open terms block reads, preflight and writes', () async {
+      final endpoint = StudentEndpoint();
+      await AcademicTerm.db.insertRow(
+        session,
+        f.term.copyWith(id: null, termName: '${f.authId}-other-open'),
+      );
+      expect(
+        (await endpoint.getRegistrationContext(studentSession)).status,
+        'MULTIPLE_OPEN_TERMS',
+      );
+      final check = await endpoint.checkRegistrationEligibility(
+        studentSession,
+        f.section.id!,
+      );
+      expect(check.eligible, isFalse);
+      expect(check.checks.first.errorCode, 'MULTIPLE_OPEN_TERMS');
+      for (final operation in [
+        () => endpoint.registerSection(studentSession, f.section.id!),
+        () => endpoint.getRegistrationPlan(studentSession, f.term.id!),
+        () => endpoint.getMyRegistrations(studentSession),
+      ]) {
+        await expectLater(
+          operation(),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'MULTIPLE_OPEN_TERMS',
+            ),
+          ),
+        );
+      }
+      expect(await Enrollment.db.count(session), 0);
+    });
+    test('F14 and F15 reject current or unpublished coursework', () async {
+      final endpoint = StudentEndpoint();
+      final history = await f.result(session, 'FAILED');
+      for (final pending in [
+        history.copyWith(gradeStatus: 'DRAFT', publishedAt: null),
+        history.copyWith(
+          status: 'ENROLLED',
+          gradeStatus: 'NOT_ENTERED',
+          publishedAt: null,
+        ),
+      ]) {
+        await Enrollment.db.updateRow(session, pending);
+        final check = await endpoint.checkRegistrationEligibility(
+          studentSession,
+          f.section.id!,
+        );
+        final academic = check.checks.firstWhere(
+          (c) => c.code == 'ACADEMIC_RESULT',
+        );
+        expect(academic.status, 'FAILED');
+        expect(academic.errorCode, 'COURSE_IN_PROGRESS');
+        await expectLater(
+          endpoint.registerSection(studentSession, f.section.id!),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'COURSE_IN_PROGRESS',
+            ),
+          ),
+        );
+      }
     });
     test(
       'IMPROVEMENT registers and switches without altering published result',
@@ -138,7 +348,9 @@ void main() {
             check.checks
                 .firstWhere((c) => c.code == 'ACADEMIC_RESULT')
                 .errorCode,
-            'IMPROVEMENT_REQUIRES_PASSED_COURSE',
+            result == 'PASSED'
+                ? 'COURSE_IN_PROGRESS'
+                : 'IMPROVEMENT_REQUIRES_PASSED_COURSE',
           );
           await expectLater(
             endpoint.registerSection(
@@ -150,7 +362,9 @@ void main() {
               isA<AppException>().having(
                 (e) => e.code,
                 'code',
-                'IMPROVEMENT_REQUIRES_PASSED_COURSE',
+                result == 'PASSED'
+                    ? 'COURSE_IN_PROGRESS'
+                    : 'IMPROVEMENT_REQUIRES_PASSED_COURSE',
               ),
             ),
           );
@@ -587,6 +801,11 @@ void main() {
           target.id!,
         );
         expect(switched.enrollmentType, 'REGULAR');
+        expect(switched.source, EnrollmentSource.selfRegistered);
+        expect(
+          (await Enrollment.db.findById(s, enrollment.enrollmentId))!.source,
+          EnrollmentSource.autoAssigned,
+        );
         await StudentEndpoint().cancelRegistration(
           studentSession,
           switched.enrollmentId,
@@ -597,6 +816,41 @@ void main() {
         );
       },
     );
+    test('auto assignment and plan agree on Học kỳ 2', () async {
+      final term = await AcademicTerm.db.updateRow(
+        s,
+        f.term.copyWith(academicYear: '2026-2027', termName: 'Học kỳ 2'),
+      );
+      final secondCourse = await f.addCourse(s, 'SECOND-SEMESTER', 2);
+      final section = await f.addSection(
+        s,
+        'SECOND-SEMESTER',
+        course: secondCourse,
+      );
+      final plan = await StudentEndpoint().getRegistrationPlan(
+        studentSession,
+        term.id!,
+      );
+      expect(plan.plannedSemester, 2);
+      expect(
+        plan.courses
+            .firstWhere((c) => c.courseId == secondCourse.id)
+            .registrationCategory,
+        'PLANNED',
+      );
+      final request = AutoAssignmentRequest(
+        termId: term.id!,
+        courseId: secondCourse.id!,
+        curriculumVersionId: f.version.id!,
+        admissionYear: 2026,
+        plannedSemester: 2,
+        sectionIds: [section.id!],
+      );
+      expect(
+        (await AutoAssignmentService.preview(s, request)).assignedStudents,
+        1,
+      );
+    });
     test(
       'auto assignment ignores cancelled/unpublished pass and excludes recognized passed course',
       () async {
@@ -683,7 +937,7 @@ void main() {
             attempt(b, target.id!),
           ]);
           final expected = switch (scenario) {
-            'DUPLICATE' => 'ALREADY_ENROLLED',
+            'DUPLICATE' => 'COURSE_IN_PROGRESS',
             'CREDITS' => 'CREDIT_LIMIT_EXCEEDED',
             _ => 'TIMETABLE_CONFLICT',
           };

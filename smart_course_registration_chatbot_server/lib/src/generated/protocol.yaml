@@ -48,6 +48,7 @@ emailIdp:
   - finishPasswordReset:
   - hasAccount:
 student:
+  - getRegistrationContext:
   - registerSection:
   - getRegistrationPlan:
   - checkRegistrationEligibility:
