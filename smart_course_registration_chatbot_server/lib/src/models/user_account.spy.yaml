@@ -5,6 +5,7 @@ serverOnly: true
 fields:
   authUserId: String
   schoolEmail: String
+  name: String?
   role: AccountRole
   status: AccountStatus
   createdAt: DateTime

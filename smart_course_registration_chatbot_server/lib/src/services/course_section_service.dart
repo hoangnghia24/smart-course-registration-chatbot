@@ -259,7 +259,7 @@ class CourseSectionService {
       teachingPhase: section.teachingPhase,
       lecturerId: lecturer.id!,
       lecturerCode: lecturer.lecturerCode,
-      lecturerName: account?.schoolEmail,
+      lecturerName: account?.name ?? account?.schoolEmail,
       capacity: section.capacity,
       minimumEnrollment: section.minimumEnrollment ?? 0,
       reservedSeats: section.reservedSeats,

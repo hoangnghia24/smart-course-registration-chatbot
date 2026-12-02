@@ -38,6 +38,7 @@ class AccountEndpoint extends Endpoint {
 
     return CurrentUserDto(
       accountId: account.id!,
+      name: account.name,
       role: account.role,
       status: account.status,
       studentCode: studentCode,

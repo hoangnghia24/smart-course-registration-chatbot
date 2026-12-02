@@ -21,6 +21,7 @@ abstract class UserAccount
     this.id,
     required this.authUserId,
     required this.schoolEmail,
+    this.name,
     required this.role,
     required this.status,
     required this.createdAt,
@@ -32,6 +33,7 @@ abstract class UserAccount
     int? id,
     required String authUserId,
     required String schoolEmail,
+    String? name,
     required _i2.AccountRole role,
     required _i3.AccountStatus status,
     required DateTime createdAt,
@@ -44,6 +46,7 @@ abstract class UserAccount
       id: jsonSerialization['id'] as int?,
       authUserId: jsonSerialization['authUserId'] as String,
       schoolEmail: jsonSerialization['schoolEmail'] as String,
+      name: jsonSerialization['name'] as String?,
       role: _i2.AccountRole.fromJson((jsonSerialization['role'] as String)),
       status: _i3.AccountStatus.fromJson(
         (jsonSerialization['status'] as String),
@@ -73,6 +76,8 @@ abstract class UserAccount
 
   String schoolEmail;
 
+  String? name;
+
   _i2.AccountRole role;
 
   _i3.AccountStatus status;
@@ -93,6 +98,7 @@ abstract class UserAccount
     int? id,
     String? authUserId,
     String? schoolEmail,
+    String? name,
     _i2.AccountRole? role,
     _i3.AccountStatus? status,
     DateTime? createdAt,
@@ -106,6 +112,7 @@ abstract class UserAccount
       if (id != null) 'id': id,
       'authUserId': authUserId,
       'schoolEmail': schoolEmail,
+      if (name != null) 'name': name,
       'role': role.toJson(),
       'status': status.toJson(),
       'createdAt': createdAt.toJson(),
@@ -156,6 +163,7 @@ class _UserAccountImpl extends UserAccount {
     int? id,
     required String authUserId,
     required String schoolEmail,
+    String? name,
     required _i2.AccountRole role,
     required _i3.AccountStatus status,
     required DateTime createdAt,
@@ -165,6 +173,7 @@ class _UserAccountImpl extends UserAccount {
          id: id,
          authUserId: authUserId,
          schoolEmail: schoolEmail,
+         name: name,
          role: role,
          status: status,
          createdAt: createdAt,
@@ -180,6 +189,7 @@ class _UserAccountImpl extends UserAccount {
     Object? id = _Undefined,
     String? authUserId,
     String? schoolEmail,
+    Object? name = _Undefined,
     _i2.AccountRole? role,
     _i3.AccountStatus? status,
     DateTime? createdAt,
@@ -190,6 +200,7 @@ class _UserAccountImpl extends UserAccount {
       id: id is int? ? id : this.id,
       authUserId: authUserId ?? this.authUserId,
       schoolEmail: schoolEmail ?? this.schoolEmail,
+      name: name is String? ? name : this.name,
       role: role ?? this.role,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
@@ -211,6 +222,11 @@ class UserAccountUpdateTable extends _i1.UpdateTable<UserAccountTable> {
 
   _i1.ColumnValue<String, String> schoolEmail(String value) => _i1.ColumnValue(
     table.schoolEmail,
+    value,
+  );
+
+  _i1.ColumnValue<String, String> name(String? value) => _i1.ColumnValue(
+    table.name,
     value,
   );
 
@@ -259,6 +275,10 @@ class UserAccountTable extends _i1.Table<int?> {
       'schoolEmail',
       this,
     );
+    name = _i1.ColumnString(
+      'name',
+      this,
+    );
     role = _i1.ColumnEnum(
       'role',
       this,
@@ -289,6 +309,8 @@ class UserAccountTable extends _i1.Table<int?> {
 
   late final _i1.ColumnString schoolEmail;
 
+  late final _i1.ColumnString name;
+
   late final _i1.ColumnEnum<_i2.AccountRole> role;
 
   late final _i1.ColumnEnum<_i3.AccountStatus> status;
@@ -304,6 +326,7 @@ class UserAccountTable extends _i1.Table<int?> {
     id,
     authUserId,
     schoolEmail,
+    name,
     role,
     status,
     createdAt,

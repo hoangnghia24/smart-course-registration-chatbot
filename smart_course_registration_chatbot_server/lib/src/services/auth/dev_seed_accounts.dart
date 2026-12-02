@@ -36,6 +36,11 @@ class DevSeedAccounts {
       return (email: email, password: password);
     }
 
+    String seedName(String key, String fallback) {
+      final value = Platform.environment[key]?.trim();
+      return value == null || value.isEmpty ? fallback : value;
+    }
+
     final curriculum =
         await Curriculum.db.findFirstRow(
           session,
@@ -71,6 +76,7 @@ class DevSeedAccounts {
     Future<void> createIfAbsent({
       required String email,
       required String password,
+      required String name,
       required AccountRole role,
       String? studentCode,
       int? curriculumVersionId,
@@ -81,11 +87,21 @@ class DevSeedAccounts {
         session,
         where: (t) => t.schoolEmail.equals(email.trim().toLowerCase()),
       );
-      if (existing != null) return;
+      if (existing != null) {
+        if (existing.role == role &&
+            (existing.name == null || existing.name!.trim().isEmpty)) {
+          await UserAccount.db.updateRow(
+            session,
+            existing.copyWith(name: name.trim()),
+          );
+        }
+        return;
+      }
       await SchoolAccountProvisioner.create(
         session,
         email: email,
         password: password,
+        name: name,
         role: role,
         studentCode: studentCode,
         curriculumVersionId: curriculumVersionId,
@@ -99,6 +115,7 @@ class DevSeedAccounts {
       await createIfAbsent(
         email: admin.email,
         password: admin.password,
+        name: seedName('SEED_ADMIN_NAME', 'Quản trị viên DEV'),
         role: AccountRole.admin,
       );
     }
@@ -111,6 +128,7 @@ class DevSeedAccounts {
       await createIfAbsent(
         email: lecturer.email,
         password: lecturer.password,
+        name: seedName('SEED_LECTURER_NAME', 'Giảng viên DEV'),
         role: AccountRole.lecturer,
         lecturerCode: 'DEV-GV001',
       );
@@ -121,6 +139,7 @@ class DevSeedAccounts {
       await createIfAbsent(
         email: student.email,
         password: student.password,
+        name: seedName('SEED_STUDENT_NAME', 'Sinh viên DEV'),
         role: AccountRole.student,
         studentCode: 'DEV-SV001',
         curriculumVersionId: version.id!,
