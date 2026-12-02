@@ -10,12 +10,46 @@ class StudentEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
 
+  // Serverpod 3.4 generates non-nullable named parameters as required even
+  // when Dart declares a default. Nullable keeps older RPC clients working.
   Future<StudentEnrollmentDto> registerSection(
     Session session,
-    int sectionId,
+    int sectionId, {
+    String? enrollmentType = 'REGULAR',
+  }) async {
+    final studentId = await AccountGuard.requireStudentId(session);
+    return StudentRegistrationService.register(
+      session,
+      studentId,
+      sectionId,
+      enrollmentType: enrollmentType ?? 'REGULAR',
+    );
+  }
+
+  Future<StudentRegistrationPlanDto> getRegistrationPlan(
+    Session session,
+    int termId,
   ) async {
     final studentId = await AccountGuard.requireStudentId(session);
-    return StudentRegistrationService.register(session, studentId, sectionId);
+    return StudentRegistrationService.getRegistrationPlan(
+      session,
+      studentId,
+      termId,
+    );
+  }
+
+  Future<RegistrationEligibilityDto> checkRegistrationEligibility(
+    Session session,
+    int sectionId, {
+    String? enrollmentType = 'REGULAR',
+  }) async {
+    final studentId = await AccountGuard.requireStudentId(session);
+    return StudentRegistrationService.checkRegistrationEligibility(
+      session,
+      studentId,
+      sectionId,
+      enrollmentType: enrollmentType ?? 'REGULAR',
+    );
   }
 
   Future<StudentEnrollmentDto> cancelRegistration(

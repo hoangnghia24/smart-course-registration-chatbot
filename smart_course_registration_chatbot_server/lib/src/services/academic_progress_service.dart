@@ -88,9 +88,10 @@ class AcademicProgressService {
         continue;
       }
 
-      historyByCourse
-          .putIfAbsent(section.courseId, () => <Enrollment>[])
-          .add(enrollment);
+      if (!historyByCourse.containsKey(section.courseId)) {
+        historyByCourse[section.courseId] = [];
+      }
+      historyByCourse[section.courseId]!.add(enrollment);
     }
 
     // 8. Tong hop trang thai tung hoc phan
@@ -115,31 +116,32 @@ class AcademicProgressService {
 
       final history = historyByCourse[item.courseId] ?? <Enrollment>[];
 
-      // Chi su dung ket qua da cong bo
-      final official = history.where((enrollment) {
-        return enrollment.gradeStatus == 'PUBLISHED' &&
+      // Duyệt từng lần học để xác định kết quả và trạng thái hiện tại.
+      final official = <Enrollment>[];
+      var hasPassed = false;
+      var hasFailed = false;
+      var isInProgress = false;
+      var waitingForGrade = false;
+      for (final enrollment in history) {
+        final isOfficial =
+            enrollment.gradeStatus == 'PUBLISHED' &&
             enrollment.publishedAt != null &&
             (enrollment.resultStatus == 'PASSED' ||
                 enrollment.resultStatus == 'FAILED');
-      }).toList();
-
-      final hasPassed = official.any(
-        (e) => e.resultStatus == 'PASSED',
-      );
-
-      final hasFailed = official.any(
-        (e) => e.resultStatus == 'FAILED',
-      );
-
-      // Dang hoc hoac da xong nhung chua co ket qua chinh thuc
-      final isInProgress = history.any((e) {
-        if (e.status == 'ENROLLED') return true;
-
-        return e.status == 'COMPLETED' &&
-            !(e.gradeStatus == 'PUBLISHED' &&
-                e.publishedAt != null &&
-                (e.resultStatus == 'PASSED' || e.resultStatus == 'FAILED'));
-      });
+        if (isOfficial) {
+          official.add(enrollment);
+          if (enrollment.resultStatus == 'PASSED') hasPassed = true;
+          if (enrollment.resultStatus == 'FAILED') hasFailed = true;
+        }
+        if (enrollment.status == 'ENROLLED' ||
+            (enrollment.status == 'COMPLETED' && !isOfficial)) {
+          isInProgress = true;
+        }
+        if (enrollment.status == 'COMPLETED' &&
+            enrollment.gradeStatus != 'PUBLISHED') {
+          waitingForGrade = true;
+        }
+      }
 
       String status;
       String? statusDetail;
@@ -148,10 +150,6 @@ class AcademicProgressService {
         status = 'PASSED';
       } else if (isInProgress) {
         status = 'IN_PROGRESS';
-
-        final waitingForGrade = history.any(
-          (e) => e.status == 'COMPLETED' && e.gradeStatus != 'PUBLISHED',
-        );
 
         statusDetail = waitingForGrade ? 'PENDING_GRADE' : 'CURRENTLY_ENROLLED';
       } else if (hasFailed) {
@@ -237,22 +235,23 @@ class AcademicProgressService {
             .toDouble();
       }
 
-      totalCredits = uniqueCredits.values.fold<double>(
-        0.0,
-        (sum, value) => sum + value,
-      );
+      var total = 0.0;
+      for (final credits in uniqueCredits.values) {
+        total += credits;
+      }
 
-      final passedIds = progressCourses
-          .where((e) => e.status == 'PASSED')
-          .map((e) => e.courseId)
-          .toSet();
+      var earned = 0.0;
+      final countedCourseIds = <int>{};
+      for (final progress in progressCourses) {
+        if (progress.status != 'PASSED') continue;
+        if (countedCourseIds.contains(progress.courseId)) continue;
+        countedCourseIds.add(progress.courseId);
+        earned += uniqueCredits[progress.courseId] ?? 0.0;
+      }
 
-      earnedCredits = passedIds.fold<double>(
-        0.0,
-        (sum, id) => sum + (uniqueCredits[id] ?? 0.0),
-      );
-
-      final difference = totalCredits - earnedCredits;
+      totalCredits = total;
+      earnedCredits = earned;
+      final difference = total - earned;
       remainingCredits = difference < 0.0 ? 0.0 : difference;
     }
 

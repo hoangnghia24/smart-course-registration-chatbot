@@ -42,37 +42,69 @@ class ChatbotEndpoint extends Endpoint {
       history,
     );
     if (_isPersonalAdvisory(retrievalQuery, history)) {
-      if (student == null) {
-        return 'Chưa tìm thấy hồ sơ sinh viên để lập lộ trình học tập.';
-      }
-      final academic = await AcademicAdvisoryService.getStudentAcademicContext(
+      return _answerPersonalQuestion(
         session,
-        student,
-      );
-      if (academic == null) {
-        return 'Chưa đủ dữ liệu chương trình đào tạo để tư vấn lộ trình cá nhân.';
-      }
-      final target =
-          _requestedSemester(retrievalQuery) ??
-          AcademicAdvisoryService.nextSemester(academic);
-      final termCount = _asksTwoTerms(retrievalQuery) ? 2 : 1;
-      final requestedCredits = _requestedCredits(retrievalQuery);
-      final advisoryData = AcademicAdvisoryService.buildPromptData(
-        academic,
-        retrievalQuery,
-        targetSemester: target,
-        termCount: termCount,
-        requestedCredits: requestedCredits,
-        allowAdvance: RegExp(
-          r'học vượt|hoc vuot|học trước|hoc truoc|tốt nghiệp sớm|tot nghiep som|tín chỉ trống|tin chi trong',
-        ).hasMatch(retrievalQuery.toLowerCase()),
-      );
-      return AiService.instance.generateAnswer(
         question,
-        advisoryData,
-        history: history,
+        retrievalQuery,
+        student,
+        history,
       );
     }
+    return _answerCurriculumQuestion(
+      session,
+      question,
+      retrievalQuery,
+      program,
+      cohort,
+      history,
+    );
+  }
+
+  static Future<String> _answerPersonalQuestion(
+    Session session,
+    String question,
+    String retrievalQuery,
+    Student? student,
+    List<ChatbotMessage> history,
+  ) async {
+    if (student == null) {
+      return 'Chưa tìm thấy hồ sơ sinh viên để lập lộ trình học tập.';
+    }
+    final academic = await AcademicAdvisoryService.getStudentAcademicContext(
+      session,
+      student,
+    );
+    if (academic == null) {
+      return 'Chưa đủ dữ liệu chương trình đào tạo để tư vấn lộ trình cá nhân.';
+    }
+    final target =
+        _requestedSemester(retrievalQuery) ??
+        AcademicAdvisoryService.nextSemester(academic);
+    final advisoryData = AcademicAdvisoryService.buildPromptData(
+      academic,
+      retrievalQuery,
+      targetSemester: target,
+      termCount: _asksTwoTerms(retrievalQuery) ? 2 : 1,
+      requestedCredits: _requestedCredits(retrievalQuery),
+      allowAdvance: RegExp(
+        r'học vượt|hoc vuot|học trước|hoc truoc|tốt nghiệp sớm|tot nghiep som|tín chỉ trống|tin chi trong',
+      ).hasMatch(retrievalQuery.toLowerCase()),
+    );
+    return AiService.instance.generateAnswer(
+      question,
+      advisoryData,
+      history: history,
+    );
+  }
+
+  static Future<String> _answerCurriculumQuestion(
+    Session session,
+    String question,
+    String retrievalQuery,
+    String? program,
+    int? cohort,
+    List<ChatbotMessage> history,
+  ) async {
     final context = await RagService.instance().retrieve(
       retrievalQuery,
       defaultProgram: program,

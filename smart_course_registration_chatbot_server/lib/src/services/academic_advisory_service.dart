@@ -64,25 +64,37 @@ class AdvisoryTermPlan {
   final List<AdvisoryCourse> courses;
   final List<AdvisoryCourse> blocked;
 
-  int get credits =>
-      courses.fold(0, (sum, item) => sum + item.course.course.credits);
+  int get credits {
+    var total = 0;
+    for (final item in courses) {
+      total += item.course.course.credits;
+    }
+    return total;
+  }
 
-  Map<String, Object?> toJson() => {
-    'semester': semester,
-    'plannedCredits': credits,
-    'recommendedCourses': [
-      for (var i = 0; i < courses.length; i++)
-        {
-          ...courses[i].toJson(),
-          'plannedSemester': semester,
-          'priority': i + 1,
-        },
-    ],
-    'blockedCourses': [
-      for (final item in blocked)
-        {...item.toJson(), 'plannedSemester': semester},
-    ],
-  };
+  Map<String, Object?> toJson() {
+    final recommendedCourses = <Map<String, Object?>>[];
+    for (var i = 0; i < courses.length; i++) {
+      final item = courses[i].toJson();
+      item['plannedSemester'] = semester;
+      item['priority'] = i + 1;
+      recommendedCourses.add(item);
+    }
+
+    final blockedCourses = <Map<String, Object?>>[];
+    for (final course in blocked) {
+      final item = course.toJson();
+      item['plannedSemester'] = semester;
+      blockedCourses.add(item);
+    }
+
+    return {
+      'semester': semester,
+      'plannedCredits': credits,
+      'recommendedCourses': recommendedCourses,
+      'blockedCourses': blockedCourses,
+    };
+  }
 }
 
 class AcademicAdvisoryService {
@@ -126,23 +138,68 @@ class AcademicAdvisoryService {
           );
     final terms = await AcademicTerm.db.find(session);
     final now = DateTime.now().toUtc();
-    final planned =
-        terms
-            .where((e) => e.status == 'PLANNED' && e.startAt.isAfter(now))
-            .toList()
-          ..sort((a, b) => a.startAt.compareTo(b.startAt));
-    final active = terms.where((e) => e.status == 'ACTIVE').toList();
-    final sectionTerm =
-        planned.isNotEmpty &&
-            (planned.length == 1 || planned[0].startAt != planned[1].startAt)
-        ? planned.first
-        : null;
-    final limitTerm =
-        sectionTerm ?? (active.length == 1 ? active.single : null);
-    // Calendar terms do not encode the student's curriculum semester.
-    final limit = limitTerm != null && limitTerm.maxCreditsPerTerm > 0
-        ? limitTerm.maxCreditsPerTerm
-        : 28.0;
+    final planned = <AcademicTerm>[];
+    final active = <AcademicTerm>[];
+    for (final term in terms) {
+      if (term.status == 'PLANNED' && term.startAt.isAfter(now)) {
+        planned.add(term);
+      }
+      if (term.status == 'ACTIVE') {
+        active.add(term);
+      }
+    }
+    planned.sort((a, b) => a.startAt.compareTo(b.startAt));
+
+    AcademicTerm? sectionTerm;
+    if (planned.length == 1) {
+      sectionTerm = planned.first;
+    } else if (planned.length > 1 && planned[0].startAt != planned[1].startAt) {
+      sectionTerm = planned.first;
+    }
+
+    var limitTerm = sectionTerm;
+    if (limitTerm == null && active.length == 1) {
+      limitTerm = active.single;
+    }
+    var limit = 28.0;
+    if (limitTerm != null && limitTerm.maxCreditsPerTerm > 0) {
+      limit = limitTerm.maxCreditsPerTerm;
+    }
+    final sectionsByCourse = await _loadAvailableSections(
+      session,
+      sectionTerm,
+      courseIds,
+    );
+    final prerequisitesByCourse = <int, List<int>>{};
+    for (final row in prerequisites) {
+      if (!prerequisitesByCourse.containsKey(row.courseId)) {
+        prerequisitesByCourse[row.courseId] = [];
+      }
+      prerequisitesByCourse[row.courseId]!.add(row.prerequisiteCourseId);
+    }
+    return StudentAcademicContext(
+      student: student,
+      version: version,
+      curriculum: curriculum,
+      progress: progress,
+      prerequisites: prerequisitesByCourse,
+      prerequisiteNames: {
+        for (final course in prerequisiteCourses)
+          if (course.id != null) course.id!: '${course.code} ${course.name}',
+      },
+      creditLimit: limit,
+      sectionTerm: sectionTerm == null
+          ? null
+          : '${sectionTerm.academicYear} ${sectionTerm.termName}',
+      availableSections: sectionsByCourse,
+    );
+  }
+
+  static Future<Map<int, List<Map<String, Object?>>>> _loadAvailableSections(
+    Session session,
+    AcademicTerm? sectionTerm,
+    Set<int> courseIds,
+  ) async {
     final sections = sectionTerm == null || courseIds.isEmpty
         ? <CourseSection>[]
         : await CourseSection.db.find(
@@ -177,60 +234,47 @@ class AcademicAdvisoryService {
           );
     final occupied = <int, int>{};
     for (final row in enrolled) {
-      occupied.update(row.sectionId, (value) => value + 1, ifAbsent: () => 1);
+      occupied[row.sectionId] = (occupied[row.sectionId] ?? 0) + 1;
     }
     final sectionsByCourse = <int, List<Map<String, Object?>>>{};
-    for (final section in sections.where((e) => e.status == 'OPEN')) {
+    for (final section in sections) {
+      if (section.status != 'OPEN') continue;
+      final timetable = <Map<String, Object?>>[];
+      for (final slot in slots) {
+        if (slot.courseSectionId != section.id) continue;
+        timetable.add({
+          'dayOfWeek': slot.dayOfWeek,
+          'startPeriod': slot.startPeriod,
+          'endPeriod': slot.endPeriod,
+          'room': slot.room,
+        });
+      }
+      if (!sectionsByCourse.containsKey(section.courseId)) {
+        sectionsByCourse[section.courseId] = [];
+      }
       final seats = section.capacity - (occupied[section.id] ?? 0);
-      sectionsByCourse.putIfAbsent(section.courseId, () => []).add({
+      sectionsByCourse[section.courseId]!.add({
         'sectionCode': section.sectionCode,
         'phase': section.teachingPhase,
         'availableSeats': seats < 0 ? 0 : seats,
         'status': section.status,
         'lecturerCode': lecturersById[section.lecturerId],
-        'timetable': slots
-            .where((slot) => slot.courseSectionId == section.id)
-            .map(
-              (slot) => {
-                'dayOfWeek': slot.dayOfWeek,
-                'startPeriod': slot.startPeriod,
-                'endPeriod': slot.endPeriod,
-                'room': slot.room,
-              },
-            )
-            .toList(),
+        'timetable': timetable,
       });
     }
-    final prerequisitesByCourse = <int, List<int>>{};
-    for (final row in prerequisites) {
-      prerequisitesByCourse
-          .putIfAbsent(row.courseId, () => [])
-          .add(row.prerequisiteCourseId);
-    }
-    return StudentAcademicContext(
-      student: student,
-      version: version,
-      curriculum: curriculum,
-      progress: progress,
-      prerequisites: prerequisitesByCourse,
-      prerequisiteNames: {
-        for (final course in prerequisiteCourses)
-          if (course.id != null) course.id!: '${course.code} ${course.name}',
-      },
-      creditLimit: limit,
-      sectionTerm: sectionTerm == null
-          ? null
-          : '${sectionTerm.academicYear} ${sectionTerm.termName}',
-      availableSections: sectionsByCourse,
-    );
+    return sectionsByCourse;
   }
 
   static int nextSemester(StudentAcademicContext context) {
-    final started = context.progress.courses
-        .where((e) => e.status != 'NOT_STARTED')
-        .map((e) => e.semester);
-    if (started.isEmpty) return 1;
-    return started.reduce((a, b) => a > b ? a : b) + 1;
+    int? latestSemester;
+    for (final course in context.progress.courses) {
+      if (course.status == 'NOT_STARTED') continue;
+      if (latestSemester == null || course.semester > latestSemester) {
+        latestSemester = course.semester;
+      }
+    }
+    if (latestSemester == null) return 1;
+    return latestSemester + 1;
   }
 
   /// Plans only mandatory courses: elective group quotas are not represented in
@@ -319,9 +363,8 @@ class AcademicAdvisoryService {
             ),
           );
         } else {
-          final reason = _reason(course, semester);
           selected.add(
-            AdvisoryCourse(course, reason.$1, reason.$2, prerequisites: names),
+            _recommendedCourse(course, semester, names),
           );
           credits += course.course.credits;
         }
@@ -340,25 +383,32 @@ class AcademicAdvisoryService {
     return 4;
   }
 
-  static (String, String) _reason(
+  static AdvisoryCourse _recommendedCourse(
     AcademicCourseProgressDto course,
     int semester,
+    List<String> prerequisites,
   ) {
+    String reasonCode;
+    String reason;
     if (course.status == 'FAILED') {
-      return ('RETAKE_REQUIRED', 'Môn bắt buộc đã trượt, cần ưu tiên học lại.');
+      reasonCode = 'RETAKE_REQUIRED';
+      reason = 'Môn bắt buộc đã trượt, cần ưu tiên học lại.';
+    } else if (course.semester < semester) {
+      reasonCode = 'OVERDUE_REQUIRED';
+      reason = 'Môn bắt buộc từ học kỳ trước chưa hoàn thành.';
+    } else if (course.semester == semester) {
+      reasonCode = 'REQUIRED_CURRENT_TERM';
+      reason = 'Môn bắt buộc theo học kỳ dự kiến.';
+    } else {
+      reasonCode = 'ADVANCE_ELIGIBLE';
+      reason =
+          'Môn bắt buộc của kỳ sau, có thể cân nhắc học vượt nếu được mở lớp.';
     }
-    if (course.semester < semester) {
-      return (
-        'OVERDUE_REQUIRED',
-        'Môn bắt buộc từ học kỳ trước chưa hoàn thành.',
-      );
-    }
-    if (course.semester == semester) {
-      return ('REQUIRED_CURRENT_TERM', 'Môn bắt buộc theo học kỳ dự kiến.');
-    }
-    return (
-      'ADVANCE_ELIGIBLE',
-      'Môn bắt buộc của kỳ sau, có thể cân nhắc học vượt nếu được mở lớp.',
+    return AdvisoryCourse(
+      course,
+      reasonCode,
+      reason,
+      prerequisites: prerequisites,
     );
   }
 
@@ -391,38 +441,118 @@ class AcademicAdvisoryService {
       r'tín chỉ|tin chi|tiến độ|tien do',
     ).hasMatch(normalized);
     final all = context.progress.courses;
-    final named = all
-        .where(
-          (course) =>
-              normalized.contains(course.course.code.toLowerCase()) ||
-              normalized.contains(course.course.name.toLowerCase()),
-        )
-        .toList();
-    final selected = all
-        .where((course) {
-          if (asksPassed && course.status == 'PASSED') return true;
-          if (asksFailed && course.status == 'FAILED') return true;
-          if (asksRemaining &&
-              course.isRequired &&
-              course.status == 'NOT_STARTED') {
-            return true;
-          }
-          if (asksOverview && course.status == 'FAILED') return true;
-          return normalized.contains(course.course.code.toLowerCase()) ||
-              normalized.contains(course.course.name.toLowerCase());
-        })
-        .take(60)
-        .map(
-          (e) => {
-            'code': e.course.code,
-            'name': e.course.name,
-            'credits': e.course.credits,
-            'semester': e.semester,
-            'required': e.isRequired,
-            'status': e.status,
-          },
-        )
-        .toList();
+    final named = <AcademicCourseProgressDto>[];
+    final selected = <Map<String, Object?>>[];
+    final passedIds = <int>{};
+    final knownIds = <int>{};
+    final statusCounts = {
+      'PASSED': 0,
+      'FAILED': 0,
+      'IN_PROGRESS': 0,
+      'NOT_STARTED': 0,
+    };
+    var requiredRemainingCount = 0;
+
+    // Chọn dữ liệu liên quan đến câu hỏi, giữ thứ tự môn từ tiến độ học tập.
+    for (final course in all) {
+      knownIds.add(course.courseId);
+      if (course.status == 'PASSED') {
+        passedIds.add(course.courseId);
+      }
+      if (statusCounts.containsKey(course.status)) {
+        statusCounts[course.status] = statusCounts[course.status]! + 1;
+      }
+      if (course.isRequired && course.status != 'PASSED') {
+        requiredRemainingCount++;
+      }
+
+      final isNamed =
+          normalized.contains(course.course.code.toLowerCase()) ||
+          normalized.contains(course.course.name.toLowerCase());
+      if (isNamed) {
+        named.add(course);
+      }
+
+      var include = isNamed;
+      if (asksPassed && course.status == 'PASSED') include = true;
+      if (asksFailed && course.status == 'FAILED') include = true;
+      if (asksRemaining &&
+          course.isRequired &&
+          course.status == 'NOT_STARTED') {
+        include = true;
+      }
+      if (asksOverview && course.status == 'FAILED') include = true;
+
+      if (include && selected.length < 60) {
+        selected.add({
+          'code': course.course.code,
+          'name': course.course.name,
+          'credits': course.course.credits,
+          'semester': course.semester,
+          'required': course.isRequired,
+          'status': course.status,
+        });
+      }
+    }
+
+    final namedCourseChecks = <Map<String, Object?>>[];
+    for (final course in named) {
+      final prerequisiteIds = context.prerequisites[course.courseId] ?? [];
+      final declaredNames = <String>[];
+      final missingNames = <String>[];
+      var hasUnknownPrerequisite = false;
+      for (final id in prerequisiteIds) {
+        final name = context.prerequisiteNames[id] ?? 'ID $id';
+        declaredNames.add(name);
+        if (!passedIds.contains(id)) {
+          missingNames.add(name);
+        }
+        if (!context.prerequisiteNames.containsKey(id) ||
+            !knownIds.contains(id)) {
+          hasUnknownPrerequisite = true;
+        }
+      }
+
+      String? reasonCode;
+      if (course.status == 'PASSED') {
+        reasonCode = 'ALREADY_PASSED';
+      } else if (course.status == 'IN_PROGRESS') {
+        if (course.statusDetail == 'CURRENTLY_ENROLLED') {
+          reasonCode = 'ALREADY_ENROLLED';
+        } else {
+          reasonCode = 'INSUFFICIENT_DATA';
+        }
+      } else if (hasUnknownPrerequisite) {
+        reasonCode = 'PREREQUISITE_UNKNOWN';
+      } else if (missingNames.isNotEmpty) {
+        reasonCode = 'PREREQUISITE_NOT_MET';
+      }
+
+      namedCourseChecks.add({
+        'course': course.course.code,
+        'status': course.status,
+        'reasonCode': reasonCode,
+        'declaredPrerequisites': declaredNames,
+        'missingPrerequisites': missingNames,
+        'academicEligibility': reasonCode == null
+            ? 'NO_KNOWN_BLOCK'
+            : 'BLOCKED',
+      });
+    }
+
+    final isNextSemester = targetSemester == nextSemester(context);
+    final openSections = <String, Object?>{};
+    if (isNextSemester && context.sectionTerm != null && plans.isNotEmpty) {
+      for (final item in plans.first.courses) {
+        openSections[item.course.course.code] =
+            context.availableSections[item.course.courseId] ?? const [];
+      }
+    }
+    final planData = <Map<String, Object?>>[];
+    for (final plan in plans) {
+      planData.add(plan.toJson());
+    }
+
     return jsonEncode({
       'source': 'BACKEND_ACADEMIC_ADVISORY',
       'studentCode': context.student.studentCode,
@@ -433,66 +563,13 @@ class AcademicAdvisoryService {
       'earnedCredits': context.progress.earnedCredits,
       'remainingCredits': context.progress.remainingCredits,
       'creditLimit': context.creditLimit,
-      'sectionTerm': targetSemester == nextSemester(context)
-          ? context.sectionTerm
-          : null,
-      'openSections':
-          targetSemester == nextSemester(context) && context.sectionTerm != null
-          ? {
-              for (final plan in plans.take(1))
-                for (final item in plan.courses)
-                  item.course.course.code:
-                      context.availableSections[item.course.courseId] ??
-                      const [],
-            }
-          : const {},
-      'statusCounts': {
-        for (final status in ['PASSED', 'FAILED', 'IN_PROGRESS', 'NOT_STARTED'])
-          status: all.where((e) => e.status == status).length,
-      },
-      'requiredRemainingCount': all
-          .where((e) => e.isRequired && e.status != 'PASSED')
-          .length,
-      'namedCourseChecks': named.map((course) {
-        final prereqs = context.prerequisites[course.courseId] ?? const <int>[];
-        final passed = all
-            .where((e) => e.status == 'PASSED')
-            .map((e) => e.courseId)
-            .toSet();
-        final unknown = prereqs.any(
-          (id) =>
-              !context.prerequisiteNames.containsKey(id) ||
-              !all.any((e) => e.courseId == id),
-        );
-        final missing = prereqs.where((id) => !passed.contains(id)).toList();
-        final reasonCode = course.status == 'PASSED'
-            ? 'ALREADY_PASSED'
-            : course.status == 'IN_PROGRESS'
-            ? course.statusDetail == 'CURRENTLY_ENROLLED'
-                  ? 'ALREADY_ENROLLED'
-                  : 'INSUFFICIENT_DATA'
-            : unknown
-            ? 'PREREQUISITE_UNKNOWN'
-            : missing.isNotEmpty
-            ? 'PREREQUISITE_NOT_MET'
-            : null;
-        return {
-          'course': course.course.code,
-          'status': course.status,
-          'reasonCode': reasonCode,
-          'declaredPrerequisites': prereqs
-              .map((id) => context.prerequisiteNames[id] ?? 'ID $id')
-              .toList(),
-          'missingPrerequisites': missing
-              .map((id) => context.prerequisiteNames[id] ?? 'ID $id')
-              .toList(),
-          'academicEligibility': reasonCode == null
-              ? 'NO_KNOWN_BLOCK'
-              : 'BLOCKED',
-        };
-      }).toList(),
+      'sectionTerm': isNextSemester ? context.sectionTerm : null,
+      'openSections': openSections,
+      'statusCounts': statusCounts,
+      'requiredRemainingCount': requiredRemainingCount,
+      'namedCourseChecks': namedCourseChecks,
       'knownCourses': selected,
-      'plans': plans.map((e) => e.toJson()).toList(),
+      'plans': planData,
       'warnings': [
         'Lộ trình dự kiến có điều kiện; không xác nhận có thể đăng ký ngay.',
         'Chưa có định mức từng nhóm tự chọn nên chưa xác định được nhóm tự chọn còn thiếu.',

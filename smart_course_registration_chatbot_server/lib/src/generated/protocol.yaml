@@ -49,6 +49,8 @@ emailIdp:
   - hasAccount:
 student:
   - registerSection:
+  - getRegistrationPlan:
+  - checkRegistrationEligibility:
   - cancelRegistration:
   - switchSection:
   - getMyRegistrations:

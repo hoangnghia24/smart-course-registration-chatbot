@@ -321,55 +321,7 @@ class CurriculumAdminService {
       );
       if (updated.isEmpty) throw _conflict();
 
-      await CurriculumItem.db.deleteWhere(
-        session,
-        where: (t) => t.curriculumVersionId.equals(version.id!),
-        transaction: tx,
-      );
-      await CurriculumGroup.db.deleteWhere(
-        session,
-        where: (t) => t.curriculumVersionId.equals(version.id!),
-        transaction: tx,
-      );
-
-      final groupIdByCode = <String, int>{};
-      if (draft.groups.isNotEmpty) {
-        final inserted = await CurriculumGroup.db.insert(
-          session,
-          [
-            for (final g in draft.groups)
-              CurriculumGroup(
-                curriculumVersionId: version.id!,
-                groupCode: g.groupCode,
-                groupName: g.groupName,
-                groupOrder: g.groupOrder,
-              ),
-          ],
-          transaction: tx,
-        );
-        for (final g in inserted) {
-          groupIdByCode[g.groupCode] = g.id!;
-        }
-      }
-
-      if (draft.items.isNotEmpty) {
-        await CurriculumItem.db.insert(
-          session,
-          [
-            for (final i in draft.items)
-              CurriculumItem(
-                curriculumVersionId: version.id!,
-                courseId: i.courseId,
-                semester: i.semester,
-                isRequired: i.isRequired,
-                groupId: i.groupCode == null ? null : groupIdByCode[i.groupCode],
-                itemOrder: i.itemOrder,
-                credits: courseById[i.courseId]!.credits,
-              ),
-          ],
-          transaction: tx,
-        );
-      }
+      await _replaceDraftContent(session, tx, version.id!, draft, courseById);
 
       await _audit(
         session,
@@ -383,6 +335,64 @@ class CurriculumAdminService {
     });
 
     return getVersionDetail(session, input.versionId);
+  }
+
+  static Future<void> _replaceDraftContent(
+    Session session,
+    Transaction tx,
+    int versionId,
+    NormalizedDraft draft,
+    Map<int, Course> courseById,
+  ) async {
+    await CurriculumItem.db.deleteWhere(
+      session,
+      where: (t) => t.curriculumVersionId.equals(versionId),
+      transaction: tx,
+    );
+    await CurriculumGroup.db.deleteWhere(
+      session,
+      where: (t) => t.curriculumVersionId.equals(versionId),
+      transaction: tx,
+    );
+
+    final groupIdByCode = <String, int>{};
+    if (draft.groups.isNotEmpty) {
+      final inserted = await CurriculumGroup.db.insert(
+        session,
+        [
+          for (final g in draft.groups)
+            CurriculumGroup(
+              curriculumVersionId: versionId,
+              groupCode: g.groupCode,
+              groupName: g.groupName,
+              groupOrder: g.groupOrder,
+            ),
+        ],
+        transaction: tx,
+      );
+      for (final g in inserted) {
+        groupIdByCode[g.groupCode] = g.id!;
+      }
+    }
+
+    if (draft.items.isNotEmpty) {
+      await CurriculumItem.db.insert(
+        session,
+        [
+          for (final i in draft.items)
+            CurriculumItem(
+              curriculumVersionId: versionId,
+              courseId: i.courseId,
+              semester: i.semester,
+              isRequired: i.isRequired,
+              groupId: i.groupCode == null ? null : groupIdByCode[i.groupCode],
+              itemOrder: i.itemOrder,
+              credits: courseById[i.courseId]!.credits,
+            ),
+        ],
+        transaction: tx,
+      );
+    }
   }
 
   /// Cong bo chinh thuc: DRAFT -> PUBLISHED, sau do noi dung bi khoa.
@@ -754,8 +764,7 @@ class CurriculumAdminService {
         actorId: actorId,
         targetUserAccountId: student.userAccountId,
         action: CurriculumAuditAction.studentAdmissionYearUpdated,
-        details:
-            'studentId=${student.id};year=${student.admissionYear}->$year',
+        details: 'studentId=${student.id};year=${student.admissionYear}->$year',
       );
       return _toAssignmentDto(session, updated, tx);
     });

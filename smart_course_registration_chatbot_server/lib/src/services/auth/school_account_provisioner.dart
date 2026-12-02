@@ -170,7 +170,7 @@ class SchoolAccountProvisioner {
             userAccountId: account.id!,
             studentCode: studentCode!.trim(),
             curriculumVersionId: versionId,
-            academicStatus: 'STUDYING', // Demo; use official enum later.
+            academicStatus: 'STUDYING',
             admissionYear: admissionYear,
           ),
           transaction: transaction,

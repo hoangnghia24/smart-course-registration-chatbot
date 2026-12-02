@@ -1,0 +1,8 @@
+class: RegistrationConditionDto
+fields:
+  code: String
+  title: String
+  status: String
+  isBlocking: bool
+  message: String
+  errorCode: String?

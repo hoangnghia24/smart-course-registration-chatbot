@@ -987,6 +987,11 @@ class Endpoints extends _i1.EndpointDispatch {
               type: _i1.getType<int>(),
               nullable: false,
             ),
+            'enrollmentType': _i1.ParameterDescription(
+              name: 'enrollmentType',
+              type: _i1.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -996,6 +1001,51 @@ class Endpoints extends _i1.EndpointDispatch {
                   .registerSection(
                     session,
                     params['sectionId'],
+                    enrollmentType: params['enrollmentType'],
+                  ),
+        ),
+        'getRegistrationPlan': _i1.MethodConnector(
+          name: 'getRegistrationPlan',
+          params: {
+            'termId': _i1.ParameterDescription(
+              name: 'termId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['student'] as _i11.StudentEndpoint)
+                  .getRegistrationPlan(
+                    session,
+                    params['termId'],
+                  ),
+        ),
+        'checkRegistrationEligibility': _i1.MethodConnector(
+          name: 'checkRegistrationEligibility',
+          params: {
+            'sectionId': _i1.ParameterDescription(
+              name: 'sectionId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'enrollmentType': _i1.ParameterDescription(
+              name: 'enrollmentType',
+              type: _i1.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['student'] as _i11.StudentEndpoint)
+                  .checkRegistrationEligibility(
+                    session,
+                    params['sectionId'],
+                    enrollmentType: params['enrollmentType'],
                   ),
         ),
         'cancelRegistration': _i1.MethodConnector(

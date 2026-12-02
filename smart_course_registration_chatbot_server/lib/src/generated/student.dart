@@ -57,6 +57,7 @@ abstract class Student
 
   int curriculumVersionId;
 
+  /// STUDYING is the canonical status eligible for registration.
   String academicStatus;
 
   /// F07 - Nam nhap hoc. Dung de tu dong chon phien ban CTDT theo nam
@@ -230,6 +231,7 @@ class StudentTable extends _i1.Table<int?> {
 
   late final _i1.ColumnInt curriculumVersionId;
 
+  /// STUDYING is the canonical status eligible for registration.
   late final _i1.ColumnString academicStatus;
 
   /// F07 - Nam nhap hoc. Dung de tu dong chon phien ban CTDT theo nam

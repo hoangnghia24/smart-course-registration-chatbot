@@ -23,12 +23,14 @@ StudentAcademicContext context(
   List<AcademicCourseProgressDto> courses, {
   Map<int, List<int>> prerequisites = const {},
   double limit = 28,
+  String? sectionTerm,
+  Map<int, List<Map<String, Object?>>> availableSections = const {},
 }) => StudentAcademicContext(
   student: Student(
     userAccountId: 1,
     studentCode: '26110001',
     curriculumVersionId: 1,
-    academicStatus: 'ACTIVE',
+    academicStatus: 'STUDYING',
     admissionYear: 2026,
   ),
   version: CurriculumVersion(
@@ -54,6 +56,8 @@ StudentAcademicContext context(
     for (final item in courses) item.courseId: item.course.name,
   },
   creditLimit: limit,
+  sectionTerm: sectionTerm,
+  availableSections: availableSections,
 );
 
 void main() {
@@ -179,4 +183,117 @@ void main() {
       expect(checks.single['missingPrerequisites'], ['Môn 1']);
     },
   );
+
+  test(
+    'named checks keep result precedence and missing prerequisite names',
+    () {
+      final academic = context(
+        [
+          course(1, 1, 'PASSED'),
+          course(
+            2,
+            1,
+            'IN_PROGRESS',
+          ).copyWith(statusDetail: 'CURRENTLY_ENROLLED'),
+          course(3, 1, 'IN_PROGRESS').copyWith(statusDetail: 'PENDING_GRADE'),
+          course(4, 2, 'NOT_STARTED'),
+          course(5, 2, 'NOT_STARTED'),
+          course(6, 2, 'NOT_STARTED'),
+        ],
+        prerequisites: {
+          1: [99],
+          2: [99],
+          3: [99],
+          4: [99],
+          5: [2],
+          6: [1],
+        },
+      );
+      final prompt =
+          jsonDecode(
+                AcademicAdvisoryService.buildPromptData(
+                  academic,
+                  'Kiểm tra C1 C2 C3 C4 C5 C6',
+                  targetSemester: 2,
+                  termCount: 1,
+                ),
+              )
+              as Map<String, dynamic>;
+
+      final checks = prompt['namedCourseChecks'] as List;
+      expect(checks.map((check) => check['reasonCode']), [
+        'ALREADY_PASSED',
+        'ALREADY_ENROLLED',
+        'INSUFFICIENT_DATA',
+        'PREREQUISITE_UNKNOWN',
+        'PREREQUISITE_NOT_MET',
+        null,
+      ]);
+      expect(checks[3]['declaredPrerequisites'], ['ID 99']);
+      expect(checks[3]['missingPrerequisites'], ['ID 99']);
+      expect(checks[5]['missingPrerequisites'], isEmpty);
+      expect(checks[5]['academicEligibility'], 'NO_KNOWN_BLOCK');
+      expect(prompt['statusCounts'], {
+        'PASSED': 1,
+        'FAILED': 0,
+        'IN_PROGRESS': 2,
+        'NOT_STARTED': 3,
+      });
+      expect(prompt['requiredRemainingCount'], 5);
+    },
+  );
+
+  test('prompt limits related courses to 60 in their original order', () {
+    final courses = <AcademicCourseProgressDto>[];
+    for (var id = 1; id <= 65; id++) {
+      courses.add(course(id, 1, 'PASSED'));
+    }
+    final prompt =
+        jsonDecode(
+              AcademicAdvisoryService.buildPromptData(
+                context(courses),
+                'Tôi đã học những môn nào?',
+                targetSemester: 2,
+                termCount: 1,
+              ),
+            )
+            as Map<String, dynamic>;
+
+    final selected = prompt['knownCourses'] as List;
+    expect(selected.length, 60);
+    expect(selected.first['code'], 'C1');
+    expect(selected.last['code'], 'C60');
+    expect(prompt['statusCounts']['PASSED'], 65);
+  });
+
+  test('calendar sections appear only for the next curriculum semester', () {
+    final academic = context(
+      [course(1, 1, 'PASSED'), course(2, 2, 'NOT_STARTED')],
+      sectionTerm: '2026-2027 HK2',
+      availableSections: {
+        2: [
+          {'sectionCode': 'C2-01', 'availableSeats': 12},
+        ],
+      },
+    );
+    for (final semester in [2, 3]) {
+      final prompt =
+          jsonDecode(
+                AcademicAdvisoryService.buildPromptData(
+                  academic,
+                  'Tôi nên học môn nào?',
+                  targetSemester: semester,
+                  termCount: 1,
+                ),
+              )
+              as Map<String, dynamic>;
+      if (semester == 2) {
+        expect(prompt['sectionTerm'], '2026-2027 HK2');
+        expect(prompt['openSections']['C2'], academic.availableSections[2]);
+      } else {
+        expect(prompt['sectionTerm'], isNull);
+        expect(prompt['openSections'], isEmpty);
+      }
+    }
+  });
 }
