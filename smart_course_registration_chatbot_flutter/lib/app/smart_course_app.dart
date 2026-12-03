@@ -35,6 +35,8 @@ import '../features/recommendation/recommendation_repository_scope.dart';
 import '../features/student/student_dashboard.dart';
 import '../features/student_registration/data/student_registration_repository.dart';
 import '../features/student_registration/student_registration_repository_scope.dart';
+import '../features/student_timetable/data/student_timetable_repository.dart';
+import '../features/student_timetable/student_timetable_repository_scope.dart';
 
 /// Ứng dụng thống nhất, giữ nguyên 3 Dashboard và điều hướng đã có.
 ///
@@ -78,6 +80,9 @@ class _SmartCourseAppState extends State<SmartCourseApp>
   StudentRegistrationRepository? _rawRegistrationRepo;
   StudentRegistrationRepository? _wrappedRegistrationRepo;
   int? _wrappedRegistrationEpoch;
+  StudentTimetableRepository? _rawTimetableRepo;
+  StudentTimetableRepository? _wrappedTimetableRepo;
+  int? _wrappedTimetableEpoch;
 
   @override
   void initState() {
@@ -167,6 +172,25 @@ class _SmartCourseAppState extends State<SmartCourseApp>
     }
 
     var current = child;
+
+    final outerTimetable = StudentTimetableRepositoryScope.maybeOf(context);
+    if (outerTimetable != null) {
+      if (!identical(_rawTimetableRepo, outerTimetable) ||
+          _wrappedTimetableEpoch != _authSessionEpoch) {
+        _rawTimetableRepo = outerTimetable;
+        final sessionEpoch = _authSessionEpoch;
+        _wrappedTimetableEpoch = sessionEpoch;
+        _wrappedTimetableRepo = _AuthObservingStudentTimetableRepository(
+          outerTimetable,
+          auth,
+          () => _authSessionEpoch == sessionEpoch,
+        );
+      }
+      current = StudentTimetableRepositoryScope(
+        repository: _wrappedTimetableRepo!,
+        child: current,
+      );
+    }
 
     final outerRegistration = StudentRegistrationRepositoryScope.maybeOf(
       context,
@@ -497,6 +521,62 @@ Future<T> _runGuardedRepositoryCall<T>(
     await auth.handleSessionError(error);
     rethrow;
   }
+}
+
+class _AuthObservingStudentTimetableRepository
+    implements StudentTimetableRepository {
+  const _AuthObservingStudentTimetableRepository(
+    this._delegate,
+    this._auth,
+    this._isCurrentSession,
+  );
+
+  final StudentTimetableRepository _delegate;
+  final F01AuthController _auth;
+  final bool Function() _isCurrentSession;
+
+  Future<T> _run<T>(Future<T> Function() action) async {
+    if (!_isCurrentSession()) {
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã thay đổi.',
+      );
+    }
+    final user = _auth.user;
+    if (user == null) {
+      await _auth.handleSessionError(const F01NotSignedInException());
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã hết hạn.',
+      );
+    }
+    if (user.role != F01Role.student) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Bạn không có quyền truy cập.',
+      );
+    }
+    try {
+      final result = await action();
+      if (!_isCurrentSession() || _auth.user?.accountId != user.accountId) {
+        throw AppException(
+          code: 'AUTH_REQUIRED',
+          message: 'Phiên đăng nhập đã thay đổi.',
+        );
+      }
+      return result;
+    } catch (error) {
+      if (_isCurrentSession()) await _auth.handleSessionError(error);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<AcademicTerm>> getTerms() => _run(_delegate.getTerms);
+
+  @override
+  Future<List<StudentEnrollmentDto>> getMyTimetable(int termId) =>
+      _run(() => _delegate.getMyTimetable(termId));
 }
 
 class _AuthObservingStudentRegistrationRepository

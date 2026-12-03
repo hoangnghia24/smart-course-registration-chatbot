@@ -1,4 +1,5 @@
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
+import '../../core/time/academic_time.dart';
 
 export '../student_registration/domain/registration_window_policy.dart'
     show
@@ -22,9 +23,7 @@ export '../student_registration/domain/registration_window_policy.dart'
 }
 
 String sectionVietnamDate(DateTime instant) {
-  final date = instant.toUtc().add(const Duration(hours: 7));
-  String two(int value) => value.toString().padLeft(2, '0');
-  return '${two(date.day)}/${two(date.month)}/${date.year}';
+  return AcademicTime.date(instant);
 }
 
 String sectionTeachingDates(AcademicTerm term, int teachingPhase) {

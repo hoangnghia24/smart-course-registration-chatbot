@@ -22,6 +22,8 @@ import 'features/recommendation/data/serverpod_recommendation_repository.dart';
 import 'features/recommendation/recommendation_repository_scope.dart';
 import 'features/student_registration/data/serverpod_student_registration_repository.dart';
 import 'features/student_registration/student_registration_repository_scope.dart';
+import 'features/student_timetable/data/student_timetable_repository.dart';
+import 'features/student_timetable/student_timetable_repository_scope.dart';
 
 // Entry point dùng một Client duy nhất cho F01, F03, F04, F17, F23, F24/F27 và F06.
 late final Client client;
@@ -44,28 +46,31 @@ Future<void> main() async {
   // Tất cả repository dùng chung client và phiên xác thực.
   // Scope F23 phải ở bên trên SmartCourseApp để Dashboard con truy cập được.
   runApp(
-    StudentRegistrationRepositoryScope(
-      repository: ServerpodStudentRegistrationRepository(client),
-      child: CourseLookupRepositoryScope(
-        repository: ServerpodCourseLookupRepository(client),
-        child: CurriculumLookupRepositoryScope(
-          repository: ServerpodCurriculumLookupRepository(client),
-          child: AcademicProgressRepositoryScope(
-            repository: ServerpodAcademicProgressRepository(client),
-            child: CourseManagementRepositoryScope(
-              repository: ServerpodCourseManagementRepository(client),
-              child: TermManagementRepositoryScope(
-                repository: ServerpodTermManagementRepository(client),
-                child: RecommendationRepositoryScope(
-                  // F24/F27 chưa có endpoint chính thức; adapter hiện tại chỉ
-                  // hiển thị dữ liệu F04/F23 và giữ trạng thái gợi ý chưa xác định.
-                  repository: ServerpodRecommendationRepository(client),
-                  child: ChatbotRepositoryScope(
-                    repository: ChatbotRepositoryImpl(
-                      dataSource: ServerpodChatbotDataSource(client),
-                    ),
-                    child: SmartCourseApp(
-                      f01Gateway: ServerpodF01AuthGateway(client),
+    StudentTimetableRepositoryScope(
+      repository: ServerpodStudentTimetableRepository(client),
+      child: StudentRegistrationRepositoryScope(
+        repository: ServerpodStudentRegistrationRepository(client),
+        child: CourseLookupRepositoryScope(
+          repository: ServerpodCourseLookupRepository(client),
+          child: CurriculumLookupRepositoryScope(
+            repository: ServerpodCurriculumLookupRepository(client),
+            child: AcademicProgressRepositoryScope(
+              repository: ServerpodAcademicProgressRepository(client),
+              child: CourseManagementRepositoryScope(
+                repository: ServerpodCourseManagementRepository(client),
+                child: TermManagementRepositoryScope(
+                  repository: ServerpodTermManagementRepository(client),
+                  child: RecommendationRepositoryScope(
+                    // F24/F27 chưa có endpoint chính thức; adapter hiện tại chỉ
+                    // hiển thị dữ liệu F04/F23 và giữ trạng thái gợi ý chưa xác định.
+                    repository: ServerpodRecommendationRepository(client),
+                    child: ChatbotRepositoryScope(
+                      repository: ChatbotRepositoryImpl(
+                        dataSource: ServerpodChatbotDataSource(client),
+                      ),
+                      child: SmartCourseApp(
+                        f01Gateway: ServerpodF01AuthGateway(client),
+                      ),
                     ),
                   ),
                 ),

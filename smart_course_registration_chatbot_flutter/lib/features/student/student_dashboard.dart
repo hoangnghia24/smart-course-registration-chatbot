@@ -11,6 +11,8 @@ import '../course_lookup/course_lookup_quick_access.dart';
 import '../curriculum_lookup/curriculum_lookup_quick_access.dart';
 import '../recommendation/recommendation_quick_access.dart';
 import '../student_registration/student_registration_quick_access.dart';
+import '../student_timetable/presentation/student_timetable_screen.dart';
+import '../student_timetable/student_timetable_repository_scope.dart';
 
 class StudentDashboard extends StatelessWidget {
   const StudentDashboard({
@@ -152,7 +154,40 @@ class StudentDashboard extends StatelessWidget {
                     icon: feature.icon,
                     iconColor: feature.iconColor,
                     iconBackground: feature.iconBackground,
-                    onTap: feature.title == 'Trợ lý học vụ AI'
+                    onTap: feature.title == 'Lịch học của tôi'
+                        ? () {
+                            if (!F01AuthScope.ensureRole(
+                              context,
+                              allowedRoles: const {F01Role.student},
+                            )) {
+                              return;
+                            }
+                            final repository =
+                                StudentTimetableRepositoryScope.maybeOf(
+                                  context,
+                                );
+                            if (repository == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Thời khóa biểu chưa kết nối Serverpod.',
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => F01RoleGuard(
+                                  allowedRoles: const {F01Role.student},
+                                  child: StudentTimetableScreen(
+                                    repository: repository,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }
+                        : feature.title == 'Trợ lý học vụ AI'
                         ? () {
                             if (!F01AuthScope.ensureRole(
                               context,
