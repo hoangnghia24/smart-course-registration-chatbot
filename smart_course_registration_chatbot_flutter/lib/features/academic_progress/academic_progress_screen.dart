@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/shared_app_header.dart';
+import 'academic_credit_presentation.dart';
 import 'data/academic_progress_repository.dart';
+import 'data/academic_progress_session_repository.dart';
 
 class _ThemeColors {
   static const primary = Color(0xFF0D47A1);
@@ -54,14 +56,32 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
     });
   }
 
-  Future<void> _load() async {
+  @override
+  void didUpdateWidget(covariant AcademicProgressScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, widget.repository)) {
+      _requestId++;
+      _details = null;
+      _error = null;
+      _loading = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load();
+      });
+    }
+  }
+
+  Future<void> _load({bool refresh = false}) async {
     final requestId = ++_requestId;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final data = await widget.repository.getMyProgress();
+      final repository = widget.repository;
+      final data =
+          await (refresh && repository is AcademicProgressSessionRepository
+              ? repository.refresh()
+              : repository.getMyProgress());
       if (!mounted || requestId != _requestId) return;
       setState(() {
         _details = data;
@@ -161,7 +181,7 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
     }).toList()..sort(_compareCourses);
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => _load(refresh: true),
       child: ListView(
         key: const ValueKey('f23-scroll-view'),
         physics: const AlwaysScrollableScrollPhysics(),
@@ -230,11 +250,11 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
                 child: _statCard(
                   keyName: 'f23-credits',
                   title: 'Tín chỉ tích lũy',
-                  value: data.earnedCredits != null
-                      ? '${data.earnedCredits}'
+                  value: data.confirmedEarnedCredits != null
+                      ? formatCredits(data.confirmedEarnedCredits!)
                       : '—',
-                  subtext: data.totalCredits != null
-                      ? 'Trong ${data.totalCredits} tín chỉ CTĐT'
+                  subtext: data.confirmedTotalCredits != null
+                      ? 'Trong ${formatCredits(data.confirmedTotalCredits!)} tín chỉ CTĐT'
                       : 'Tổng tín chỉ chưa xác định',
                   icon: Icons.check_circle_outline_rounded,
                   accent: _ThemeColors.green,
@@ -243,18 +263,20 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
             ],
           ),
           const SizedBox(height: 9),
-          if (data.remainingCredits != null)
+          if (data.confirmedRemainingCredits != null)
             Text(
-              'Tín chỉ còn thiếu: ${data.remainingCredits}',
+              'Tín chỉ còn thiếu: ${formatCredits(data.confirmedRemainingCredits!)}',
               key: const ValueKey('f23-remaining-credits'),
               style: const TextStyle(color: _ThemeColors.muted, fontSize: 12),
             ),
-          if (data.totalCredits == null || data.earnedCredits == null)
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
+          if (data.confirmedTotalCredits == null ||
+              data.confirmedEarnedCredits == null ||
+              data.confirmedRemainingCredits == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
               child: Text(
-                'Một số tín chỉ chưa thể tổng hợp vì quy tắc môn tự chọn hoặc dữ liệu học vụ chưa hoàn chỉnh.',
-                style: TextStyle(
+                data.creditExplanation,
+                style: const TextStyle(
                   color: _ThemeColors.muted,
                   fontSize: 11,
                   height: 1.35,
@@ -568,7 +590,7 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
           Text(message, textAlign: TextAlign.center),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: _load,
+            onPressed: () => _load(refresh: true),
             icon: const Icon(Icons.refresh),
             label: const Text('Thử lại'),
           ),

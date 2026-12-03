@@ -45,6 +45,9 @@ Future<void> main() async {
     // Không làm sập app nếu server chưa khởi động; F01 hiển thị trạng thái đăng nhập.
   }
 
+  final curriculumRepository = ServerpodCurriculumLookupRepository(client);
+  final academicRepository = ServerpodAcademicProgressRepository(client);
+
   // Tất cả repository dùng chung client và phiên xác thực.
   // Scope F23 phải ở bên trên SmartCourseApp để Dashboard con truy cập được.
   runApp(
@@ -57,9 +60,9 @@ Future<void> main() async {
           child: CourseLookupRepositoryScope(
             repository: ServerpodCourseLookupRepository(client),
             child: CurriculumLookupRepositoryScope(
-              repository: ServerpodCurriculumLookupRepository(client),
+              repository: curriculumRepository,
               child: AcademicProgressRepositoryScope(
-                repository: ServerpodAcademicProgressRepository(client),
+                repository: academicRepository,
                 child: CourseManagementRepositoryScope(
                   repository: ServerpodCourseManagementRepository(client),
                   child: TermManagementRepositoryScope(
@@ -67,7 +70,11 @@ Future<void> main() async {
                     child: RecommendationRepositoryScope(
                       // F24/F27 chưa có endpoint chính thức; adapter hiện tại chỉ
                       // hiển thị dữ liệu F04/F23 và giữ trạng thái gợi ý chưa xác định.
-                      repository: ServerpodRecommendationRepository(client),
+                      repository:
+                          ServerpodRecommendationRepository.fromRepositories(
+                            curriculum: curriculumRepository,
+                            progress: academicRepository,
+                          ),
                       child: ChatbotRepositoryScope(
                         repository: ChatbotRepositoryImpl(
                           dataSource: ServerpodChatbotDataSource(client),

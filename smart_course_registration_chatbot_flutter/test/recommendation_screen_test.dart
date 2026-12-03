@@ -157,6 +157,60 @@ Future<void> _see(WidgetTester tester, Key key) async {
 }
 
 void main() {
+  testWidgets('F24 hiển thị đầy đủ tín chỉ thập phân và số nguyên', (
+    tester,
+  ) async {
+    for (final (earned, total, expected) in [
+      (86.5, 150.5, '86.5/150.5 tín chỉ'),
+      (86.0, 150.0, '86/150 tín chỉ'),
+      (86.25, 150.5, '86.25/150.5 tín chỉ'),
+    ]) {
+      await _show(
+        tester,
+        _Repo(
+          () async => RecommendationOverview(
+            hasCurriculum: true,
+            hasProgress: true,
+            earnedCredits: earned,
+            totalCredits: total,
+            courses: const [],
+          ),
+        ),
+      );
+      expect(find.textContaining(expected), findsOneWidget);
+    }
+  });
+
+  testWidgets(
+    'F24 thiếu một trường tín chỉ hiển thị trạng thái thiếu dữ liệu',
+    (
+      tester,
+    ) async {
+      for (final (earned, total) in [
+        (null, 150.5),
+        (86.5, null),
+      ]) {
+        await _show(
+          tester,
+          _Repo(
+            () async => RecommendationOverview(
+              hasCurriculum: true,
+              hasProgress: true,
+              earnedCredits: earned,
+              totalCredits: total,
+              courses: const [],
+            ),
+          ),
+        );
+        expect(
+          find.textContaining('Chưa có dữ liệu tín chỉ được xác nhận'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('0 tín chỉ'), findsNothing);
+      }
+    },
+  );
+
   testWidgets('Đúng 3 khu vực Frame-9, dùng SharedAppHeader và menu', (
     tester,
   ) async {
