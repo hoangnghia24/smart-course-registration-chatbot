@@ -4,6 +4,9 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/dashboard_widgets.dart';
 import '../../data/mock/mock_dashboard_data.dart';
 import '../auth/data/f01_auth_gateway.dart';
+import '../auth/f01_auth_scope.dart';
+import '../lecturer_timetable/lecturer_timetable_repository_scope.dart';
+import '../lecturer_timetable/presentation/lecturer_timetable_screen.dart';
 
 class LecturerDashboard extends StatelessWidget {
   const LecturerDashboard({
@@ -85,7 +88,14 @@ class LecturerDashboard extends StatelessWidget {
             },
           ),
           const SizedBox(height: 16),
-          const SectionTitle(title: 'Lịch giảng dạy', trailing: 'Xem tất cả'),
+          InkWell(
+            key: const ValueKey('f18-lecturer-open'),
+            onTap: () => _openTimetable(context),
+            child: const SectionTitle(
+              title: 'Lịch giảng dạy',
+              trailing: 'Xem tất cả',
+            ),
+          ),
           const SizedBox(height: 10),
           Card(
             shape: RoundedRectangleBorder(
@@ -96,6 +106,7 @@ class LecturerDashboard extends StatelessWidget {
                 for (var index = 0; index < data.schedule.length; index++) ...[
                   ListTile(
                     dense: true,
+                    onTap: () => _openTimetable(context),
                     leading: CircleAvatar(
                       radius: 17,
                       backgroundColor: AppColors.blueSoft,
@@ -177,6 +188,30 @@ class LecturerDashboard extends StatelessWidget {
             iconBackground: AppColors.purpleSoft,
           ),
         ],
+      ),
+    );
+  }
+
+  void _openTimetable(BuildContext context) {
+    if (!F01AuthScope.ensureRole(
+      context,
+      allowedRoles: const {F01Role.lecturer},
+    )) {
+      return;
+    }
+    final repository = LecturerTimetableRepositoryScope.maybeOf(context);
+    if (repository == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Lịch giảng dạy chưa kết nối Serverpod.')),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => F01RoleGuard(
+          allowedRoles: const {F01Role.lecturer},
+          child: LecturerTimetableScreen(repository: repository),
+        ),
       ),
     );
   }

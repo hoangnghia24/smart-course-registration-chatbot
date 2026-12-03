@@ -30,7 +30,7 @@ class CourseLookupQuickAccess extends StatelessWidget {
       child: FeatureCard(
         title: 'Tra cứu học phần',
         subtitle: isLiveData
-            ? 'Tra cứu danh mục học phần trên Serverpod'
+            ? 'Tra cứu lớp học phần đang mở trong đợt đăng ký'
             : 'Tìm kiếm môn học, tín chỉ và thông tin lớp (bản mẫu)',
         icon: Icons.manage_search_rounded,
         iconColor: AppColors.primary,
@@ -51,7 +51,9 @@ class CourseLookupQuickAccess extends StatelessWidget {
                       ? 'Sinh viên đã xác thực'
                       : studentName,
                   studentCode: isLiveData ? '' : studentCode,
-                  program: isLiveData ? 'Tra cứu danh mục học phần' : program,
+                  program: isLiveData
+                      ? 'Tra cứu lớp học phần đang mở'
+                      : program,
                   repository: liveRepository,
                   isLiveData: isLiveData,
                 ),

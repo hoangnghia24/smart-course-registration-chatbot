@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/shared_app_header.dart';
+import '../../../../core/time/academic_time.dart';
 
 abstract final class TermUi {
   static const navy = Color(0xFF0D47A1);
@@ -37,11 +38,22 @@ abstract final class TermUi {
   );
 
   static Widget accentCard(Widget child, {Color accent = navy}) => card(
-    IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Container(width: 3, decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(3))),
-      const SizedBox(width: 11),
-      Expanded(child: child),
-    ])),
+    IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            width: 3,
+            decoration: BoxDecoration(
+              color: accent,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+          const SizedBox(width: 11),
+          Expanded(child: child),
+        ],
+      ),
+    ),
   );
 
   static Color statusAccent(String status) => switch (status) {
@@ -59,7 +71,8 @@ abstract final class TermUi {
     _ => value,
   };
 
-  static String credits(double value) => value.toString().replaceFirst(RegExp(r'\.0$'), '');
+  static String credits(double value) =>
+      value.toString().replaceFirst(RegExp(r'\.0$'), '');
 
   static Widget statusPill(String value) {
     final (foreground, background) = switch (value) {
@@ -88,7 +101,7 @@ abstract final class TermUi {
 
 /// Tất cả timestamp được lưu ở UTC, hiển thị theo giờ Việt Nam cố định UTC+7.
 abstract final class TermTime {
-  static const offset = Duration(hours: 7);
+  static const offset = AcademicTime.offset;
   static TimeOfDay initialTime(String field, DateTime? existing) {
     if (existing != null) {
       final civil = inVietnam(existing);
@@ -98,38 +111,14 @@ abstract final class TermTime {
         ? const TimeOfDay(hour: 23, minute: 59)
         : const TimeOfDay(hour: 0, minute: 0);
   }
-  static DateTime inVietnam(DateTime instant) => instant.toUtc().add(offset);
-  static DateTime fromVietnam(DateTime civil) => DateTime.utc(
-    civil.year,
-    civil.month,
-    civil.day,
-    civil.hour,
-    civil.minute,
-    civil.second,
-    civil.millisecond,
-    civil.microsecond,
-  ).subtract(offset);
+
+  static DateTime inVietnam(DateTime instant) =>
+      AcademicTime.inVietnam(instant);
+  static DateTime fromVietnam(DateTime civil) =>
+      AcademicTime.fromVietnam(civil);
   static DateTime dateBoundary(DateTime civil, {required bool end}) =>
-      DateTime.utc(
-        civil.year,
-        civil.month,
-        civil.day,
-        end ? 23 : 0,
-        end ? 59 : 0,
-        end ? 59 : 0,
-        end ? 999 : 0,
-      ).subtract(offset);
-  static String date(DateTime? value) {
-    if (value == null) return 'Chưa cấu hình';
-    final d = inVietnam(value);
-    return '${two(d.day)}/${two(d.month)}/${d.year}';
-  }
-
-  static String dateTime(DateTime? value) {
-    if (value == null) return 'Chưa cấu hình';
-    final d = inVietnam(value);
-    return '${date(value)} ${two(d.hour)}:${two(d.minute)}';
-  }
-
-  static String two(int n) => n.toString().padLeft(2, '0');
+      AcademicTime.dateBoundary(civil, end: end);
+  static String date(DateTime? value) => AcademicTime.date(value);
+  static String dateTime(DateTime? value) => AcademicTime.dateTime(value);
+  static String two(int n) => AcademicTime.two(n);
 }
