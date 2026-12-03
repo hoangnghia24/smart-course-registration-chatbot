@@ -1345,21 +1345,12 @@ class DevSeedSampleData {
         'or SEED_STUDENT_PASSWORD if the former is not set.',
       );
     }
-    final configuredDomain = Platform.environment['SCHOOL_EMAIL_DOMAIN']
-        ?.trim()
-        .toLowerCase();
-    final domain = configuredDomain == null || configuredDomain.isEmpty
-        ? 'example.test'
-        : configuredDomain;
-    if (!RegExp(r'^[^@\s]+\.[^@\s]+$').hasMatch(domain)) {
-      throw StateError('Invalid SCHOOL_EMAIL_DOMAIN.');
-    }
     final allowFixture = _flag('SEED_RAG_ALLOW_INCOMPLETE_DEMO');
     var created = 0;
     var reused = 0;
     for (final spec in _ragStudentPrograms) {
       final studentCode = 'DEV-K${spec.year % 100}-${spec.code}-001';
-      final email = '${studentCode.toLowerCase()}@$domain';
+      final email = '${studentCode.toLowerCase()}@example.test';
       final existing = await Student.db.findFirstRow(
         session,
         where: (t) => t.studentCode.equals(studentCode),
@@ -1376,8 +1367,7 @@ class DevSeedSampleData {
         final curriculum = version == null
             ? null
             : await Curriculum.db.findById(session, version.curriculumId);
-        if (account?.schoolEmail != email ||
-            account?.role != AccountRole.student ||
+        if (account?.role != AccountRole.student ||
             account?.status != AccountStatus.active ||
             curriculum?.code != spec.code ||
             curriculum?.majorCode != spec.majorCode ||
@@ -1385,7 +1375,7 @@ class DevSeedSampleData {
             existing.admissionYear != spec.year) {
           throw StateError(
             'Existing fixture $studentCode differs from expected profile. '
-            'No existing data changed. Review the DEV database or domain.',
+            'No existing data changed. Review the DEV database.',
           );
         }
         if (account!.name == null || account.name!.trim().isEmpty) {

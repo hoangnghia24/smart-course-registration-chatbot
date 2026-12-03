@@ -9,7 +9,6 @@ import 'src/generated/protocol.dart';
 import 'src/web/routes/app_config_route.dart';
 import 'src/web/routes/root.dart';
 import 'src/web/app_health_route.dart';
-import 'src/services/auth/email_verification_service.dart';
 import 'src/services/seed/dev_seed_sample_data.dart';
 
 /// The starting point of the Serverpod server.
@@ -27,10 +26,7 @@ void run(List<String> args) async {
       ),
     ],
     identityProviderBuilders: [
-      EmailIdpConfigFromPasswords(
-        sendRegistrationVerificationCode: sendRegistrationCode,
-        sendPasswordResetVerificationCode: sendPasswordResetCode,
-      ),
+      EmailIdpConfigFromPasswords(),
     ],
     authUsersConfig: AuthUsersConfig(
       onBeforeAuthUserCreated:
