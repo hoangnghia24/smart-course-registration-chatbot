@@ -12,7 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 
 import 'package:serverpod/serverpod.dart' as _i1;
-import 'timetable_slot_input.dart' as _i2;
+import 'timetable_slot_dto.dart' as _i2;
 import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart'
     as _i3;
 
@@ -44,7 +44,7 @@ abstract class CourseSectionInput
     required int minimumEnrollment,
     int? reservedSeats,
     String? status,
-    required List<_i2.TimetableSlotInput> timetable,
+    required List<_i2.TimetableSlotDto> timetable,
   }) = _CourseSectionInputImpl;
 
   factory CourseSectionInput.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -59,7 +59,7 @@ abstract class CourseSectionInput
       minimumEnrollment: jsonSerialization['minimumEnrollment'] as int,
       reservedSeats: jsonSerialization['reservedSeats'] as int?,
       status: jsonSerialization['status'] as String?,
-      timetable: _i3.Protocol().deserialize<List<_i2.TimetableSlotInput>>(
+      timetable: _i3.Protocol().deserialize<List<_i2.TimetableSlotDto>>(
         jsonSerialization['timetable'],
       ),
     );
@@ -85,7 +85,7 @@ abstract class CourseSectionInput
 
   String status;
 
-  List<_i2.TimetableSlotInput> timetable;
+  List<_i2.TimetableSlotDto> timetable;
 
   /// Returns a shallow copy of this [CourseSectionInput]
   /// with some or all fields replaced by the given arguments.
@@ -101,7 +101,7 @@ abstract class CourseSectionInput
     int? minimumEnrollment,
     int? reservedSeats,
     String? status,
-    List<_i2.TimetableSlotInput>? timetable,
+    List<_i2.TimetableSlotDto>? timetable,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -159,7 +159,7 @@ class _CourseSectionInputImpl extends CourseSectionInput {
     required int minimumEnrollment,
     int? reservedSeats,
     String? status,
-    required List<_i2.TimetableSlotInput> timetable,
+    required List<_i2.TimetableSlotDto> timetable,
   }) : super._(
          id: id,
          courseId: courseId,
@@ -189,7 +189,7 @@ class _CourseSectionInputImpl extends CourseSectionInput {
     int? minimumEnrollment,
     int? reservedSeats,
     String? status,
-    List<_i2.TimetableSlotInput>? timetable,
+    List<_i2.TimetableSlotDto>? timetable,
   }) {
     return CourseSectionInput(
       id: id is int? ? id : this.id,

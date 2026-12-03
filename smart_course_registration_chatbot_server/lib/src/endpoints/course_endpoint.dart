@@ -31,18 +31,7 @@ class CourseEndpoint extends Endpoint {
       offset: (page - 1) * pageSize,
     );
 
-    return courses
-        .map(
-          (c) => CourseDto(
-            id: c.id,
-            code: c.code,
-            name: c.name,
-            credits: c.credits,
-            description: c.description,
-            isActive: c.isActive,
-          ),
-        )
-        .toList();
+    return courses.map(_toDto).toList();
   }
 
   Future<CourseDto> createCourse(
@@ -63,48 +52,9 @@ class CourseEndpoint extends Endpoint {
       );
     }
 
-    // 3. Chuẩn hóa mã môn và tên môn.
-    final code = courseDto.code.trim().toUpperCase();
-    final name = courseDto.name.trim();
+    final (code: code, name: name) = _validateCourse(courseDto);
+    await _ensureUniqueCode(session, code);
 
-    // 4. Kiểm tra mã môn.
-    if (code.isEmpty || code.length > 20) {
-      throw AppException(
-        code: 'INVALID_COURSE_CODE',
-        message: 'Mã môn học phải có từ 1 đến 20 ký tự.',
-      );
-    }
-
-    // 5. Kiểm tra tên môn.
-    if (name.isEmpty || name.runes.length > 150) {
-      throw AppException(
-        code: 'INVALID_COURSE_NAME',
-        message: 'Tên môn học không hợp lệ.',
-      );
-    }
-
-    // 6. Kiểm tra số tín chỉ.
-    if (courseDto.credits < 1 || courseDto.credits > 12) {
-      throw AppException(
-        code: 'INVALID_CREDITS',
-        message: 'Số tín chỉ phải từ 1 đến 12.',
-      );
-    }
-
-    // 7. Kiểm tra mã môn đã tồn tại.
-    final existingCourse = await Course.db.findFirstRow(
-      session,
-      where: (t) => t.code.equals(code),
-    );
-
-    if (existingCourse != null) {
-      throw AppException(
-        code: 'COURSE_CODE_EXISTS',
-        message: 'Mã môn học đã tồn tại.',
-      );
-    }
-
-    // 8. Tạo đối tượng Course.
     final course = Course(
       code: code,
       name: name,
@@ -113,33 +63,64 @@ class CourseEndpoint extends Endpoint {
       isActive: courseDto.isActive,
     );
 
-    // 9. Lưu dữ liệu và xử lý trùng mã
-    // khi có các request tạo đồng thời.
-    late final Course savedCourse;
-
     try {
-      savedCourse = await Course.db.insertRow(session, course);
-    } on DatabaseQueryException catch (e) {
-      if (e.code == '23505' && e.constraintName == 'course_code_idx') {
-        throw AppException(
-          code: 'COURSE_CODE_EXISTS',
-          message: 'Mã môn học đã tồn tại.',
-        );
-      }
-
+      return _toDto(await Course.db.insertRow(session, course));
+    } on DatabaseQueryException catch (error) {
+      if (_isCourseCodeConflict(error)) throw _courseCodeExists();
       rethrow;
     }
-
-    // 10. Trả về dữ liệu thực tế đã lưu.
-    return CourseDto(
-      id: savedCourse.id,
-      code: savedCourse.code,
-      name: savedCourse.name,
-      credits: savedCourse.credits,
-      description: savedCourse.description,
-      isActive: savedCourse.isActive,
-    );
   }
+
+  static ({String code, String name}) _validateCourse(CourseDto courseDto) {
+    final code = courseDto.code.trim().toUpperCase();
+    final name = courseDto.name.trim();
+    if (code.isEmpty || code.length > 20) {
+      throw AppException(
+        code: 'INVALID_COURSE_CODE',
+        message: 'Mã môn học phải có từ 1 đến 20 ký tự.',
+      );
+    }
+
+    if (name.isEmpty || name.runes.length > 150) {
+      throw AppException(
+        code: 'INVALID_COURSE_NAME',
+        message: 'Tên môn học không hợp lệ.',
+      );
+    }
+
+    if (courseDto.credits < 1 || courseDto.credits > 12) {
+      throw AppException(
+        code: 'INVALID_CREDITS',
+        message: 'Số tín chỉ phải từ 1 đến 12.',
+      );
+    }
+
+    return (code: code, name: name);
+  }
+
+  static Future<void> _ensureUniqueCode(
+    Session session,
+    String code, {
+    int? exceptId,
+  }) async {
+    final existingCourse = await Course.db.findFirstRow(
+      session,
+      where: (t) => t.code.equals(code),
+    );
+    if (existingCourse != null && existingCourse.id != exceptId) {
+      throw _courseCodeExists();
+    }
+  }
+
+  static AppException _courseCodeExists() => AppException(
+    code: 'COURSE_CODE_EXISTS',
+    message: 'Mã môn học đã tồn tại.',
+  );
+
+  static bool _isCourseCodeConflict(DatabaseQueryException error) =>
+      error.code == '23505' &&
+      (error.constraintName == 'app_course_code_unique' ||
+          error.constraintName == 'course_code_idx');
 
   /// Cập nhật thông tin môn học.
   Future<CourseDto> updateCourse(Session session, CourseDto courseDto) async {
@@ -155,19 +136,25 @@ class CourseEndpoint extends Endpoint {
       );
     }
 
-    var course = await Course.db.findById(session, courseDto.id!);
+    final course = await Course.db.findById(session, courseDto.id!);
     if (course == null) {
       throw AppException(code: 'NOT_FOUND', message: 'Không tìm thấy môn học.');
     }
 
-    course.code = courseDto.code;
-    course.name = courseDto.name;
+    final (code: code, name: name) = _validateCourse(courseDto);
+    await _ensureUniqueCode(session, code, exceptId: course.id);
+    course.code = code;
+    course.name = name;
     course.credits = courseDto.credits;
     course.description = courseDto.description;
     course.isActive = courseDto.isActive;
 
-    await Course.db.updateRow(session, course);
-    return courseDto;
+    try {
+      return _toDto(await Course.db.updateRow(session, course));
+    } on DatabaseQueryException catch (error) {
+      if (_isCourseCodeConflict(error)) throw _courseCodeExists();
+      rethrow;
+    }
   }
 
   Future<bool> deleteCourse(
@@ -288,18 +275,7 @@ class CourseEndpoint extends Endpoint {
     );
 
     // 9. Chuyển sang DTO.
-    return courses
-        .map(
-          (c) => CourseDto(
-            id: c.id,
-            code: c.code,
-            name: c.name,
-            credits: c.credits,
-            description: c.description,
-            isActive: c.isActive,
-          ),
-        )
-        .toList();
+    return courses.map(_toDto).toList();
   }
 
   Future<CourseDto> getCourseById(
@@ -335,13 +311,15 @@ class CourseEndpoint extends Endpoint {
       );
     }
 
-    return CourseDto(
-      id: course.id,
-      code: course.code,
-      name: course.name,
-      credits: course.credits,
-      description: course.description,
-      isActive: course.isActive,
-    );
+    return _toDto(course);
   }
+
+  static CourseDto _toDto(Course course) => CourseDto(
+    id: course.id,
+    code: course.code,
+    name: course.name,
+    credits: course.credits,
+    description: course.description,
+    isActive: course.isActive,
+  );
 }

@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../../generated/protocol.dart';
+import 'curriculum_rules.dart';
 
 /// Kho truy van CTDT dung chung cho Student, Admin va (sau nay) chatbot.
 ///
@@ -127,12 +128,7 @@ class CurriculumReadSnapshot {
 
       details.add(
         CurriculumItemDetailDto(
-          course: CourseItemDto(
-            code: course.code,
-            name: course.name,
-            credits: item.credits ?? course.credits,
-            description: course.description,
-          ),
+          course: courseItemDto(item, course),
           semester: item.semester,
           isRequired: item.isRequired,
           groupCode: group?.groupCode,

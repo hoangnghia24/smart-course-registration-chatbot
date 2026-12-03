@@ -10,7 +10,6 @@ import 'src/web/routes/app_config_route.dart';
 import 'src/web/routes/root.dart';
 import 'src/web/app_health_route.dart';
 import 'src/services/auth/email_verification_service.dart';
-import 'src/services/auth/dev_seed_accounts.dart';
 import 'src/services/seed/dev_seed_sample_data.dart';
 
 /// The starting point of the Serverpod server.
@@ -98,10 +97,6 @@ void run(List<String> args) async {
     final session = await pod.createSession();
     try {
       await DevSeedSampleData.run(session);
-      // Account provisioning remains opt-in and skips unconfigured roles.
-      await DevSeedAccounts.run(session);
-      // Terms and sections need the lecturer profile created above.
-      await DevSeedSampleData.runOperationalData(session);
     } finally {
       await session.close();
     }

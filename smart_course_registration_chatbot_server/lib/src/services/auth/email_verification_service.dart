@@ -42,7 +42,9 @@ Future<void> sendRegistrationCode(
       .timeout(const Duration(seconds: 10));
 
   if (response.statusCode < 200 || response.statusCode >= 300) {
-    throw StateError('Dịch vụ gửi email của nhà trường không gửi được mã xác minh.');
+    throw StateError(
+      'Dịch vụ gửi email của nhà trường không gửi được mã xác minh.',
+    );
   }
 }
 

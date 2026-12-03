@@ -1256,7 +1256,7 @@ CourseSectionInput _sectionInput(
   minimumEnrollment: 1,
   reservedSeats: reserved,
   timetable: [
-    TimetableSlotInput(
+    TimetableSlotDto(
       dayOfWeek: day,
       startPeriod: start,
       endPeriod: start + 2,

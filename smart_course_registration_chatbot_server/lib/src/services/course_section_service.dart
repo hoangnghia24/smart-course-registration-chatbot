@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'teaching_schedule_rules.dart';
 
 class CourseSectionService {
   static const validStatuses = {
@@ -66,7 +67,7 @@ class CourseSectionService {
           message: 'Giảng viên không tồn tại hoặc không hoạt động.',
         );
       }
-      _phaseRange(term, input.teachingPhase);
+      requireTeachingPhaseRange(term, input.teachingPhase);
       final duplicate = await CourseSection.db.findFirstRow(
         session,
         where: (t) =>
@@ -346,7 +347,10 @@ class CourseSectionService {
     }
     for (var i = 0; i < input.timetable.length; i++) {
       for (var j = i + 1; j < input.timetable.length; j++) {
-        if (_slotOverlap(input.timetable[i], input.timetable[j])) {
+        if (weeklySlotsOverlap(
+          timetableSlotDto(input.timetable[i]),
+          timetableSlotDto(input.timetable[j]),
+        )) {
           throw AppException(
             code: 'SECTION_TIMETABLE_CONFLICT',
             message: 'Các buổi học trong cùng lớp bị trùng.',
@@ -362,7 +366,7 @@ class CourseSectionService {
     required int teachingPhase,
     required int lecturerId,
     required int? sectionId,
-    required List<TimetableSlotInput> slots,
+    required List<TimetableSlotDto> slots,
     required Transaction transaction,
   }) async {
     if (slots.isEmpty) return;
@@ -381,9 +385,9 @@ class CourseSectionService {
         transaction: transaction,
       );
       if (otherTerm == null ||
-          !_rangesOverlap(
-            _phaseRange(term, teachingPhase),
-            _phaseRange(otherTerm, other.teachingPhase),
+          !teachingPhasesOverlap(
+            requireTeachingPhaseRange(term, teachingPhase),
+            requireTeachingPhaseRange(otherTerm, other.teachingPhase),
           )) {
         continue;
       }
@@ -394,9 +398,10 @@ class CourseSectionService {
       );
       for (final slot in slots) {
         for (final otherSlot in otherSlots) {
-          if (slot.dayOfWeek == otherSlot.dayOfWeek &&
-              slot.startPeriod <= otherSlot.endPeriod &&
-              otherSlot.startPeriod <= slot.endPeriod) {
+          if (weeklySlotsOverlap(
+            timetableSlotDto(slot),
+            timetableSlot(otherSlot),
+          )) {
             throw AppException(
               code: 'LECTURER_TIMETABLE_CONFLICT',
               message: 'Giảng viên bị trùng lịch với lớp ${other.sectionCode}.',
@@ -406,29 +411,4 @@ class CourseSectionService {
       }
     }
   }
-
-  static ({DateTime start, DateTime end}) _phaseRange(
-    AcademicTerm term,
-    int phase,
-  ) {
-    final start = phase == 1 ? term.phase1StartAt : term.phase2StartAt;
-    final end = phase == 1 ? term.phase1EndAt : term.phase2EndAt;
-    if (start == null || end == null) {
-      throw AppException(
-        code: 'TERM_PHASE_NOT_CONFIGURED',
-        message: 'Học kỳ chưa cấu hình đầy đủ hai đợt giảng dạy.',
-      );
-    }
-    return (start: start, end: end);
-  }
-
-  static bool _rangesOverlap(
-    ({DateTime start, DateTime end}) a,
-    ({DateTime start, DateTime end}) b,
-  ) => !a.end.isBefore(b.start) && !b.end.isBefore(a.start);
-
-  static bool _slotOverlap(TimetableSlotInput a, TimetableSlotInput b) =>
-      a.dayOfWeek == b.dayOfWeek &&
-      a.startPeriod <= b.endPeriod &&
-      b.startPeriod <= a.endPeriod;
 }

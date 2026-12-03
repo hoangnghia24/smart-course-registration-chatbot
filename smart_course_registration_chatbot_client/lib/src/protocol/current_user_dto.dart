@@ -18,6 +18,7 @@ import 'account_status.dart' as _i3;
 abstract class CurrentUserDto implements _i1.SerializableModel {
   CurrentUserDto._({
     required this.accountId,
+    this.name,
     required this.role,
     required this.status,
     this.studentCode,
@@ -26,6 +27,7 @@ abstract class CurrentUserDto implements _i1.SerializableModel {
 
   factory CurrentUserDto({
     required int accountId,
+    String? name,
     required _i2.AccountRole role,
     required _i3.AccountStatus status,
     String? studentCode,
@@ -35,6 +37,7 @@ abstract class CurrentUserDto implements _i1.SerializableModel {
   factory CurrentUserDto.fromJson(Map<String, dynamic> jsonSerialization) {
     return CurrentUserDto(
       accountId: jsonSerialization['accountId'] as int,
+      name: jsonSerialization['name'] as String?,
       role: _i2.AccountRole.fromJson((jsonSerialization['role'] as String)),
       status: _i3.AccountStatus.fromJson(
         (jsonSerialization['status'] as String),
@@ -45,6 +48,8 @@ abstract class CurrentUserDto implements _i1.SerializableModel {
   }
 
   int accountId;
+
+  String? name;
 
   _i2.AccountRole role;
 
@@ -59,6 +64,7 @@ abstract class CurrentUserDto implements _i1.SerializableModel {
   @_i1.useResult
   CurrentUserDto copyWith({
     int? accountId,
+    String? name,
     _i2.AccountRole? role,
     _i3.AccountStatus? status,
     String? studentCode,
@@ -69,6 +75,7 @@ abstract class CurrentUserDto implements _i1.SerializableModel {
     return {
       '__className__': 'CurrentUserDto',
       'accountId': accountId,
+      if (name != null) 'name': name,
       'role': role.toJson(),
       'status': status.toJson(),
       if (studentCode != null) 'studentCode': studentCode,
@@ -87,12 +94,14 @@ class _Undefined {}
 class _CurrentUserDtoImpl extends CurrentUserDto {
   _CurrentUserDtoImpl({
     required int accountId,
+    String? name,
     required _i2.AccountRole role,
     required _i3.AccountStatus status,
     String? studentCode,
     String? lecturerCode,
   }) : super._(
          accountId: accountId,
+         name: name,
          role: role,
          status: status,
          studentCode: studentCode,
@@ -105,6 +114,7 @@ class _CurrentUserDtoImpl extends CurrentUserDto {
   @override
   CurrentUserDto copyWith({
     int? accountId,
+    Object? name = _Undefined,
     _i2.AccountRole? role,
     _i3.AccountStatus? status,
     Object? studentCode = _Undefined,
@@ -112,6 +122,7 @@ class _CurrentUserDtoImpl extends CurrentUserDto {
   }) {
     return CurrentUserDto(
       accountId: accountId ?? this.accountId,
+      name: name is String? ? name : this.name,
       role: role ?? this.role,
       status: status ?? this.status,
       studentCode: studentCode is String? ? studentCode : this.studentCode,

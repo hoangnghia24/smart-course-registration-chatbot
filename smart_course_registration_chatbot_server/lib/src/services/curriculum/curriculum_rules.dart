@@ -1,5 +1,13 @@
 import '../../generated/protocol.dart';
 
+CourseItemDto courseItemDto(CurriculumItem item, Course course) =>
+    CourseItemDto(
+      code: course.code,
+      name: course.name,
+      credits: item.credits ?? course.credits,
+      description: course.description,
+    );
+
 /// F07 - Quy tac nghiep vu thuan (khong truy cap DB) cho quan ly CTDT.
 ///
 /// Tach rieng de kiem thu don vi khong can PostgreSQL.
