@@ -30,6 +30,8 @@ import '../features/course_lookup/data/course_lookup_repository.dart';
 import '../features/curriculum_lookup/curriculum_lookup_repository_scope.dart';
 import '../features/curriculum_lookup/data/curriculum_lookup_repository.dart';
 import '../features/lecturer/lecturer_dashboard.dart';
+import '../features/lecturer_timetable/data/lecturer_timetable_repository.dart';
+import '../features/lecturer_timetable/lecturer_timetable_repository_scope.dart';
 import '../features/recommendation/data/recommendation_repository.dart';
 import '../features/recommendation/recommendation_repository_scope.dart';
 import '../features/student/student_dashboard.dart';
@@ -83,6 +85,9 @@ class _SmartCourseAppState extends State<SmartCourseApp>
   StudentTimetableRepository? _rawTimetableRepo;
   StudentTimetableRepository? _wrappedTimetableRepo;
   int? _wrappedTimetableEpoch;
+  LecturerTimetableRepository? _rawLecturerTimetableRepo;
+  LecturerTimetableRepository? _wrappedLecturerTimetableRepo;
+  int? _wrappedLecturerTimetableEpoch;
 
   @override
   void initState() {
@@ -172,6 +177,28 @@ class _SmartCourseAppState extends State<SmartCourseApp>
     }
 
     var current = child;
+
+    final outerLecturerTimetable = LecturerTimetableRepositoryScope.maybeOf(
+      context,
+    );
+    if (outerLecturerTimetable != null) {
+      if (!identical(_rawLecturerTimetableRepo, outerLecturerTimetable) ||
+          _wrappedLecturerTimetableEpoch != _authSessionEpoch) {
+        _rawLecturerTimetableRepo = outerLecturerTimetable;
+        final sessionEpoch = _authSessionEpoch;
+        _wrappedLecturerTimetableEpoch = sessionEpoch;
+        _wrappedLecturerTimetableRepo =
+            _AuthObservingLecturerTimetableRepository(
+              outerLecturerTimetable,
+              auth,
+              () => _authSessionEpoch == sessionEpoch,
+            );
+      }
+      current = LecturerTimetableRepositoryScope(
+        repository: _wrappedLecturerTimetableRepo!,
+        child: current,
+      );
+    }
 
     final outerTimetable = StudentTimetableRepositoryScope.maybeOf(context);
     if (outerTimetable != null) {
@@ -577,6 +604,61 @@ class _AuthObservingStudentTimetableRepository
   @override
   Future<List<StudentEnrollmentDto>> getMyTimetable(int termId) =>
       _run(() => _delegate.getMyTimetable(termId));
+}
+
+class _AuthObservingLecturerTimetableRepository
+    implements LecturerTimetableRepository {
+  const _AuthObservingLecturerTimetableRepository(
+    this._delegate,
+    this._auth,
+    this._isCurrentSession,
+  );
+  final LecturerTimetableRepository _delegate;
+  final F01AuthController _auth;
+  final bool Function() _isCurrentSession;
+
+  Future<T> _run<T>(Future<T> Function() action) async {
+    if (!_isCurrentSession()) {
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã thay đổi.',
+      );
+    }
+    final user = _auth.user;
+    if (user == null) {
+      await _auth.handleSessionError(const F01NotSignedInException());
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã hết hạn.',
+      );
+    }
+    if (user.role != F01Role.lecturer) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Bạn không có quyền xem lịch giảng dạy.',
+      );
+    }
+    try {
+      final result = await action();
+      if (!_isCurrentSession() || _auth.user?.accountId != user.accountId) {
+        throw AppException(
+          code: 'AUTH_REQUIRED',
+          message: 'Phiên đăng nhập đã thay đổi.',
+        );
+      }
+      return result;
+    } catch (error) {
+      if (_isCurrentSession()) await _auth.handleSessionError(error);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<AcademicTerm>> getTerms() => _run(_delegate.getTerms);
+
+  @override
+  Future<List<CourseSectionDto>> getMyTeachingSections() =>
+      _run(_delegate.getMyTeachingSections);
 }
 
 class _AuthObservingStudentRegistrationRepository
