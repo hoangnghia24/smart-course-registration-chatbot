@@ -151,6 +151,8 @@ class FakeRegistrationRepository implements StudentRegistrationRepository {
 
   Future<RegistrationContextDto> Function() contextLoader;
   Future<List<StudentEnrollmentDto>> Function(int) resultLoader;
+  Future<RegistrationEligibilityDto> Function(int)? eligibilityLoader;
+  Future<StudentEnrollmentDto> Function(int)? registerLoader;
   int contextCalls = 0;
   final requestedTerms = <int>[];
 
@@ -159,6 +161,20 @@ class FakeRegistrationRepository implements StudentRegistrationRepository {
     contextCalls++;
     return contextLoader();
   }
+
+  @override
+  Future<RegistrationEligibilityDto> checkRegistrationEligibility(
+    int sectionId, {
+    String? enrollmentType,
+  }) => eligibilityLoader?.call(sectionId) ??
+      Future<RegistrationEligibilityDto>.error(UnimplementedError());
+
+  @override
+  Future<StudentEnrollmentDto> registerSection(
+    int sectionId, {
+    String? enrollmentType,
+  }) => registerLoader?.call(sectionId) ??
+      Future<StudentEnrollmentDto>.error(UnimplementedError());
 
   @override
   Future<List<StudentEnrollmentDto>> getMyRegistrations(int termId) {
@@ -272,11 +288,50 @@ class RecordingStudentEndpoint extends EndpointStudent {
   int? lastTermId;
   (int, int)? lastSwitchArgs;
   int? lastCancelId;
+  int? lastEligibilitySectionId;
+  String? lastEligibilityType;
+  int? lastRegisteredSectionId;
+  String? lastRegisteredType;
 
   @override
   Future<RegistrationContextDto> getRegistrationContext() async {
     contextCalls++;
     return openContext(1);
+  }
+
+  @override
+  Future<RegistrationEligibilityDto> checkRegistrationEligibility(
+    int sectionId, {
+    String? enrollmentType,
+  }) async {
+    lastEligibilitySectionId = sectionId;
+    lastEligibilityType = enrollmentType;
+    return RegistrationEligibilityDto(
+      eligible: true,
+      registeredCredits: 3,
+      requestedCredits: 3,
+      projectedCredits: 6,
+      maxAllowedCredits: 28,
+      checks: [
+        RegistrationConditionDto(
+          code: 'REGISTRATION_PERIOD',
+          title: 'Thời hạn đăng ký',
+          status: 'PASSED',
+          isBlocking: true,
+          message: 'Đủ điều kiện.',
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<StudentEnrollmentDto> registerSection(
+    int sectionId, {
+    String? enrollmentType,
+  }) async {
+    lastRegisteredSectionId = sectionId;
+    lastRegisteredType = enrollmentType;
+    return enrollment(sectionId, 1);
   }
 
   @override
@@ -495,12 +550,26 @@ void main() {
       expect(records.single.section.courseCode, 'MH1');
       final available = await repository.getAvailableSections(1);
       expect(available.single.id, 10);
+      final eligibility = await repository.checkRegistrationEligibility(
+        777,
+        enrollmentType: 'REGULAR',
+      );
+      expect(eligibility.eligible, isTrue);
+      final registered = await repository.registerSection(
+        777,
+        enrollmentType: 'REGULAR',
+      );
+      expect(registered.enrollmentId, 777);
       final switched = await repository.switchSection(555, 888);
       expect(switched.enrollmentId, 99);
       final cancelled = await repository.cancelRegistration(555);
       expect(cancelled.status, 'CANCELLED');
       expect(client.registrations.contextCalls, 1);
       expect(client.registrations.lastTermId, 1);
+      expect(client.registrations.lastEligibilitySectionId, 777);
+      expect(client.registrations.lastEligibilityType, 'REGULAR');
+      expect(client.registrations.lastRegisteredSectionId, 777);
+      expect(client.registrations.lastRegisteredType, 'REGULAR');
       expect(client.sections.lastTermId, 1);
       expect(client.registrations.lastSwitchArgs, (555, 888));
       expect(client.registrations.lastCancelId, 555);
@@ -511,6 +580,69 @@ void main() {
       expect(() => repository.cancelRegistration(0), throwsArgumentError);
     },
   );
+
+  test('eligibility is authoritative and register is sent once', () async {
+    final repo = FakeRegistrationRepository(
+      contextLoader: () async => openContext(1),
+      resultLoader: (_) async => const [],
+    );
+    var eligibilityCalls = 0;
+    var registerCalls = 0;
+    repo.eligibilityLoader = (_) async {
+      eligibilityCalls++;
+      return RegistrationEligibilityDto(
+        eligible: true,
+        registeredCredits: 0,
+        requestedCredits: 3,
+        projectedCredits: 3,
+        maxAllowedCredits: 28,
+        checks: [
+          RegistrationConditionDto(
+            code: 'REGISTRATION_PERIOD',
+            title: 'Thời hạn đăng ký',
+            status: 'PASSED',
+            isBlocking: true,
+            message: 'Đủ điều kiện.',
+          ),
+        ],
+      );
+    };
+    repo.registerLoader = (sectionId) async {
+      registerCalls++;
+      return enrollment(sectionId, 1);
+    };
+    final controller = RegistrationController(repo);
+    addTearDown(controller.dispose);
+
+    final eligibility = await controller.checkRegistrationEligibility(10);
+    expect(eligibility.eligible, isTrue);
+    final outcome = await controller.registerSection(10);
+    expect(outcome.kind, RegistrationResultKind.succeeded);
+    expect(eligibilityCalls, 1);
+    expect(registerCalls, 1);
+  });
+
+  test('duplicate register taps are ignored while request is pending', () async {
+    final repo = FakeRegistrationRepository(
+      contextLoader: () async => openContext(1),
+      resultLoader: (_) async => const [],
+    );
+    final completer = Completer<StudentEnrollmentDto>();
+    var registerCalls = 0;
+    repo.registerLoader = (_) {
+      registerCalls++;
+      return completer.future;
+    };
+    final controller = RegistrationController(repo);
+    addTearDown(controller.dispose);
+
+    final first = controller.registerSection(10);
+    final second = await controller.registerSection(10);
+    expect(second.kind, RegistrationResultKind.ignored);
+    expect(registerCalls, 1);
+    completer.complete(enrollment(10, 1));
+    expect((await first).kind, RegistrationResultKind.succeeded);
+  });
 
   test(
     'groups by official flag and selected term, preserving backend order',

@@ -740,6 +740,30 @@ class _AuthObservingStudentRegistrationRepository
       _run(_delegate.getRegistrationContext);
 
   @override
+  Future<RegistrationEligibilityDto> checkRegistrationEligibility(
+    int sectionId, {
+    String? enrollmentType,
+  }) =>
+      _run(
+        () => _delegate.checkRegistrationEligibility(
+          sectionId,
+          enrollmentType: enrollmentType,
+        ),
+      );
+
+  @override
+  Future<StudentEnrollmentDto> registerSection(
+    int sectionId, {
+    String? enrollmentType,
+  }) =>
+      _run(
+        () => _delegate.registerSection(
+          sectionId,
+          enrollmentType: enrollmentType,
+        ),
+      );
+
+  @override
   Future<List<StudentEnrollmentDto>> getMyRegistrations(int termId) =>
       _run(() => _delegate.getMyRegistrations(termId));
 

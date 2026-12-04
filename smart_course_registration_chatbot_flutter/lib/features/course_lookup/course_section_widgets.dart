@@ -5,6 +5,7 @@ import 'package:smart_course_registration_chatbot_client/smart_course_registrati
 
 import '../../core/theme/app_theme.dart';
 import '../auth/f01_auth_controller.dart';
+import '../student_registration/presentation/registration_controller.dart';
 import 'course_registration_period.dart';
 
 String sectionErrorMessage(Object error, {bool detail = false}) {
@@ -34,6 +35,7 @@ String sectionErrorMessage(Object error, {bool detail = false}) {
       case 'SECTION_NOT_FOUND':
         return 'Lớp học phần không còn tồn tại. Hãy tải lại danh sách.';
     }
+    if (detail) return registrationErrorMessage(error);
   }
   return 'Không thể kết nối Backend. Vui lòng thử lại.';
 }
@@ -257,6 +259,7 @@ class CourseSectionDetailSheet extends StatefulWidget {
     this.isWindowActive,
     this.windowListenable,
     this.onWindowInvalidated,
+    this.registrationController,
   });
   final int sectionId;
   final AcademicTerm term;
@@ -265,6 +268,7 @@ class CourseSectionDetailSheet extends StatefulWidget {
   final bool Function()? isWindowActive;
   final Listenable? windowListenable;
   final VoidCallback? onWindowInvalidated;
+  final RegistrationController? registrationController;
 
   @override
   State<CourseSectionDetailSheet> createState() =>
@@ -273,7 +277,10 @@ class CourseSectionDetailSheet extends StatefulWidget {
 
 class _CourseSectionDetailSheetState extends State<CourseSectionDetailSheet> {
   late Future<CourseSectionDto> _future;
+  Future<RegistrationEligibilityDto>? _eligibilityFuture;
   bool _notifiedInvalidation = false;
+  bool _registering = false;
+  RegistrationOutcome? _registrationOutcome;
 
   bool get _windowActive => widget.isWindowActive?.call() ?? true;
 
@@ -282,6 +289,8 @@ class _CourseSectionDetailSheetState extends State<CourseSectionDetailSheet> {
     super.initState();
     widget.windowListenable?.addListener(_onWindowStateChanged);
     _future = widget.load(widget.sectionId);
+    _eligibilityFuture = widget.registrationController
+        ?.checkRegistrationEligibility(widget.sectionId);
   }
 
   @override
@@ -310,8 +319,62 @@ class _CourseSectionDetailSheetState extends State<CourseSectionDetailSheet> {
       return;
     }
     _notifiedInvalidation = false;
-    setState(() => _future = widget.load(widget.sectionId));
+    setState(() {
+      _future = widget.load(widget.sectionId);
+      _eligibilityFuture = widget.registrationController
+          ?.checkRegistrationEligibility(widget.sectionId);
+      _registrationOutcome = null;
+    });
     widget.onRefreshList();
+  }
+
+  Future<void> _confirmRegistration() async {
+    final controller = widget.registrationController;
+    if (controller == null || _registering || !_windowActive) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Xác nhận đăng ký học phần'),
+        content: const Text(
+          'Bạn có chắc muốn đăng ký lớp học phần này không? Backend sẽ kiểm tra lại toàn bộ điều kiện trước khi ghi nhận.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Xác nhận'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _registering = true;
+      _registrationOutcome = null;
+    });
+    final outcome = await controller.registerSection(widget.sectionId);
+    if (!mounted) return;
+    setState(() {
+      _registering = false;
+      _registrationOutcome = outcome;
+    });
+    if (outcome.kind == RegistrationResultKind.succeeded) {
+      // Re-read both the section and authoritative eligibility so the sheet
+      // reflects updated seats and credits without another register request.
+      setState(() {
+        _future = widget.load(widget.sectionId);
+        _eligibilityFuture = controller.checkRegistrationEligibility(
+          widget.sectionId,
+        );
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(outcome.message ?? 'Đăng ký thành công.')),
+      );
+      widget.onRefreshList();
+    }
   }
 
   void _notifyInvalidationOnce() {
@@ -446,6 +509,10 @@ class _CourseSectionDetailSheetState extends State<CourseSectionDetailSheet> {
                         else
                           for (final slot in section.timetable)
                             Text(sectionSchedule(slot)),
+                        if (_eligibilityFuture != null) ...[
+                          const SizedBox(height: 16),
+                          _buildEligibility(),
+                        ],
                       ],
                     ),
                   ),
@@ -455,9 +522,153 @@ class _CourseSectionDetailSheetState extends State<CourseSectionDetailSheet> {
     ),
   );
 
+  Widget _buildEligibility() {
+    return FutureBuilder<RegistrationEligibilityDto>(
+      key: const ValueKey('section-eligibility'),
+      future: _eligibilityFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const _SectionLoading(
+            key: ValueKey('section-eligibility-loading'),
+            label: 'Đang kiểm tra điều kiện đăng ký...',
+          );
+        }
+        if (snapshot.hasError || !snapshot.hasData) {
+          return _SectionStatus(
+            key: const ValueKey('section-eligibility-error'),
+            message: sectionErrorMessage(
+              snapshot.error ?? StateError('Không có dữ liệu điều kiện.'),
+              detail: true,
+            ),
+            onRetry: _retry,
+          );
+        }
+        final result = snapshot.data!;
+        if (result.checks.isEmpty) {
+          return const _SectionStatus(
+            key: ValueKey('section-eligibility-empty'),
+            message: 'Backend chưa trả về điều kiện đăng ký cho lớp này.',
+            onRetry: null,
+          );
+        }
+        return Column(
+          key: const ValueKey('section-eligibility-content'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Điều kiện đăng ký',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _EligibilityMetric(
+                  label: 'Đã đăng ký',
+                  value: '${result.registeredCredits} TC',
+                ),
+                _EligibilityMetric(
+                  label: 'Môn chọn',
+                  value: '${result.requestedCredits} TC',
+                ),
+                _EligibilityMetric(
+                  label: 'Dự kiến',
+                  value: '${result.projectedCredits} TC',
+                ),
+                _EligibilityMetric(
+                  label: 'Tối đa',
+                  value: '${result.maxAllowedCredits} TC',
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            for (final check in result.checks) _conditionRow(check),
+            const SizedBox(height: 10),
+            if (_registrationOutcome?.kind == RegistrationResultKind.succeeded)
+              const _SectionStatus(
+                key: ValueKey('section-registration-success'),
+                message:
+                    'Đăng ký học phần thành công. Danh sách và sĩ số đã được làm mới.',
+                onRetry: null,
+              )
+            else if (_registrationOutcome != null)
+              _SectionStatus(
+                key: const ValueKey('section-registration-result'),
+                message:
+                    _registrationOutcome!.message ??
+                    'Không thể hoàn tất đăng ký.',
+                onRetry: _retry,
+              )
+            else
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const ValueKey('section-register-submit'),
+                  onPressed: result.eligible && !_registering
+                      ? _confirmRegistration
+                      : null,
+                  icon: _registering
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.how_to_reg_outlined),
+                  label: Text(_registering ? 'Đang đăng ký...' : 'Đăng ký'),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _conditionRow(RegistrationConditionDto check) {
+    final passed = check.status == 'PASSED' || check.status == 'NOT_APPLICABLE';
+    final color = passed ? const Color(0xFF138F66) : const Color(0xFFB42318);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            passed ? Icons.check_circle_outline : Icons.error_outline,
+            size: 18,
+            color: color,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${check.title}: ${check.message}',
+              style: TextStyle(color: color, fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _detailLine(String label, String value) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: Text('$label: $value'),
+  );
+}
+
+class _EligibilityMetric extends StatelessWidget {
+  const _EligibilityMetric({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF1F6FF),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Text('$label: $value', style: const TextStyle(fontSize: 12)),
   );
 }
 

@@ -3,6 +3,16 @@ import 'package:smart_course_registration_chatbot_client/smart_course_registrati
 abstract interface class StudentRegistrationRepository {
   Future<RegistrationContextDto> getRegistrationContext();
 
+  Future<RegistrationEligibilityDto> checkRegistrationEligibility(
+    int sectionId, {
+    String? enrollmentType,
+  });
+
+  Future<StudentEnrollmentDto> registerSection(
+    int sectionId, {
+    String? enrollmentType,
+  });
+
   Future<List<StudentEnrollmentDto>> getMyRegistrations(int termId);
 
   Future<List<CourseSectionDto>> getAvailableSections(int termId);

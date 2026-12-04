@@ -8,6 +8,9 @@ import '../../core/widgets/shared_app_header.dart';
 import '../../core/widgets/dashboard_widgets.dart';
 import '../curriculum_lookup/curriculum_lookup_repository_scope.dart';
 import '../curriculum_lookup/data/curriculum_lookup_repository.dart';
+import '../student_registration/data/student_registration_repository.dart';
+import '../student_registration/presentation/registration_controller.dart';
+import '../student_registration/student_registration_repository_scope.dart';
 import 'data/course_lookup_repository.dart';
 import 'course_registration_period.dart';
 import 'course_section_catalog.dart';
@@ -50,6 +53,8 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
   late final TextEditingController _searchController;
   late CourseLookupRepository _repository;
   CurriculumLookupRepository? _curriculumRepository;
+  StudentRegistrationRepository? _registrationRepository;
+  RegistrationController? _registrationController;
   CurriculumDetails? _curriculum;
   bool _curriculumLoading = false;
   Object? _curriculumError;
@@ -127,7 +132,24 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
     } else {
       _curriculumRepository = next;
     }
+    _syncRegistrationController();
     _dependenciesReady = true;
+  }
+
+  void _syncRegistrationController() {
+    final next = widget.isLiveData
+        ? StudentRegistrationRepositoryScope.maybeOf(context)
+        : null;
+    if (identical(next, _registrationRepository)) return;
+    _registrationController?.dispose();
+    _registrationRepository = next;
+    _registrationController = next == null
+        ? null
+        : RegistrationController(
+            next,
+            requestTimeout: widget.requestTimeout,
+            elapsed: _elapsed,
+          );
   }
 
   void _invalidateStudentData() {
@@ -173,6 +195,7 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
       _curriculumRepository =
           widget.curriculumRepository ??
           CurriculumLookupRepositoryScope.maybeOf(context);
+      _syncRegistrationController();
       _studentSectionsMode =
           widget.isLiveData && _repository is CourseSectionLookupRepository;
       _zeroRemainingGuardKey = null;
@@ -200,6 +223,9 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
     _termRequestId++;
     _sectionRequestId++;
     _curriculumRequestId++;
+    _registrationController?.dispose();
+    _registrationController = null;
+    _registrationRepository = null;
     _searchController.dispose();
     super.dispose();
   }
@@ -1157,6 +1183,7 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
             _loadRegistrationContext(triggeredByBoundary: true);
           }
         },
+        registrationController: _registrationController,
       ),
     );
   }

@@ -45,6 +45,18 @@ class _CancelRepository implements StudentRegistrationRepository {
   }
 
   @override
+  Future<RegistrationEligibilityDto> checkRegistrationEligibility(
+    int sectionId, {
+    String? enrollmentType,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<StudentEnrollmentDto> registerSection(
+    int sectionId, {
+    String? enrollmentType,
+  }) => throw UnimplementedError();
+
+  @override
   Future<List<StudentEnrollmentDto>> getMyRegistrations(int termId) async {
     readCalls++;
     return List.of(records);
