@@ -1,20 +1,13 @@
-import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
-
 import '../../academic_progress/data/academic_progress_repository.dart';
-import '../../academic_progress/data/serverpod_academic_progress_repository.dart';
+import '../../academic_progress/academic_credit_presentation.dart';
+import '../../academic_progress/data/academic_progress_session_repository.dart';
 import '../../curriculum_lookup/data/curriculum_lookup_repository.dart';
-import '../../curriculum_lookup/data/serverpod_curriculum_lookup_repository.dart';
 import 'recommendation_repository.dart';
 
 /// Adapter TẠM THỜI: chỉ phối hợp hai API hiện hữu F04 và F23.
 /// Không gọi endpoint F24/F27 (chưa tồn tại), không tính tiên quyết, không xếp hạng.
-class ServerpodRecommendationRepository implements RecommendationRepository {
-  ServerpodRecommendationRepository(Client client)
-    : this.fromRepositories(
-        curriculum: ServerpodCurriculumLookupRepository(client),
-        progress: ServerpodAcademicProgressRepository(client),
-      );
-
+class ServerpodRecommendationRepository
+    implements RecommendationRepository, RefreshableRecommendationRepository {
   const ServerpodRecommendationRepository.fromRepositories({
     required this.curriculum,
     required this.progress,
@@ -22,6 +15,20 @@ class ServerpodRecommendationRepository implements RecommendationRepository {
 
   final CurriculumLookupRepository curriculum;
   final AcademicProgressRepository progress;
+
+  @override
+  Future<RecommendationOverview?> refreshOverview() async {
+    final source = progress;
+    if (source is AcademicProgressSessionRepository) {
+      try {
+        await source.refresh();
+      } catch (error) {
+        if (_isAuthorizationError(error)) rethrow;
+        // getOverview keeps the existing partial F04 result on network errors.
+      }
+    }
+    return getOverview();
+  }
 
   @override
   Future<RecommendationOverview?> getOverview() async {
@@ -129,8 +136,8 @@ class ServerpodRecommendationRepository implements RecommendationRepository {
       hasCurriculum: curriculumDetails != null,
       hasProgress: progressDetails != null,
       curriculumName: curriculumDetails?.name,
-      earnedCredits: progressDetails?.earnedCredits,
-      totalCredits: progressDetails?.totalCredits,
+      earnedCredits: progressDetails?.confirmedEarnedCredits,
+      totalCredits: progressDetails?.confirmedTotalCredits,
       failedCourseCount: progressDetails?.courses
           .where((c) => c.status == 'FAILED')
           .length,

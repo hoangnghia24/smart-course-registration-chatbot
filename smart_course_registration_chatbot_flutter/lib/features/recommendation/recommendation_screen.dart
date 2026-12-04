@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../academic_progress/academic_credit_presentation.dart';
+
 import '../../core/widgets/shared_app_header.dart';
 import 'data/recommendation_repository.dart';
 import 'recommendation_card.dart';
@@ -55,7 +57,7 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
     if (!identical(widget.repository, oldWidget.repository)) _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool refresh = false}) async {
     final current = ++_requestId;
     setState(() {
       _loading = true;
@@ -64,7 +66,12 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
       _selectedStepIndex = null;
     });
     try {
-      final result = await widget.repository.getOverview();
+      final repository = widget.repository;
+      final result =
+          await (refresh && repository is RefreshableRecommendationRepository
+              ? (repository as RefreshableRecommendationRepository)
+                    .refreshOverview()
+              : repository.getOverview());
       if (!mounted || current != _requestId) return;
       setState(() {
         _loading = false;
@@ -171,7 +178,7 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
     final recommendations = _nextCourses(overview);
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => _load(refresh: true),
       child: ListView(
         key: const ValueKey('f24-scroll'),
         physics: const AlwaysScrollableScrollPhysics(),
@@ -327,8 +334,8 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
   Widget _personalPlan(RecommendationOverview overview) {
     final creditText =
         overview.earnedCredits == null || overview.totalCredits == null
-        ? 'Chưa đủ số liệu tín chỉ'
-        : '${overview.earnedCredits}/${overview.totalCredits} tín chỉ';
+        ? 'Chưa có dữ liệu tín chỉ được xác nhận'
+        : '${formatCredits(overview.earnedCredits!)}/${formatCredits(overview.totalCredits!)} tín chỉ';
     final failed = overview.failedCourseCount;
     return Container(
       key: const ValueKey('f24-plan'),
@@ -726,7 +733,7 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
           if (retry) ...[
             const SizedBox(height: 16),
             OutlinedButton.icon(
-              onPressed: _load,
+              onPressed: () => _load(refresh: true),
               icon: const Icon(Icons.refresh_rounded),
               label: const Text('Thử lại'),
             ),

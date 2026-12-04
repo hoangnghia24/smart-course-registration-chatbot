@@ -1,6 +1,8 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'curriculum/curriculum_rules.dart';
+import 'enrollment_rules.dart';
 
 class AcademicProgressService {
   static Future<AcademicProgressDto?> getProgress(
@@ -123,14 +125,10 @@ class AcademicProgressService {
       var isInProgress = false;
       var waitingForGrade = false;
       for (final enrollment in history) {
-        final isOfficial =
-            enrollment.gradeStatus == 'PUBLISHED' &&
-            enrollment.publishedAt != null &&
-            (enrollment.resultStatus == 'PASSED' ||
-                enrollment.resultStatus == 'FAILED');
+        final isOfficial = isOfficialResult(enrollment);
         if (isOfficial) {
           official.add(enrollment);
-          if (enrollment.resultStatus == 'PASSED') hasPassed = true;
+          if (isOfficiallyPassed(enrollment)) hasPassed = true;
           if (enrollment.resultStatus == 'FAILED') hasFailed = true;
         }
         if (enrollment.status == 'ENROLLED' ||
@@ -178,13 +176,7 @@ class AcademicProgressService {
       progressCourses.add(
         AcademicCourseProgressDto(
           courseId: item.courseId,
-          course: CourseItemDto(
-            code: course.code,
-            name: course.name,
-            // F07: uu tien tin chi da chup trong phien ban CTDT
-            credits: item.credits ?? course.credits,
-            description: course.description,
-          ),
+          course: courseItemDto(item, course),
           semester: item.semester,
           isRequired: item.isRequired,
           groupCode: group?.groupCode,

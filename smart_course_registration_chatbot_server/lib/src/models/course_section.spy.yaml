@@ -37,6 +37,13 @@ fields:
   ### Thoi gian cap nhat gan nhat
   updatedAt: DateTime?
 
+  ### Khoang thoi gian giang vien duoc tai len bang diem (UTC)
+  gradeEntryStartAt: DateTime?
+  gradeEntryEndAt: DateTime?
+
+  ### Khac null khi giang vien dang cho admin duyet gia han
+  gradeExtensionRequestedAt: DateTime?
+
 indexes:
   ### Ma lop khong trung trong cung hoc ky
   course_section_term_code_unique_idx:

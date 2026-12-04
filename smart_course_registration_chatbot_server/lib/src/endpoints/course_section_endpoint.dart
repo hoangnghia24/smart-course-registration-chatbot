@@ -4,11 +4,128 @@ import '../generated/protocol.dart';
 import '../security/account_guard.dart';
 import '../services/auto_assignment_service.dart';
 import '../services/course_section_service.dart';
+import '../services/grade_service.dart';
 import '../services/student_registration_service.dart';
 
 class CourseSectionEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
+
+  /// Admin dat hoac dieu chinh thoi gian nhap diem cua mot lop.
+  Future<CourseSectionDto> setGradeEntryWindow(
+    Session session,
+    int sectionId,
+    DateTime startAt,
+    DateTime endAt,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    if (!startAt.isBefore(endAt)) {
+      throw AppException(
+        code: 'INVALID_GRADE_WINDOW',
+        message: 'Thoi gian bat dau phai truoc thoi gian ket thuc.',
+      );
+    }
+    final section = await CourseSection.db.findById(session, sectionId);
+    if (section == null) {
+      throw AppException(
+        code: 'SECTION_NOT_FOUND',
+        message: 'Khong tim thay lop hoc phan.',
+      );
+    }
+    section.gradeEntryStartAt = startAt.toUtc();
+    section.gradeEntryEndAt = endAt.toUtc();
+    section.gradeExtensionRequestedAt = null;
+    section.updatedAt = DateTime.now().toUtc();
+    await CourseSection.db.updateRow(session, section);
+    return CourseSectionService.toDto(session, section);
+  }
+
+  /// Giang vien chi duoc xin gia han sau khi het han.
+  Future<CourseSectionDto> requestGradeExtension(
+    Session session,
+    int sectionId,
+  ) async {
+    final lecturerId = await AccountGuard.requireLecturerId(session);
+    final section = await CourseSection.db.findById(session, sectionId);
+    if (section == null || section.lecturerId != lecturerId) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Ban khong duoc xin gia han cho lop nay.',
+      );
+    }
+    if (section.gradeEntryEndAt == null ||
+        !DateTime.now().toUtc().isAfter(section.gradeEntryEndAt!)) {
+      throw AppException(
+        code: 'GRADE_WINDOW_OPEN',
+        message: 'Chi duoc xin gia han sau khi het han nhap diem.',
+      );
+    }
+    if (section.gradeExtensionRequestedAt != null) {
+      throw AppException(
+        code: 'EXTENSION_PENDING',
+        message: 'Yeu cau gia han dang cho duyet.',
+      );
+    }
+    section.gradeExtensionRequestedAt = DateTime.now().toUtc();
+    section.updatedAt = section.gradeExtensionRequestedAt;
+    await CourseSection.db.updateRow(session, section);
+    return CourseSectionService.toDto(session, section);
+  }
+
+  /// Duyet gia han 3 ngay ke tu luc duyet, hoac tu han cu neu con hieu luc.
+  Future<CourseSectionDto> reviewGradeExtension(
+    Session session,
+    int sectionId,
+    bool approve,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    final section = await CourseSection.db.findById(session, sectionId);
+    if (section == null ||
+        section.gradeExtensionRequestedAt == null ||
+        section.gradeEntryEndAt == null) {
+      throw AppException(
+        code: 'EXTENSION_NOT_PENDING',
+        message: 'Khong co yeu cau gia han cho duyet.',
+      );
+    }
+    if (approve) {
+      final now = DateTime.now().toUtc();
+      final base = section.gradeEntryEndAt!.isAfter(now)
+          ? section.gradeEntryEndAt!
+          : now;
+      section.gradeEntryEndAt = base.add(const Duration(days: 3));
+    }
+    section.gradeExtensionRequestedAt = null;
+    section.updatedAt = DateTime.now().toUtc();
+    await CourseSection.db.updateRow(session, section);
+    return CourseSectionService.toDto(session, section);
+  }
+
+  /// Tra ve noi dung XLSX; client luu bytes thanh file .xlsx.
+  Future<List<int>> downloadGradeTemplate(
+    Session session,
+    int sectionId,
+  ) async {
+    final lecturerId = await AccountGuard.requireLecturerId(session);
+    final section = await CourseSection.db.findById(session, sectionId);
+    if (section == null || section.lecturerId != lecturerId) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Ban khong duoc tai danh sach lop nay.',
+      );
+    }
+    return GradeService.downloadTemplate(session, section);
+  }
+
+  /// Nhan bytes cua file .xlsx, tra ve so sinh vien da duoc cap nhat diem.
+  Future<int> uploadGrades(
+    Session session,
+    int sectionId,
+    List<int> fileBytes,
+  ) async {
+    final lecturerId = await AccountGuard.requireLecturerId(session);
+    return GradeService.importGrades(session, sectionId, lecturerId, fileBytes);
+  }
 
   Future<List<RegisteredStudentDto>> getRegisteredStudents(
     Session session,

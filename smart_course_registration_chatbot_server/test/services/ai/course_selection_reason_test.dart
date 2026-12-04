@@ -13,9 +13,11 @@ void main() {
     try {
       final service = RagService(
         embeddingCachePath: '${temp.path}/missing.json',
-        aiService: AiService(client: MockClient((request) async {
-          fail('Structured reason retrieval must not require embedding');
-        })),
+        aiService: AiService(
+          client: MockClient((request) async {
+            fail('Structured reason retrieval must not require embedding');
+          }),
+        ),
       );
       final result = await service.retrieve(
         'Tại sao nên chọn môn Lập trình Web ngành CNTT khóa 2026 kỳ 5?',
@@ -29,7 +31,8 @@ void main() {
       expect(result, isNot(contains('PLO1 PLO2')));
       final semester = await service.retrieve(
         'Tôi nên đăng ký những môn nào kỳ 5?',
-        defaultProgram: 'CNTT', defaultCohort: 2026,
+        defaultProgram: 'CNTT',
+        defaultCohort: 2026,
       );
       expect(semester, contains('WEPR330479'));
       expect(semester, contains('DBMS330284'));
@@ -41,21 +44,31 @@ void main() {
     }
   });
 
-  test('answer prompt requests grounded explanations and preserves F24', () async {
-    late Map<String, dynamic> body;
-    final service = AiService(client: MockClient((request) async {
-      body = jsonDecode(request.body) as Map<String, dynamic>;
-      return http.Response.bytes(utf8.encode(jsonEncode({
-        'message': {'content': 'Lý do theo kế hoạch học kỳ.'},
-      })), 200);
-    }));
-    await service.generateAnswer('Tại sao nên chọn môn đó?', 'CTĐT kiểm thử');
-    final messages = body['messages'] as List;
-    final prompt = messages.first['content'] as String;
-    expect(prompt, contains('lý do học vụ cụ thể'));
-    expect(prompt, contains('Không tự tạo reasonCode'));
-    expect(prompt, contains('không phải bảng kế hoạch đăng ký'));
-    expect(prompt, contains('Không suy ra đã học qua'));
-    expect(messages.last['content'], contains('CTĐT kiểm thử'));
-  });
+  test(
+    'answer prompt requests grounded explanations and preserves F24',
+    () async {
+      late Map<String, dynamic> body;
+      final service = AiService(
+        client: MockClient((request) async {
+          body = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'message': {'content': 'Lý do theo kế hoạch học kỳ.'},
+              }),
+            ),
+            200,
+          );
+        }),
+      );
+      await service.generateAnswer('Tại sao nên chọn môn đó?', 'CTĐT kiểm thử');
+      final messages = body['messages'] as List;
+      final prompt = messages.first['content'] as String;
+      expect(prompt, contains('lý do học vụ cụ thể'));
+      expect(prompt, contains('Không tự tạo reasonCode'));
+      expect(prompt, contains('không phải bảng kế hoạch đăng ký'));
+      expect(prompt, contains('Không suy ra đã học qua'));
+      expect(messages.last['content'], contains('CTĐT kiểm thử'));
+    },
+  );
 }

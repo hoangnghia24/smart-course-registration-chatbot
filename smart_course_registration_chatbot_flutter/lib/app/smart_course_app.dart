@@ -7,6 +7,7 @@ import '../core/theme/app_theme.dart';
 import '../data/mock/mock_auth.dart';
 import '../features/academic_progress/academic_progress_repository_scope.dart';
 import '../features/academic_progress/data/academic_progress_repository.dart';
+import '../features/academic_progress/data/academic_progress_session_repository.dart';
 import '../features/admin/admin_dashboard.dart';
 import '../features/admin/course_management/data/course_management_repository.dart';
 import '../features/admin/course_management/data/course_management_repository_scope.dart';
@@ -33,6 +34,7 @@ import '../features/lecturer/lecturer_dashboard.dart';
 import '../features/lecturer_timetable/data/lecturer_timetable_repository.dart';
 import '../features/lecturer_timetable/lecturer_timetable_repository_scope.dart';
 import '../features/recommendation/data/recommendation_repository.dart';
+import '../features/recommendation/data/serverpod_recommendation_repository.dart';
 import '../features/recommendation/recommendation_repository_scope.dart';
 import '../features/student/student_dashboard.dart';
 import '../features/student_registration/data/student_registration_repository.dart';
@@ -68,7 +70,8 @@ class _SmartCourseAppState extends State<SmartCourseApp>
   CurriculumLookupRepository? _rawCurriculumLookupRepo;
   CurriculumLookupRepository? _wrappedCurriculumLookupRepo;
   AcademicProgressRepository? _rawAcademicProgressRepo;
-  AcademicProgressRepository? _wrappedAcademicProgressRepo;
+  AcademicProgressSessionRepository? _wrappedAcademicProgressRepo;
+  int _wrappedAcademicProgressEpoch = -1;
   CourseManagementRepository? _rawCourseManagementRepo;
   CourseManagementRepository? _wrappedCourseManagementRepo;
   TermManagementRepository? _rawTermManagementRepo;
@@ -77,6 +80,8 @@ class _SmartCourseAppState extends State<SmartCourseApp>
   CurriculumManagementRepository? _wrappedCurriculumManagementRepo;
   RecommendationRepository? _rawRecommendationRepo;
   RecommendationRepository? _wrappedRecommendationRepo;
+  AcademicProgressSessionRepository? _recommendationProgressRepo;
+  int _wrappedRecommendationEpoch = -1;
   ChatbotRepository? _rawChatbotRepo;
   ChatbotRepository? _wrappedChatbotRepo;
   StudentRegistrationRepository? _rawRegistrationRepo;
@@ -130,6 +135,9 @@ class _SmartCourseAppState extends State<SmartCourseApp>
 
   void _syncSessionState() {
     final principalKey = _currentPrincipalKey();
+    if (principalKey != _lastPrincipalKey) {
+      _wrappedAcademicProgressRepo?.clear();
+    }
     if (principalKey != null && principalKey != _lastPrincipalKey) {
       _authSessionEpoch += 1;
     }
@@ -255,21 +263,6 @@ class _SmartCourseAppState extends State<SmartCourseApp>
       );
     }
 
-    final outerRecommendation = RecommendationRepositoryScope.maybeOf(context);
-    if (outerRecommendation != null) {
-      if (!identical(_rawRecommendationRepo, outerRecommendation)) {
-        _rawRecommendationRepo = outerRecommendation;
-        _wrappedRecommendationRepo = _AuthObservingRecommendationRepository(
-          outerRecommendation,
-          auth,
-        );
-      }
-      current = RecommendationRepositoryScope(
-        repository: _wrappedRecommendationRepo!,
-        child: current,
-      );
-    }
-
     final outerCourseManagement = CourseManagementRepositoryScope.maybeOf(
       context,
     );
@@ -323,15 +316,53 @@ class _SmartCourseAppState extends State<SmartCourseApp>
       context,
     );
     if (outerAcademicProgress != null) {
-      if (!identical(_rawAcademicProgressRepo, outerAcademicProgress)) {
+      if (!identical(_rawAcademicProgressRepo, outerAcademicProgress) ||
+          _wrappedAcademicProgressEpoch != _authSessionEpoch) {
         _rawAcademicProgressRepo = outerAcademicProgress;
-        _wrappedAcademicProgressRepo = _AuthObservingAcademicProgressRepository(
-          outerAcademicProgress,
-          auth,
+        final sessionEpoch = _authSessionEpoch;
+        _wrappedAcademicProgressEpoch = sessionEpoch;
+        _wrappedAcademicProgressRepo = AcademicProgressSessionRepository(
+          _AuthObservingAcademicProgressRepository(
+            outerAcademicProgress,
+            auth,
+            () => _authSessionEpoch == sessionEpoch,
+          ),
         );
       }
       current = AcademicProgressRepositoryScope(
         repository: _wrappedAcademicProgressRepo!,
+        child: current,
+      );
+    }
+
+    final outerRecommendation = RecommendationRepositoryScope.maybeOf(context);
+    if (outerRecommendation != null) {
+      if (!identical(_rawRecommendationRepo, outerRecommendation) ||
+          _wrappedRecommendationEpoch != _authSessionEpoch ||
+          !identical(
+            _recommendationProgressRepo,
+            _wrappedAcademicProgressRepo,
+          )) {
+        _rawRecommendationRepo = outerRecommendation;
+        _recommendationProgressRepo = _wrappedAcademicProgressRepo;
+        final sessionEpoch = _authSessionEpoch;
+        _wrappedRecommendationEpoch = sessionEpoch;
+        final delegate =
+            outerRecommendation is ServerpodRecommendationRepository &&
+                _wrappedAcademicProgressRepo != null
+            ? ServerpodRecommendationRepository.fromRepositories(
+                curriculum: outerRecommendation.curriculum,
+                progress: _wrappedAcademicProgressRepo!,
+              )
+            : outerRecommendation;
+        _wrappedRecommendationRepo = _AuthObservingRecommendationRepository(
+          delegate,
+          auth,
+          () => _authSessionEpoch == sessionEpoch,
+        );
+      }
+      current = RecommendationRepositoryScope(
+        repository: _wrappedRecommendationRepo!,
         child: current,
       );
     }
@@ -844,36 +875,114 @@ class _AuthObservingCurriculumLookupRepository
 
 class _AuthObservingAcademicProgressRepository
     implements AcademicProgressRepository {
-  const _AuthObservingAcademicProgressRepository(this._delegate, this._auth);
+  const _AuthObservingAcademicProgressRepository(
+    this._delegate,
+    this._auth,
+    this._isCurrentSession,
+  );
 
   final AcademicProgressRepository _delegate;
   final F01AuthController _auth;
+  final bool Function() _isCurrentSession;
 
   @override
-  Future<AcademicProgressDetails?> getMyProgress() {
-    return _runGuardedRepositoryCall(
-      _auth,
-      const {F01Role.student},
-      _delegate.getMyProgress,
-    );
+  Future<AcademicProgressDetails?> getMyProgress() async {
+    if (!_isCurrentSession()) {
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã thay đổi.',
+      );
+    }
+    final user = _auth.user;
+    if (user == null) {
+      await _auth.handleSessionError(const F01NotSignedInException());
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã hết hạn.',
+      );
+    }
+    if (user.role != F01Role.student) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Bạn không có quyền truy cập.',
+      );
+    }
+    try {
+      final result = await _delegate.getMyProgress();
+      if (!_isCurrentSession() || _auth.user?.accountId != user.accountId) {
+        throw AppException(
+          code: 'AUTH_REQUIRED',
+          message: 'Phiên đăng nhập đã thay đổi.',
+        );
+      }
+      return result;
+    } catch (error) {
+      if (_isCurrentSession()) await _auth.handleSessionError(error);
+      rethrow;
+    }
   }
 }
 
 class _AuthObservingRecommendationRepository
-    implements RecommendationRepository {
-  const _AuthObservingRecommendationRepository(this._delegate, this._auth);
+    implements RecommendationRepository, RefreshableRecommendationRepository {
+  const _AuthObservingRecommendationRepository(
+    this._delegate,
+    this._auth,
+    this._isCurrentSession,
+  );
 
   final RecommendationRepository _delegate;
   final F01AuthController _auth;
+  final bool Function() _isCurrentSession;
+
+  Future<RecommendationOverview?> _run(
+    Future<RecommendationOverview?> Function() action,
+  ) async {
+    if (!_isCurrentSession()) {
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã thay đổi.',
+      );
+    }
+    final user = _auth.user;
+    if (user == null) {
+      await _auth.handleSessionError(const F01NotSignedInException());
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã hết hạn.',
+      );
+    }
+    if (user.role != F01Role.student) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Bạn không có quyền truy cập.',
+      );
+    }
+    try {
+      final result = await action();
+      if (!_isCurrentSession() || _auth.user?.accountId != user.accountId) {
+        throw AppException(
+          code: 'AUTH_REQUIRED',
+          message: 'Phiên đăng nhập đã thay đổi.',
+        );
+      }
+      return result;
+    } catch (error) {
+      if (_isCurrentSession()) await _auth.handleSessionError(error);
+      rethrow;
+    }
+  }
 
   @override
-  Future<RecommendationOverview?> getOverview() {
-    return _runGuardedRepositoryCall(
-      _auth,
-      const {F01Role.student},
-      _delegate.getOverview,
-    );
-  }
+  Future<RecommendationOverview?> getOverview() => _run(_delegate.getOverview);
+
+  @override
+  Future<RecommendationOverview?> refreshOverview() => _run(() {
+    final delegate = _delegate;
+    return delegate is RefreshableRecommendationRepository
+        ? (delegate as RefreshableRecommendationRepository).refreshOverview()
+        : delegate.getOverview();
+  });
 }
 
 class _AuthObservingTermManagementRepository

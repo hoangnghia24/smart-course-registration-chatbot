@@ -23,7 +23,7 @@ const _data = AcademicProgressDetails(
   totalCredits: 150,
   earnedCredits: 86,
   remainingCredits: 64,
-  creditStatus: 'AVAILABLE',
+  creditStatus: 'CONFIRMED',
   gpa: null,
   gpaStatus: 'POLICY_PENDING',
   courses: [
@@ -150,6 +150,70 @@ void main() {
     expect(find.text('150'), findsNothing);
   });
 
+  testWidgets('F23 ẩn số dù backend gửi số khi chính sách chờ xác nhận', (
+    tester,
+  ) async {
+    await _show(
+      tester,
+      _FakeRepository(
+        () async => const AcademicProgressDetails(
+          totalCredits: 150,
+          earnedCredits: 86,
+          remainingCredits: 64,
+          creditStatus: 'POLICY_PENDING',
+          gpaStatus: 'NO_DATA',
+          courses: [],
+        ),
+      ),
+    );
+    expect(find.text('86'), findsNothing);
+    expect(find.text('Trong 150 tín chỉ CTĐT'), findsNothing);
+    expect(find.byKey(const ValueKey('f23-remaining-credits')), findsNothing);
+    expect(find.textContaining('quy tắc môn tự chọn'), findsOneWidget);
+  });
+
+  testWidgets('F23 fail-safe với creditStatus lạ và NO_DATA', (tester) async {
+    for (final status in ['NO_DATA', 'UNKNOWN']) {
+      await _show(
+        tester,
+        _FakeRepository(
+          () async => AcademicProgressDetails(
+            totalCredits: 150,
+            earnedCredits: 86,
+            remainingCredits: 64,
+            creditStatus: status,
+            gpaStatus: 'NO_DATA',
+            courses: const [],
+          ),
+        ),
+      );
+      expect(find.text('86'), findsNothing);
+      expect(find.text('Trong 150 tín chỉ CTĐT'), findsNothing);
+    }
+  });
+
+  testWidgets('F23 giữ tín chỉ thập phân và số không được xác nhận', (
+    tester,
+  ) async {
+    await _show(
+      tester,
+      _FakeRepository(
+        () async => const AcademicProgressDetails(
+          totalCredits: 150.5,
+          earnedCredits: 0,
+          remainingCredits: 150.5,
+          creditStatus: 'CONFIRMED',
+          gpaStatus: 'NO_DATA',
+          courses: [],
+        ),
+      ),
+    );
+    expect(find.text('0'), findsOneWidget);
+    expect(find.text('Trong 150.5 tín chỉ CTĐT'), findsOneWidget);
+    expect(find.text('Tín chỉ còn thiếu: 150.5'), findsOneWidget);
+    expect(find.text('Chưa có dữ liệu GPA'), findsOneWidget);
+  });
+
   testWidgets('F23 hiển thị đầy đủ bốn trạng thái học phần', (tester) async {
     await _show(tester, _FakeRepository(() async => _data));
     expect(find.text('Đã đạt (1)'), findsOneWidget);
@@ -206,6 +270,21 @@ void main() {
     expect(find.textContaining('không có quyền'), findsOneWidget);
   });
 
+  testWidgets('F23 phân biệt hết phiên và tài khoản ngừng hoạt động', (
+    tester,
+  ) async {
+    await _show(
+      tester,
+      _FakeRepository(() async => throw Exception('AUTH_REQUIRED')),
+    );
+    expect(find.textContaining('đăng nhập đã hết hạn'), findsOneWidget);
+    await _show(
+      tester,
+      _FakeRepository(() async => throw Exception('ACCOUNT_INACTIVE')),
+    );
+    expect(find.textContaining('không có quyền'), findsOneWidget);
+  });
+
   testWidgets('F23 có thể thử lại sau lỗi mạng', (tester) async {
     var fail = true;
     final repo = _FakeRepository(() async {
@@ -247,6 +326,26 @@ void main() {
       tester.getTopLeft(last).dy,
       greaterThan(tester.getTopLeft(first).dy),
     );
+  });
+
+  testWidgets('F23 không tràn bố cục ở 320dp', (tester) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await _show(tester, _FakeRepository(() async => _data));
+    expect(tester.takeException(), isNull);
+    for (final name in [
+      'all',
+      'passed',
+      'failed',
+      'inProgress',
+      'notStarted',
+    ]) {
+      final rect = tester.getRect(find.byKey(ValueKey('f23-filter-$name')));
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(320));
+    }
   });
 
   testWidgets('F23 có vạch trạng thái xanh và đỏ theo kết quả API', (

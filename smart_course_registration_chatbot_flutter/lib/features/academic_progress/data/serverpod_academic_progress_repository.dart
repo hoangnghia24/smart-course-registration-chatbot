@@ -42,9 +42,9 @@ class ServerpodAcademicProgressRepository
 
     return AcademicProgressDetails(
       curriculumVersionId: _intOrNull(dto.curriculumVersionId),
-      totalCredits: _intOrNull(dto.totalCredits),
-      earnedCredits: _intOrNull(dto.earnedCredits),
-      remainingCredits: _intOrNull(dto.remainingCredits),
+      totalCredits: _doubleOrNull(dto.totalCredits),
+      earnedCredits: _doubleOrNull(dto.earnedCredits),
+      remainingCredits: _doubleOrNull(dto.remainingCredits),
       creditStatus: dto.creditStatus,
       gpa: _doubleOrNull(dto.gpa),
       gpaStatus: dto.gpaStatus,

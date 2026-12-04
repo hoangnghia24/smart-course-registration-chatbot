@@ -4,6 +4,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import 'academic_progress_service.dart';
+import 'enrollment_rules.dart';
 
 /// A snapshot for one request. No advisory state is stored in the database.
 class StudentAcademicContext {
@@ -161,10 +162,9 @@ class AcademicAdvisoryService {
     if (limitTerm == null && active.length == 1) {
       limitTerm = active.single;
     }
-    var limit = 28.0;
-    if (limitTerm != null && limitTerm.maxCreditsPerTerm > 0) {
-      limit = limitTerm.maxCreditsPerTerm;
-    }
+    final limit = limitTerm == null || limitTerm.maxCreditsPerTerm <= 0
+        ? 28.0
+        : maxAllowedCredits(limitTerm);
     final sectionsByCourse = await _loadAvailableSections(
       session,
       sectionTerm,

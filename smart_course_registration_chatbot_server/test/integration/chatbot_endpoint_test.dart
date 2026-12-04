@@ -60,7 +60,8 @@ void main() {
             )
             .build();
         final endpoint = ChatbotEndpoint(
-          answerGenerator: (session, message, history) async => 'Câu trả lời AI',
+          answerGenerator: (session, message, history) async =>
+              'Câu trả lời AI',
         );
 
         final answer = await endpoint.sendMessage(
@@ -79,15 +80,27 @@ void main() {
         expect(conversations, hasLength(1));
         expect(answer.conversationId, conversations.single.id);
         final replay = await endpoint.sendMessage(
-          authenticatedSession, 'Tôi nên học môn nào?', null, 'request-1',
+          authenticatedSession,
+          'Tôi nên học môn nào?',
+          null,
+          'request-1',
         );
         expect(replay.conversationId, answer.conversationId);
         expect(replay.answer, answer.answer);
         await expectLater(
-          endpoint.sendMessage(authenticatedSession, 'Câu khác', null, 'request-1'),
-          throwsA(isA<AppException>().having(
-            (error) => error.code, 'code', 'CHAT_REQUEST_CONFLICT',
-          )),
+          endpoint.sendMessage(
+            authenticatedSession,
+            'Câu khác',
+            null,
+            'request-1',
+          ),
+          throwsA(
+            isA<AppException>().having(
+              (error) => error.code,
+              'code',
+              'CHAT_REQUEST_CONFLICT',
+            ),
+          ),
         );
         expect(conversations.single.title, 'Tôi nên học môn nào?');
         expect(
@@ -162,8 +175,10 @@ void main() {
       );
       expect(updatedConversation!.updatedAt.isBefore(firstUpdatedAt), isFalse);
       expect(messages, hasLength(4));
-      expect(receivedHistory.map((m) => m.content).toList(),
-          ['Tin nhắn đầu', 'Trả lời 1']);
+      expect(receivedHistory.map((m) => m.content).toList(), [
+        'Tin nhắn đầu',
+        'Trả lời 1',
+      ]);
     });
 
     test('does not call AI for another student conversation', () async {
@@ -239,10 +254,11 @@ void main() {
           )
           .build();
       final endpoint = ChatbotEndpoint(
-        answerGenerator: (session, message, history) async => throw AppException(
-          code: 'AI_TEST_FAILURE',
-          message: 'AI failed',
-        ),
+        answerGenerator: (session, message, history) async =>
+            throw AppException(
+              code: 'AI_TEST_FAILURE',
+              message: 'AI failed',
+            ),
       );
 
       await expectLater(

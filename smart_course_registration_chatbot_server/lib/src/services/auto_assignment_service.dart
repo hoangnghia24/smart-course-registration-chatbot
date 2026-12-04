@@ -1,7 +1,9 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'enrollment_rules.dart';
 import 'registration_plan_rules.dart';
+import 'teaching_schedule_rules.dart';
 
 class AutoAssignmentService {
   static Future<AutoAssignmentResult> preview(
@@ -369,20 +371,8 @@ class AutoAssignmentService {
     Map<int, CourseSection> sectionById,
     Transaction? transaction,
   ) async {
-    final passedCourseIds = <int>{};
-    for (final enrollment in enrollments) {
-      final enrolledSection = sectionById[enrollment.sectionId];
-      if (enrolledSection != null &&
-          enrolledSection.status != 'CANCELLED' &&
-          enrollment.status != 'CANCELLED' &&
-          enrollment.status != 'SECTION_CANCELLED' &&
-          enrollment.resultStatus == 'PASSED' &&
-          enrollment.gradeStatus == 'PUBLISHED' &&
-          enrollment.publishedAt != null) {
-        passedCourseIds.add(enrolledSection.courseId);
-      }
-    }
-    if (passedCourseIds.contains(request.courseId)) {
+    final passed = passedCourseIds(enrollments, sectionById);
+    if (passed.contains(request.courseId)) {
       return 'Sinh viên đã học đạt môn này.';
     }
 
@@ -395,28 +385,19 @@ class AutoAssignmentService {
       }
     }
     for (final prerequisite in prerequisites) {
-      if (!passedCourseIds.contains(prerequisite.prerequisiteCourseId)) {
+      if (!passed.contains(prerequisite.prerequisiteCourseId)) {
         return 'Chưa đáp ứng điều kiện tiên quyết.';
       }
     }
 
-    var registeredCredits = 0;
-    for (final enrollment in enrollments) {
-      if (enrollment.status != 'ENROLLED') continue;
-      final enrolledSection = sectionById[enrollment.sectionId];
-      if (enrolledSection?.termId != request.termId ||
-          enrolledSection?.status == 'CANCELLED') {
-        continue;
-      }
-      final enrolledCourse = await Course.db.findById(
-        session,
-        enrolledSection!.courseId,
-        transaction: transaction,
-      );
-      registeredCredits += enrolledCourse?.credits ?? 0;
-    }
-    if (registeredCredits + course.credits > 28 ||
-        registeredCredits + course.credits > term.maxCreditsPerTerm) {
+    final registeredCredits = await registeredCreditsForTerm(
+      session,
+      transaction,
+      enrollments,
+      sectionById,
+      request.termId,
+    );
+    if (registeredCredits + course.credits > maxAllowedCredits(term)) {
       return 'Vượt giới hạn tín chỉ học kỳ.';
     }
     return null;
@@ -445,7 +426,10 @@ class AutoAssignmentService {
       transaction: transaction,
     );
     if (candidateTerm == null) return true;
-    final candidateRange = _phaseRange(candidateTerm, candidate.teachingPhase);
+    final candidateRange = requireTeachingPhaseRange(
+      candidateTerm,
+      candidate.teachingPhase,
+    );
     for (final enrollment in enrollments.where((e) => e.status == 'ENROLLED')) {
       final other = sectionById[enrollment.sectionId];
       if (other == null || other.status == 'CANCELLED') continue;
@@ -455,9 +439,9 @@ class AutoAssignmentService {
         transaction: transaction,
       );
       if (otherTerm == null ||
-          !_overlaps(
+          !teachingPhasesOverlap(
             candidateRange,
-            _phaseRange(otherTerm, other.teachingPhase),
+            requireTeachingPhaseRange(otherTerm, other.teachingPhase),
           )) {
         continue;
       }
@@ -468,9 +452,7 @@ class AutoAssignmentService {
       );
       for (final a in candidateSlots) {
         for (final b in otherSlots) {
-          if (a.dayOfWeek == b.dayOfWeek &&
-              a.startPeriod <= b.endPeriod &&
-              b.startPeriod <= a.endPeriod) {
+          if (weeklySlotsOverlap(timetableSlot(a), timetableSlot(b))) {
             return true;
           }
         }
@@ -478,24 +460,4 @@ class AutoAssignmentService {
     }
     return false;
   }
-
-  static ({DateTime start, DateTime end}) _phaseRange(
-    AcademicTerm term,
-    int phase,
-  ) {
-    final start = phase == 1 ? term.phase1StartAt : term.phase2StartAt;
-    final end = phase == 1 ? term.phase1EndAt : term.phase2EndAt;
-    if (start == null || end == null) {
-      throw AppException(
-        code: 'TERM_PHASE_NOT_CONFIGURED',
-        message: 'Học kỳ chưa cấu hình đủ hai đợt.',
-      );
-    }
-    return (start: start, end: end);
-  }
-
-  static bool _overlaps(
-    ({DateTime start, DateTime end}) a,
-    ({DateTime start, DateTime end}) b,
-  ) => !a.end.isBefore(b.start) && !b.end.isBefore(a.start);
 }

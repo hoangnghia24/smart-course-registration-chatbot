@@ -435,6 +435,130 @@ class Endpoints extends _i1.EndpointDispatch {
       name: 'courseSection',
       endpoint: endpoints['courseSection']!,
       methodConnectors: {
+        'setGradeEntryWindow': _i1.MethodConnector(
+          name: 'setGradeEntryWindow',
+          params: {
+            'sectionId': _i1.ParameterDescription(
+              name: 'sectionId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'startAt': _i1.ParameterDescription(
+              name: 'startAt',
+              type: _i1.getType<DateTime>(),
+              nullable: false,
+            ),
+            'endAt': _i1.ParameterDescription(
+              name: 'endAt',
+              type: _i1.getType<DateTime>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                      .setGradeEntryWindow(
+                        session,
+                        params['sectionId'],
+                        params['startAt'],
+                        params['endAt'],
+                      ),
+        ),
+        'requestGradeExtension': _i1.MethodConnector(
+          name: 'requestGradeExtension',
+          params: {
+            'sectionId': _i1.ParameterDescription(
+              name: 'sectionId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                      .requestGradeExtension(
+                        session,
+                        params['sectionId'],
+                      ),
+        ),
+        'reviewGradeExtension': _i1.MethodConnector(
+          name: 'reviewGradeExtension',
+          params: {
+            'sectionId': _i1.ParameterDescription(
+              name: 'sectionId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'approve': _i1.ParameterDescription(
+              name: 'approve',
+              type: _i1.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                      .reviewGradeExtension(
+                        session,
+                        params['sectionId'],
+                        params['approve'],
+                      ),
+        ),
+        'downloadGradeTemplate': _i1.MethodConnector(
+          name: 'downloadGradeTemplate',
+          params: {
+            'sectionId': _i1.ParameterDescription(
+              name: 'sectionId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                      .downloadGradeTemplate(
+                        session,
+                        params['sectionId'],
+                      ),
+        ),
+        'uploadGrades': _i1.MethodConnector(
+          name: 'uploadGrades',
+          params: {
+            'sectionId': _i1.ParameterDescription(
+              name: 'sectionId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'fileBytes': _i1.ParameterDescription(
+              name: 'fileBytes',
+              type: _i1.getType<List<int>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                      .uploadGrades(
+                        session,
+                        params['sectionId'],
+                        params['fileBytes'],
+                      ),
+        ),
         'getRegisteredStudents': _i1.MethodConnector(
           name: 'getRegisteredStudents',
           params: {

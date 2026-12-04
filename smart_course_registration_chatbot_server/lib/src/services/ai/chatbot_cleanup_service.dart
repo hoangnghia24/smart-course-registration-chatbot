@@ -25,8 +25,10 @@ class ChatbotCleanupService {
         await cleanup(session);
       } catch (error) {
         // Không log nội dung hội thoại.
-        session?.log('Chatbot cleanup failed: ${error.runtimeType}',
-            level: LogLevel.error);
+        session?.log(
+          'Chatbot cleanup failed: ${error.runtimeType}',
+          level: LogLevel.error,
+        );
       } finally {
         try {
           await session?.close();
@@ -35,6 +37,7 @@ class ChatbotCleanupService {
         }
       }
     }
+
     unawaited(run());
     return Timer.periodic(const Duration(hours: 1), (_) => unawaited(run()));
   }

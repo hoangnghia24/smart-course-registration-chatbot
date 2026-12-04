@@ -10,4 +10,4 @@ fields:
   minimumEnrollment: int
   reservedSeats: int, default=0
   status: String, default='DRAFT'
-  timetable: List<TimetableSlotInput>
+  timetable: List<TimetableSlotDto>

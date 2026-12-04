@@ -25,9 +25,9 @@ import 'package:smart_course_registration_chatbot_client/src/protocol/chatbot_re
     as _i7;
 import 'package:smart_course_registration_chatbot_client/src/protocol/course_dto.dart'
     as _i8;
-import 'package:smart_course_registration_chatbot_client/src/protocol/registered_student_dto.dart'
-    as _i9;
 import 'package:smart_course_registration_chatbot_client/src/protocol/course_section_dto.dart'
+    as _i9;
+import 'package:smart_course_registration_chatbot_client/src/protocol/registered_student_dto.dart'
     as _i10;
 import 'package:smart_course_registration_chatbot_client/src/protocol/course_section_input.dart'
     as _i11;
@@ -267,25 +267,82 @@ class EndpointCourseSection extends _i1.EndpointRef {
   @override
   String get name => 'courseSection';
 
-  _i2.Future<List<_i9.RegisteredStudentDto>> getRegisteredStudents(
+  /// Admin dat hoac dieu chinh thoi gian nhap diem cua mot lop.
+  _i2.Future<_i9.CourseSectionDto> setGradeEntryWindow(
     int sectionId,
-  ) => caller.callServerEndpoint<List<_i9.RegisteredStudentDto>>(
+    DateTime startAt,
+    DateTime endAt,
+  ) => caller.callServerEndpoint<_i9.CourseSectionDto>(
+    'courseSection',
+    'setGradeEntryWindow',
+    {
+      'sectionId': sectionId,
+      'startAt': startAt,
+      'endAt': endAt,
+    },
+  );
+
+  /// Giang vien chi duoc xin gia han sau khi het han.
+  _i2.Future<_i9.CourseSectionDto> requestGradeExtension(int sectionId) =>
+      caller.callServerEndpoint<_i9.CourseSectionDto>(
+        'courseSection',
+        'requestGradeExtension',
+        {'sectionId': sectionId},
+      );
+
+  /// Duyet gia han 3 ngay ke tu luc duyet, hoac tu han cu neu con hieu luc.
+  _i2.Future<_i9.CourseSectionDto> reviewGradeExtension(
+    int sectionId,
+    bool approve,
+  ) => caller.callServerEndpoint<_i9.CourseSectionDto>(
+    'courseSection',
+    'reviewGradeExtension',
+    {
+      'sectionId': sectionId,
+      'approve': approve,
+    },
+  );
+
+  /// Tra ve noi dung XLSX; client luu bytes thanh file .xlsx.
+  _i2.Future<List<int>> downloadGradeTemplate(int sectionId) =>
+      caller.callServerEndpoint<List<int>>(
+        'courseSection',
+        'downloadGradeTemplate',
+        {'sectionId': sectionId},
+      );
+
+  /// Nhan bytes cua file .xlsx, tra ve so sinh vien da duoc cap nhat diem.
+  _i2.Future<int> uploadGrades(
+    int sectionId,
+    List<int> fileBytes,
+  ) => caller.callServerEndpoint<int>(
+    'courseSection',
+    'uploadGrades',
+    {
+      'sectionId': sectionId,
+      'fileBytes': fileBytes,
+    },
+  );
+
+  _i2.Future<List<_i10.RegisteredStudentDto>> getRegisteredStudents(
+    int sectionId,
+  ) => caller.callServerEndpoint<List<_i10.RegisteredStudentDto>>(
     'courseSection',
     'getRegisteredStudents',
     {'sectionId': sectionId},
   );
 
-  _i2.Future<_i10.CourseSectionDto> createSection(
+  _i2.Future<_i9.CourseSectionDto> createSection(
     _i11.CourseSectionInput input,
-  ) => caller.callServerEndpoint<_i10.CourseSectionDto>(
+  ) => caller.callServerEndpoint<_i9.CourseSectionDto>(
     'courseSection',
     'createSection',
     {'input': input},
   );
 
-  _i2.Future<_i10.CourseSectionDto> updateSection(
+  _i2.Future<_i9.CourseSectionDto> updateSection(
     _i11.CourseSectionInput input,
-  ) => caller.callServerEndpoint<_i10.CourseSectionDto>(
+  ) => caller.callServerEndpoint<_i9.CourseSectionDto>(
     'courseSection',
     'updateSection',
     {'input': input},
@@ -313,29 +370,29 @@ class EndpointCourseSection extends _i1.EndpointRef {
     },
   );
 
-  _i2.Future<_i10.CourseSectionDto> getSectionDetails(int sectionId) =>
-      caller.callServerEndpoint<_i10.CourseSectionDto>(
+  _i2.Future<_i9.CourseSectionDto> getSectionDetails(int sectionId) =>
+      caller.callServerEndpoint<_i9.CourseSectionDto>(
         'courseSection',
         'getSectionDetails',
         {'sectionId': sectionId},
       );
 
-  _i2.Future<_i10.CourseSectionDto> openSection(int sectionId) =>
-      caller.callServerEndpoint<_i10.CourseSectionDto>(
+  _i2.Future<_i9.CourseSectionDto> openSection(int sectionId) =>
+      caller.callServerEndpoint<_i9.CourseSectionDto>(
         'courseSection',
         'openSection',
         {'sectionId': sectionId},
       );
 
-  _i2.Future<_i10.CourseSectionDto> closeSection(int sectionId) =>
-      caller.callServerEndpoint<_i10.CourseSectionDto>(
+  _i2.Future<_i9.CourseSectionDto> closeSection(int sectionId) =>
+      caller.callServerEndpoint<_i9.CourseSectionDto>(
         'courseSection',
         'closeSection',
         {'sectionId': sectionId},
       );
 
-  _i2.Future<_i10.CourseSectionDto> cancelSection(int sectionId) =>
-      caller.callServerEndpoint<_i10.CourseSectionDto>(
+  _i2.Future<_i9.CourseSectionDto> cancelSection(int sectionId) =>
+      caller.callServerEndpoint<_i9.CourseSectionDto>(
         'courseSection',
         'cancelSection',
         {'sectionId': sectionId},
@@ -357,15 +414,15 @@ class EndpointCourseSection extends _i1.EndpointRef {
     {'request': request},
   );
 
-  _i2.Future<List<_i10.CourseSectionDto>> getMyTeachingSections() =>
-      caller.callServerEndpoint<List<_i10.CourseSectionDto>>(
+  _i2.Future<List<_i9.CourseSectionDto>> getMyTeachingSections() =>
+      caller.callServerEndpoint<List<_i9.CourseSectionDto>>(
         'courseSection',
         'getMyTeachingSections',
         {},
       );
 
-  _i2.Future<List<_i10.CourseSectionDto>> getAvailableSections({int? termId}) =>
-      caller.callServerEndpoint<List<_i10.CourseSectionDto>>(
+  _i2.Future<List<_i9.CourseSectionDto>> getAvailableSections({int? termId}) =>
+      caller.callServerEndpoint<List<_i9.CourseSectionDto>>(
         'courseSection',
         'getAvailableSections',
         {'termId': termId},

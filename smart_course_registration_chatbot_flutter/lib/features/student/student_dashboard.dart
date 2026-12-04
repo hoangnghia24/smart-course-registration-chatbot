@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/dashboard_widgets.dart';
 import '../../data/mock/mock_dashboard_data.dart';
+import '../academic_progress/academic_progress_dashboard_card.dart';
 import '../academic_progress/academic_progress_quick_access.dart';
 import '../auth/data/f01_auth_gateway.dart';
 import '../auth/f01_auth_scope.dart';
@@ -76,33 +77,34 @@ class StudentDashboard extends StatelessWidget {
           const SizedBox(height: 16),
           const SectionTitle(title: 'Hồ sơ học tập'),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: StatisticCard(
-                  label: 'GPA tích lũy',
-                  value: isRealSession ? '--' : data.gpa,
-                  caption: isRealSession ? 'Xem tại Kết quả học tập' : 'Tốt',
-                  icon: Icons.trending_up_rounded,
-                  iconColor: AppColors.primary,
-                  iconBackground: AppColors.blueSoft,
+          if (isRealSession)
+            const AcademicProgressDashboardCard()
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: StatisticCard(
+                    label: 'GPA tích lũy',
+                    value: data.gpa,
+                    caption: 'Tốt',
+                    icon: Icons.trending_up_rounded,
+                    iconColor: AppColors.primary,
+                    iconBackground: AppColors.blueSoft,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: StatisticCard(
-                  label: 'Tín chỉ tích lũy',
-                  value: isRealSession ? '--' : '${data.credits}',
-                  caption: isRealSession
-                      ? 'Xem tại Kết quả học tập'
-                      : 'Đã hoàn thành',
-                  icon: Icons.school_outlined,
-                  iconColor: AppColors.green,
-                  iconBackground: AppColors.greenSoft,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: StatisticCard(
+                    label: 'Tín chỉ tích lũy',
+                    value: '${data.credits}',
+                    caption: 'Đã hoàn thành',
+                    icon: Icons.school_outlined,
+                    iconColor: AppColors.green,
+                    iconBackground: AppColors.greenSoft,
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
           if (!isRealSession) ...[
             const SizedBox(height: 16),
             const SectionTitle(title: 'Tiến độ chương trình đào tạo'),

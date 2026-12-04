@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:serverpod/serverpod.dart';
 import 'package:serverpod_auth_idp_server/core.dart';
 import 'package:serverpod_auth_idp_server/providers/email.dart';
@@ -32,16 +30,6 @@ class SchoolAccountProvisioner {
     }
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(normalizedEmail)) {
       throw ArgumentError('Email không hợp lệ.');
-    }
-    // School-domain restriction is optional for demo environments; configure
-    // SCHOOL_EMAIL_DOMAIN on the real school server.
-    final schoolDomain = Platform.environment['SCHOOL_EMAIL_DOMAIN']
-        ?.trim()
-        .toLowerCase();
-    if (schoolDomain != null &&
-        schoolDomain.isNotEmpty &&
-        normalizedEmail.split('@').last != schoolDomain) {
-      throw ArgumentError('Email không thuộc miền nhà trường cho phép.');
     }
     if (password.length < 16) {
       throw ArgumentError('Mật khẩu cấp ban đầu phải có ít nhất 16 ký tự.');

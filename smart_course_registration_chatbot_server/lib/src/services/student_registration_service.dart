@@ -3,7 +3,9 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import 'academic_progress_service.dart';
 import 'course_section_service.dart';
+import 'enrollment_rules.dart';
 import 'registration_plan_rules.dart';
+import 'teaching_schedule_rules.dart';
 
 /// All student writes lock the student and target section before checking rules.
 class StudentRegistrationService {
@@ -101,9 +103,6 @@ class StudentRegistrationService {
         ) &&
         checks.every((check) => !check.isBlocking || passed(check));
   }
-
-  static double _maxCredits(AcademicTerm term) =>
-      term.maxCreditsPerTerm < 28 ? term.maxCreditsPerTerm : 28.0;
 
   static void _checkEnrollmentType(String type) {
     if (type != 'REGULAR' && type != 'IMPROVEMENT') {
@@ -203,13 +202,13 @@ class StudentRegistrationService {
     final active = enrollments
         .where((e) => e.status == 'ENROLLED' && e.id != excludedEnrollmentId)
         .toList();
-    final passed = _passedCourses(enrollments, sections);
-    final credits = await _registeredCredits(
+    final passed = passedCourseIds(enrollments, sections);
+    final credits = await registeredCreditsForTerm(
       session,
       tx,
       active,
       sections,
-      term,
+      term.id!,
     );
     final requested = course?.credits.toDouble() ?? 0;
 
@@ -292,7 +291,7 @@ class StudentRegistrationService {
       _checkExistingRegistrations(active, sections, section, term, course!);
     }, applicable: course != null);
     await check('CREDIT_LIMIT', 'Giới hạn tín chỉ', () async {
-      if (credits + requested > _maxCredits(term)) {
+      if (credits + requested > maxAllowedCredits(term)) {
         _fail('CREDIT_LIMIT_EXCEEDED', 'Vượt giới hạn 28 tín chỉ của học kỳ.');
       }
     }, applicable: course != null);
@@ -311,7 +310,7 @@ class StudentRegistrationService {
       registeredCredits: credits,
       requestedCredits: requested,
       projectedCredits: credits + requested,
-      maxAllowedCredits: _maxCredits(term),
+      maxAllowedCredits: maxAllowedCredits(term),
       checks: checks,
     );
   }
@@ -406,13 +405,13 @@ class StudentRegistrationService {
           ? 'Cần năm nhập học, phiên bản CTĐT công bố phù hợp và kỳ HK1/HK2 của năm học YYYY-YYYY.'
           : null,
       registrationOpen: true,
-      maxAllowedCredits: _maxCredits(term),
-      registeredCredits: await _registeredCredits(
+      maxAllowedCredits: maxAllowedCredits(term),
+      registeredCredits: await registeredCreditsForTerm(
         session,
         null,
         active,
         sections,
-        term,
+        term.id!,
       ),
       courses: courses,
     );
@@ -882,48 +881,6 @@ class StudentRegistrationService {
     }
   }
 
-  static Set<int> _passedCourses(
-    List<Enrollment> enrollments,
-    Map<int, CourseSection> sections,
-  ) {
-    final passed = <int>{};
-    for (final e in enrollments) {
-      if (e.status != 'CANCELLED' &&
-          e.status != 'SECTION_CANCELLED' &&
-          sections[e.sectionId]?.status != 'CANCELLED' &&
-          e.gradeStatus == 'PUBLISHED' &&
-          e.publishedAt != null &&
-          e.resultStatus == 'PASSED') {
-        final id = sections[e.sectionId]?.courseId;
-        if (id != null) passed.add(id);
-      }
-    }
-    return passed;
-  }
-
-  static Future<double> _registeredCredits(
-    Session session,
-    Transaction? tx,
-    List<Enrollment> active,
-    Map<int, CourseSection> sections,
-    AcademicTerm term,
-  ) async {
-    var credits = 0.0;
-    for (final e in active) {
-      final section = sections[e.sectionId];
-      if (section?.termId != term.id || section?.status == 'CANCELLED') {
-        continue;
-      }
-      final enrolledCourse = await Course.db.findById(
-        session,
-        section!.courseId,
-        transaction: tx,
-      );
-      credits += enrolledCourse?.credits ?? 0;
-    }
-    return credits;
-  }
-
   static Future<void> _checkTimetable(
     Session session,
     Transaction? tx,
@@ -940,14 +897,14 @@ class StudentRegistrationService {
     if (targetSlots.isEmpty) {
       _fail('SECTION_INCOMPLETE', 'Lớp chưa có lịch học.');
     }
-    final targetRange = _phaseRange(term, target.teachingPhase);
+    final targetRange = requireTeachingPhaseRange(term, target.teachingPhase);
     for (final e in active) {
       final other = sections[e.sectionId];
       if (other == null || other.status == 'CANCELLED') continue;
       final otherTerm = await _term(session, tx, other.termId);
-      if (!_overlaps(
+      if (!teachingPhasesOverlap(
         targetRange,
-        _phaseRange(otherTerm, other.teachingPhase),
+        requireTeachingPhaseRange(otherTerm, other.teachingPhase),
       )) {
         continue;
       }
@@ -958,9 +915,7 @@ class StudentRegistrationService {
       );
       for (final a in targetSlots) {
         for (final b in slots) {
-          if (a.dayOfWeek == b.dayOfWeek &&
-              a.startPeriod <= b.endPeriod &&
-              b.startPeriod <= a.endPeriod) {
+          if (weeklySlotsOverlap(timetableSlot(a), timetableSlot(b))) {
             _fail(
               'TIMETABLE_CONFLICT',
               'Trùng thời khóa biểu với lớp đã đăng ký.',
@@ -986,23 +941,6 @@ class StudentRegistrationService {
       _fail('SECTION_FULL', 'Lớp học phần đã hết chỗ.');
     }
   }
-
-  static ({DateTime start, DateTime end}) _phaseRange(
-    AcademicTerm term,
-    int phase,
-  ) {
-    final start = phase == 1 ? term.phase1StartAt : term.phase2StartAt;
-    final end = phase == 1 ? term.phase1EndAt : term.phase2EndAt;
-    if (start == null || end == null) {
-      _fail('TERM_PHASE_NOT_CONFIGURED', 'Học kỳ chưa cấu hình đợt học.');
-    }
-    return (start: start, end: end);
-  }
-
-  static bool _overlaps(
-    ({DateTime start, DateTime end}) a,
-    ({DateTime start, DateTime end}) b,
-  ) => !a.end.isBefore(b.start) && !b.end.isBefore(a.start);
 
   static Future<StudentEnrollmentDto> _toDto(
     Session session,

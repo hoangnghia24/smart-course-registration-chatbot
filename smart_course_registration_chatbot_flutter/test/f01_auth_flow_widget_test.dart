@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 // ignore: depend_on_referenced_packages
@@ -7,6 +9,7 @@ import 'package:smart_course_registration_chatbot_flutter/app/smart_course_app.d
 import 'package:smart_course_registration_chatbot_flutter/features/academic_progress/academic_progress_repository_scope.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/academic_progress/academic_progress_screen.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/academic_progress/data/academic_progress_repository.dart';
+import 'package:smart_course_registration_chatbot_flutter/features/curriculum_lookup/data/curriculum_lookup_repository.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/admin_dashboard.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/course_management/course_management_quick_access.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/course_management/data/course_management_repository.dart';
@@ -18,6 +21,7 @@ import 'package:smart_course_registration_chatbot_flutter/features/auth/f01_auth
 import 'package:smart_course_registration_chatbot_flutter/features/auth/login_demo_screen.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/lecturer/lecturer_dashboard.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/recommendation/data/recommendation_repository.dart';
+import 'package:smart_course_registration_chatbot_flutter/features/recommendation/data/serverpod_recommendation_repository.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/recommendation/recommendation_repository_scope.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/recommendation/recommendation_screen.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/student/student_dashboard.dart';
@@ -169,6 +173,11 @@ class _ProgrammableAcademicProgressRepo implements AcademicProgressRepository {
     }
     return null;
   }
+}
+
+class _EmptyCurriculumForProgress implements CurriculumLookupRepository {
+  @override
+  Future<CurriculumDetails?> getMyCurriculum() async => null;
 }
 
 class _ProgrammableRecommendationRepo implements RecommendationRepository {
@@ -483,6 +492,11 @@ void main() {
         expect(find.byType(LoginDemoScreen), findsOneWidget);
         expect(find.byType(CourseManagementScreen), findsNothing);
 
+        // Dashboard now loads and caches F23 immediately for the new session.
+        progressRepo.onGetMyProgress = () async => throw AppException(
+          code: 'FORBIDDEN',
+          message: 'Forbidden',
+        );
         // 16. Đăng nhập lại bằng tài khoản Student -> phải vào StudentDashboard, không còn dấu vết Admin
         await _enterCredentialsAndSubmit(
           tester,
@@ -495,10 +509,6 @@ void main() {
         expect(find.text('Sinh viên 23110002'), findsWidgets);
 
         // Lỗi FORBIDDEN trên màn hình con KHÔNG được làm mất phiên đăng nhập
-        progressRepo.onGetMyProgress = () async => throw AppException(
-          code: 'FORBIDDEN',
-          message: 'Forbidden',
-        );
         final progressCard = find.text('Kết quả học tập');
         await tester.ensureVisible(progressCard);
         await tester.tap(progressCard);
@@ -517,5 +527,169 @@ void main() {
         expect(find.byType(LoginDemoScreen), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'F23 cache is cleared on logout and old account response is ignored',
+      (tester) async {
+        _setPhoneSurface(tester);
+        final gateway = _WidgetTestAuthGateway()
+          ..setSignedInUser(
+            const F01User(
+              accountId: 101,
+              role: F01Role.student,
+              status: 'active',
+              studentCode: '23110001',
+            ),
+          );
+        final oldResponse = Completer<AcademicProgressDetails?>();
+        var calls = 0;
+        final progressRepo = _ProgrammableAcademicProgressRepo()
+          ..onGetMyProgress = () {
+            calls++;
+            if (gateway.currentUser?.accountId == 101) {
+              return oldResponse.future;
+            }
+            return Future.value(
+              const AcademicProgressDetails(
+                totalCredits: 150,
+                earnedCredits: 22,
+                remainingCredits: 128,
+                creditStatus: 'CONFIRMED',
+                gpaStatus: 'NO_DATA',
+                courses: [],
+              ),
+            );
+          };
+        await tester.pumpWidget(
+          AcademicProgressRepositoryScope(
+            repository: progressRepo,
+            child: RecommendationRepositoryScope(
+              repository: ServerpodRecommendationRepository.fromRepositories(
+                curriculum: _EmptyCurriculumForProgress(),
+                progress: progressRepo,
+              ),
+              child: SmartCourseApp(f01Gateway: gateway),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(calls, 1);
+
+        await tester.tap(find.byKey(const ValueKey('dashboard-sign-out')));
+        await tester.pumpAndSettle();
+        expect(find.byType(LoginDemoScreen), findsOneWidget);
+        await _enterCredentialsAndSubmit(
+          tester,
+          email: 'sv2@ou.edu.vn',
+          password: 'secret123',
+        );
+        await tester.pumpAndSettle();
+        expect(calls, 2);
+        expect(find.text('22'), findsOneWidget);
+
+        oldResponse.complete(
+          const AcademicProgressDetails(
+            totalCredits: 150,
+            earnedCredits: 86,
+            remainingCredits: 64,
+            creditStatus: 'CONFIRMED',
+            gpaStatus: 'NO_DATA',
+            courses: [],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('22'), findsOneWidget);
+        expect(find.text('86'), findsNothing);
+        final recCard = find.text('Lộ trình học tập');
+        await tester.ensureVisible(recCard);
+        await tester.tap(recCard);
+        await tester.pumpAndSettle();
+        expect(find.byType(RecommendationScreen), findsOneWidget);
+        expect(find.textContaining('22/150 tín chỉ'), findsOneWidget);
+        expect(calls, 2);
+      },
+    );
+
+    testWidgets('Dashboard, F23 and F24 discard a loaded snapshot on logout', (
+      tester,
+    ) async {
+      _setPhoneSurface(tester);
+      final gateway = _WidgetTestAuthGateway()
+        ..setSignedInUser(
+          const F01User(
+            accountId: 101,
+            role: F01Role.student,
+            status: 'active',
+            studentCode: '23110001',
+          ),
+        );
+      var calls = 0;
+      final progressRepo = _ProgrammableAcademicProgressRepo()
+        ..onGetMyProgress = () async {
+          calls++;
+          final isFirstAccount = gateway.currentUser?.accountId == 101;
+          return AcademicProgressDetails(
+            totalCredits: 150.5,
+            earnedCredits: isFirstAccount ? 86.5 : 22,
+            remainingCredits: isFirstAccount ? 64 : 128.5,
+            creditStatus: 'CONFIRMED',
+            gpaStatus: 'NO_DATA',
+            courses: const [],
+          );
+        };
+      await tester.pumpWidget(
+        AcademicProgressRepositoryScope(
+          repository: progressRepo,
+          child: RecommendationRepositoryScope(
+            repository: ServerpodRecommendationRepository.fromRepositories(
+              curriculum: _EmptyCurriculumForProgress(),
+              progress: progressRepo,
+            ),
+            child: SmartCourseApp(f01Gateway: gateway),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+      expect(find.text('86.5'), findsOneWidget);
+
+      final f23Card = find.text('Kết quả học tập');
+      await tester.ensureVisible(f23Card);
+      await tester.tap(f23Card);
+      await tester.pumpAndSettle();
+      expect(find.byType(AcademicProgressScreen), findsOneWidget);
+      expect(calls, 1);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      final f24Card = find.text('Lộ trình học tập');
+      await tester.ensureVisible(f24Card);
+      await tester.tap(f24Card);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('86.5/150.5 tín chỉ'), findsOneWidget);
+      expect(calls, 1);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('dashboard-sign-out')));
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginDemoScreen), findsOneWidget);
+      expect(find.text('86.5'), findsNothing);
+      await _enterCredentialsAndSubmit(
+        tester,
+        email: 'sv2@ou.edu.vn',
+        password: 'secret123',
+      );
+      await tester.pumpAndSettle();
+      expect(calls, 2);
+      expect(find.text('22'), findsOneWidget);
+      expect(find.text('86.5'), findsNothing);
+      await tester.ensureVisible(f24Card);
+      await tester.tap(f24Card);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('22/150.5 tín chỉ'), findsOneWidget);
+      expect(calls, 2);
+    });
   });
 }
