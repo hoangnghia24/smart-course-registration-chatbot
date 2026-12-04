@@ -66,6 +66,7 @@ class CourseSectionPanel extends StatelessWidget {
   const CourseSectionPanel({
     super.key,
     required this.courseId,
+    this.courseCode,
     required this.currentTerm,
     required this.registrationMessage,
     required this.sections,
@@ -79,6 +80,7 @@ class CourseSectionPanel extends StatelessWidget {
   });
 
   final int? courseId;
+  final String? courseCode;
   final AcademicTerm? currentTerm;
   final String? registrationMessage;
   final List<CourseSectionDto> sections;
@@ -94,7 +96,11 @@ class CourseSectionPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final matches = sections
         .where(
-          (section) => section.courseId == courseId && section.status == 'OPEN',
+          (section) =>
+              (courseCode == null
+                  ? section.courseId == courseId
+                  : section.courseCode == courseCode) &&
+              section.status == 'OPEN',
         )
         .toList(growable: false);
     return Padding(
