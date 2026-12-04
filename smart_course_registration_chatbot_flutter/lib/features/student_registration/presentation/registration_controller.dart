@@ -31,6 +31,15 @@ class SwitchSectionOutcome {
   final String? message;
 }
 
+enum CancelRegistrationResultKind { succeeded, rejected, uncertain, ignored }
+
+class CancelRegistrationOutcome {
+  const CancelRegistrationOutcome({required this.kind, this.message});
+
+  final CancelRegistrationResultKind kind;
+  final String? message;
+}
+
 class _PendingSwitchTransaction {
   _PendingSwitchTransaction({
     required this.enrollment,
@@ -58,6 +67,8 @@ class _PendingSwitchTransaction {
 class _SwitchTransactionSessionStore {
   _PendingSwitchTransaction? pending;
   RegistrationController? attachedController;
+  final Set<int> unresolvedCancelIds = <int>{};
+  final Set<int> uncertainCancelIds = <int>{};
 }
 
 class RegistrationController extends ChangeNotifier {
@@ -69,6 +80,7 @@ class RegistrationController extends ChangeNotifier {
        _sessionStore = _sessionStoreFor(repository) {
     _sessionStore.attachedController = this;
     _restoreSessionSwitchState();
+    _sessionStore.uncertainCancelIds.addAll(_sessionStore.unresolvedCancelIds);
   }
 
   static final Expando<_SwitchTransactionSessionStore> _sessionStores =
@@ -104,6 +116,10 @@ class RegistrationController extends ChangeNotifier {
   bool switchOutcomeUncertain = false;
   String? switchSubmitError;
   SwitchSectionOutcome? _pendingLateSheetOutcome;
+  final Set<int> cancelSubmittingIds = <int>{};
+
+  bool isCancelUncertain(int enrollmentId) =>
+      _sessionStore.uncertainCancelIds.contains(enrollmentId);
 
   int _epoch = 0;
   int _switchLoadEpoch = 0;
@@ -143,6 +159,80 @@ class RegistrationController extends ChangeNotifier {
   Future<void> refresh() async {
     if (_disposed || contextLoading || resultsLoading) return;
     await _fetchContext(triggeredByBoundary: false);
+  }
+
+  Future<CancelRegistrationOutcome> cancelRegistration(
+    StudentEnrollmentDto enrollment,
+  ) async {
+    final id = enrollment.enrollmentId;
+    if (_disposed ||
+        id <= 0 ||
+        !enrollment.isOfficial ||
+        enrollment.status.toUpperCase() != 'ENROLLED' ||
+        _sessionStore.unresolvedCancelIds.contains(id)) {
+      return const CancelRegistrationOutcome(
+        kind: CancelRegistrationResultKind.ignored,
+      );
+    }
+
+    _sessionStore.unresolvedCancelIds.add(id);
+    cancelSubmittingIds.add(id);
+    notifyListeners();
+
+    try {
+      await repository.cancelRegistration(id).timeout(requestTimeout);
+    } on AppException catch (error) {
+      _sessionStore.unresolvedCancelIds.remove(id);
+      _sessionStore.uncertainCancelIds.remove(id);
+      cancelSubmittingIds.remove(id);
+      if (_disposed) {
+        return const CancelRegistrationOutcome(
+          kind: CancelRegistrationResultKind.ignored,
+        );
+      }
+      notifyListeners();
+      return CancelRegistrationOutcome(
+        kind: CancelRegistrationResultKind.rejected,
+        message: registrationErrorMessage(error),
+      );
+    } catch (_) {
+      cancelSubmittingIds.remove(id);
+      _sessionStore.uncertainCancelIds.add(id);
+      if (_disposed) {
+        return const CancelRegistrationOutcome(
+          kind: CancelRegistrationResultKind.ignored,
+        );
+      }
+      notifyListeners();
+      return const CancelRegistrationOutcome(
+        kind: CancelRegistrationResultKind.uncertain,
+        message:
+            'Chưa thể xác nhận kết quả hủy đăng ký. Vui lòng làm mới danh sách để kiểm tra; không gửi lại yêu cầu lúc này.',
+      );
+    }
+
+    cancelSubmittingIds.remove(id);
+    if (_disposed) {
+      return const CancelRegistrationOutcome(
+        kind: CancelRegistrationResultKind.ignored,
+      );
+    }
+    _sessionStore.unresolvedCancelIds.remove(id);
+    _sessionStore.uncertainCancelIds.remove(id);
+    notifyListeners();
+    await _fetchContext(
+      triggeredByBoundary: false,
+      forceOverrideLoading: true,
+    );
+    if (_disposed) {
+      return const CancelRegistrationOutcome(
+        kind: CancelRegistrationResultKind.ignored,
+      );
+    }
+    return const CancelRegistrationOutcome(
+      kind: CancelRegistrationResultKind.succeeded,
+      message: 'Đã hủy đăng ký học phần thành công.',
+    );
   }
 
   /// Called when the app returns from the background.
@@ -1129,6 +1219,12 @@ class RegistrationController extends ChangeNotifier {
 
       results = RegistrationViewModel(records, expectedTermId);
       _reconcileSessionSwitchFromLoadedResults(results!, expectedTermId);
+      for (final id in _sessionStore.uncertainCancelIds.toList()) {
+        if (!results!.active.any((item) => item.enrollmentId == id)) {
+          _sessionStore.uncertainCancelIds.remove(id);
+          _sessionStore.unresolvedCancelIds.remove(id);
+        }
+      }
       resultsLoading = false;
       notifyListeners();
     } catch (error) {

@@ -752,6 +752,10 @@ class _AuthObservingStudentRegistrationRepository
     int enrollmentId,
     int targetSectionId,
   ) => _run(() => _delegate.switchSection(enrollmentId, targetSectionId));
+
+  @override
+  Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId) =>
+      _run(() => _delegate.cancelRegistration(enrollmentId));
 }
 
 class _AuthObservingCourseLookupRepository implements CourseLookupRepository {

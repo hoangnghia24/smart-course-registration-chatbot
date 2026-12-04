@@ -11,4 +11,6 @@ abstract interface class StudentRegistrationRepository {
     int enrollmentId,
     int targetSectionId,
   );
+
+  Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId);
 }

@@ -160,6 +160,10 @@ class FakeSwitchRepository implements StudentRegistrationRepository {
     switchCalls.add((enrollmentId, targetSectionId));
     return await switchHandler!(enrollmentId, targetSectionId);
   }
+
+  @override
+  Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId) =>
+      throw UnimplementedError();
 }
 
 class FakeSwitchAuthGateway implements F01SessionListenableGateway {

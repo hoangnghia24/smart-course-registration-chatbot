@@ -49,4 +49,16 @@ class ServerpodStudentRegistrationRepository
     }
     return client.student.switchSection(enrollmentId, targetSectionId);
   }
+
+  @override
+  Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId) {
+    if (enrollmentId <= 0) {
+      throw ArgumentError.value(
+        enrollmentId,
+        'enrollmentId',
+        'Phải là ID đăng ký hợp lệ',
+      );
+    }
+    return client.student.cancelRegistration(enrollmentId);
+  }
 }

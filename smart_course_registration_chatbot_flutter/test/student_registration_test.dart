@@ -175,6 +175,10 @@ class FakeRegistrationRepository implements StudentRegistrationRepository {
     int enrollmentId,
     int targetSectionId,
   ) => throw UnimplementedError();
+
+  @override
+  Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId) =>
+      throw UnimplementedError();
 }
 
 class FakeRegistrationAuthGateway implements F01SessionListenableGateway {
@@ -267,6 +271,7 @@ class RecordingStudentEndpoint extends EndpointStudent {
   int contextCalls = 0;
   int? lastTermId;
   (int, int)? lastSwitchArgs;
+  int? lastCancelId;
 
   @override
   Future<RegistrationContextDto> getRegistrationContext() async {
@@ -287,6 +292,12 @@ class RecordingStudentEndpoint extends EndpointStudent {
   ) async {
     lastSwitchArgs = (enrollmentId, targetSectionId);
     return enrollment(99, 1);
+  }
+
+  @override
+  Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId) async {
+    lastCancelId = enrollmentId;
+    return enrollment(enrollmentId, 1, official: false, status: 'CANCELLED');
   }
 }
 
@@ -486,14 +497,18 @@ void main() {
       expect(available.single.id, 10);
       final switched = await repository.switchSection(555, 888);
       expect(switched.enrollmentId, 99);
+      final cancelled = await repository.cancelRegistration(555);
+      expect(cancelled.status, 'CANCELLED');
       expect(client.registrations.contextCalls, 1);
       expect(client.registrations.lastTermId, 1);
       expect(client.sections.lastTermId, 1);
       expect(client.registrations.lastSwitchArgs, (555, 888));
+      expect(client.registrations.lastCancelId, 555);
       expect(() => repository.getMyRegistrations(0), throwsArgumentError);
       expect(() => repository.getAvailableSections(0), throwsArgumentError);
       expect(() => repository.switchSection(0, 888), throwsArgumentError);
       expect(() => repository.switchSection(555, 0), throwsArgumentError);
+      expect(() => repository.cancelRegistration(0), throwsArgumentError);
     },
   );
 

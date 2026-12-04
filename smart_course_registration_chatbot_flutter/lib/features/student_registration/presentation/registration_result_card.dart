@@ -9,16 +9,26 @@ class RegistrationResultCard extends StatelessWidget {
     super.key,
     required this.enrollment,
     this.onSwitchSection,
+    this.onCancel,
+    this.cancelSubmitting = false,
+    this.cancelUncertain = false,
   });
 
   final StudentEnrollmentDto enrollment;
   final VoidCallback? onSwitchSection;
+  final VoidCallback? onCancel;
+  final bool cancelSubmitting;
+  final bool cancelUncertain;
 
   @override
   Widget build(BuildContext context) {
     final section = enrollment.section;
     final lecturerLine = formatRegistrationLecturerLine(section);
     final canSwitch = onSwitchSection != null && enrollment.isOfficial;
+    final canCancel =
+        onCancel != null &&
+        enrollment.isOfficial &&
+        enrollment.status.toUpperCase() == 'ENROLLED';
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
@@ -125,6 +135,42 @@ class RegistrationResultCard extends StatelessWidget {
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
+                  ),
+                ),
+              ),
+            ],
+            if (canCancel) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: OutlinedButton.icon(
+                  key: ValueKey('f17-cancel-btn-${enrollment.enrollmentId}'),
+                  onPressed: cancelSubmitting || cancelUncertain
+                      ? null
+                      : onCancel,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFB42318),
+                    side: const BorderSide(color: Color(0xFFD6A8A3)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  icon: cancelSubmitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.cancel_outlined, size: 18),
+                  label: Text(
+                    cancelSubmitting
+                        ? 'Đang hủy...'
+                        : cancelUncertain
+                        ? 'Chưa xác định · Làm mới để kiểm tra'
+                        : 'Hủy đăng ký',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),

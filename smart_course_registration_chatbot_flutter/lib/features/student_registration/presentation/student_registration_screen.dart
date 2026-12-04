@@ -223,6 +223,10 @@ class _StudentRegistrationScreenState extends State<StudentRegistrationScreen>
           key: ValueKey('f17-results-${controller.activeTerm!.id}'),
           model: model,
           onSwitchSection: (enrollment) => _openSwitchSectionSheet(enrollment),
+          onCancel: _confirmCancelRegistration,
+          isCancelSubmitting: (id) =>
+              controller.cancelSubmittingIds.contains(id),
+          isCancelUncertain: controller.isCancelUncertain,
         ),
       ],
     );
@@ -250,6 +254,71 @@ class _StudentRegistrationScreenState extends State<StudentRegistrationScreen>
                 ),
               );
           }
+        },
+      ),
+    );
+  }
+
+  Future<void> _confirmCancelRegistration(
+    StudentEnrollmentDto enrollment,
+  ) async {
+    final activeController = controller;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AnimatedBuilder(
+        animation: activeController,
+        builder: (context, _) {
+          final busy = activeController.cancelSubmittingIds.contains(
+            enrollment.enrollmentId,
+          );
+          return PopScope(
+            canPop: !busy,
+            child: AlertDialog(
+              title: const Text('Hủy đăng ký học phần'),
+              content: Text(
+                '${enrollment.section.courseName}\n'
+                'Mã LHP: ${enrollment.section.sectionCode}\n\n'
+                'Đăng ký hiện tại sẽ chuyển sang trạng thái đã hủy.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Quay lại'),
+                ),
+                FilledButton(
+                  key: ValueKey(
+                    'f17-confirm-cancel-${enrollment.enrollmentId}',
+                  ),
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          final outcome = await activeController
+                              .cancelRegistration(
+                                enrollment,
+                              );
+                          if (!mounted ||
+                              !identical(controller, activeController)) {
+                            return;
+                          }
+                          if (dialogContext.mounted) {
+                            Navigator.of(dialogContext).pop();
+                          }
+                          if (outcome.message case final message?) {
+                            ScaffoldMessenger.of(this.context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                SnackBar(content: Text(message)),
+                              );
+                          }
+                        },
+                  child: Text(busy ? 'Đang xử lý...' : 'Xác nhận hủy'),
+                ),
+              ],
+            ),
+          );
         },
       ),
     );
