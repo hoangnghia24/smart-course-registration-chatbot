@@ -26,6 +26,10 @@ courseSection:
   - reviewGradeExtension:
   - downloadGradeTemplate:
   - uploadGrades:
+  - validateGradeFile:
+  - getGradeWindowStatus:
+  - getGradeHistory:
+  - decideGradeReopen:
   - getRegisteredStudents:
   - createSection:
   - updateSection:
@@ -44,13 +48,13 @@ curriculumAdmin:
   - previewVersionForAdmission:
   - getStudentAssignment:
 emailIdp:
-  - login:
   - startRegistration:
   - verifyRegistrationCode:
   - finishRegistration:
   - startPasswordReset:
   - verifyPasswordResetCode:
   - finishPasswordReset:
+  - login:
   - hasAccount:
 student:
   - getRegistrationContext:

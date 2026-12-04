@@ -559,6 +559,116 @@ class Endpoints extends _i1.EndpointDispatch {
                         params['fileBytes'],
                       ),
         ),
+        'validateGradeFile': _i1.MethodConnector(
+          name: 'validateGradeFile',
+          params: {
+            'sectionId': _i1.ParameterDescription(
+              name: 'sectionId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'fileBytes': _i1.ParameterDescription(
+              name: 'fileBytes',
+              type: _i1.getType<List<int>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                      .validateGradeFile(
+                        session,
+                        params['sectionId'],
+                        params['fileBytes'],
+                      ),
+        ),
+        'getGradeWindowStatus': _i1.MethodConnector(
+          name: 'getGradeWindowStatus',
+          params: {
+            'sectionId': _i1.ParameterDescription(
+              name: 'sectionId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                      .getGradeWindowStatus(
+                        session,
+                        params['sectionId'],
+                      ),
+        ),
+        'getGradeHistory': _i1.MethodConnector(
+          name: 'getGradeHistory',
+          params: {
+            'sectionId': _i1.ParameterDescription(
+              name: 'sectionId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                      .getGradeHistory(
+                        session,
+                        params['sectionId'],
+                      ),
+        ),
+        'decideGradeReopen': _i1.MethodConnector(
+          name: 'decideGradeReopen',
+          params: {
+            'sectionId': _i1.ParameterDescription(
+              name: 'sectionId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'approve': _i1.ParameterDescription(
+              name: 'approve',
+              type: _i1.getType<bool>(),
+              nullable: false,
+            ),
+            'reason': _i1.ParameterDescription(
+              name: 'reason',
+              type: _i1.getType<String>(),
+              nullable: false,
+            ),
+            'startAt': _i1.ParameterDescription(
+              name: 'startAt',
+              type: _i1.getType<DateTime?>(),
+              nullable: true,
+            ),
+            'endAt': _i1.ParameterDescription(
+              name: 'endAt',
+              type: _i1.getType<DateTime?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                      .decideGradeReopen(
+                        session,
+                        params['sectionId'],
+                        params['approve'],
+                        params['reason'],
+                        params['startAt'],
+                        params['endAt'],
+                      ),
+        ),
         'getRegisteredStudents': _i1.MethodConnector(
           name: 'getRegisteredStudents',
           params: {
@@ -924,30 +1034,6 @@ class Endpoints extends _i1.EndpointDispatch {
       name: 'emailIdp',
       endpoint: endpoints['emailIdp']!,
       methodConnectors: {
-        'login': _i1.MethodConnector(
-          name: 'login',
-          params: {
-            'email': _i1.ParameterDescription(
-              name: 'email',
-              type: _i1.getType<String>(),
-              nullable: false,
-            ),
-            'password': _i1.ParameterDescription(
-              name: 'password',
-              type: _i1.getType<String>(),
-              nullable: false,
-            ),
-          },
-          call:
-              (
-                _i1.Session session,
-                Map<String, dynamic> params,
-              ) async => (endpoints['emailIdp'] as _i10.EmailIdpEndpoint).login(
-                session,
-                email: params['email'],
-                password: params['password'],
-              ),
-        ),
         'startRegistration': _i1.MethodConnector(
           name: 'startRegistration',
           params: {
@@ -1086,6 +1172,30 @@ class Endpoints extends _i1.EndpointDispatch {
                         params['finishPasswordResetToken'],
                     newPassword: params['newPassword'],
                   ),
+        ),
+        'login': _i1.MethodConnector(
+          name: 'login',
+          params: {
+            'email': _i1.ParameterDescription(
+              name: 'email',
+              type: _i1.getType<String>(),
+              nullable: false,
+            ),
+            'password': _i1.ParameterDescription(
+              name: 'password',
+              type: _i1.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['emailIdp'] as _i10.EmailIdpEndpoint).login(
+                session,
+                email: params['email'],
+                password: params['password'],
+              ),
         ),
         'hasAccount': _i1.MethodConnector(
           name: 'hasAccount',

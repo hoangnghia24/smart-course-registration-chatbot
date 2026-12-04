@@ -29,6 +29,8 @@ abstract class Enrollment
     this.cancelledAt,
     this.submittedAt,
     this.score,
+    this.processScore,
+    this.finalExamScore,
     required this.gradeStatus,
     required this.resultStatus,
     this.publishedAt,
@@ -47,6 +49,8 @@ abstract class Enrollment
     DateTime? cancelledAt,
     DateTime? submittedAt,
     double? score,
+    double? processScore,
+    double? finalExamScore,
     required String gradeStatus,
     required String resultStatus,
     DateTime? publishedAt,
@@ -82,6 +86,8 @@ abstract class Enrollment
               jsonSerialization['submittedAt'],
             ),
       score: (jsonSerialization['score'] as num?)?.toDouble(),
+      processScore: (jsonSerialization['processScore'] as num?)?.toDouble(),
+      finalExamScore: (jsonSerialization['finalExamScore'] as num?)?.toDouble(),
       gradeStatus: jsonSerialization['gradeStatus'] as String,
       resultStatus: jsonSerialization['resultStatus'] as String,
       publishedAt: jsonSerialization['publishedAt'] == null
@@ -132,6 +138,11 @@ abstract class Enrollment
   /// Diem so
   double? score;
 
+  /// Diem qua trinh va cuoi ky do giang vien nhap; score la tong ket
+  double? processScore;
+
+  double? finalExamScore;
+
   /// Trang thai cong bo diem
   /// NOT_ENTERED, DRAFT, FINALIZED, PUBLISHED
   String gradeStatus;
@@ -164,6 +175,8 @@ abstract class Enrollment
     DateTime? cancelledAt,
     DateTime? submittedAt,
     double? score,
+    double? processScore,
+    double? finalExamScore,
     String? gradeStatus,
     String? resultStatus,
     DateTime? publishedAt,
@@ -184,6 +197,8 @@ abstract class Enrollment
       if (cancelledAt != null) 'cancelledAt': cancelledAt?.toJson(),
       if (submittedAt != null) 'submittedAt': submittedAt?.toJson(),
       if (score != null) 'score': score,
+      if (processScore != null) 'processScore': processScore,
+      if (finalExamScore != null) 'finalExamScore': finalExamScore,
       'gradeStatus': gradeStatus,
       'resultStatus': resultStatus,
       if (publishedAt != null) 'publishedAt': publishedAt?.toJson(),
@@ -242,6 +257,8 @@ class _EnrollmentImpl extends Enrollment {
     DateTime? cancelledAt,
     DateTime? submittedAt,
     double? score,
+    double? processScore,
+    double? finalExamScore,
     required String gradeStatus,
     required String resultStatus,
     DateTime? publishedAt,
@@ -258,6 +275,8 @@ class _EnrollmentImpl extends Enrollment {
          cancelledAt: cancelledAt,
          submittedAt: submittedAt,
          score: score,
+         processScore: processScore,
+         finalExamScore: finalExamScore,
          gradeStatus: gradeStatus,
          resultStatus: resultStatus,
          publishedAt: publishedAt,
@@ -280,6 +299,8 @@ class _EnrollmentImpl extends Enrollment {
     Object? cancelledAt = _Undefined,
     Object? submittedAt = _Undefined,
     Object? score = _Undefined,
+    Object? processScore = _Undefined,
+    Object? finalExamScore = _Undefined,
     String? gradeStatus,
     String? resultStatus,
     Object? publishedAt = _Undefined,
@@ -297,6 +318,10 @@ class _EnrollmentImpl extends Enrollment {
       cancelledAt: cancelledAt is DateTime? ? cancelledAt : this.cancelledAt,
       submittedAt: submittedAt is DateTime? ? submittedAt : this.submittedAt,
       score: score is double? ? score : this.score,
+      processScore: processScore is double? ? processScore : this.processScore,
+      finalExamScore: finalExamScore is double?
+          ? finalExamScore
+          : this.finalExamScore,
       gradeStatus: gradeStatus ?? this.gradeStatus,
       resultStatus: resultStatus ?? this.resultStatus,
       publishedAt: publishedAt is DateTime? ? publishedAt : this.publishedAt,
@@ -367,6 +392,18 @@ class EnrollmentUpdateTable extends _i1.UpdateTable<EnrollmentTable> {
     value,
   );
 
+  _i1.ColumnValue<double, double> processScore(double? value) =>
+      _i1.ColumnValue(
+        table.processScore,
+        value,
+      );
+
+  _i1.ColumnValue<double, double> finalExamScore(double? value) =>
+      _i1.ColumnValue(
+        table.finalExamScore,
+        value,
+      );
+
   _i1.ColumnValue<String, String> gradeStatus(String value) => _i1.ColumnValue(
     table.gradeStatus,
     value,
@@ -435,6 +472,14 @@ class EnrollmentTable extends _i1.Table<int?> {
       'score',
       this,
     );
+    processScore = _i1.ColumnDouble(
+      'processScore',
+      this,
+    );
+    finalExamScore = _i1.ColumnDouble(
+      'finalExamScore',
+      this,
+    );
     gradeStatus = _i1.ColumnString(
       'gradeStatus',
       this,
@@ -487,6 +532,11 @@ class EnrollmentTable extends _i1.Table<int?> {
   /// Diem so
   late final _i1.ColumnDouble score;
 
+  /// Diem qua trinh va cuoi ky do giang vien nhap; score la tong ket
+  late final _i1.ColumnDouble processScore;
+
+  late final _i1.ColumnDouble finalExamScore;
+
   /// Trang thai cong bo diem
   /// NOT_ENTERED, DRAFT, FINALIZED, PUBLISHED
   late final _i1.ColumnString gradeStatus;
@@ -514,6 +564,8 @@ class EnrollmentTable extends _i1.Table<int?> {
     cancelledAt,
     submittedAt,
     score,
+    processScore,
+    finalExamScore,
     gradeStatus,
     resultStatus,
     publishedAt,

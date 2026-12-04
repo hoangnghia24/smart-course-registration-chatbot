@@ -7,6 +7,8 @@ import '../auth/data/f01_auth_gateway.dart';
 import '../auth/f01_auth_scope.dart';
 import '../lecturer_timetable/lecturer_timetable_repository_scope.dart';
 import '../lecturer_timetable/presentation/lecturer_timetable_screen.dart';
+import '../grade_entry/data/grade_entry_repository_scope.dart';
+import '../grade_entry/presentation/lecturer_grade_screens.dart';
 
 class LecturerDashboard extends StatelessWidget {
   const LecturerDashboard({
@@ -180,12 +182,13 @@ class LecturerDashboard extends StatelessWidget {
           const SizedBox(height: 16),
           const SectionTitle(title: 'Chức năng nhanh'),
           const SizedBox(height: 10),
-          const FeatureCard(
+          FeatureCard(
             title: 'Quản lý lớp học phần',
             subtitle: 'Theo dõi lớp và danh sách sinh viên',
             icon: Icons.class_outlined,
             iconColor: AppColors.purple,
             iconBackground: AppColors.purpleSoft,
+            onTap: () => _openGrades(context),
           ),
         ],
       ),
@@ -211,6 +214,30 @@ class LecturerDashboard extends StatelessWidget {
         builder: (_) => F01RoleGuard(
           allowedRoles: const {F01Role.lecturer},
           child: LecturerTimetableScreen(repository: repository),
+        ),
+      ),
+    );
+  }
+
+  void _openGrades(BuildContext context) {
+    if (!F01AuthScope.ensureRole(
+      context,
+      allowedRoles: const {F01Role.lecturer},
+    )) {
+      return;
+    }
+    final repository = GradeEntryRepositoryScope.maybeOf(context);
+    if (repository == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chưa kết nối chức năng nhập điểm.')),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => F01RoleGuard(
+          allowedRoles: const {F01Role.lecturer},
+          child: LecturerGradeSectionsScreen(repository: repository),
         ),
       ),
     );

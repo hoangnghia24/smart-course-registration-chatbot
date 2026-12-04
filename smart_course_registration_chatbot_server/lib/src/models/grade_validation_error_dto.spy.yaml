@@ -1,0 +1,5 @@
+class: GradeValidationErrorDto
+fields:
+  rowNumber: int?
+  studentCode: String?
+  message: String

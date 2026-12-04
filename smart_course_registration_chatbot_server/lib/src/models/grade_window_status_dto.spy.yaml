@@ -1,0 +1,12 @@
+class: GradeWindowStatusDto
+fields:
+  sectionId: int
+  state: String
+  serverNow: DateTime
+  canUpload: bool
+  canExtend: bool
+  startAt: DateTime?
+  endAt: DateTime?
+  extensionEndAt: DateTime?
+  reopenStartAt: DateTime?
+  reopenEndAt: DateTime?

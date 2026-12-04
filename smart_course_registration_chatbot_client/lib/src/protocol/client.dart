@@ -27,41 +27,47 @@ import 'package:smart_course_registration_chatbot_client/src/protocol/course_dto
     as _i8;
 import 'package:smart_course_registration_chatbot_client/src/protocol/course_section_dto.dart'
     as _i9;
-import 'package:smart_course_registration_chatbot_client/src/protocol/registered_student_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/grade_preview_dto.dart'
     as _i10;
-import 'package:smart_course_registration_chatbot_client/src/protocol/course_section_input.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/grade_window_status_dto.dart'
     as _i11;
-import 'package:smart_course_registration_chatbot_client/src/protocol/course_section_page_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/grade_history_dto.dart'
     as _i12;
-import 'package:smart_course_registration_chatbot_client/src/protocol/auto_assignment_result.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/registered_student_dto.dart'
     as _i13;
-import 'package:smart_course_registration_chatbot_client/src/protocol/auto_assignment_request.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/course_section_input.dart'
     as _i14;
-import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/course_section_page_dto.dart'
     as _i15;
-import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_version_detail_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/auto_assignment_result.dart'
     as _i16;
-import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_version_summary_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/auto_assignment_request.dart'
     as _i17;
-import 'package:smart_course_registration_chatbot_client/src/protocol/student_curriculum_assignment_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_dto.dart'
     as _i18;
-import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_version_detail_dto.dart'
     as _i19;
-import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_version_summary_dto.dart'
     as _i20;
-import 'package:smart_course_registration_chatbot_client/src/protocol/registration_context_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/student_curriculum_assignment_dto.dart'
     as _i21;
-import 'package:smart_course_registration_chatbot_client/src/protocol/student_enrollment_dto.dart'
+import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
     as _i22;
-import 'package:smart_course_registration_chatbot_client/src/protocol/student_registration_plan_dto.dart'
+import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
     as _i23;
-import 'package:smart_course_registration_chatbot_client/src/protocol/registration_eligibility_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/registration_context_dto.dart'
     as _i24;
-import 'package:smart_course_registration_chatbot_client/src/protocol/registration_recommendation_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/student_enrollment_dto.dart'
     as _i25;
-import 'package:smart_course_registration_chatbot_client/src/protocol/curriculum_details_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/student_registration_plan_dto.dart'
     as _i26;
-import 'protocol.dart' as _i27;
+import 'package:smart_course_registration_chatbot_client/src/protocol/registration_eligibility_dto.dart'
+    as _i27;
+import 'package:smart_course_registration_chatbot_client/src/protocol/registration_recommendation_dto.dart'
+    as _i28;
+import 'package:smart_course_registration_chatbot_client/src/protocol/curriculum_details_dto.dart'
+    as _i29;
+import 'protocol.dart' as _i30;
 
 /// {@category Endpoint}
 class EndpointAcademic extends _i1.EndpointRef {
@@ -282,7 +288,7 @@ class EndpointCourseSection extends _i1.EndpointRef {
     },
   );
 
-  /// Giang vien chi duoc xin gia han sau khi het han.
+  /// Giang vien tu kich hoat mot lan, dung 3 ngay ke tu luc may chu ghi nhan.
   _i2.Future<_i9.CourseSectionDto> requestGradeExtension(int sectionId) =>
       caller.callServerEndpoint<_i9.CourseSectionDto>(
         'courseSection',
@@ -290,7 +296,7 @@ class EndpointCourseSection extends _i1.EndpointRef {
         {'sectionId': sectionId},
       );
 
-  /// Duyet gia han 3 ngay ke tu luc duyet, hoac tu han cu neu con hieu luc.
+  /// Legacy RPC: F19 uses automatic extension and decideGradeReopen instead.
   _i2.Future<_i9.CourseSectionDto> reviewGradeExtension(
     int sectionId,
     bool approve,
@@ -324,16 +330,60 @@ class EndpointCourseSection extends _i1.EndpointRef {
     },
   );
 
-  _i2.Future<List<_i10.RegisteredStudentDto>> getRegisteredStudents(
+  _i2.Future<_i10.GradePreviewDto> validateGradeFile(
     int sectionId,
-  ) => caller.callServerEndpoint<List<_i10.RegisteredStudentDto>>(
+    List<int> fileBytes,
+  ) => caller.callServerEndpoint<_i10.GradePreviewDto>(
+    'courseSection',
+    'validateGradeFile',
+    {
+      'sectionId': sectionId,
+      'fileBytes': fileBytes,
+    },
+  );
+
+  _i2.Future<_i11.GradeWindowStatusDto> getGradeWindowStatus(int sectionId) =>
+      caller.callServerEndpoint<_i11.GradeWindowStatusDto>(
+        'courseSection',
+        'getGradeWindowStatus',
+        {'sectionId': sectionId},
+      );
+
+  _i2.Future<List<_i12.GradeHistoryDto>> getGradeHistory(int sectionId) =>
+      caller.callServerEndpoint<List<_i12.GradeHistoryDto>>(
+        'courseSection',
+        'getGradeHistory',
+        {'sectionId': sectionId},
+      );
+
+  _i2.Future<_i11.GradeWindowStatusDto> decideGradeReopen(
+    int sectionId,
+    bool approve,
+    String reason,
+    DateTime? startAt,
+    DateTime? endAt,
+  ) => caller.callServerEndpoint<_i11.GradeWindowStatusDto>(
+    'courseSection',
+    'decideGradeReopen',
+    {
+      'sectionId': sectionId,
+      'approve': approve,
+      'reason': reason,
+      'startAt': startAt,
+      'endAt': endAt,
+    },
+  );
+
+  _i2.Future<List<_i13.RegisteredStudentDto>> getRegisteredStudents(
+    int sectionId,
+  ) => caller.callServerEndpoint<List<_i13.RegisteredStudentDto>>(
     'courseSection',
     'getRegisteredStudents',
     {'sectionId': sectionId},
   );
 
   _i2.Future<_i9.CourseSectionDto> createSection(
-    _i11.CourseSectionInput input,
+    _i14.CourseSectionInput input,
   ) => caller.callServerEndpoint<_i9.CourseSectionDto>(
     'courseSection',
     'createSection',
@@ -341,14 +391,14 @@ class EndpointCourseSection extends _i1.EndpointRef {
   );
 
   _i2.Future<_i9.CourseSectionDto> updateSection(
-    _i11.CourseSectionInput input,
+    _i14.CourseSectionInput input,
   ) => caller.callServerEndpoint<_i9.CourseSectionDto>(
     'courseSection',
     'updateSection',
     {'input': input},
   );
 
-  _i2.Future<_i12.CourseSectionPageDto> getSections({
+  _i2.Future<_i15.CourseSectionPageDto> getSections({
     int? termId,
     int? teachingPhase,
     int? courseId,
@@ -356,7 +406,7 @@ class EndpointCourseSection extends _i1.EndpointRef {
     String? status,
     required int page,
     required int pageSize,
-  }) => caller.callServerEndpoint<_i12.CourseSectionPageDto>(
+  }) => caller.callServerEndpoint<_i15.CourseSectionPageDto>(
     'courseSection',
     'getSections',
     {
@@ -398,17 +448,17 @@ class EndpointCourseSection extends _i1.EndpointRef {
         {'sectionId': sectionId},
       );
 
-  _i2.Future<_i13.AutoAssignmentResult> previewAutoAssignment(
-    _i14.AutoAssignmentRequest request,
-  ) => caller.callServerEndpoint<_i13.AutoAssignmentResult>(
+  _i2.Future<_i16.AutoAssignmentResult> previewAutoAssignment(
+    _i17.AutoAssignmentRequest request,
+  ) => caller.callServerEndpoint<_i16.AutoAssignmentResult>(
     'courseSection',
     'previewAutoAssignment',
     {'request': request},
   );
 
-  _i2.Future<_i13.AutoAssignmentResult> confirmAutoAssignment(
-    _i14.AutoAssignmentRequest request,
-  ) => caller.callServerEndpoint<_i13.AutoAssignmentResult>(
+  _i2.Future<_i16.AutoAssignmentResult> confirmAutoAssignment(
+    _i17.AutoAssignmentRequest request,
+  ) => caller.callServerEndpoint<_i16.AutoAssignmentResult>(
     'courseSection',
     'confirmAutoAssignment',
     {'request': request},
@@ -438,25 +488,25 @@ class EndpointCurriculumAdmin extends _i1.EndpointRef {
   @override
   String get name => 'curriculumAdmin';
 
-  _i2.Future<List<_i15.AdminCurriculumDto>> listCurriculums(String query) =>
-      caller.callServerEndpoint<List<_i15.AdminCurriculumDto>>(
+  _i2.Future<List<_i18.AdminCurriculumDto>> listCurriculums(String query) =>
+      caller.callServerEndpoint<List<_i18.AdminCurriculumDto>>(
         'curriculumAdmin',
         'listCurriculums',
         {'query': query},
       );
 
-  _i2.Future<_i16.AdminCurriculumVersionDetailDto> getVersion(int versionId) =>
-      caller.callServerEndpoint<_i16.AdminCurriculumVersionDetailDto>(
+  _i2.Future<_i19.AdminCurriculumVersionDetailDto> getVersion(int versionId) =>
+      caller.callServerEndpoint<_i19.AdminCurriculumVersionDetailDto>(
         'curriculumAdmin',
         'getVersion',
         {'versionId': versionId},
       );
 
   /// Chi xem phien ban phu hop theo khoa, khong thuc hien gan.
-  _i2.Future<_i17.AdminCurriculumVersionSummaryDto?> previewVersionForAdmission(
+  _i2.Future<_i20.AdminCurriculumVersionSummaryDto?> previewVersionForAdmission(
     String curriculumCode,
     int admissionYear,
-  ) => caller.callServerEndpoint<_i17.AdminCurriculumVersionSummaryDto?>(
+  ) => caller.callServerEndpoint<_i20.AdminCurriculumVersionSummaryDto?>(
     'curriculumAdmin',
     'previewVersionForAdmission',
     {
@@ -466,57 +516,24 @@ class EndpointCurriculumAdmin extends _i1.EndpointRef {
   );
 
   /// Chi xem phien ban dang gan cho sinh vien.
-  _i2.Future<_i18.StudentCurriculumAssignmentDto> getStudentAssignment(
+  _i2.Future<_i21.StudentCurriculumAssignmentDto> getStudentAssignment(
     String studentCode,
-  ) => caller.callServerEndpoint<_i18.StudentCurriculumAssignmentDto>(
+  ) => caller.callServerEndpoint<_i21.StudentCurriculumAssignmentDto>(
     'curriculumAdmin',
     'getStudentAssignment',
     {'studentCode': studentCode},
   );
 }
 
-/// By extending [EmailIdpBaseEndpoint], the email identity provider endpoints
-/// are made available on the server and enable the corresponding sign-in widget
-/// on the client.
+/// Only accounts provisioned by the school may use email/password login.
+/// Keep the inherited RPC signatures so older clients receive a clear error.
 /// {@category Endpoint}
-class EndpointEmailIdp extends _i19.EndpointEmailIdpBase {
+class EndpointEmailIdp extends _i22.EndpointEmailIdpBase {
   EndpointEmailIdp(_i1.EndpointCaller caller) : super(caller);
 
   @override
   String get name => 'emailIdp';
 
-  /// Logs in the user and returns a new session.
-  ///
-  /// Throws an [EmailAccountLoginException] in case of errors, with reason:
-  /// - [EmailAccountLoginExceptionReason.invalidCredentials] if the email or
-  ///   password is incorrect.
-  /// - [EmailAccountLoginExceptionReason.tooManyAttempts] if there have been
-  ///   too many failed login attempts.
-  ///
-  /// Throws an [AuthUserBlockedException] if the auth user is blocked.
-  @override
-  _i2.Future<_i20.AuthSuccess> login({
-    required String email,
-    required String password,
-  }) => caller.callServerEndpoint<_i20.AuthSuccess>(
-    'emailIdp',
-    'login',
-    {
-      'email': email,
-      'password': password,
-    },
-  );
-
-  /// Starts the registration for a new user account with an email-based login
-  /// associated to it.
-  ///
-  /// Upon successful completion of this method, an email will have been
-  /// sent to [email] with a verification link, which the user must open to
-  /// complete the registration.
-  ///
-  /// Always returns a account request ID, which can be used to complete the
-  /// registration. If the email is already registered, the returned ID will not
-  /// be valid.
   @override
   _i2.Future<_i1.UuidValue> startRegistration({required String email}) =>
       caller.callServerEndpoint<_i1.UuidValue>(
@@ -525,16 +542,6 @@ class EndpointEmailIdp extends _i19.EndpointEmailIdpBase {
         {'email': email},
       );
 
-  /// Verifies an account request code and returns a token
-  /// that can be used to complete the account creation.
-  ///
-  /// Throws an [EmailAccountRequestException] in case of errors, with reason:
-  /// - [EmailAccountRequestExceptionReason.expired] if the account request has
-  ///   already expired.
-  /// - [EmailAccountRequestExceptionReason.policyViolation] if the password
-  ///   does not comply with the password policy.
-  /// - [EmailAccountRequestExceptionReason.invalid] if no request exists
-  ///   for the given [accountRequestId] or [verificationCode] is invalid.
   @override
   _i2.Future<String> verifyRegistrationCode({
     required _i1.UuidValue accountRequestId,
@@ -548,25 +555,11 @@ class EndpointEmailIdp extends _i19.EndpointEmailIdpBase {
     },
   );
 
-  /// Completes a new account registration, creating a new auth user with a
-  /// profile and attaching the given email account to it.
-  ///
-  /// Throws an [EmailAccountRequestException] in case of errors, with reason:
-  /// - [EmailAccountRequestExceptionReason.expired] if the account request has
-  ///   already expired.
-  /// - [EmailAccountRequestExceptionReason.policyViolation] if the password
-  ///   does not comply with the password policy.
-  /// - [EmailAccountRequestExceptionReason.invalid] if the [registrationToken]
-  ///   is invalid.
-  ///
-  /// Throws an [AuthUserBlockedException] if the auth user is blocked.
-  ///
-  /// Returns a session for the newly created user.
   @override
-  _i2.Future<_i20.AuthSuccess> finishRegistration({
+  _i2.Future<_i23.AuthSuccess> finishRegistration({
     required String registrationToken,
     required String password,
-  }) => caller.callServerEndpoint<_i20.AuthSuccess>(
+  }) => caller.callServerEndpoint<_i23.AuthSuccess>(
     'emailIdp',
     'finishRegistration',
     {
@@ -575,19 +568,6 @@ class EndpointEmailIdp extends _i19.EndpointEmailIdpBase {
     },
   );
 
-  /// Requests a password reset for [email].
-  ///
-  /// If the email address is registered, an email with reset instructions will
-  /// be send out. If the email is unknown, this method will have no effect.
-  ///
-  /// Always returns a password reset request ID, which can be used to complete
-  /// the reset. If the email is not registered, the returned ID will not be
-  /// valid.
-  ///
-  /// Throws an [EmailAccountPasswordResetException] in case of errors, with reason:
-  /// - [EmailAccountPasswordResetExceptionReason.tooManyAttempts] if the user has
-  ///   made too many attempts trying to request a password reset.
-  ///
   @override
   _i2.Future<_i1.UuidValue> startPasswordReset({required String email}) =>
       caller.callServerEndpoint<_i1.UuidValue>(
@@ -596,20 +576,6 @@ class EndpointEmailIdp extends _i19.EndpointEmailIdpBase {
         {'email': email},
       );
 
-  /// Verifies a password reset code and returns a finishPasswordResetToken
-  /// that can be used to finish the password reset.
-  ///
-  /// Throws an [EmailAccountPasswordResetException] in case of errors, with reason:
-  /// - [EmailAccountPasswordResetExceptionReason.expired] if the password reset
-  ///   request has already expired.
-  /// - [EmailAccountPasswordResetExceptionReason.tooManyAttempts] if the user has
-  ///   made too many attempts trying to verify the password reset.
-  /// - [EmailAccountPasswordResetExceptionReason.invalid] if no request exists
-  ///   for the given [passwordResetRequestId] or [verificationCode] is invalid.
-  ///
-  /// If multiple steps are required to complete the password reset, this endpoint
-  /// should be overridden to return credentials for the next step instead
-  /// of the credentials for setting the password.
   @override
   _i2.Future<String> verifyPasswordResetCode({
     required _i1.UuidValue passwordResetRequestId,
@@ -623,20 +589,6 @@ class EndpointEmailIdp extends _i19.EndpointEmailIdpBase {
     },
   );
 
-  /// Completes a password reset request by setting a new password.
-  ///
-  /// The [verificationCode] returned from [verifyPasswordResetCode] is used to
-  /// validate the password reset request.
-  ///
-  /// Throws an [EmailAccountPasswordResetException] in case of errors, with reason:
-  /// - [EmailAccountPasswordResetExceptionReason.expired] if the password reset
-  ///   request has already expired.
-  /// - [EmailAccountPasswordResetExceptionReason.policyViolation] if the new
-  ///   password does not comply with the password policy.
-  /// - [EmailAccountPasswordResetExceptionReason.invalid] if no request exists
-  ///   for the given [passwordResetRequestId] or [verificationCode] is invalid.
-  ///
-  /// Throws an [AuthUserBlockedException] if the auth user is blocked.
   @override
   _i2.Future<void> finishPasswordReset({
     required String finishPasswordResetToken,
@@ -647,6 +599,28 @@ class EndpointEmailIdp extends _i19.EndpointEmailIdpBase {
     {
       'finishPasswordResetToken': finishPasswordResetToken,
       'newPassword': newPassword,
+    },
+  );
+
+  /// Logs in the user and returns a new session.
+  ///
+  /// Throws an [EmailAccountLoginException] in case of errors, with reason:
+  /// - [EmailAccountLoginExceptionReason.invalidCredentials] if the email or
+  ///   password is incorrect.
+  /// - [EmailAccountLoginExceptionReason.tooManyAttempts] if there have been
+  ///   too many failed login attempts.
+  ///
+  /// Throws an [AuthUserBlockedException] if the auth user is blocked.
+  @override
+  _i2.Future<_i23.AuthSuccess> login({
+    required String email,
+    required String password,
+  }) => caller.callServerEndpoint<_i23.AuthSuccess>(
+    'emailIdp',
+    'login',
+    {
+      'email': email,
+      'password': password,
     },
   );
 
@@ -666,17 +640,17 @@ class EndpointStudent extends _i1.EndpointRef {
   @override
   String get name => 'student';
 
-  _i2.Future<_i21.RegistrationContextDto> getRegistrationContext() =>
-      caller.callServerEndpoint<_i21.RegistrationContextDto>(
+  _i2.Future<_i24.RegistrationContextDto> getRegistrationContext() =>
+      caller.callServerEndpoint<_i24.RegistrationContextDto>(
         'student',
         'getRegistrationContext',
         {},
       );
 
-  _i2.Future<_i22.StudentEnrollmentDto> registerSection(
+  _i2.Future<_i25.StudentEnrollmentDto> registerSection(
     int sectionId, {
     String? enrollmentType,
-  }) => caller.callServerEndpoint<_i22.StudentEnrollmentDto>(
+  }) => caller.callServerEndpoint<_i25.StudentEnrollmentDto>(
     'student',
     'registerSection',
     {
@@ -685,17 +659,17 @@ class EndpointStudent extends _i1.EndpointRef {
     },
   );
 
-  _i2.Future<_i23.StudentRegistrationPlanDto> getRegistrationPlan(int termId) =>
-      caller.callServerEndpoint<_i23.StudentRegistrationPlanDto>(
+  _i2.Future<_i26.StudentRegistrationPlanDto> getRegistrationPlan(int termId) =>
+      caller.callServerEndpoint<_i26.StudentRegistrationPlanDto>(
         'student',
         'getRegistrationPlan',
         {'termId': termId},
       );
 
-  _i2.Future<_i24.RegistrationEligibilityDto> checkRegistrationEligibility(
+  _i2.Future<_i27.RegistrationEligibilityDto> checkRegistrationEligibility(
     int sectionId, {
     String? enrollmentType,
-  }) => caller.callServerEndpoint<_i24.RegistrationEligibilityDto>(
+  }) => caller.callServerEndpoint<_i27.RegistrationEligibilityDto>(
     'student',
     'checkRegistrationEligibility',
     {
@@ -704,17 +678,17 @@ class EndpointStudent extends _i1.EndpointRef {
     },
   );
 
-  _i2.Future<_i22.StudentEnrollmentDto> cancelRegistration(int enrollmentId) =>
-      caller.callServerEndpoint<_i22.StudentEnrollmentDto>(
+  _i2.Future<_i25.StudentEnrollmentDto> cancelRegistration(int enrollmentId) =>
+      caller.callServerEndpoint<_i25.StudentEnrollmentDto>(
         'student',
         'cancelRegistration',
         {'enrollmentId': enrollmentId},
       );
 
-  _i2.Future<_i22.StudentEnrollmentDto> switchSection(
+  _i2.Future<_i25.StudentEnrollmentDto> switchSection(
     int enrollmentId,
     int targetSectionId,
-  ) => caller.callServerEndpoint<_i22.StudentEnrollmentDto>(
+  ) => caller.callServerEndpoint<_i25.StudentEnrollmentDto>(
     'student',
     'switchSection',
     {
@@ -723,31 +697,31 @@ class EndpointStudent extends _i1.EndpointRef {
     },
   );
 
-  _i2.Future<List<_i22.StudentEnrollmentDto>> getMyRegistrations({
+  _i2.Future<List<_i25.StudentEnrollmentDto>> getMyRegistrations({
     int? termId,
-  }) => caller.callServerEndpoint<List<_i22.StudentEnrollmentDto>>(
+  }) => caller.callServerEndpoint<List<_i25.StudentEnrollmentDto>>(
     'student',
     'getMyRegistrations',
     {'termId': termId},
   );
 
-  _i2.Future<List<_i22.StudentEnrollmentDto>> getMyTimetable(int termId) =>
-      caller.callServerEndpoint<List<_i22.StudentEnrollmentDto>>(
+  _i2.Future<List<_i25.StudentEnrollmentDto>> getMyTimetable(int termId) =>
+      caller.callServerEndpoint<List<_i25.StudentEnrollmentDto>>(
         'student',
         'getMyTimetable',
         {'termId': termId},
       );
 
-  _i2.Future<List<_i25.RegistrationRecommendationDto>>
+  _i2.Future<List<_i28.RegistrationRecommendationDto>>
   getRegistrationRecommendations(int termId) =>
-      caller.callServerEndpoint<List<_i25.RegistrationRecommendationDto>>(
+      caller.callServerEndpoint<List<_i28.RegistrationRecommendationDto>>(
         'student',
         'getRegistrationRecommendations',
         {'termId': termId},
       );
 
-  _i2.Future<_i26.CurriculumDetailsDto?> getMyCurriculum() =>
-      caller.callServerEndpoint<_i26.CurriculumDetailsDto?>(
+  _i2.Future<_i29.CurriculumDetailsDto?> getMyCurriculum() =>
+      caller.callServerEndpoint<_i29.CurriculumDetailsDto?>(
         'student',
         'getMyCurriculum',
         {},
@@ -756,13 +730,13 @@ class EndpointStudent extends _i1.EndpointRef {
 
 class Modules {
   Modules(Client client) {
-    serverpod_auth_idp = _i19.Caller(client);
-    serverpod_auth_core = _i20.Caller(client);
+    serverpod_auth_idp = _i22.Caller(client);
+    serverpod_auth_core = _i23.Caller(client);
   }
 
-  late final _i19.Caller serverpod_auth_idp;
+  late final _i22.Caller serverpod_auth_idp;
 
-  late final _i20.Caller serverpod_auth_core;
+  late final _i23.Caller serverpod_auth_core;
 }
 
 class Client extends _i1.ServerpodClientShared {
@@ -785,7 +759,7 @@ class Client extends _i1.ServerpodClientShared {
     bool? disconnectStreamsOnLostInternetConnection,
   }) : super(
          host,
-         _i27.Protocol(),
+         _i30.Protocol(),
          securityContext: securityContext,
          streamingConnectionTimeout: streamingConnectionTimeout,
          connectionTimeout: connectionTimeout,

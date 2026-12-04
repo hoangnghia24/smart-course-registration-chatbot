@@ -6,6 +6,9 @@ import '../../data/mock/mock_dashboard_data.dart';
 import '../auth/data/f01_auth_gateway.dart';
 import 'course_management/course_management_quick_access.dart';
 import 'term_management/term_management_quick_access.dart';
+import '../grade_entry/data/grade_entry_repository_scope.dart';
+import '../grade_entry/presentation/admin_grade_screens.dart';
+import '../auth/f01_auth_scope.dart';
 
 class AdminDashboard extends StatelessWidget {
   const AdminDashboard({
@@ -174,6 +177,39 @@ class AdminDashboard extends StatelessWidget {
             iconColor: AppColors.primary,
             iconBackground: AppColors.blueSoft,
             onTap: () => TermManagementQuickAccess.open(context),
+          ),
+          const SizedBox(height: 8),
+          FeatureCard(
+            title: 'Quản lý hạn nhập điểm',
+            subtitle: 'Thiết lập thời hạn và quyết định mở lại',
+            icon: Icons.assignment_turned_in_outlined,
+            iconColor: AppColors.primary,
+            iconBackground: AppColors.blueSoft,
+            onTap: () {
+              if (!F01AuthScope.ensureRole(
+                context,
+                allowedRoles: const {F01Role.admin},
+              )) {
+                return;
+              }
+              final repository = GradeEntryRepositoryScope.maybeOf(context);
+              if (repository == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Chưa kết nối quản lý nhập điểm.'),
+                  ),
+                );
+                return;
+              }
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => F01RoleGuard(
+                    allowedRoles: const {F01Role.admin},
+                    child: AdminGradeSectionsScreen(repository: repository),
+                  ),
+                ),
+              );
+            },
           ),
           const SizedBox(height: 8),
           const FeatureCard(
