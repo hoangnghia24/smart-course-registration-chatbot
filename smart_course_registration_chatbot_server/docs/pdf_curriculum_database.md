@@ -1,89 +1,132 @@
-# Cơ sở dữ liệu chương trình đào tạo K23–K26
+# Cơ sở dữ liệu chương trình đào tạo – Khoa Công nghệ Thông tin (K23–K26)
 
-## Phạm vi và quy tắc phiên bản
+Dữ liệu chương trình đào tạo được lấy từ 7 file PDF chính thức. Cấu trúc bảng
+mô phỏng đúng cách PDF trình bày: khối kiến thức → nhóm/rổ tự chọn → học phần,
+chuyên ngành, kế hoạch giảng dạy theo học kỳ/đợt, và điều kiện học trước.
 
-| Chương trình (`app_curriculum.code`) | Mã ngành hiện hành | Phiên bản | Khóa nhập học dùng phiên bản | Chuyên ngành từ học kỳ 6 |
-| --- | --- | --- | --- | --- |
-| CNTT đại trà (`CNTT`) | 7480201 | 2023 | 2023, 2024, 2025 | CNPM, HTTT, TTNT, Mạng và an ninh mạng |
-| CNTT đại trà (`CNTT`) | 7480201 | 2026 | 2026 | CNPM, HTTT, TTNT |
-| An toàn thông tin (`ATTT`) | 7480202 | 2023, 2026 | 2023–2025 dùng 2023; 2026 dùng 2026 | Không phân nhánh trong dữ liệu này |
-| Kỹ thuật dữ liệu (`KTDL`) | 7480203 | 2023, 2026 | 2023–2025 dùng 2023; 2026 dùng 2026 | Không phân nhánh trong dữ liệu này |
-| CNTT Việt–Nhật (`CNTT-JP`) | 7480201 | 2026 | Chỉ 2026 | CNPM, HTTT, TTNT |
+## Phạm vi
 
-Các khóa 2024 và 2025 dùng cùng bản 2023 theo yêu cầu nghiệp vụ. Đây là quy tắc gán khóa, không phải hai PDF hoặc hai bản sao chương trình mới. PDF KTDL 2023 ghi mã ngành `52480105`; bảng nguồn giữ nguyên mã đó, còn danh mục dùng mã hiện hành `7480203` của PDF 2026. Bản CNTT Việt–Nhật 2026 yêu cầu **160 tín chỉ**; sáu phiên bản còn lại ghi **150 tín chỉ**.
+| Ngành (`app_curriculum.code`) | Hệ | Mã ngành | Phiên bản | Khóa áp dụng | Chuyên ngành (từ HK5, năm 3) | Tổng TC |
+| --- | --- | --- | --- | --- | --- | --- |
+| Công nghệ thông tin (`CNTT`) | Đại trà | 7480201 | 2023 (`k23-cntt.pdf`) | 2023, 2024, 2025 | CNPM, HTTT, TTNT | 150 |
+| Công nghệ thông tin (`CNTT`) | Đại trà | 7480201 | 2026 (`k26-cntt.pdf`) | 2026 | CNPM, HTTT, TTNT | 150 |
+| An toàn thông tin (`ATTT`) | Đại trà | 7480202 | 2023 (`k23-attt.pdf`), 2026 (`k26-attt.pdf`) | 2023–2025 / 2026 | – | 150 |
+| Kỹ thuật dữ liệu (`KTDL`) | Đại trà | 7480203 | 2023 (`k23-KTDL.pdf`), 2026 (`k26-ktdl.pdf`) | 2023–2025 / 2026 | – | 150 |
+| CNTT chất lượng cao tiếng Nhật (`CNTT-JP`) | Chất lượng cao tiếng Nhật | 7480201 | 2026 (`k26-cntt-JP.pdf`) | 2026 | CNPM, HTTT, TTNT | 160 |
+
+- Cả 4 ngành thuộc khoa `FIT` (Khoa Công nghệ Thông tin, bảng `app_faculty`).
+- Khóa 2023–2025 dùng chung một phiên bản `2023`, vì chương trình các năm này
+  không thay đổi. CNTT-JP chỉ có bản 2026.
+- Ba chuyên ngành của CNTT (Công nghệ phần mềm, Hệ thống thông tin, Trí tuệ
+  nhân tạo) nằm **trong** ngành CNTT, không phải ngành riêng. PDF K23 CNTT còn
+  in hướng "Mạng và an ninh mạng"; hướng này không được nhập, theo phạm vi đề
+  tài là 3 chuyên ngành.
 
 ## Mô hình
 
 ```mermaid
 erDiagram
+  app_faculty ||--o{ app_curriculum : has
   app_curriculum ||--o{ app_curriculum_version : has
-  app_curriculum_version ||--o{ app_curriculum_item : schedules
+  app_curriculum_version ||--o{ app_specialization : offers
+  app_curriculum_version ||--o{ app_curriculum_group : "khối kiến thức"
+  app_curriculum_group ||--o{ app_curriculum_group : "parentGroupId"
+  app_specialization ||--o{ app_curriculum_group : "khối của chuyên ngành"
+  app_curriculum_version ||--o{ app_curriculum_item : "học phần"
   app_course ||--o{ app_curriculum_item : referenced_by
-  app_curriculum_version ||--o{ app_curriculum_group : has_track
-  app_curriculum_item ||--o{ app_curriculum_item_group : belongs_to
-  app_curriculum_group ||--o{ app_curriculum_item_group : contains
-  app_curriculum_version ||--|| app_curriculum_source : cited_by
-  app_curriculum_item ||--|| app_curriculum_item_source : cited_by
+  app_curriculum_item ||--o{ app_curriculum_item_membership : belongs_to
+  app_curriculum_group ||--o{ app_curriculum_item_membership : contains
+  app_curriculum_version ||--o{ app_curriculum_plan_slot : "kế hoạch giảng dạy"
+  app_curriculum_version ||--o{ app_prerequisite : "học trước / song hành"
   app_student }o--|| app_curriculum_version : assigned_to
+  app_student }o--o| app_specialization : chooses
 ```
 
-- Một `Curriculum` cho mỗi chương trình, một `CurriculumVersion` cho mỗi lần thay đổi thực sự. `effectiveYear=2023` được tra cứu cho năm nhập học 2023–2025; bản 2026 chỉ dùng từ khóa 2026.
-- `CurriculumItem` là một học phần trong một phiên bản. `credits` chụp lại số tín chỉ của bản đó. Bốn mã học phần có tín chỉ khác nhau giữa các PDF, nên không được suy từ `app_course.credits` khi tính lịch sử.
-- `CurriculumGroup` với mã `TRACK-*` là chuyên ngành. Bảng nối `app_curriculum_item_group` cho phép một học phần thuộc nhiều chuyên ngành. `groupId` hiện có trong `CurriculumItem` giữ nhóm đầu tiên để màn hình cũ vẫn có một nhãn; các truy vấn chính xác phải đọc bảng nối.
-- `app_curriculum_source` lưu tên PDF, SHA-256, mã ngành in trong PDF và khoảng khóa áp dụng. `app_curriculum_item_source` lưu trang, tên học phần in trong phiên bản, hàng gốc và cờ tính vào tín chỉ tốt nghiệp. Điều này xử lý trường hợp một mã môn có tên khác giữa các ngành.
-- Học phần chuyên ngành không được đánh dấu `isRequired` cho mọi sinh viên CNTT, vì sinh viên chỉ chọn một chuyên ngành. Cần chọn chuyên ngành cho sinh viên trước khi dùng Rule Engine để xét tốt nghiệp.
+| Bảng | Tương ứng trong PDF | Cột chính |
+| --- | --- | --- |
+| `app_faculty` | Khoa quản lý | `code`, `name` |
+| `app_curriculum` | Ngành đào tạo | `code`, `name`, `majorCode`, `facultyId`, `trainingType` (Đại trà / Chất lượng cao tiếng Nhật) |
+| `app_curriculum_version` | Một PDF | `versionCode` (2023/2026), `effectiveYear`, `admissionYearFrom/To`, `totalCreditsRequired`, `sourceFile`, `specializationStartSemester`, `status` |
+| `app_specialization` | Chuyên ngành | `code` (CNPM/HTTT/TTNT), `name`, `startSemester` |
+| `app_curriculum_group` | Khối kiến thức và nhóm tự chọn: K26 mục 9 (I, I.1 … II.3.2, III, IV, "Nhóm N"); K23 mục 7 (A/B, 7.1 … 7.5, C) | `groupCode`, `groupName`, `parentGroupId`, `groupType` (`REQUIRED` / `ELECTIVE` / `NON_DEGREE`), `requiredCredits`, `minCourses` ("chọn N học phần"), `selectionNote`, `specializationId` |
+| `app_curriculum_item` | Một dòng học phần | `courseId`, `courseName` (tên in trong PDF), `credits`, `theoryCredits`/`practiceCredits` (LT/TH), `countsTowardDegree` (GDTC, GDQP, chuyên đề bổ trợ = `false`), `semester`, `teachingPhase` (đợt), `isScheduled`, `isRequired`, `groupId` (khối chính) |
+| `app_curriculum_item_membership` | Một học phần có thể thuộc nhiều khối, ví dụ một môn dùng chung cho nhiều chuyên ngành | `curriculumItemId`, `groupId` |
+| `app_curriculum_plan_slot` | Từng dòng của "Kế hoạch giảng dạy" (K26 mục 10, K23 mục 8), kể cả ô "Tự chọn …" chưa gắn môn | `semester`, `teachingPhase`, `label`, `credits`, `groupId`, `specializationId`, `slotOrder` |
+| `app_prerequisite` | Cột "Học phần học trước/tiên quyết", "Song hành" | `courseId`, `prerequisiteCourseId`, `curriculumVersionId`, `relationType` (`PREREQUISITE` / `COREQUISITE`) |
+| `app_student.specializationId` | Chuyên ngành sinh viên chọn từ năm 3 | null trước HK5 |
 
-## Dữ liệu và giới hạn
+### Quy tắc
 
-`data/pdf_curricula_draft.json` chứa 7 nguồn và các hàng học phần của kế hoạch 8 học kỳ. Bộ trích xuất lưu trang và hàng gốc để kiểm tra lại. Đây là bản **DRAFT**: danh mục môn tự chọn, số môn/tín chỉ phải chọn trong từng rổ, điều kiện tiên quyết và các học phần không xếp vào kế hoạch chưa được chuẩn hóa đầy đủ. Không công bố các phiên bản này hoặc gán cho sinh viên để xét tốt nghiệp trước khi hoàn thành kiểm chứng. Tên hiển thị trong ứng dụng hiện vẫn lấy từ `app_course`; để hiện đúng tên theo từng PDF, màn hình/API cần đọc `app_curriculum_item_source.sourceName`.
+- **Tín chỉ tốt nghiệp.** Tổng `requiredCredits` của các khối gốc (khác
+  `NON_DEGREE`) bằng `totalCreditsRequired`, tức 150, hoặc 160 với CNTT-JP.
+  `scripts/check_curricula.sql` kiểm tra điều này.
+- **Tiến độ học tập** (`academic_progress_service.dart`):
+  - Học phần bắt buộc được tính đủ.
+  - Khối tự chọn chỉ được tính tối đa `requiredCredits`.
+  - Học phần `countsTowardDegree=false` không được tính.
+  - Sinh viên chỉ thấy học phần chung và học phần thuộc chuyên ngành của mình.
+- **Môn học trước** tính theo phiên bản của sinh viên, vì K23 và K26 khác nhau.
+  Chỉ `PREREQUISITE` chặn đăng ký; `COREQUISITE` chỉ để hiển thị. Dòng có
+  `curriculumVersionId = null` áp dụng cho mọi phiên bản.
+- **Học phần chưa có học kỳ trong PDF** (môn tự chọn liên ngành, một số môn tự
+  chọn) được ước lượng học kỳ và gắn `isScheduled=false`.
+- **Sao chép phiên bản** (admin, tạo bản nháp mới) sao chép đủ chuyên ngành,
+  khối, học phần, liên kết khối, kế hoạch và môn học trước.
 
-## Tạo và nhập dữ liệu
+## Nguồn dữ liệu và seed
 
-### Seed development tự động
+1. Dựng lại catalog từ PDF. Chỉ cần làm khi PDF thay đổi; cần `pymupdf`:
 
-Trên máy mới, sau khi chạy migrations, server tự đọc `data/pdf_curricula_draft.json`
-và `scripts/seed_pdf_curricula.sql` từ repository khi `APP_ENV=development`,
-`ALLOW_DEV_SEED=true`, `SEED_PDF_DEV_DATA` không phải `false` và
-`SEED_LEGACY_DEV_FIXTURES` không phải `true`. Không cần Python hoặc 7 PDF gốc
-để chạy seed. Ba biến `SEED_ADMIN_PASSWORD`, `SEED_LECTURER_PASSWORD`,
-`SEED_STUDENT_PASSWORD` phải là mật khẩu riêng cho môi trường DEV, mỗi mật khẩu
-tối thiểu 16 ký tự. Tài khoản được cấp qua AuthServices, không ghi mật khẩu thô
-vào bảng ứng dụng.
+   ```powershell
+   python scripts/build_curricula_catalog.py F:/TLCN/CTDT --report
+   ```
 
-Seed tạo 7 phiên bản chính thức ở trạng thái `DRAFT` và 7 bản sao
-`DEV-PDF-2023`/`DEV-PDF-2026` ở trạng thái `PUBLISHED` chỉ để tạo sinh viên
-thử nghiệm. Khóa 2024–2025 gắn với `DEV-PDF-2023` của đúng chương trình;
-CNTT Việt–Nhật chỉ có khóa 2026. Dữ liệu vận hành gồm 3 admin có `adminCode`,
-6 giảng viên, 26 sinh viên (2 cho mỗi chương trình/khóa), một học kỳ
-`DEV-PDF-HK1` năm 2026–2027, 86 lớp (A/B cho 43 môn), 86 lịch học, 52 lượt
-đăng ký, 3 quan hệ môn tiên quyết, 26 cuộc trò chuyện mẫu và một audit log.
-Lịch được chọn để không trùng giảng viên hay hai môn đã đăng ký của cùng sinh
-viên. Cửa sổ đăng ký của học kỳ mẫu kéo dài đến 24/01/2027 để kiểm thử trong
-thời gian hiện tại.
+   Lệnh này ghi `data/curricula.json` (schemaVersion 2). File gồm khoa, 4 ngành
+   và 7 phiên bản; mỗi phiên bản có SHA-256 của PDF gốc. `--report` in các cảnh
+   báo khi đọc PDF.
+2. Server tự nạp `data/curricula.json` khi khởi động nếu seed đang bật (xem
+   `lib/src/services/seed/app_seed.dart`). Máy khác
+   không cần PDF hay Python.
+   - Mỗi phiên bản được tạo ở trạng thái `PUBLISHED`, kèm đầy đủ khối, học
+     phần, kế hoạch và môn học trước.
+   - Phiên bản đã tồn tại chỉ được kiểm tra, không bị ghi đè.
+3. Kiểm tra:
 
-Seed không xóa hoặc cập nhật phiên bản/chủ thể khác mã `DEV-PDF-*`; nếu một mã
-đã tồn tại với liên kết khác kỳ vọng, nó dừng với lỗi rõ ràng. Chạy lại server
-không tạo bản ghi trùng. Dùng `scripts/check_pdf_dev_seed.sql` để kiểm tra khóa
-ngoại, phiên bản, lịch học, sĩ số và liên kết đăng ký. Các bản `DEV-PDF-*` chỉ
-là fixture; không dùng để xác nhận yêu cầu tốt nghiệp chính thức.
+   ```powershell
+   Get-Content .\scripts\check_curricula.sql -Raw | docker compose exec -T postgres psql -U postgres -d smart-course-registration-chatbot -v ON_ERROR_STOP=1
+   ```
 
-### Nhập thay thế thủ công cho database cũ
+Kết quả ngày 06/12/2026:
 
-1. `python scripts/build_pdf_curricula.py F:\TLCN\CTDT` (cần `PyMuPDF`).
-2. `python scripts/render_pdf_curricula_sql.py`.
-3. Sao lưu PostgreSQL, rồi chạy `psql -v ON_ERROR_STOP=1 -f scripts/import_pdf_curricula.sql` trên database development khi dịch vụ PostgreSQL sẵn sàng.
+| Phiên bản | Chuyên ngành | Khối | Học phần | Dòng kế hoạch | Môn học trước |
+| --- | --- | --- | --- | --- | --- |
+| ATTT 2023 | 0 | 12 | 78 | 49 | 47 |
+| ATTT 2026 | 0 | 26 | 78 | 53 | 46 |
+| CNTT 2023 | 3 | 19 | 95 | 64 | 47 |
+| CNTT 2026 | 3 | 31 | 93 | 64 | 52 |
+| CNTT-JP 2026 | 3 | 32 | 98 | 67 | 52 |
+| KTDL 2023 | 0 | 11 | 72 | 51 | 29 |
+| KTDL 2026 | 0 | 21 | 71 | 52 | 48 |
 
-Script SQL chạy trong một giao dịch: xóa các phiên bản cũ của bốn chương trình, `DEV-CNTT` và `CNTT-7480201-2026-DEMO`; xóa riêng hồ sơ sinh viên demo `DEV-SV001` cùng lịch sử chat, lớp demo và tài khoản đăng nhập; nhập lại 7 phiên bản; xóa những môn cũ không còn tham chiếu. Việc xóa demo đã được người dùng cho phép. Script **dừng trước khi thay thế** nếu có sinh viên khác gắn vào phiên bản bị thay hoặc tài khoản demo có bản ghi kiểm toán. Seed DEV/RAG cũ chỉ chạy lại khi đặt `SEED_LEGACY_DEV_FIXTURES=true`.
+### Giới hạn đã biết
 
-Ngày 05/12/2026, script đã chạy thành công trên PostgreSQL development tại `localhost:8090` sau khi sao lưu sang `F:\TLCN\CTDT\tmp\backup_before_pdf_curricula_20261205.dump`. Kiểm tra sau nhập: 4 chương trình, 7 phiên bản nháp, 370 dòng kế hoạch học kỳ, 10 nhóm chuyên ngành, 54 liên kết học phần–chuyên ngành và không còn chương trình demo. Có 12 môn thể chất/quốc phòng không nằm trong kế hoạch học kỳ đã trích; chúng vẫn ở danh mục môn học để đối chiếu với các phần ngoài tín chỉ tốt nghiệp của PDF.
+- PDF KTDL 2026 có các ô "combo" tự chọn nhưng không liệt kê môn. Các dòng
+  này nằm trong `app_curriculum_plan_slot` với `groupId = null`.
+- PDF K23 KTDL in mã ngành cũ `52480105`; danh mục dùng mã hiện hành `7480203`.
+- Màn hình admin lưu bản nháp theo DTO cũ. Các trường mới (LT/TH, đợt,
+  khối cha, chuyên ngành của khối) giữ nguyên khi sao chép phiên bản, nhưng
+  chưa sửa được trên giao diện.
 
-Sau khi nhập, kiểm tra:
+## Làm sạch dữ liệu cũ (06/12/2026)
 
-```sql
-SELECT c.code, v."effectiveYear", v."totalCreditsRequired", v.status,
-       count(i.id) AS teaching_plan_courses
-FROM app_curriculum c JOIN app_curriculum_version v ON v."curriculumId" = c.id
-LEFT JOIN app_curriculum_item i ON i."curriculumVersionId" = v.id
-WHERE c.code IN ('CNTT', 'ATTT', 'KTDL', 'CNTT-JP')
-GROUP BY c.code, v.id ORDER BY c.code, v."effectiveYear";
-```
+- Đã sao lưu database development sang
+  `F:\TLCN\db_backups\before_curricula_reset_20261206.dump`. Khôi phục bằng
+  `pg_restore`.
+- Đã xóa toàn bộ dữ liệu ứng dụng và tài khoản đăng nhập. Hai nhóm này gồm 7
+  bản `DRAFT`, 7 bản `DEV-PDF-*`, dữ liệu kiểm thử Postman và các bảng SQL thô
+  `app_curriculum_source`, `app_curriculum_item_source`,
+  `app_curriculum_item_group`.
+- Sau đó áp migration `20261205193621284-curriculum-pdf-model` và seed lại.
+- Volume Docker cũ không dùng `smart_course_registration_chatbot_server_postgres_data`
+  đã được nén vào `F:\TLCN\db_backups\old_postgres_data_volume_20261206.tgz`
+  trước khi xóa.

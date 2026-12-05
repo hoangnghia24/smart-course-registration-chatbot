@@ -4,6 +4,7 @@ import '../generated/protocol.dart';
 import 'enrollment_rules.dart';
 import 'registration_plan_rules.dart';
 import 'teaching_schedule_rules.dart';
+import 'prerequisite_rules.dart';
 
 class AutoAssignmentService {
   static Future<AutoAssignmentResult> preview(
@@ -192,9 +193,10 @@ class AutoAssignmentService {
       );
     }
 
-    final prerequisites = await Prerequisite.db.find(
+    final prerequisites = await blockingPrerequisites(
       session,
-      where: (t) => t.courseId.equals(request.courseId),
+      courseIds: {request.courseId},
+      curriculumVersionId: request.curriculumVersionId,
       transaction: transaction,
     );
     final assignedBySection = <int, int>{for (final s in sections) s.id!: 0};

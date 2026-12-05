@@ -6,6 +6,7 @@ import 'course_section_service.dart';
 import 'enrollment_rules.dart';
 import 'registration_plan_rules.dart';
 import 'teaching_schedule_rules.dart';
+import 'prerequisite_rules.dart';
 
 /// All student writes lock the student and target section before checking rules.
 class StudentRegistrationService {
@@ -278,9 +279,10 @@ class StudentRegistrationService {
       }
     }, applicable: course != null);
     await check('PREREQUISITE', 'Môn tiên quyết', () async {
-      final prerequisites = await Prerequisite.db.find(
+      final prerequisites = await blockingPrerequisites(
         session,
-        where: (t) => t.courseId.equals(section.courseId),
+        courseIds: {section.courseId},
+        curriculumVersionId: student?.curriculumVersionId,
         transaction: tx,
       );
       if (prerequisites.any((p) => !passed.contains(p.prerequisiteCourseId))) {

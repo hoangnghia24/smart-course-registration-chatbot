@@ -5,11 +5,13 @@ import 'package:serverpod/serverpod.dart';
 import 'package:serverpod_auth_idp_server/core.dart';
 
 import '../../generated/protocol.dart';
+import '../academic_progress_service.dart';
 import '../auth/school_account_provisioner.dart';
+import '../curriculum/curriculum_rules.dart';
 import '../teaching_schedule_rules.dart';
 
 /// The only data seed of the server (one data set for development, testing
-/// and production demos). Documented in docs/seed_data.md.
+/// and production demos). Documented in docs/pdf_curriculum_database.md.
 ///
 /// - Idempotent: every row is looked up by its code (`DEV-PDF-*`, `DEV-UI-*`,
 ///   `DEV-HIS-*`, `DEV-HK1`/`DEV-HK2`) and only inserted when missing; nothing
@@ -18,8 +20,9 @@ import '../teaching_schedule_rules.dart';
 ///   * development: on unless `SEED_DATA=false`;
 ///   * any other run mode (staging, production): off unless `SEED_DATA=true`.
 /// - Needs `SEED_ADMIN_PASSWORD`, `SEED_LECTURER_PASSWORD` and
-///   `SEED_STUDENT_PASSWORD` (16+ characters each) and the bundled files
-///   `scripts/seed_pdf_curricula.sql` and `data/pdf_curricula_draft.json`.
+///   `SEED_STUDENT_PASSWORD` (16+ characters each) and the bundled file
+///   `data/curricula.json` (the 7 official PDF curricula, built by
+///   `scripts/build_curricula_catalog.py`; see docs/pdf_curriculum_database.md).
 class AppSeed {
   AppSeed._();
 
@@ -78,24 +81,15 @@ class _CatalogSeed {
       }
     }
 
-    final sql = await _bundledFile(
-      'scripts/seed_pdf_curricula.sql',
-    ).readAsString();
     final catalog =
-        jsonDecode(
-              await _bundledFile(
-                'data/pdf_curricula_draft.json',
-              ).readAsString(),
-            )
+        jsonDecode(await _bundledFile('data/curricula.json').readAsString())
             as Map<String, dynamic>;
-    final programs = (catalog['programs'] as List).cast<Map<String, dynamic>>();
-    _validateCatalog(programs);
-    await session.db.transaction((tx) async {
-      await session.db.unsafeExecute(sql, transaction: tx);
-    });
-    stdout.writeln('[SEED] Official PDF draft catalog ready.');
-
-    final fixtureVersions = await _ensurePublishedFixtures(session, programs);
+    _validateCatalog(catalog);
+    final fixtureVersions = await _importCatalog(session, catalog);
+    stdout.writeln(
+      '[SEED] Curriculum catalog ready: ${fixtureVersions.length} published '
+      'versions from data/curricula.json.',
+    );
     final admins = await _ensureAdmins(session, passwords[AccountRole.admin]!);
     final lecturers = await _ensureLecturers(
       session,
@@ -119,7 +113,6 @@ class _CatalogSeed {
       students,
       sections,
     );
-    await _ensurePrerequisites(session);
     await _ensureChats(session, students);
     await _ensureAudit(session, admins.first, students.first);
     final history = await _ensureAcademicHistory(session, lecturers, students);
@@ -148,189 +141,392 @@ class _CatalogSeed {
     throw StateError('Missing bundled seed file: $relativePath');
   }
 
-  static void _validateCatalog(List<Map<String, dynamic>> programs) {
-    if (programs.length != 7) {
-      throw StateError('PDF catalog must contain seven source versions.');
+  static const _programs = {'CNTT', 'ATTT', 'KTDL', 'CNTT-JP'};
+
+  /// Checks `data/curricula.json` (built from the 7 PDFs by
+  /// scripts/build_curricula_catalog.py) before anything is written.
+  static void _validateCatalog(Map<String, dynamic> catalog) {
+    if (catalog['schemaVersion'] != 2) {
+      throw StateError('curricula.json: unsupported schemaVersion.');
+    }
+    final programs = (catalog['programs'] as List)
+        .map((p) => (p as Map<String, dynamic>)['code'] as String)
+        .toSet();
+    if (!programs.containsAll(_programs) || programs.length != 4) {
+      throw StateError('curricula.json: expected programs $_programs.');
     }
     final keys = <String>{};
-    var itemCount = 0;
-    for (final program in programs) {
-      final code = program['programCode'] as String;
-      final year = program['effectiveYear'] as int;
-      if (!keys.add('$code/$year') ||
-          !const {'CNTT', 'ATTT', 'KTDL', 'CNTT-JP'}.contains(code) ||
+    for (final raw in catalog['versions'] as List) {
+      final version = raw as Map<String, dynamic>;
+      final program = version['program'] as String;
+      final year = version['effectiveYear'] as int;
+      final key = '$program/$year';
+      if (!keys.add(key) ||
+          !_programs.contains(program) ||
           !const {2023, 2026}.contains(year) ||
-          (code == 'CNTT-JP' && year != 2026)) {
-        throw StateError('Invalid PDF program key $code/$year.');
+          (program == 'CNTT-JP' && year != 2026)) {
+        throw StateError('curricula.json: invalid version $key.');
       }
-      final courseCodes = <String>{};
-      for (final course in program['courses'] as List) {
-        final item = course as Map<String, dynamic>;
-        final courseCode = item['code'] as String;
-        if (!courseCodes.add(courseCode) ||
-            (item['credits'] as int) < 1 ||
-            (item['credits'] as int) > 12 ||
-            (item['semester'] as int) < 1 ||
-            (item['semester'] as int) > 8) {
-          throw StateError('Invalid PDF course $code/$year/$courseCode.');
+      final groups = {
+        for (final g in version['groups'] as List)
+          (g as Map<String, dynamic>)['code'] as String: g,
+      };
+      final specializations = {
+        for (final s in version['specializations'] as List)
+          (s as Map<String, dynamic>)['code'] as String,
+      };
+      for (final g in groups.values) {
+        final parent = g['parent'] as String?;
+        final spec = g['specialization'] as String?;
+        if ((parent != null && !groups.containsKey(parent)) ||
+            (spec != null && !specializations.contains(spec)) ||
+            !const {
+              'REQUIRED',
+              'ELECTIVE',
+              'NON_DEGREE',
+            }.contains(g['groupType'])) {
+          throw StateError('curricula.json: bad group $key/${g['code']}.');
         }
-        itemCount++;
+      }
+      final codes = <String>{};
+      for (final c in version['courses'] as List) {
+        final course = c as Map<String, dynamic>;
+        final code = course['code'] as String;
+        final credits = course['credits'] as int;
+        final semester = course['semester'] as int;
+        final memberships = course['groups'] as List;
+        if (!codes.add(code) ||
+            credits < 0 ||
+            credits > 15 ||
+            semester < 1 ||
+            semester > 10 ||
+            memberships.isEmpty ||
+            memberships.any(
+              (m) => !groups.containsKey((m as Map<String, dynamic>)['group']),
+            )) {
+          throw StateError('curricula.json: bad course $key/$code.');
+        }
       }
     }
-    if (itemCount != 370) {
-      throw StateError('PDF catalog item count changed: $itemCount.');
+    if (keys.length != 7) {
+      throw StateError('curricula.json must contain seven versions.');
     }
   }
 
-  static Future<Map<String, CurriculumVersion>> _ensurePublishedFixtures(
+  /// Faculty, the 4 programs, every course and the 7 PUBLISHED versions
+  /// (groups, specializations, items, memberships, teaching plan and
+  /// per-version prerequisites). A version that already exists is only
+  /// checked, never rewritten, so edits made in the admin UI survive.
+  static Future<Map<String, CurriculumVersion>> _importCatalog(
     Session session,
-    List<Map<String, dynamic>> programs,
+    Map<String, dynamic> catalog,
   ) async {
-    final result = <String, CurriculumVersion>{};
-    for (final spec in programs) {
-      final code = spec['programCode'] as String;
-      final year = spec['effectiveYear'] as int;
-      final curriculum = await Curriculum.db.findFirstRow(
+    final facultySpec = catalog['faculty'] as Map<String, dynamic>;
+    final facultyCode = facultySpec['code'] as String;
+    final faculty =
+        await Faculty.db.findFirstRow(
+          session,
+          where: (t) => t.code.equals(facultyCode),
+        ) ??
+        await Faculty.db.insertRow(
+          session,
+          Faculty(code: facultyCode, name: facultySpec['name'] as String),
+        );
+
+    final curricula = <String, Curriculum>{};
+    for (final raw in catalog['programs'] as List) {
+      final spec = raw as Map<String, dynamic>;
+      final code = spec['code'] as String;
+      final existing = await Curriculum.db.findFirstRow(
         session,
         where: (t) => t.code.equals(code),
       );
-      if (curriculum == null || curriculum.majorCode != spec['majorCode']) {
-        throw StateError('Missing or incompatible PDF curriculum $code.');
+      if (existing == null) {
+        curricula[code] = await Curriculum.db.insertRow(
+          session,
+          Curriculum(
+            code: code,
+            name: spec['name'] as String,
+            majorCode: spec['majorCode'] as String,
+            status: 'ACTIVE',
+            facultyId: faculty.id,
+            trainingType: spec['trainingType'] as String,
+          ),
+        );
+      } else if (existing.majorCode != spec['majorCode']) {
+        throw StateError('Conflicting curriculum $code.');
+      } else if (existing.facultyId != faculty.id ||
+          existing.trainingType != spec['trainingType']) {
+        curricula[code] = await Curriculum.db.updateRow(
+          session,
+          existing.copyWith(
+            facultyId: faculty.id,
+            trainingType: spec['trainingType'] as String,
+          ),
+        );
+      } else {
+        curricula[code] = existing;
       }
-      final official = await CurriculumVersion.db.findFirstRow(
+    }
+
+    final versions = (catalog['versions'] as List)
+        .cast<Map<String, dynamic>>()
+        .toList();
+    final courseIds = await _upsertCourses(session, versions);
+
+    final result = <String, CurriculumVersion>{};
+    for (final spec in versions) {
+      final program = spec['program'] as String;
+      final curriculum = curricula[program]!;
+      final versionCode = spec['versionCode'] as String;
+      final courses = (spec['courses'] as List).cast<Map<String, dynamic>>();
+      final existing = await CurriculumVersion.db.findFirstRow(
         session,
         where: (t) =>
             t.curriculumId.equals(curriculum.id!) &
-            t.versionCode.equals('$year'),
+            t.versionCode.equals(versionCode),
       );
-      if (official == null ||
-          official.status != 'DRAFT' ||
-          official.effectiveYear != year) {
-        throw StateError('Missing PDF draft version $code/$year.');
-      }
-      final devCode = 'DEV-PDF-$year';
-      var fixture = await CurriculumVersion.db.findFirstRow(
-        session,
-        where: (t) =>
-            t.curriculumId.equals(curriculum.id!) &
-            t.versionCode.equals(devCode),
-      );
-      if (fixture != null) {
-        if (fixture.status != 'PUBLISHED' ||
-            fixture.effectiveYear != year ||
-            fixture.totalCreditsRequired != official.totalCreditsRequired) {
-          throw StateError('Conflicting dev fixture version $code/$year.');
-        }
-        final originalItems = await CurriculumItem.db.find(
+      if (existing != null) {
+        final itemCount = await CurriculumItem.db.count(
           session,
-          where: (t) => t.curriculumVersionId.equals(official.id!),
+          where: (t) => t.curriculumVersionId.equals(existing.id!),
         );
-        final fixtureItems = await CurriculumItem.db.find(
-          session,
-          where: (t) => t.curriculumVersionId.equals(fixture!.id!),
-        );
-        final originalByCourse = {
-          for (final item in originalItems) item.courseId: item,
-        };
-        if (fixtureItems.length != originalItems.length ||
-            fixtureItems.any((item) {
-              final original = originalByCourse[item.courseId];
-              return original == null ||
-                  original.semester != item.semester ||
-                  original.credits != item.credits ||
-                  original.isRequired != item.isRequired;
-            })) {
-          throw StateError('Dev fixture $code/$year differs from PDF source.');
+        if (existing.status != CurriculumVersionStatus.published ||
+            existing.effectiveYear != spec['effectiveYear'] ||
+            itemCount != courses.length) {
+          throw StateError(
+            'Version $program/$versionCode differs from curricula.json; '
+            'wipe the curriculum data before reseeding.',
+          );
         }
-        result['$code/$year'] = fixture;
+        result['$program/${spec['effectiveYear']}'] = existing;
         continue;
       }
-      fixture = await session.db.transaction((tx) async {
-        final saved = await CurriculumVersion.db.insertRow(
-          session,
-          CurriculumVersion(
-            curriculumId: curriculum.id!,
-            versionCode: devCode,
-            effectiveYear: year,
-            status: 'PUBLISHED',
-            totalCreditsRequired: official.totalCreditsRequired,
-            revision: 1,
-            publishedAt: DateTime.now().toUtc(),
-          ),
-          transaction: tx,
-        );
-        final groups = await CurriculumGroup.db.find(
-          session,
-          where: (t) => t.curriculumVersionId.equals(official.id!),
-          transaction: tx,
-        );
-        final groupIds = <int, int>{};
-        for (final group in groups) {
-          final copy = await CurriculumGroup.db.insertRow(
-            session,
-            CurriculumGroup(
-              curriculumVersionId: saved.id!,
-              groupCode: group.groupCode,
-              groupName: group.groupName,
-              groupOrder: group.groupOrder,
-            ),
-            transaction: tx,
+      result['$program/${spec['effectiveYear']}'] = await session.db
+          .transaction(
+            (tx) => _insertVersion(session, tx, curriculum, spec, courseIds),
           );
-          groupIds[group.id!] = copy.id!;
-        }
-        final items = await CurriculumItem.db.find(
-          session,
-          where: (t) => t.curriculumVersionId.equals(official.id!),
-          transaction: tx,
-        );
-        if (items.length != (spec['courses'] as List).length) {
-          throw StateError('Incomplete official PDF version $code/$year.');
-        }
-        await CurriculumItem.db.insert(
-          session,
-          [
-            for (final item in items)
-              CurriculumItem(
-                curriculumVersionId: saved.id!,
-                courseId: item.courseId,
-                semester: item.semester,
-                isRequired: item.isRequired,
-                groupId: item.groupId == null ? null : groupIds[item.groupId],
-                itemOrder: item.itemOrder,
-                credits: item.credits,
-              ),
-          ],
-          transaction: tx,
-        );
-        return saved;
-      });
-      result['$code/$year'] = fixture!;
     }
-    // Preserve membership in multiple tracks for shared specialization courses.
-    await session.db.unsafeExecute('''
-INSERT INTO app_curriculum_item_group ("itemId", "groupId")
-SELECT fixtureItem.id, fixtureGroup.id
-FROM app_curriculum_version official
-JOIN app_curriculum_version fixture
-  ON fixture."curriculumId" = official."curriculumId"
-  AND fixture."effectiveYear" = official."effectiveYear"
-  AND fixture."versionCode" = 'DEV-PDF-' || official."effectiveYear"::text
-JOIN app_curriculum_item originalItem
-  ON originalItem."curriculumVersionId" = official.id
-JOIN app_curriculum_item_group originalLink
-  ON originalLink."itemId" = originalItem.id
-JOIN app_curriculum_group originalGroup
-  ON originalGroup.id = originalLink."groupId"
-JOIN app_curriculum_item fixtureItem
-  ON fixtureItem."curriculumVersionId" = fixture.id
-  AND fixtureItem."courseId" = originalItem."courseId"
-JOIN app_curriculum_group fixtureGroup
-  ON fixtureGroup."curriculumVersionId" = fixture.id
-  AND fixtureGroup."groupCode" = originalGroup."groupCode"
-WHERE official."versionCode" IN ('2023', '2026')
-ON CONFLICT ("itemId", "groupId") DO NOTHING
-''');
     return result;
+  }
+
+  /// One Course row per code; name and credits come from the newest PDF.
+  static Future<Map<String, int>> _upsertCourses(
+    Session session,
+    List<Map<String, dynamic>> versions,
+  ) async {
+    final newestFirst = [...versions]
+      ..sort(
+        (a, b) =>
+            (b['effectiveYear'] as int).compareTo(a['effectiveYear'] as int),
+      );
+    final wanted = <String, Map<String, dynamic>>{};
+    for (final version in newestFirst) {
+      for (final course in version['courses'] as List) {
+        final c = course as Map<String, dynamic>;
+        wanted.putIfAbsent(c['code'] as String, () => c);
+      }
+    }
+    final existing = {
+      for (final course in await Course.db.find(
+        session,
+        where: (t) => t.code.inSet(wanted.keys.toSet()),
+      ))
+        course.code: course,
+    };
+    final ids = <String, int>{};
+    for (final entry in wanted.entries) {
+      final name = entry.value['name'] as String;
+      final credits = entry.value['credits'] as int;
+      var course = existing[entry.key];
+      if (course == null) {
+        course = await Course.db.insertRow(
+          session,
+          Course(code: entry.key, name: name, credits: credits, isActive: true),
+        );
+      } else if (course.name != name || course.credits != credits) {
+        course = await Course.db.updateRow(
+          session,
+          course.copyWith(name: name, credits: credits),
+        );
+      }
+      ids[entry.key] = course.id!;
+    }
+    return ids;
+  }
+
+  static Future<CurriculumVersion> _insertVersion(
+    Session session,
+    Transaction tx,
+    Curriculum curriculum,
+    Map<String, dynamic> spec,
+    Map<String, int> courseIds,
+  ) async {
+    final admissionYears = (spec['admissionYears'] as List).cast<int>();
+    final version = await CurriculumVersion.db.insertRow(
+      session,
+      CurriculumVersion(
+        curriculumId: curriculum.id!,
+        versionCode: spec['versionCode'] as String,
+        effectiveYear: spec['effectiveYear'] as int,
+        status: CurriculumVersionStatus.published,
+        totalCreditsRequired: spec['totalCreditsRequired'] as int?,
+        revision: 1,
+        publishedAt: DateTime.now().toUtc(),
+        admissionYearFrom: admissionYears.first,
+        admissionYearTo: admissionYears.last,
+        sourceFile: spec['sourceFile'] as String?,
+        specializationStartSemester:
+            spec['specializationStartSemester'] as int?,
+      ),
+      transaction: tx,
+    );
+    final versionId = version.id!;
+
+    final specializationIds = <String, int>{};
+    for (final raw in spec['specializations'] as List) {
+      final s = raw as Map<String, dynamic>;
+      final row = await Specialization.db.insertRow(
+        session,
+        Specialization(
+          curriculumVersionId: versionId,
+          code: s['code'] as String,
+          name: s['name'] as String,
+          startSemester: spec['specializationStartSemester'] as int,
+        ),
+        transaction: tx,
+      );
+      specializationIds[row.code] = row.id!;
+    }
+
+    final groupIds = <String, int>{};
+    final groupTypes = <String, String>{};
+    for (final raw in spec['groups'] as List) {
+      final g = raw as Map<String, dynamic>;
+      final code = g['code'] as String;
+      final parent = g['parent'] as String?;
+      if (parent != null && !groupIds.containsKey(parent)) {
+        throw StateError('Group $code listed before its parent $parent.');
+      }
+      final row = await CurriculumGroup.db.insertRow(
+        session,
+        CurriculumGroup(
+          curriculumVersionId: versionId,
+          groupCode: code,
+          groupName: g['name'] as String,
+          groupOrder: g['order'] as int,
+          parentGroupId: parent == null ? null : groupIds[parent],
+          groupType: g['groupType'] as String,
+          requiredCredits: g['credits'] as int?,
+          minCourses: g['minCourses'] as int?,
+          selectionNote: g['selectionNote'] as String?,
+          specializationId: specializationIds[g['specialization']],
+        ),
+        transaction: tx,
+      );
+      groupIds[code] = row.id!;
+      groupTypes[code] = row.groupType;
+    }
+
+    final courses = (spec['courses'] as List).cast<Map<String, dynamic>>();
+    final items = await CurriculumItem.db.insert(
+      session,
+      [
+        for (var i = 0; i < courses.length; i++)
+          () {
+            final c = courses[i];
+            final primary =
+                ((c['groups'] as List).first as Map<String, dynamic>)['group']
+                    as String;
+            return CurriculumItem(
+              curriculumVersionId: versionId,
+              courseId: courseIds[c['code']]!,
+              semester: c['semester'] as int,
+              isRequired: groupTypes[primary] == 'REQUIRED',
+              groupId: groupIds[primary],
+              itemOrder: i + 1,
+              credits: c['credits'] as int,
+              theoryCredits: c['theoryCredits'] as int?,
+              practiceCredits: c['practiceCredits'] as int?,
+              countsTowardDegree: c['countsTowardDegree'] as bool,
+              teachingPhase: c['teachingPhase'] as int?,
+              isScheduled: c['isScheduled'] as bool,
+              courseName: c['name'] as String,
+            );
+          }(),
+      ],
+      transaction: tx,
+    );
+    final itemByCode = <String, CurriculumItem>{
+      for (var i = 0; i < courses.length; i++)
+        courses[i]['code'] as String: items[i],
+    };
+
+    await CurriculumItemMembership.db.insert(
+      session,
+      [
+        for (final c in courses)
+          for (final m in (c['groups'] as List).cast<Map<String, dynamic>>())
+            CurriculumItemMembership(
+              curriculumItemId: itemByCode[c['code']]!.id!,
+              groupId: groupIds[m['group']]!,
+            ),
+      ],
+      transaction: tx,
+    );
+
+    final plan = (spec['plan'] as List).cast<Map<String, dynamic>>();
+    await CurriculumPlanSlot.db.insert(
+      session,
+      [
+        for (var i = 0; i < plan.length; i++)
+          CurriculumPlanSlot(
+            curriculumVersionId: versionId,
+            semester: plan[i]['semester'] as int,
+            teachingPhase: plan[i]['teachingPhase'] as int?,
+            label: plan[i]['label'] as String,
+            credits: plan[i]['credits'] as int,
+            groupId: groupIds[plan[i]['group']],
+            specializationId: specializationIds[plan[i]['specialization']],
+            slotOrder: i + 1,
+          ),
+      ],
+      transaction: tx,
+    );
+
+    final relations = <Prerequisite>[];
+    final seen = <String>{};
+    for (final c in courses) {
+      final courseId = courseIds[c['code']]!;
+      for (final (field, type) in const [
+        ('prerequisites', 'PREREQUISITE'),
+        ('corequisites', 'COREQUISITE'),
+      ]) {
+        for (final code in (c[field] as List).cast<String>()) {
+          final otherId = courseIds[code];
+          if (otherId == null || otherId == courseId) {
+            stdout.writeln(
+              '[SEED] Skipped $type ${c['code']} -> $code '
+              '(${spec['program']}/${spec['versionCode']}): unknown course.',
+            );
+            continue;
+          }
+          if (!seen.add('$courseId/$otherId')) continue;
+          relations.add(
+            Prerequisite(
+              courseId: courseId,
+              prerequisiteCourseId: otherId,
+              curriculumVersionId: versionId,
+              relationType: type,
+            ),
+          );
+        }
+      }
+    }
+    if (relations.isNotEmpty) {
+      await Prerequisite.db.insert(session, relations, transaction: tx);
+    }
+    return version;
   }
 
   static Future<List<UserAccount>> _ensureAdmins(
@@ -473,7 +669,14 @@ ON CONFLICT ("itemId", "groupId") DO NOTHING
             student.academicStatus != 'STUDYING') {
           throw StateError('Conflicting PDF student $code.');
         }
-        students.add(student);
+        students.add(
+          await _assignSeedSpecialization(
+            session,
+            student,
+            spec.program,
+            number,
+          ),
+        );
       }
     }
     return students;
@@ -573,13 +776,12 @@ ON CONFLICT ("itemId", "groupId") DO NOTHING
     final courseIds = <int>{};
     for (final student in students) {
       final semester = (2026 - student.admissionYear!) * 2 + 1;
-      final items = await CurriculumItem.db.find(
-        session,
-        where: (t) =>
-            t.curriculumVersionId.equals(student.curriculumVersionId) &
-            t.semester.equals(semester),
+      final items = await _seedStudyPlan(session, student);
+      courseIds.addAll(
+        items
+            .where((item) => item.semester == semester)
+            .map((item) => item.courseId),
       );
-      courseIds.addAll(items.map((item) => item.courseId));
     }
     final courses = await Course.db.find(
       session,
@@ -721,14 +923,10 @@ ON CONFLICT ("itemId", "groupId") DO NOTHING
       );
       final chosenSections = <CourseSection>[];
       final semester = (2026 - student.admissionYear!) * 2 + 1;
-      final items = await CurriculumItem.db.find(
+      final items = (await _seedStudyPlan(
         session,
-        where: (t) =>
-            t.curriculumVersionId.equals(student.curriculumVersionId) &
-            t.semester.equals(semester) &
-            t.isRequired.equals(true),
-        orderBy: (t) => t.itemOrder,
-      );
+        student,
+      )).where((item) => item.semester == semester).toList();
       var created = 0;
       for (final item in items) {
         final pair = sections[item.courseId];
@@ -801,44 +999,6 @@ ON CONFLICT ("itemId", "groupId") DO NOTHING
       if (created != 2) {
         throw StateError(
           'Need two nonconflicting courses for ${student.studentCode}.',
-        );
-      }
-    }
-  }
-
-  static Future<void> _ensurePrerequisites(Session session) async {
-    const pairs = [
-      ('PRTE230385', 'INPR140285'),
-      ('OOPR230279', 'PRTE230385'),
-      ('DBMS330284', 'DBSY240184'),
-    ];
-    for (final (courseCode, prerequisiteCode) in pairs) {
-      final course = await Course.db.findFirstRow(
-        session,
-        where: (t) => t.code.equals(courseCode),
-      );
-      final prerequisite = await Course.db.findFirstRow(
-        session,
-        where: (t) => t.code.equals(prerequisiteCode),
-      );
-      if (course == null ||
-          prerequisite == null ||
-          course.id == prerequisite.id) {
-        throw StateError('Missing prerequisite $courseCode/$prerequisiteCode.');
-      }
-      final existing = await Prerequisite.db.findFirstRow(
-        session,
-        where: (t) =>
-            t.courseId.equals(course.id!) &
-            t.prerequisiteCourseId.equals(prerequisite.id!),
-      );
-      if (existing == null) {
-        await Prerequisite.db.insertRow(
-          session,
-          Prerequisite(
-            courseId: course.id!,
-            prerequisiteCourseId: prerequisite.id!,
-          ),
         );
       }
     }
@@ -955,17 +1115,10 @@ ON CONFLICT ("itemId", "groupId") DO NOTHING
     var sectionCount = 0;
     var enrollmentCount = 0;
     var failedCount = 0;
-    final itemsByVersion = <int, List<CurriculumItem>>{};
-    for (final student in students) {
-      itemsByVersion[student.curriculumVersionId] ??= await CurriculumItem.db
-          .find(
-            session,
-            where: (t) =>
-                t.curriculumVersionId.equals(student.curriculumVersionId) &
-                t.isRequired.equals(true),
-            orderBy: (t) => t.itemOrder,
-          );
-    }
+    final itemsByStudent = <int, List<CurriculumItem>>{
+      for (final student in students)
+        student.id!: await _seedStudyPlan(session, student),
+    };
     for (var year = 2023; year <= 2025; year++) {
       for (var half = 1; half <= 2; half++) {
         final cohorts = students
@@ -979,7 +1132,7 @@ ON CONFLICT ("itemId", "groupId") DO NOTHING
         final courseIds = <int>{};
         for (final student in cohorts) {
           final semester = (year - student.admissionYear!) * 2 + half;
-          final items = itemsByVersion[student.curriculumVersionId]!
+          final items = itemsByStudent[student.id!]!
               .where((item) => item.semester == semester)
               .toList();
           plan[student] = items;
@@ -1050,7 +1203,7 @@ ON CONFLICT ("itemId", "groupId") DO NOTHING
         final publishedAt = term.endAt.add(const Duration(days: 14));
         for (final entry in plan.entries) {
           final student = entry.key;
-          final semester1Items = itemsByVersion[student.curriculumVersionId]!
+          final semester1Items = itemsByStudent[student.id!]!
               .where((item) => item.semester == 1)
               .toList();
           final failCourseId =
@@ -1236,10 +1389,10 @@ ON CONFLICT ("itemId", "groupId") DO NOTHING
             session,
             where: (t) =>
                 t.curriculumId.equals(curriculum.id!) &
-                t.versionCode.equals('DEV-PDF-2026'),
+                t.versionCode.equals('2026'),
           );
     if (version == null) {
-      throw StateError('Missing DEV-PDF-2026 CNTT for $_nextTermName.');
+      throw StateError('Missing CNTT 2026 version for $_nextTermName.');
     }
     final item = await CurriculumItem.db.findFirstRow(
       session,
@@ -1334,7 +1487,8 @@ class _ScenarioSeed {
       '[SEED] ${_personas.length} students, ${_lecturers.length} '
       'lecturers, ${_sections.length} sections; created '
       '${seed.createdSections} sections, ${seed.createdEnrollments} '
-      'enrollments, ${seed.createdHistory} history results.',
+      'enrollments, ${seed.createdHistory} history results; moved '
+      '${seed.updatedSlots} timetable slots to 1 = Monday.',
     );
   }
 }
@@ -1520,69 +1674,69 @@ class _SectionSpec {
   final _GradeWindow gradeWindow;
 }
 
-// Days: 2 = Monday ... 7 = Saturday. Periods 1-12.
+// Days follow the app: 1 = Monday ... 6 = Saturday, 7 = Sunday. Periods 1-12.
 const _sections = [
   // FULL + MAX share DBMS/ENCS/WEPR/DAMI.
   _SectionSpec('DEV-UI-DBMS330284-01', 'DBMS330284', 1, [
-    (day: 2, start: 1, end: 3),
-    (day: 5, start: 1, end: 2),
+    (day: 1, start: 1, end: 3),
+    (day: 4, start: 1, end: 2),
   ]),
   _SectionSpec('DEV-UI-ENCS330537-01', 'ENCS330537', 1, [
-    (day: 3, start: 4, end: 6),
+    (day: 2, start: 4, end: 6),
   ], status: 'CLOSED'),
   _SectionSpec('DEV-UI-WEPR330479-01', 'WEPR330479', 2, [
-    (day: 2, start: 1, end: 3),
+    (day: 1, start: 1, end: 3),
   ]),
   _SectionSpec('DEV-UI-ISAD330384-01', 'ISAD330384', 1, [
-    (day: 4, start: 7, end: 9),
+    (day: 3, start: 7, end: 9),
   ]),
   _SectionSpec('DEV-UI-OOPR230279-CT', 'OOPR230279', 2, [
-    (day: 6, start: 1, end: 3),
+    (day: 5, start: 1, end: 3),
   ]),
   _SectionSpec('DEV-UI-MOPR331279-01', 'MOPR331279', 1, [
-    (day: 5, start: 7, end: 9),
+    (day: 4, start: 7, end: 9),
   ]),
   _SectionSpec('DEV-UI-SOTE431079-01', 'SOTE431079', 1, [
-    (day: 6, start: 4, end: 6),
+    (day: 5, start: 4, end: 6),
   ], status: 'CANCELLED'),
   _SectionSpec('DEV-UI-ITEN420885-01', 'ITEN420885', 2, [
-    (day: 4, start: 10, end: 11),
+    (day: 3, start: 10, end: 11),
   ]),
   _SectionSpec('DEV-UI-DAMI330484-01', 'DAMI330484', 2, [
-    (day: 7, start: 1, end: 3),
+    (day: 6, start: 1, end: 3),
   ]),
   // MAX only.
   _SectionSpec('DEV-UI-SOEN330679-01', 'SOEN330679', 1, [
-    (day: 2, start: 4, end: 6),
+    (day: 1, start: 4, end: 6),
   ]),
   _SectionSpec('DEV-UI-BDES333877-01', 'BDES333877', 1, [
-    (day: 4, start: 1, end: 3),
+    (day: 3, start: 1, end: 3),
   ]),
   _SectionSpec('DEV-UI-BDML434077-01', 'BDML434077', 1, [
-    (day: 6, start: 7, end: 9),
+    (day: 5, start: 7, end: 9),
   ]),
   _SectionSpec('DEV-UI-CLCO432779-01', 'CLCO432779', 2, [
-    (day: 3, start: 7, end: 9),
+    (day: 2, start: 7, end: 9),
   ]),
   _SectionSpec('DEV-UI-BDAN333977-01', 'BDAN333977', 2, [
-    (day: 5, start: 4, end: 6),
+    (day: 4, start: 4, end: 6),
   ]),
   _SectionSpec('DEV-UI-DAWH430784-01', 'DAWH430784', 2, [
-    (day: 6, start: 4, end: 6),
+    (day: 5, start: 4, end: 6),
   ]),
   // RETAKE.
   _SectionSpec('DEV-UI-ADNT330580-01', 'ADNT330580', 1, [
-    (day: 2, start: 7, end: 9),
+    (day: 1, start: 7, end: 9),
   ]),
   _SectionSpec('DEV-UI-CRYP331980-01', 'CRYP331980', 2, [
-    (day: 3, start: 1, end: 3),
+    (day: 2, start: 1, end: 3),
   ]),
   // PREREQ + GRADE share CAAL/DASA (lecturer GV02, grade entry open).
   _SectionSpec(
     'DEV-UI-CAAL230180-01',
     'CAAL230180',
     1,
-    [(day: 4, start: 4, end: 6)],
+    [(day: 3, start: 4, end: 6)],
     lecturer: 2,
     gradeWindow: _GradeWindow.open,
   ),
@@ -1590,7 +1744,7 @@ const _sections = [
     'DEV-UI-DASA230179-01',
     'DASA230179',
     2,
-    [(day: 4, start: 4, end: 6)],
+    [(day: 3, start: 4, end: 6)],
     lecturer: 2,
     gradeWindow: _GradeWindow.open,
   ),
@@ -1598,15 +1752,15 @@ const _sections = [
     'DEV-UI-IPPA233277-01',
     'IPPA233277',
     1,
-    [(day: 6, start: 1, end: 3)],
+    [(day: 5, start: 1, end: 3)],
     lecturer: 2,
     gradeWindow: _GradeWindow.expiredPendingExtension,
   ),
   _SectionSpec('DEV-UI-INPR140285-01', 'INPR140285', 1, [
-    (day: 5, start: 4, end: 6),
+    (day: 4, start: 4, end: 6),
   ]),
   _SectionSpec('DEV-UI-PRTE230385-01', 'PRTE230385', 2, [
-    (day: 5, start: 1, end: 3),
+    (day: 4, start: 1, end: 3),
   ]),
   // CONFLICT + NEW: full section and an overlapping section.
   _SectionSpec(
@@ -1614,24 +1768,24 @@ const _sections = [
     'LLCT130105',
     1,
     [
-      (day: 3, start: 1, end: 3),
+      (day: 2, start: 1, end: 3),
     ],
     capacity: 1,
     reserved: 0,
   ),
   _SectionSpec('DEV-UI-MATH132101-01', 'MATH132101', 1, [
-    (day: 3, start: 2, end: 4),
+    (day: 2, start: 2, end: 4),
   ]),
   // Admin views: a DRAFT section, and next term (DEV-HK2) auto assignment.
   _SectionSpec('DEV-UI-NPRO430980-DRAFT', 'NPRO430980', 2, [
-    (day: 7, start: 4, end: 6),
+    (day: 6, start: 4, end: 6),
   ], status: 'DRAFT'),
   _SectionSpec(
     'DEV-UI-HK2-DBSE431284-01',
     'DBSE431284',
     1,
     [
-      (day: 2, start: 1, end: 3),
+      (day: 1, start: 1, end: 3),
     ],
     term: 'DEV-HK2',
     status: 'DRAFT',
@@ -1773,6 +1927,12 @@ class _Seeder {
   int createdSections = 0;
   int createdEnrollments = 0;
   int createdHistory = 0;
+  int updatedSlots = 0;
+
+  /// Room `UI-<day><period>`, suffixed for a section's second weekly slot.
+  static String _uiRoom(_Slot slot, int index) =>
+      'UI-${slot.day}${slot.start.toString().padLeft(2, '0')}'
+      '${index == 0 ? '' : '-$index'}';
 
   late final Map<String, AcademicTerm> terms; // '<year>/<name>'
   final versions = <String, CurriculumVersion>{}; // '<program>/<year>'
@@ -1816,10 +1976,10 @@ class _Seeder {
                 session,
                 where: (t) =>
                     t.curriculumId.equals(curriculum.id!) &
-                    t.versionCode.equals('DEV-PDF-$year'),
+                    t.versionCode.equals('$year'),
               );
         if (version == null) {
-          throw StateError('Seed: missing $program DEV-PDF-$year.');
+          throw StateError('Seed: missing $program version $year.');
         }
         versions['$program/$year'] = version;
       }
@@ -1893,7 +2053,12 @@ class _Seeder {
       if (student == null) {
         throw StateError('Seed: cannot create ${persona.code}.');
       }
-      students[persona.key] = student;
+      students[persona.key] = await _assignSeedSpecialization(
+        session,
+        student,
+        persona.program,
+        0,
+      );
     }
   }
 
@@ -1908,14 +2073,9 @@ class _Seeder {
         where: (t) => t.studentId.equals(student.id!),
       );
       final existingSections = existing.map((e) => e.sectionId).toSet();
-      final items = await CurriculumItem.db.find(
-        session,
-        where: (t) =>
-            t.curriculumVersionId.equals(student.curriculumVersionId) &
-            t.isRequired.equals(true) &
-            t.semester.between(1, persona.completedSemesters),
-        orderBy: (t) => t.itemOrder,
-      );
+      final items = (await _seedStudyPlan(session, student))
+          .where((item) => item.semester <= persona.completedSemesters)
+          .toList();
       final overridden = persona.history.map((r) => r.courseCode).toSet();
       final semesterByCourse = <String, int>{};
       final plan = <_Result>[];
@@ -2028,7 +2188,30 @@ class _Seeder {
         final slots = await TimetableSlot.db.find(
           session,
           where: (s) => s.courseSectionId.equals(found.id!),
+          orderBy: (s) => s.id,
         );
+        // Earlier seeds used 2 = Monday; move those rows to the spec days.
+        if (slots.length == spec.slots.length) {
+          for (var i = 0; i < slots.length; i++) {
+            final want = spec.slots[i];
+            final room = _uiRoom(want, i);
+            if (slots[i].dayOfWeek != want.day ||
+                slots[i].startPeriod != want.start ||
+                slots[i].endPeriod != want.end ||
+                slots[i].room != room) {
+              slots[i] = await TimetableSlot.db.updateRow(
+                session,
+                slots[i].copyWith(
+                  dayOfWeek: want.day,
+                  startPeriod: want.start,
+                  endPeriod: want.end,
+                  room: room,
+                ),
+              );
+              updatedSlots++;
+            }
+          }
+        }
         final weekly = slots.map(timetableSlot).toList();
         slotsBySection[found.id!] = weekly;
         if (found.status != 'CANCELLED') {
@@ -2099,8 +2282,7 @@ class _Seeder {
               dayOfWeek: slot.day,
               startPeriod: slot.start,
               endPeriod: slot.end,
-              room:
-                  'UI-${slot.day}${slot.start.toString().padLeft(2, '0')}${i == 0 ? '' : '-$i'}',
+              room: _uiRoom(slot, i),
             ),
           );
         }
@@ -2271,4 +2453,87 @@ class _Seeder {
       }
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers shared by both parts.
+
+const _seedSpecializations = ['CNPM', 'HTTT', 'TTNT'];
+
+/// Gives a CNTT/CNTT-JP student who reached the version's specialization
+/// semester (year 3) a specialization; an existing choice is kept.
+Future<Student> _assignSeedSpecialization(
+  Session session,
+  Student student,
+  String program,
+  int number,
+) async {
+  if (student.specializationId != null) return student;
+  final version = await CurriculumVersion.db.findById(
+    session,
+    student.curriculumVersionId,
+  );
+  final start = version?.specializationStartSemester;
+  final semester = (2026 - (student.admissionYear ?? 2026)) * 2 + 1;
+  if (start == null || semester < start) return student;
+  final code = _seedSpecializations[(student.admissionYear! + number) % 3];
+  final specialization = await Specialization.db.findFirstRow(
+    session,
+    where: (t) =>
+        t.curriculumVersionId.equals(student.curriculumVersionId) &
+        t.code.equals(code),
+  );
+  if (specialization == null) {
+    throw StateError('Seed: $program has no specialization $code.');
+  }
+  return Student.db.updateRow(
+    session,
+    student.copyWith(specializationId: specialization.id),
+  );
+}
+
+final _seedPlanCache = <String, List<CurriculumItem>>{};
+
+/// Courses a student takes on the normal path: required, scheduled items
+/// that count toward the degree and are common or of the student's own
+/// specialization, in curriculum order.
+Future<List<CurriculumItem>> _seedStudyPlan(
+  Session session,
+  Student student,
+) async {
+  final key = '${student.curriculumVersionId}/${student.specializationId}';
+  final cached = _seedPlanCache[key];
+  if (cached != null) return cached;
+  final items = await CurriculumItem.db.find(
+    session,
+    where: (t) =>
+        t.curriculumVersionId.equals(student.curriculumVersionId) &
+        t.isRequired.equals(true) &
+        t.countsTowardDegree.equals(true) &
+        t.isScheduled.equals(true),
+    orderBy: (t) => t.itemOrder,
+  );
+  final groups = await CurriculumGroup.db.find(
+    session,
+    where: (t) => t.curriculumVersionId.equals(student.curriculumVersionId),
+  );
+  final memberships = items.isEmpty
+      ? <CurriculumItemMembership>[]
+      : await CurriculumItemMembership.db.find(
+          session,
+          where: (t) => t.curriculumItemId.inSet(
+            items.map((item) => item.id!).toSet(),
+          ),
+        );
+  final groupsById = {for (final g in groups) g.id!: g};
+  return _seedPlanCache[key] = [
+    for (final item in items)
+      if (belongsToSpecialization(
+        item,
+        memberships,
+        groupsById,
+        student.specializationId,
+      ))
+        item,
+  ];
 }

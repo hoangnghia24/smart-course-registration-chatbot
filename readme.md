@@ -159,38 +159,36 @@ Không sửa tay các file dưới `lib/src/generated/`. Chỉ chạy `serverpod
 dart run bin/main.dart --mode development --role maintenance --apply-migrations
 ```
 
-Để tự nạp chương trình đào tạo từ 7 PDF và dữ liệu kiểm thử trên máy mới,
-điền ba mật khẩu role dài ít nhất 16 ký tự vào `.env`. PDF gốc không cần có
-trên máy chạy: catalog JSON và SQL seed đã nằm trong repository. Sau đó nạp
-`.env` vào **chính cửa sổ PowerShell chạy backend**:
+Dữ liệu chương trình đào tạo của Khoa CNTT lấy từ 7 PDF: CNTT, ATTT, KTDL bản
+2023 và 2026, cùng CNTT chất lượng cao tiếng Nhật 2026. Dữ liệu này nằm sẵn
+trong `smart_course_registration_chatbot_server/data/curricula.json`, nên máy mới
+không cần PDF hay Python. Ở mode development, seed tự chạy sau migrations, trừ
+khi đặt `SEED_DATA=false`. Ở staging/production, chỉ chạy khi `SEED_DATA=true`.
+Cần ba mật khẩu role dài ít nhất 16 ký tự trong `.env`: `SEED_ADMIN_PASSWORD`,
+`SEED_LECTURER_PASSWORD`, `SEED_STUDENT_PASSWORD`. Không commit các mật khẩu này
+vào Git.
 
 ```powershell
 . .\scripts\load-env.ps1
-$env:SEED_PDF_DEV_DATA = 'true'
-$env:SEED_LEGACY_DEV_FIXTURES = 'false'
 dart run bin/main.dart --mode development --apply-migrations
 ```
 
-Seed mới tạo 7 phiên bản PDF `DRAFT` và 7 phiên bản `DEV-PDF-*` riêng để gán
-cho sinh viên thử nghiệm; khóa 2024–2025 cùng dùng bản 2023. Nó tạo 3 admin,
-6 giảng viên, 26 sinh viên, 86 lớp học phần cùng lịch học và 52 lượt đăng ký
-mẫu. Tài khoản có địa chỉ dạng `dev-pdf-admin-1@example.test`,
-`dev-pdf-lecturer-1@example.test`,
-`dev-pdf-2023-cntt-01@example.test`; mật khẩu theo role là ba biến
-`SEED_ADMIN_PASSWORD`, `SEED_LECTURER_PASSWORD`, `SEED_STUDENT_PASSWORD`.
-Không commit mật khẩu vào Git. Seed chạy lại không tạo bản ghi trùng và dừng
-nếu mã chương trình/tài khoản đã tồn tại với liên kết không khớp.
+Seed tạo:
 
-Kiểm tra ràng buộc sau khi nạp:
+- 7 phiên bản `PUBLISHED`. Khóa 2023–2025 dùng bản 2023, khóa 2026 dùng bản
+  2026. Ba chuyên ngành CNPM/HTTT/TTNT của CNTT bắt đầu từ học kỳ 5.
+- Khối kiến thức, nhóm tự chọn, kế hoạch giảng dạy và môn học trước theo PDF.
+- 3 admin, 10 giảng viên và 35 sinh viên mẫu (`dev-pdf-*`, `dev-ui-*`
+  `@example.test`), kèm lịch sử điểm, lớp học phần, lịch học và lượt đăng ký.
+
+Chạy lại server không tạo bản ghi trùng. Kiểm tra sau khi nạp:
 
 ```powershell
-Get-Content .\scripts\check_pdf_dev_seed.sql -Raw | docker compose exec -T postgres psql -U postgres -d smart-course-registration-chatbot -v ON_ERROR_STOP=1
+Get-Content .\scripts\check_curricula.sql -Raw | docker compose exec -T postgres psql -U postgres -d smart-course-registration-chatbot -v ON_ERROR_STOP=1
 ```
 
-Chi tiết cấu trúc, phạm vi dữ liệu và giới hạn của bản PDF nằm trong
-`docs/pdf_curriculum_database.md`. Đặt `SEED_PDF_DEV_DATA=false` nếu cần chạy
-development mà không thêm dữ liệu mẫu. Seed `DEV-CNTT`/RAG cũ chỉ bật bằng
-`SEED_LEGACY_DEV_FIXTURES=true` trên database thử nghiệm riêng.
+Thiết kế database và cách ánh xạ từ PDF nằm trong
+`docs/pdf_curriculum_database.md`.
 
 Giữ Terminal này mở. Nếu hiện `database ... does not exist`, hãy đối chiếu lại **đúng tên có dấu `-`** giữa PostgreSQL và `config/development.yaml`.
 

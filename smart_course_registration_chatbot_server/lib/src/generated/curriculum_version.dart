@@ -29,6 +29,10 @@ abstract class CurriculumVersion
     this.totalCreditsRequired,
     int? revision,
     this.publishedAt,
+    this.admissionYearFrom,
+    this.admissionYearTo,
+    this.sourceFile,
+    this.specializationStartSemester,
   }) : revision = revision ?? 1;
 
   factory CurriculumVersion({
@@ -40,6 +44,10 @@ abstract class CurriculumVersion
     int? totalCreditsRequired,
     int? revision,
     DateTime? publishedAt,
+    int? admissionYearFrom,
+    int? admissionYearTo,
+    String? sourceFile,
+    int? specializationStartSemester,
   }) = _CurriculumVersionImpl;
 
   factory CurriculumVersion.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -56,6 +64,11 @@ abstract class CurriculumVersion
           : _i1.DateTimeJsonExtension.fromJson(
               jsonSerialization['publishedAt'],
             ),
+      admissionYearFrom: jsonSerialization['admissionYearFrom'] as int?,
+      admissionYearTo: jsonSerialization['admissionYearTo'] as int?,
+      sourceFile: jsonSerialization['sourceFile'] as String?,
+      specializationStartSemester:
+          jsonSerialization['specializationStartSemester'] as int?,
     );
   }
 
@@ -84,6 +97,17 @@ abstract class CurriculumVersion
   /// Thoi diem cong bo chinh thuc
   DateTime? publishedAt;
 
+  /// Khóa tuyển sinh áp dụng (2023-2025 dùng bản 2023; 2026 dùng bản 2026)
+  int? admissionYearFrom;
+
+  int? admissionYearTo;
+
+  /// File PDF nguồn của phiên bản
+  String? sourceFile;
+
+  /// Học kỳ bắt đầu phân chuyên ngành; null nếu ngành không có chuyên ngành
+  int? specializationStartSemester;
+
   @override
   _i1.Table<int?> get table => t;
 
@@ -99,6 +123,10 @@ abstract class CurriculumVersion
     int? totalCreditsRequired,
     int? revision,
     DateTime? publishedAt,
+    int? admissionYearFrom,
+    int? admissionYearTo,
+    String? sourceFile,
+    int? specializationStartSemester,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -113,6 +141,11 @@ abstract class CurriculumVersion
         'totalCreditsRequired': totalCreditsRequired,
       'revision': revision,
       if (publishedAt != null) 'publishedAt': publishedAt?.toJson(),
+      if (admissionYearFrom != null) 'admissionYearFrom': admissionYearFrom,
+      if (admissionYearTo != null) 'admissionYearTo': admissionYearTo,
+      if (sourceFile != null) 'sourceFile': sourceFile,
+      if (specializationStartSemester != null)
+        'specializationStartSemester': specializationStartSemester,
     };
   }
 
@@ -163,6 +196,10 @@ class _CurriculumVersionImpl extends CurriculumVersion {
     int? totalCreditsRequired,
     int? revision,
     DateTime? publishedAt,
+    int? admissionYearFrom,
+    int? admissionYearTo,
+    String? sourceFile,
+    int? specializationStartSemester,
   }) : super._(
          id: id,
          curriculumId: curriculumId,
@@ -172,6 +209,10 @@ class _CurriculumVersionImpl extends CurriculumVersion {
          totalCreditsRequired: totalCreditsRequired,
          revision: revision,
          publishedAt: publishedAt,
+         admissionYearFrom: admissionYearFrom,
+         admissionYearTo: admissionYearTo,
+         sourceFile: sourceFile,
+         specializationStartSemester: specializationStartSemester,
        );
 
   /// Returns a shallow copy of this [CurriculumVersion]
@@ -187,6 +228,10 @@ class _CurriculumVersionImpl extends CurriculumVersion {
     Object? totalCreditsRequired = _Undefined,
     int? revision,
     Object? publishedAt = _Undefined,
+    Object? admissionYearFrom = _Undefined,
+    Object? admissionYearTo = _Undefined,
+    Object? sourceFile = _Undefined,
+    Object? specializationStartSemester = _Undefined,
   }) {
     return CurriculumVersion(
       id: id is int? ? id : this.id,
@@ -199,6 +244,16 @@ class _CurriculumVersionImpl extends CurriculumVersion {
           : this.totalCreditsRequired,
       revision: revision ?? this.revision,
       publishedAt: publishedAt is DateTime? ? publishedAt : this.publishedAt,
+      admissionYearFrom: admissionYearFrom is int?
+          ? admissionYearFrom
+          : this.admissionYearFrom,
+      admissionYearTo: admissionYearTo is int?
+          ? admissionYearTo
+          : this.admissionYearTo,
+      sourceFile: sourceFile is String? ? sourceFile : this.sourceFile,
+      specializationStartSemester: specializationStartSemester is int?
+          ? specializationStartSemester
+          : this.specializationStartSemester,
     );
   }
 }
@@ -242,6 +297,27 @@ class CurriculumVersionUpdateTable
         table.publishedAt,
         value,
       );
+
+  _i1.ColumnValue<int, int> admissionYearFrom(int? value) => _i1.ColumnValue(
+    table.admissionYearFrom,
+    value,
+  );
+
+  _i1.ColumnValue<int, int> admissionYearTo(int? value) => _i1.ColumnValue(
+    table.admissionYearTo,
+    value,
+  );
+
+  _i1.ColumnValue<String, String> sourceFile(String? value) => _i1.ColumnValue(
+    table.sourceFile,
+    value,
+  );
+
+  _i1.ColumnValue<int, int> specializationStartSemester(int? value) =>
+      _i1.ColumnValue(
+        table.specializationStartSemester,
+        value,
+      );
 }
 
 class CurriculumVersionTable extends _i1.Table<int?> {
@@ -277,6 +353,22 @@ class CurriculumVersionTable extends _i1.Table<int?> {
       'publishedAt',
       this,
     );
+    admissionYearFrom = _i1.ColumnInt(
+      'admissionYearFrom',
+      this,
+    );
+    admissionYearTo = _i1.ColumnInt(
+      'admissionYearTo',
+      this,
+    );
+    sourceFile = _i1.ColumnString(
+      'sourceFile',
+      this,
+    );
+    specializationStartSemester = _i1.ColumnInt(
+      'specializationStartSemester',
+      this,
+    );
   }
 
   late final CurriculumVersionUpdateTable updateTable;
@@ -299,6 +391,17 @@ class CurriculumVersionTable extends _i1.Table<int?> {
   /// Thoi diem cong bo chinh thuc
   late final _i1.ColumnDateTime publishedAt;
 
+  /// Khóa tuyển sinh áp dụng (2023-2025 dùng bản 2023; 2026 dùng bản 2026)
+  late final _i1.ColumnInt admissionYearFrom;
+
+  late final _i1.ColumnInt admissionYearTo;
+
+  /// File PDF nguồn của phiên bản
+  late final _i1.ColumnString sourceFile;
+
+  /// Học kỳ bắt đầu phân chuyên ngành; null nếu ngành không có chuyên ngành
+  late final _i1.ColumnInt specializationStartSemester;
+
   @override
   List<_i1.Column> get columns => [
     id,
@@ -309,6 +412,10 @@ class CurriculumVersionTable extends _i1.Table<int?> {
     totalCreditsRequired,
     revision,
     publishedAt,
+    admissionYearFrom,
+    admissionYearTo,
+    sourceFile,
+    specializationStartSemester,
   ];
 }
 

@@ -13,6 +13,9 @@ fields:
   ### hieu luc (hoc che tin chi). Nullable de tuong thich du lieu cu.
   admissionYear: int?
 
+  ### Chuyên ngành đã chọn (từ năm 3); null nếu chưa chọn hoặc ngành không có
+  specializationId: int?, relation(parent=app_specialization, onDelete=SetNull)
+
 indexes:
   app_student_account_unique:
     fields: userAccountId

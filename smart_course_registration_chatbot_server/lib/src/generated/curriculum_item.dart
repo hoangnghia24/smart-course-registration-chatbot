@@ -24,7 +24,14 @@ abstract class CurriculumItem
     this.groupId,
     this.itemOrder,
     this.credits,
-  });
+    this.theoryCredits,
+    this.practiceCredits,
+    bool? countsTowardDegree,
+    this.teachingPhase,
+    bool? isScheduled,
+    this.courseName,
+  }) : countsTowardDegree = countsTowardDegree ?? true,
+       isScheduled = isScheduled ?? true;
 
   factory CurriculumItem({
     int? id,
@@ -35,6 +42,12 @@ abstract class CurriculumItem
     int? groupId,
     int? itemOrder,
     int? credits,
+    int? theoryCredits,
+    int? practiceCredits,
+    bool? countsTowardDegree,
+    int? teachingPhase,
+    bool? isScheduled,
+    String? courseName,
   }) = _CurriculumItemImpl;
 
   factory CurriculumItem.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -49,6 +62,18 @@ abstract class CurriculumItem
       groupId: jsonSerialization['groupId'] as int?,
       itemOrder: jsonSerialization['itemOrder'] as int?,
       credits: jsonSerialization['credits'] as int?,
+      theoryCredits: jsonSerialization['theoryCredits'] as int?,
+      practiceCredits: jsonSerialization['practiceCredits'] as int?,
+      countsTowardDegree: jsonSerialization['countsTowardDegree'] == null
+          ? null
+          : _i1.BoolJsonExtension.fromJson(
+              jsonSerialization['countsTowardDegree'],
+            ),
+      teachingPhase: jsonSerialization['teachingPhase'] as int?,
+      isScheduled: jsonSerialization['isScheduled'] == null
+          ? null
+          : _i1.BoolJsonExtension.fromJson(jsonSerialization['isScheduled']),
+      courseName: jsonSerialization['courseName'] as String?,
     );
   }
 
@@ -76,6 +101,23 @@ abstract class CurriculumItem
   /// Nullable chi de tuong thich du lieu cu (backfill trong migration).
   int? credits;
 
+  /// Tín chỉ lý thuyết / thực hành, ví dụ 3(2+1)
+  int? theoryCredits;
+
+  int? practiceCredits;
+
+  /// false: không tính vào tín chỉ tốt nghiệp (GDTC, GDQP, chuyên đề bổ trợ)
+  bool countsTowardDegree;
+
+  /// Đợt 1/2 trong học kỳ theo kế hoạch giảng dạy
+  int? teachingPhase;
+
+  /// false: môn không xếp trong kế hoạch giảng dạy; semester là học kỳ gợi ý
+  bool isScheduled;
+
+  /// Tên học phần in trong PDF của phiên bản (khác tên chuẩn ở app_course)
+  String? courseName;
+
   @override
   _i1.Table<int?> get table => t;
 
@@ -91,6 +133,12 @@ abstract class CurriculumItem
     int? groupId,
     int? itemOrder,
     int? credits,
+    int? theoryCredits,
+    int? practiceCredits,
+    bool? countsTowardDegree,
+    int? teachingPhase,
+    bool? isScheduled,
+    String? courseName,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -104,6 +152,12 @@ abstract class CurriculumItem
       if (groupId != null) 'groupId': groupId,
       if (itemOrder != null) 'itemOrder': itemOrder,
       if (credits != null) 'credits': credits,
+      if (theoryCredits != null) 'theoryCredits': theoryCredits,
+      if (practiceCredits != null) 'practiceCredits': practiceCredits,
+      'countsTowardDegree': countsTowardDegree,
+      if (teachingPhase != null) 'teachingPhase': teachingPhase,
+      'isScheduled': isScheduled,
+      if (courseName != null) 'courseName': courseName,
     };
   }
 
@@ -154,6 +208,12 @@ class _CurriculumItemImpl extends CurriculumItem {
     int? groupId,
     int? itemOrder,
     int? credits,
+    int? theoryCredits,
+    int? practiceCredits,
+    bool? countsTowardDegree,
+    int? teachingPhase,
+    bool? isScheduled,
+    String? courseName,
   }) : super._(
          id: id,
          curriculumVersionId: curriculumVersionId,
@@ -163,6 +223,12 @@ class _CurriculumItemImpl extends CurriculumItem {
          groupId: groupId,
          itemOrder: itemOrder,
          credits: credits,
+         theoryCredits: theoryCredits,
+         practiceCredits: practiceCredits,
+         countsTowardDegree: countsTowardDegree,
+         teachingPhase: teachingPhase,
+         isScheduled: isScheduled,
+         courseName: courseName,
        );
 
   /// Returns a shallow copy of this [CurriculumItem]
@@ -178,6 +244,12 @@ class _CurriculumItemImpl extends CurriculumItem {
     Object? groupId = _Undefined,
     Object? itemOrder = _Undefined,
     Object? credits = _Undefined,
+    Object? theoryCredits = _Undefined,
+    Object? practiceCredits = _Undefined,
+    bool? countsTowardDegree,
+    Object? teachingPhase = _Undefined,
+    bool? isScheduled,
+    Object? courseName = _Undefined,
   }) {
     return CurriculumItem(
       id: id is int? ? id : this.id,
@@ -188,6 +260,14 @@ class _CurriculumItemImpl extends CurriculumItem {
       groupId: groupId is int? ? groupId : this.groupId,
       itemOrder: itemOrder is int? ? itemOrder : this.itemOrder,
       credits: credits is int? ? credits : this.credits,
+      theoryCredits: theoryCredits is int? ? theoryCredits : this.theoryCredits,
+      practiceCredits: practiceCredits is int?
+          ? practiceCredits
+          : this.practiceCredits,
+      countsTowardDegree: countsTowardDegree ?? this.countsTowardDegree,
+      teachingPhase: teachingPhase is int? ? teachingPhase : this.teachingPhase,
+      isScheduled: isScheduled ?? this.isScheduled,
+      courseName: courseName is String? ? courseName : this.courseName,
     );
   }
 }
@@ -229,6 +309,36 @@ class CurriculumItemUpdateTable extends _i1.UpdateTable<CurriculumItemTable> {
     table.credits,
     value,
   );
+
+  _i1.ColumnValue<int, int> theoryCredits(int? value) => _i1.ColumnValue(
+    table.theoryCredits,
+    value,
+  );
+
+  _i1.ColumnValue<int, int> practiceCredits(int? value) => _i1.ColumnValue(
+    table.practiceCredits,
+    value,
+  );
+
+  _i1.ColumnValue<bool, bool> countsTowardDegree(bool value) => _i1.ColumnValue(
+    table.countsTowardDegree,
+    value,
+  );
+
+  _i1.ColumnValue<int, int> teachingPhase(int? value) => _i1.ColumnValue(
+    table.teachingPhase,
+    value,
+  );
+
+  _i1.ColumnValue<bool, bool> isScheduled(bool value) => _i1.ColumnValue(
+    table.isScheduled,
+    value,
+  );
+
+  _i1.ColumnValue<String, String> courseName(String? value) => _i1.ColumnValue(
+    table.courseName,
+    value,
+  );
 }
 
 class CurriculumItemTable extends _i1.Table<int?> {
@@ -263,6 +373,32 @@ class CurriculumItemTable extends _i1.Table<int?> {
       'credits',
       this,
     );
+    theoryCredits = _i1.ColumnInt(
+      'theoryCredits',
+      this,
+    );
+    practiceCredits = _i1.ColumnInt(
+      'practiceCredits',
+      this,
+    );
+    countsTowardDegree = _i1.ColumnBool(
+      'countsTowardDegree',
+      this,
+      hasDefault: true,
+    );
+    teachingPhase = _i1.ColumnInt(
+      'teachingPhase',
+      this,
+    );
+    isScheduled = _i1.ColumnBool(
+      'isScheduled',
+      this,
+      hasDefault: true,
+    );
+    courseName = _i1.ColumnString(
+      'courseName',
+      this,
+    );
   }
 
   late final CurriculumItemUpdateTable updateTable;
@@ -284,6 +420,23 @@ class CurriculumItemTable extends _i1.Table<int?> {
   /// Nullable chi de tuong thich du lieu cu (backfill trong migration).
   late final _i1.ColumnInt credits;
 
+  /// Tín chỉ lý thuyết / thực hành, ví dụ 3(2+1)
+  late final _i1.ColumnInt theoryCredits;
+
+  late final _i1.ColumnInt practiceCredits;
+
+  /// false: không tính vào tín chỉ tốt nghiệp (GDTC, GDQP, chuyên đề bổ trợ)
+  late final _i1.ColumnBool countsTowardDegree;
+
+  /// Đợt 1/2 trong học kỳ theo kế hoạch giảng dạy
+  late final _i1.ColumnInt teachingPhase;
+
+  /// false: môn không xếp trong kế hoạch giảng dạy; semester là học kỳ gợi ý
+  late final _i1.ColumnBool isScheduled;
+
+  /// Tên học phần in trong PDF của phiên bản (khác tên chuẩn ở app_course)
+  late final _i1.ColumnString courseName;
+
   @override
   List<_i1.Column> get columns => [
     id,
@@ -294,6 +447,12 @@ class CurriculumItemTable extends _i1.Table<int?> {
     groupId,
     itemOrder,
     credits,
+    theoryCredits,
+    practiceCredits,
+    countsTowardDegree,
+    teachingPhase,
+    isScheduled,
+    courseName,
   ];
 }
 
