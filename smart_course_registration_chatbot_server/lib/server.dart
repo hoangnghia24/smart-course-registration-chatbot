@@ -86,9 +86,8 @@ void run(List<String> args) async {
   // Start the server and apply pending schema migrations BEFORE demo seeding.
   await pod.start();
 
-  // Seed the owned DEV fixtures after migrations. The catalog seeder is
-  // idempotent per row, so it can add newly introduced sample data to an
-  // existing development database without deleting application data.
+  // Portable PDF development data seeds after migrations. Legacy fixtures run
+  // only with SEED_LEGACY_DEV_FIXTURES=true.
   if (pod.runMode == 'development') {
     final session = await pod.createSession();
     try {

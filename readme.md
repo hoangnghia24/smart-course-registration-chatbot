@@ -159,35 +159,38 @@ Không sửa tay các file dưới `lib/src/generated/`. Chỉ chạy `serverpod
 dart run bin/main.dart --mode development --role maintenance --apply-migrations
 ```
 
-Để tạo tài khoản, sinh viên, giảng viên, học kỳ và lớp học phần mẫu, cấu hình
-các biến seed trong **chính cửa sổ PowerShell chạy backend**. File `.env` của
-Docker Compose không tự nạp các biến này vào tiến trình Dart:
+Để tự nạp chương trình đào tạo từ 7 PDF và dữ liệu kiểm thử trên máy mới,
+điền ba mật khẩu role dài ít nhất 16 ký tự vào `.env`. PDF gốc không cần có
+trên máy chạy: catalog JSON và SQL seed đã nằm trong repository. Sau đó nạp
+`.env` vào **chính cửa sổ PowerShell chạy backend**:
 
 ```powershell
-$env:APP_ENV = 'development'
-$env:ALLOW_DEV_SEED = 'true'
-$env:SEED_ADMIN_EMAIL = 'admin@your-school.example.edu'
-$env:SEED_ADMIN_PASSWORD = '<mat-khau-dev-toi-thieu-16-ky-tu>'
-$env:SEED_LECTURER_EMAIL = 'lecturer@your-school.example.edu'
-$env:SEED_LECTURER_PASSWORD = '<mat-khau-dev-toi-thieu-16-ky-tu>'
-$env:SEED_STUDENT_EMAIL = 'student@your-school.example.edu'
-$env:SEED_STUDENT_PASSWORD = '<mat-khau-dev-toi-thieu-16-ky-tu>'
-$env:SEED_K26_CURRICULA = 'true'
+. .\scripts\load-env.ps1
+$env:SEED_PDF_DEV_DATA = 'true'
+$env:SEED_LEGACY_DEV_FIXTURES = 'false'
+dart run bin/main.dart --mode development --apply-migrations
 ```
 
-`SEED_K26_CURRICULA=true` tạo các CTĐT K26 ở trạng thái `DRAFT`. Bộ RAG mở
-rộng chỉ dành cho database DEV cô lập; xem các biến `SEED_RAG_*` trong
-`smart_course_registration_chatbot_server/.env.example`.
+Seed mới tạo 7 phiên bản PDF `DRAFT` và 7 phiên bản `DEV-PDF-*` riêng để gán
+cho sinh viên thử nghiệm; khóa 2024–2025 cùng dùng bản 2023. Nó tạo 3 admin,
+6 giảng viên, 26 sinh viên, 86 lớp học phần cùng lịch học và 52 lượt đăng ký
+mẫu. Tài khoản có địa chỉ dạng `dev-pdf-admin-1@example.test`,
+`dev-pdf-lecturer-1@example.test`,
+`dev-pdf-2023-cntt-01@example.test`; mật khẩu theo role là ba biến
+`SEED_ADMIN_PASSWORD`, `SEED_LECTURER_PASSWORD`, `SEED_STUDENT_PASSWORD`.
+Không commit mật khẩu vào Git. Seed chạy lại không tạo bản ghi trùng và dừng
+nếu mã chương trình/tài khoản đã tồn tại với liên kết không khớp.
 
-Sau đó chạy backend trong cùng cửa sổ:
+Kiểm tra ràng buộc sau khi nạp:
 
 ```powershell
-dart run bin/main.dart --mode development
+Get-Content .\scripts\check_pdf_dev_seed.sql -Raw | docker compose exec -T postgres psql -U postgres -d smart-course-registration-chatbot -v ON_ERROR_STOP=1
 ```
 
-Seed có thể chạy lại: nó bổ sung hoặc đồng bộ các bản ghi mang mã `DEV-*`,
-không xóa dữ liệu ứng dụng. Nếu thêm dữ liệu mẫu mới vào source, lần khởi động
-tiếp theo sẽ nạp phần còn thiếu kể cả khi bảng môn học đã có dữ liệu.
+Chi tiết cấu trúc, phạm vi dữ liệu và giới hạn của bản PDF nằm trong
+`docs/pdf_curriculum_database.md`. Đặt `SEED_PDF_DEV_DATA=false` nếu cần chạy
+development mà không thêm dữ liệu mẫu. Seed `DEV-CNTT`/RAG cũ chỉ bật bằng
+`SEED_LEGACY_DEV_FIXTURES=true` trên database thử nghiệm riêng.
 
 Giữ Terminal này mở. Nếu hiện `database ... does not exist`, hãy đối chiếu lại **đúng tên có dấu `-`** giữa PostgreSQL và `config/development.yaml`.
 

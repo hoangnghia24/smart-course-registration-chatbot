@@ -5,8 +5,9 @@ import 'package:serverpod/serverpod.dart';
 import '../../generated/protocol.dart';
 import '../auth/school_account_provisioner.dart';
 import '../teaching_schedule_rules.dart';
+import 'pdf_dev_seed.dart';
 
-/// Development data seeder.
+/// Legacy development data seeder (disabled unless explicitly opted in).
 /// - Reconciles the owned DEV-CNTT demo rows one record at a time.
 /// - Optionally adds three K26 2026 draft curricula with a separate transaction.
 /// - Reuses existing Course codes and never deletes application data.
@@ -17,6 +18,15 @@ import '../teaching_schedule_rules.dart';
 /// K26 requires SEED_K26_CURRICULA=true to opt in.
 class DevSeedSampleData {
   static Future<void> run(Session session) async {
+    // The legacy DEV/RAG catalog predates the PDF curriculum import. Keep it
+    // opt-in so restarting a development server cannot recreate old data.
+    if (Platform.environment['SEED_LEGACY_DEV_FIXTURES']
+            ?.trim()
+            .toLowerCase() !=
+        'true') {
+      await PdfDevSeed.run(session);
+      return;
+    }
     final dataErrors = validateSeedData();
     if (dataErrors.isNotEmpty) {
       throw StateError('Invalid DEV seed data: ${dataErrors.join('; ')}');
@@ -77,8 +87,7 @@ class DevSeedSampleData {
       if (!demoCodes.add(row.code)) {
         errors.add('DEV catalog: duplicate Course ${row.code}');
       }
-      if (row.semester != null &&
-          (row.semester! < 1 || row.semester! > 12)) {
+      if (row.semester != null && (row.semester! < 1 || row.semester! > 12)) {
         errors.add('DEV catalog: invalid semester for ${row.code}');
       }
     }
@@ -148,7 +157,11 @@ class DevSeedSampleData {
       final academicYear = row.year + (row.semester - 1) ~/ 2;
       final half = (row.semester - 1) % 2 + 1;
       final scheduleKey = '$academicYear/$half/${row.phase}';
-      scheduleCounts.update(scheduleKey, (count) => count + 1, ifAbsent: () => 1);
+      scheduleCounts.update(
+        scheduleKey,
+        (count) => count + 1,
+        ifAbsent: () => 1,
+      );
     }
     for (var semester = 1; semester <= 2; semester++) {
       final demoCount = _sampleCourses
@@ -1106,7 +1119,10 @@ class DevSeedSampleData {
         occupied.add((range: range, slot: timetableSlot(slot)));
       }
 
-      Future<void> ensureRagSlot(CourseSection section, AcademicTerm term) async {
+      Future<void> ensureRagSlot(
+        CourseSection section,
+        AcademicTerm term,
+      ) async {
         if (section.status == 'CANCELLED' ||
             sectionsWithSlots.contains(section.id)) {
           return;
@@ -1138,7 +1154,9 @@ class DevSeedSampleData {
             return;
           }
         }
-        throw StateError('No free DEV timetable slot for ${section.sectionCode}.');
+        throw StateError(
+          'No free DEV timetable slot for ${section.sectionCode}.',
+        );
       }
 
       final terms = <String, AcademicTerm>{};
