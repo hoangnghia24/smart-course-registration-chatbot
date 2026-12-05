@@ -13,9 +13,11 @@ import '../teaching_schedule_rules.dart';
 /// The only data seed of the server (one data set for development, testing
 /// and production demos). Documented in docs/pdf_curriculum_database.md.
 ///
-/// - Idempotent: every row is looked up by its code (`DEV-PDF-*`, `DEV-UI-*`,
-///   `DEV-HIS-*`, `DEV-HK1`/`DEV-HK2`) and only inserted when missing; nothing
-///   outside those codes is read for update or deleted.
+/// - Idempotent: accounts are looked up by their `@hcmute.edu.vn` email
+///   (MSSV / GV11xxx / QTxxx), other rows by their code (`DEV-PDF-*`,
+///   `DEV-UI-*`, `DEV-HIS-*`, `DEV-HK1`/`DEV-HK2`); rows are only inserted
+///   when missing and nothing is deleted. Accounts of earlier seeds
+///   (`@example.test`, `DEV-*` codes) are renamed in place.
 /// - Runs after migrations on every server start when enabled:
 ///   * development: on unless `SEED_DATA=false`;
 ///   * any other run mode (staging, production): off unless `SEED_DATA=true`.
@@ -535,8 +537,13 @@ class _CatalogSeed {
   ) async {
     final admins = <UserAccount>[];
     for (var number = 1; number <= 3; number++) {
-      final code = 'DEV-PDF-ADMIN-${number.toString().padLeft(2, '0')}';
-      final email = 'dev-pdf-admin-$number@$_accountDomain';
+      final code = _adminCode(number);
+      final email = _schoolEmail(code);
+      await _moveSeedEmail(
+        session,
+        'dev-pdf-admin-$number@$_accountDomain',
+        email,
+      );
       var account = await UserAccount.db.findFirstRow(
         session,
         where: (t) => t.schoolEmail.equals(email),
@@ -554,10 +561,12 @@ class _CatalogSeed {
       if (account == null ||
           account.role != AccountRole.admin ||
           account.status != AccountStatus.active ||
-          (account.adminCode != null && account.adminCode != code)) {
+          (account.adminCode != null &&
+              account.adminCode != code &&
+              !account.adminCode!.startsWith('DEV-'))) {
         throw StateError('Conflicting PDF admin account $email.');
       }
-      if (account.adminCode == null) {
+      if (account.adminCode != code) {
         account = await UserAccount.db.updateRow(
           session,
           account.copyWith(adminCode: code, updatedAt: DateTime.now().toUtc()),
@@ -574,8 +583,13 @@ class _CatalogSeed {
   ) async {
     final lecturers = <Lecturer>[];
     for (var number = 1; number <= 6; number++) {
-      final code = 'DEV-PDF-GV${number.toString().padLeft(2, '0')}';
-      final email = 'dev-pdf-lecturer-$number@$_accountDomain';
+      final code = _lecturerCode(number);
+      final email = _schoolEmail(code);
+      await _moveSeedEmail(
+        session,
+        'dev-pdf-lecturer-$number@$_accountDomain',
+        email,
+      );
       var account = await UserAccount.db.findFirstRow(
         session,
         where: (t) => t.schoolEmail.equals(email),
@@ -594,10 +608,9 @@ class _CatalogSeed {
           where: (t) => t.schoolEmail.equals(email),
         );
       }
-      final lecturer = await Lecturer.db.findFirstRow(
-        session,
-        where: (t) => t.lecturerCode.equals(code),
-      );
+      final lecturer = account == null
+          ? null
+          : await _renameLecturer(session, account.id!, code);
       if (account == null ||
           account.role != AccountRole.lecturer ||
           account.status != AccountStatus.active ||
@@ -631,8 +644,19 @@ class _CatalogSeed {
       }
       for (var number = 1; number <= 2; number++) {
         final suffix = number.toString().padLeft(2, '0');
-        final code = 'DEV-PDF-${spec.year}-${spec.program}-$suffix';
-        final email = '${code.toLowerCase()}@$_accountDomain';
+        // Stable seed key (login email); the MSSV follows the school format.
+        final key = 'DEV-PDF-${spec.year}-${spec.program}-$suffix';
+        final code = _studentCode(
+          spec.year,
+          spec.program,
+          number + (spec.program == 'CNTT-JP' ? 2 : 0),
+        );
+        final email = _schoolEmail(code);
+        await _moveSeedEmail(
+          session,
+          '${key.toLowerCase()}@$_accountDomain',
+          email,
+        );
         var account = await UserAccount.db.findFirstRow(
           session,
           where: (t) => t.schoolEmail.equals(email),
@@ -655,10 +679,9 @@ class _CatalogSeed {
             where: (t) => t.schoolEmail.equals(email),
           );
         }
-        final student = await Student.db.findFirstRow(
-          session,
-          where: (t) => t.studentCode.equals(code),
-        );
+        final student = account == null
+            ? null
+            : await _renameStudent(session, account.id!, code);
         if (account == null ||
             account.role != AccountRole.student ||
             account.status != AccountStatus.active ||
@@ -667,7 +690,7 @@ class _CatalogSeed {
             student.curriculumVersionId != version.id ||
             student.admissionYear != spec.year ||
             student.academicStatus != 'STUDYING') {
-          throw StateError('Conflicting PDF student $code.');
+          throw StateError('Conflicting PDF student $key ($code).');
         }
         students.add(
           await _assignSeedSpecialization(
@@ -931,7 +954,7 @@ class _CatalogSeed {
       for (final item in items) {
         final pair = sections[item.courseId];
         if (pair == null || pair.length != 2) continue;
-        final preferred = student.studentCode.endsWith('-02')
+        final preferred = _isSecondFixture(student)
             ? [pair[1], pair[0]]
             : pair;
         CourseSection? section;
@@ -1031,7 +1054,7 @@ class _CatalogSeed {
         session,
         where: (t) =>
             t.studentId.equals(student.id!) &
-            t.clientRequestId.equals(requestId),
+            t.conversationId.equals(conversation!.id!),
       );
       if (request == null) {
         await ChatbotRequest.db.insertRow(
@@ -1207,7 +1230,7 @@ class _CatalogSeed {
               .where((item) => item.semester == 1)
               .toList();
           final failCourseId =
-              student.studentCode.endsWith('-02') && semester1Items.isNotEmpty
+              _isSecondFixture(student) && semester1Items.isNotEmpty
               ? semester1Items.last.courseId
               : null;
           for (final item in entry.value) {
@@ -1500,8 +1523,10 @@ class _LecturerSpec {
   const _LecturerSpec(this.number, this.status);
   final int number;
   final LecturerStatus status;
-  String get code => 'DEV-UI-GV${number.toString().padLeft(2, '0')}';
-  String get email => 'dev-ui-lecturer-$number@${_ScenarioSeed._domain}';
+  /// GV11007.. GV11010: numbered after the six catalog lecturers.
+  String get code => _lecturerCode(6 + number);
+  String get email => _schoolEmail(code);
+  String get legacyEmail => 'dev-ui-lecturer-$number@${_ScenarioSeed._domain}';
 }
 
 const _lecturers = [
@@ -1537,6 +1562,7 @@ class _Persona {
     required this.program,
     required this.admissionYear,
     required this.completedSemesters,
+    required this.sequence,
     this.history = const [],
     this.skip = const {},
     this.academicStatus = 'STUDYING',
@@ -1560,14 +1586,25 @@ class _Persona {
   final String academicStatus;
   final bool locked;
 
-  String get code => 'DEV-UI-$admissionYear-$program-$key';
-  String get email => '${code.toLowerCase()}@${_ScenarioSeed._domain}';
+  /// Sequence inside the cohort/major (after the DEV-PDF students).
+  final int sequence;
+
+  /// MSSV: `<yy><major><seq>`, e.g. 24110003.
+  String get code => _studentCode(admissionYear, program, sequence);
+
+  String get email => _schoolEmail(code);
+
+  /// Login email of earlier seeds, moved to [email] on the next run.
+  String get legacyEmail =>
+      '${'dev-ui-$admissionYear-$program-$key'.toLowerCase()}'
+      '@${_ScenarioSeed._domain}';
   int get versionYear => admissionYear <= 2025 ? 2023 : 2026;
 }
 
 const _personas = [
   _Persona(
     key: 'FULL',
+    sequence: 3,
     name: 'SV UI – Thời khóa biểu đầy đủ',
     program: 'CNTT',
     admissionYear: 2024,
@@ -1575,6 +1612,7 @@ const _personas = [
   ),
   _Persona(
     key: 'RETAKE',
+    sequence: 3,
     name: 'SV UI – Học lại / chờ điểm',
     program: 'ATTT',
     admissionYear: 2023,
@@ -1590,6 +1628,7 @@ const _personas = [
   ),
   _Persona(
     key: 'MAX',
+    sequence: 3,
     name: 'SV UI – Sát giới hạn 28 tín chỉ',
     program: 'KTDL',
     admissionYear: 2024,
@@ -1597,6 +1636,7 @@ const _personas = [
   ),
   _Persona(
     key: 'NEW',
+    sequence: 5,
     name: 'SV UI – Năm nhất chưa đăng ký',
     program: 'CNTT',
     admissionYear: 2026,
@@ -1604,6 +1644,7 @@ const _personas = [
   ),
   _Persona(
     key: 'PREREQ',
+    sequence: 3,
     name: 'SV UI – Thiếu môn tiên quyết',
     program: 'CNTT',
     admissionYear: 2025,
@@ -1613,6 +1654,7 @@ const _personas = [
   ),
   _Persona(
     key: 'GRADE',
+    sequence: 3,
     name: 'SV UI – Các trạng thái điểm',
     program: 'KTDL',
     admissionYear: 2025,
@@ -1620,6 +1662,7 @@ const _personas = [
   ),
   _Persona(
     key: 'SUSP',
+    sequence: 3,
     name: 'SV UI – Đang bị đình chỉ',
     program: 'ATTT',
     admissionYear: 2024,
@@ -1628,6 +1671,7 @@ const _personas = [
   ),
   _Persona(
     key: 'LOCKED',
+    sequence: 4,
     name: 'SV UI – Tài khoản bị khóa',
     program: 'CNTT',
     admissionYear: 2024,
@@ -1636,6 +1680,7 @@ const _personas = [
   ),
   _Persona(
     key: 'CONFLICT',
+    sequence: 3,
     name: 'SV UI – Trùng lịch / lớp đầy',
     program: 'ATTT',
     admissionYear: 2026,
@@ -1988,10 +2033,14 @@ class _Seeder {
 
   Future<void> ensureLecturers(String password) async {
     for (final spec in _lecturers) {
-      var lecturer = await Lecturer.db.findFirstRow(
+      await _moveSeedEmail(session, spec.legacyEmail, spec.email);
+      final account = await UserAccount.db.findFirstRow(
         session,
-        where: (t) => t.lecturerCode.equals(spec.code),
+        where: (t) => t.schoolEmail.equals(spec.email),
       );
+      var lecturer = account == null
+          ? null
+          : await _renameLecturer(session, account.id!, spec.code);
       if (lecturer == null) {
         await SchoolAccountProvisioner.create(
           session,
@@ -2021,10 +2070,14 @@ class _Seeder {
 
   Future<void> ensureStudents(String password) async {
     for (final persona in _personas) {
-      var student = await Student.db.findFirstRow(
+      await _moveSeedEmail(session, persona.legacyEmail, persona.email);
+      final account = await UserAccount.db.findFirstRow(
         session,
-        where: (t) => t.studentCode.equals(persona.code),
+        where: (t) => t.schoolEmail.equals(persona.email),
       );
+      var student = account == null
+          ? null
+          : await _renameStudent(session, account.id!, persona.code);
       if (student == null) {
         final version = versions['${persona.program}/${persona.versionYear}']!;
         await SchoolAccountProvisioner.create(
@@ -2536,4 +2589,119 @@ Future<List<CurriculumItem>> _seedStudyPlan(
       ))
         item,
   ];
+}
+
+/// Major digits of the MSSV: CNTT (both tracks) 110, ATTT 111, KTDL 112.
+const _majorDigits = {
+  'CNTT': '110',
+  'CNTT-JP': '110',
+  'ATTT': '111',
+  'KTDL': '112',
+};
+
+/// MSSV `<last 2 digits of admission year><major><3-digit sequence>`,
+/// e.g. 23110001 = first CNTT student of 2023.
+String _studentCode(int admissionYear, String program, int sequence) {
+  final major = _majorDigits[program];
+  if (major == null || sequence < 1 || sequence > 999) {
+    throw StateError('Seed: no MSSV for $program/$sequence.');
+  }
+  return '${admissionYear % 100}$major${sequence.toString().padLeft(3, '0')}';
+}
+
+/// Second student of each DEV-PDF pair (even sequence: 002, 004).
+bool _isSecondFixture(Student student) =>
+    int.parse(student.studentCode.substring(5)).isEven;
+
+/// Student of [userAccountId], renamed to [code] when an older seed gave it
+/// a `DEV-*` code.
+Future<Student?> _renameStudent(
+  Session session,
+  int userAccountId,
+  String code,
+) async {
+  final student = await Student.db.findFirstRow(
+    session,
+    where: (t) => t.userAccountId.equals(userAccountId),
+  );
+  if (student == null || student.studentCode == code) return student;
+  if (!student.studentCode.startsWith('DEV-')) {
+    throw StateError(
+      'Seed: student ${student.studentCode} would be renamed to $code.',
+    );
+  }
+  return Student.db.updateRow(session, student.copyWith(studentCode: code));
+}
+
+const _schoolDomain = 'hcmute.edu.vn';
+
+/// Login email of a seed account: `<code>@hcmute.edu.vn` (MSSV for students).
+/// The seed never sends mail; do not enable mail delivery for these accounts.
+String _schoolEmail(String code) => '${code.toLowerCase()}@$_schoolDomain';
+
+/// Lecturer code `GV` + faculty `11` (FIT) + 3-digit sequence: GV11001.
+String _lecturerCode(int sequence) =>
+    'GV11${sequence.toString().padLeft(3, '0')}';
+
+/// Admin code `QT` (quản trị) + 3-digit sequence: QT001.
+String _adminCode(int sequence) => 'QT${sequence.toString().padLeft(3, '0')}';
+
+/// Moves a seed account created by an earlier seed from its
+/// `@example.test` address to [email] (application and login identity).
+Future<void> _moveSeedEmail(
+  Session session,
+  String legacyEmail,
+  String email,
+) async {
+  final account = await UserAccount.db.findFirstRow(
+    session,
+    where: (t) => t.schoolEmail.equals(legacyEmail),
+  );
+  if (account == null) return;
+  final taken = await UserAccount.db.findFirstRow(
+    session,
+    where: (t) => t.schoolEmail.equals(email),
+  );
+  if (taken != null) {
+    throw StateError('Seed: cannot move $legacyEmail, $email is taken.');
+  }
+  await session.db.transaction((tx) async {
+    await UserAccount.db.updateRow(
+      session,
+      account.copyWith(schoolEmail: email, updatedAt: DateTime.now().toUtc()),
+      transaction: tx,
+    );
+    final identity = await EmailAccount.db.findFirstRow(
+      session,
+      where: (t) => t.email.equals(legacyEmail),
+      transaction: tx,
+    );
+    if (identity != null) {
+      await EmailAccount.db.updateRow(
+        session,
+        identity.copyWith(email: email),
+        transaction: tx,
+      );
+    }
+  });
+}
+
+/// Lecturer of [userAccountId], renamed to [code] when an older seed gave it
+/// a `DEV-*` code.
+Future<Lecturer?> _renameLecturer(
+  Session session,
+  int userAccountId,
+  String code,
+) async {
+  final lecturer = await Lecturer.db.findFirstRow(
+    session,
+    where: (t) => t.userAccountId.equals(userAccountId),
+  );
+  if (lecturer == null || lecturer.lecturerCode == code) return lecturer;
+  if (!lecturer.lecturerCode.startsWith('DEV-')) {
+    throw StateError(
+      'Seed: lecturer ${lecturer.lecturerCode} would be renamed to $code.',
+    );
+  }
+  return Lecturer.db.updateRow(session, lecturer.copyWith(lecturerCode: code));
 }
