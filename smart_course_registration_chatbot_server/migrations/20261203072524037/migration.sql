@@ -1,11 +1,8 @@
 BEGIN;
 
---
--- ACTION ALTER TABLE
---
-ALTER TABLE "app_course_section" ADD COLUMN "gradeEntryStartAt" timestamp without time zone;
-ALTER TABLE "app_course_section" ADD COLUMN "gradeEntryEndAt" timestamp without time zone;
-ALTER TABLE "app_course_section" ADD COLUMN "gradeExtensionRequestedAt" timestamp without time zone;
+-- These columns were already added by 20261202080212772-grade-entry.
+-- Keep this version as a no-op so databases that recorded it can still
+-- advance through the migration registry.
 
 --
 -- MIGRATION VERSION FOR smart_course_registration_chatbot

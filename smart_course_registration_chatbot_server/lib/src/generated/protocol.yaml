@@ -44,13 +44,13 @@ curriculumAdmin:
   - previewVersionForAdmission:
   - getStudentAssignment:
 emailIdp:
-  - login:
   - startRegistration:
   - verifyRegistrationCode:
   - finishRegistration:
   - startPasswordReset:
   - verifyPasswordResetCode:
   - finishPasswordReset:
+  - login:
   - hasAccount:
 student:
   - getRegistrationContext:

@@ -1,46 +1,6 @@
 {
   "__className__": "serverpod.DatabaseMigration",
-  "actions": [
-    {
-      "__className__": "serverpod.DatabaseMigrationAction",
-      "type": "alterTable",
-      "alterTable": {
-        "__className__": "serverpod.TableMigration",
-        "name": "app_course_section",
-        "schema": "public",
-        "addColumns": [
-          {
-            "__className__": "serverpod.ColumnDefinition",
-            "name": "gradeEntryStartAt",
-            "columnType": 4,
-            "isNullable": true,
-            "dartType": "DateTime?"
-          },
-          {
-            "__className__": "serverpod.ColumnDefinition",
-            "name": "gradeEntryEndAt",
-            "columnType": 4,
-            "isNullable": true,
-            "dartType": "DateTime?"
-          },
-          {
-            "__className__": "serverpod.ColumnDefinition",
-            "name": "gradeExtensionRequestedAt",
-            "columnType": 4,
-            "isNullable": true,
-            "dartType": "DateTime?"
-          }
-        ],
-        "deleteColumns": [],
-        "modifyColumns": [],
-        "addIndexes": [],
-        "deleteIndexes": [],
-        "addForeignKeys": [],
-        "deleteForeignKeys": [],
-        "warnings": []
-      }
-    }
-  ],
+  "actions": [],
   "warnings": [],
   "migrationApiVersion": 1
 }
