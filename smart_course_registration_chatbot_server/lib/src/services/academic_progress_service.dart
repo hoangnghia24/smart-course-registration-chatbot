@@ -11,7 +11,7 @@ class AcademicProgressService {
   ) async {
     final versionId = student.curriculumVersionId;
 
-    // 1. Kiem tra phien ban CTDT
+    // 1. tìm phiên bản CTDT của sinh viên
     final version = await CurriculumVersion.db.findById(
       session,
       versionId,
@@ -19,13 +19,13 @@ class AcademicProgressService {
 
     if (version == null) return null;
 
-    // 2. Lay cac hoc phan trong CTDT
+    // 2. lấy các học phần trong CTDT
     final items = await CurriculumItem.db.find(
       session,
       where: (t) => t.curriculumVersionId.equals(versionId),
     );
 
-    // 3. Lay thong tin nhom kien thuc (F04)
+    // 3. lấy thông tin nhóm môn học trong CTDT
     final groups = await CurriculumGroup.db.find(
       session,
       where: (t) => t.curriculumVersionId.equals(versionId),
@@ -36,7 +36,7 @@ class AcademicProgressService {
         if (group.id != null) group.id!: group,
     };
 
-    // 4. Lay Course theo lo
+    // 4. lọc các course trùng nhau
     final courseIds = items.map((e) => e.courseId).toSet();
 
     final courses = courseIds.isEmpty
@@ -51,7 +51,7 @@ class AcademicProgressService {
         if (course.id != null) course.id!: course,
     };
 
-    // 5. Lay lich su hoc tap cua Student
+    // 5. lấy lịch sử học tập của sinh viên
     final enrollments = student.id == null
         ? <Enrollment>[]
         : await Enrollment.db.find(
@@ -59,7 +59,7 @@ class AcademicProgressService {
             where: (t) => t.studentId.equals(student.id!),
           );
 
-    // 6. Lay cac lop hoc phan lien quan
+    // 6. lấy các lớp học phần liên quan
     final sectionIds = enrollments.map((e) => e.sectionId).toSet();
 
     final sections = sectionIds.isEmpty
@@ -74,11 +74,11 @@ class AcademicProgressService {
         if (section.id != null) section.id!: section,
     };
 
-    // 7. Nhom cac lan hoc theo courseId
+    // 7. lịch sử các lần học của từng học phần, bỏ qua các lần học bị hủy
     final historyByCourse = <int, List<Enrollment>>{};
 
     for (final enrollment in enrollments) {
-      // Khong tinh dang ky da huy
+      // Bỏ qua các lần học bị hủy
       if (enrollment.status == 'CANCELLED' ||
           enrollment.status == 'SECTION_CANCELLED') {
         continue;
@@ -96,7 +96,7 @@ class AcademicProgressService {
       historyByCourse[section.courseId]!.add(enrollment);
     }
 
-    // 8. Tong hop trang thai tung hoc phan
+    // 8. tiến độ học tập của từng học phần trong CTDT
     final progressCourses = <AcademicCourseProgressDto>[];
 
     for (final item in items) {
