@@ -9,7 +9,7 @@ import 'src/generated/protocol.dart';
 import 'src/web/routes/app_config_route.dart';
 import 'src/web/routes/root.dart';
 import 'src/web/app_health_route.dart';
-import 'src/services/seed/dev_seed_sample_data.dart';
+import 'src/services/seed/app_seed.dart';
 
 /// The starting point of the Serverpod server.
 void run(List<String> args) async {
@@ -86,12 +86,12 @@ void run(List<String> args) async {
   // Start the server and apply pending schema migrations BEFORE demo seeding.
   await pod.start();
 
-  // Portable PDF development data seeds after migrations. Legacy fixtures run
-  // only with SEED_LEGACY_DEV_FIXTURES=true.
-  if (pod.runMode == 'development') {
+  // Sample data (docs/seed_data.md) after migrations: on by default in
+  // development, opt-in with SEED_DATA=true in staging/production.
+  if (AppSeed.isEnabled(pod.runMode, Platform.environment['SEED_DATA'])) {
     final session = await pod.createSession();
     try {
-      await DevSeedSampleData.run(session);
+      await AppSeed.run(session, pod.runMode);
     } finally {
       await session.close();
     }
