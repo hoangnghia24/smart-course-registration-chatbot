@@ -24,9 +24,14 @@ abstract class CourseSection
     required this.sectionCode,
     required this.capacity,
     this.minimumEnrollment,
+    int? reservedSeats,
     required this.status,
     required this.createdAt,
-  });
+    this.updatedAt,
+    this.gradeEntryStartAt,
+    this.gradeEntryEndAt,
+    this.gradeExtensionRequestedAt,
+  }) : reservedSeats = reservedSeats ?? 0;
 
   factory CourseSection({
     int? id,
@@ -37,8 +42,13 @@ abstract class CourseSection
     required String sectionCode,
     required int capacity,
     int? minimumEnrollment,
+    int? reservedSeats,
     required String status,
     required DateTime createdAt,
+    DateTime? updatedAt,
+    DateTime? gradeEntryStartAt,
+    DateTime? gradeEntryEndAt,
+    DateTime? gradeExtensionRequestedAt,
   }) = _CourseSectionImpl;
 
   factory CourseSection.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -51,10 +61,30 @@ abstract class CourseSection
       sectionCode: jsonSerialization['sectionCode'] as String,
       capacity: jsonSerialization['capacity'] as int,
       minimumEnrollment: jsonSerialization['minimumEnrollment'] as int?,
+      reservedSeats: jsonSerialization['reservedSeats'] as int?,
       status: jsonSerialization['status'] as String,
       createdAt: _i1.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
       ),
+      updatedAt: jsonSerialization['updatedAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(jsonSerialization['updatedAt']),
+      gradeEntryStartAt: jsonSerialization['gradeEntryStartAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gradeEntryStartAt'],
+            ),
+      gradeEntryEndAt: jsonSerialization['gradeEntryEndAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gradeEntryEndAt'],
+            ),
+      gradeExtensionRequestedAt:
+          jsonSerialization['gradeExtensionRequestedAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gradeExtensionRequestedAt'],
+            ),
     );
   }
 
@@ -86,12 +116,27 @@ abstract class CourseSection
   /// Si so toi thieu de mo lop
   int? minimumEnrollment;
 
+  /// Cho giu lai cho dang ky bo sung. Phan lop tu dong chi dung
+  /// capacity - reservedSeats.
+  int reservedSeats;
+
   /// Trang thai lop hoc phan
-  /// DRAFT, OPEN, CLOSED, CANCELLED, COMPLETED
+  /// DRAFT, OPEN, CLOSED, IN_PROGRESS, COMPLETED, CANCELLED
   String status;
 
   /// Thoi gian tao lop
   DateTime createdAt;
+
+  /// Thoi gian cap nhat gan nhat
+  DateTime? updatedAt;
+
+  /// Khoang thoi gian giang vien duoc tai len bang diem (UTC)
+  DateTime? gradeEntryStartAt;
+
+  DateTime? gradeEntryEndAt;
+
+  /// Khac null khi giang vien dang cho admin duyet gia han
+  DateTime? gradeExtensionRequestedAt;
 
   @override
   _i1.Table<int?> get table => t;
@@ -108,8 +153,13 @@ abstract class CourseSection
     String? sectionCode,
     int? capacity,
     int? minimumEnrollment,
+    int? reservedSeats,
     String? status,
     DateTime? createdAt,
+    DateTime? updatedAt,
+    DateTime? gradeEntryStartAt,
+    DateTime? gradeEntryEndAt,
+    DateTime? gradeExtensionRequestedAt,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -123,8 +173,15 @@ abstract class CourseSection
       'sectionCode': sectionCode,
       'capacity': capacity,
       if (minimumEnrollment != null) 'minimumEnrollment': minimumEnrollment,
+      'reservedSeats': reservedSeats,
       'status': status,
       'createdAt': createdAt.toJson(),
+      if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
+      if (gradeEntryStartAt != null)
+        'gradeEntryStartAt': gradeEntryStartAt?.toJson(),
+      if (gradeEntryEndAt != null) 'gradeEntryEndAt': gradeEntryEndAt?.toJson(),
+      if (gradeExtensionRequestedAt != null)
+        'gradeExtensionRequestedAt': gradeExtensionRequestedAt?.toJson(),
     };
   }
 
@@ -140,8 +197,15 @@ abstract class CourseSection
       'sectionCode': sectionCode,
       'capacity': capacity,
       if (minimumEnrollment != null) 'minimumEnrollment': minimumEnrollment,
+      'reservedSeats': reservedSeats,
       'status': status,
       'createdAt': createdAt.toJson(),
+      if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
+      if (gradeEntryStartAt != null)
+        'gradeEntryStartAt': gradeEntryStartAt?.toJson(),
+      if (gradeEntryEndAt != null) 'gradeEntryEndAt': gradeEntryEndAt?.toJson(),
+      if (gradeExtensionRequestedAt != null)
+        'gradeExtensionRequestedAt': gradeExtensionRequestedAt?.toJson(),
     };
   }
 
@@ -187,8 +251,13 @@ class _CourseSectionImpl extends CourseSection {
     required String sectionCode,
     required int capacity,
     int? minimumEnrollment,
+    int? reservedSeats,
     required String status,
     required DateTime createdAt,
+    DateTime? updatedAt,
+    DateTime? gradeEntryStartAt,
+    DateTime? gradeEntryEndAt,
+    DateTime? gradeExtensionRequestedAt,
   }) : super._(
          id: id,
          courseId: courseId,
@@ -198,8 +267,13 @@ class _CourseSectionImpl extends CourseSection {
          sectionCode: sectionCode,
          capacity: capacity,
          minimumEnrollment: minimumEnrollment,
+         reservedSeats: reservedSeats,
          status: status,
          createdAt: createdAt,
+         updatedAt: updatedAt,
+         gradeEntryStartAt: gradeEntryStartAt,
+         gradeEntryEndAt: gradeEntryEndAt,
+         gradeExtensionRequestedAt: gradeExtensionRequestedAt,
        );
 
   /// Returns a shallow copy of this [CourseSection]
@@ -215,8 +289,13 @@ class _CourseSectionImpl extends CourseSection {
     String? sectionCode,
     int? capacity,
     Object? minimumEnrollment = _Undefined,
+    int? reservedSeats,
     String? status,
     DateTime? createdAt,
+    Object? updatedAt = _Undefined,
+    Object? gradeEntryStartAt = _Undefined,
+    Object? gradeEntryEndAt = _Undefined,
+    Object? gradeExtensionRequestedAt = _Undefined,
   }) {
     return CourseSection(
       id: id is int? ? id : this.id,
@@ -229,8 +308,19 @@ class _CourseSectionImpl extends CourseSection {
       minimumEnrollment: minimumEnrollment is int?
           ? minimumEnrollment
           : this.minimumEnrollment,
+      reservedSeats: reservedSeats ?? this.reservedSeats,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt is DateTime? ? updatedAt : this.updatedAt,
+      gradeEntryStartAt: gradeEntryStartAt is DateTime?
+          ? gradeEntryStartAt
+          : this.gradeEntryStartAt,
+      gradeEntryEndAt: gradeEntryEndAt is DateTime?
+          ? gradeEntryEndAt
+          : this.gradeEntryEndAt,
+      gradeExtensionRequestedAt: gradeExtensionRequestedAt is DateTime?
+          ? gradeExtensionRequestedAt
+          : this.gradeExtensionRequestedAt,
     );
   }
 }
@@ -273,6 +363,11 @@ class CourseSectionUpdateTable extends _i1.UpdateTable<CourseSectionTable> {
     value,
   );
 
+  _i1.ColumnValue<int, int> reservedSeats(int value) => _i1.ColumnValue(
+    table.reservedSeats,
+    value,
+  );
+
   _i1.ColumnValue<String, String> status(String value) => _i1.ColumnValue(
     table.status,
     value,
@@ -283,6 +378,31 @@ class CourseSectionUpdateTable extends _i1.UpdateTable<CourseSectionTable> {
         table.createdAt,
         value,
       );
+
+  _i1.ColumnValue<DateTime, DateTime> updatedAt(DateTime? value) =>
+      _i1.ColumnValue(
+        table.updatedAt,
+        value,
+      );
+
+  _i1.ColumnValue<DateTime, DateTime> gradeEntryStartAt(DateTime? value) =>
+      _i1.ColumnValue(
+        table.gradeEntryStartAt,
+        value,
+      );
+
+  _i1.ColumnValue<DateTime, DateTime> gradeEntryEndAt(DateTime? value) =>
+      _i1.ColumnValue(
+        table.gradeEntryEndAt,
+        value,
+      );
+
+  _i1.ColumnValue<DateTime, DateTime> gradeExtensionRequestedAt(
+    DateTime? value,
+  ) => _i1.ColumnValue(
+    table.gradeExtensionRequestedAt,
+    value,
+  );
 }
 
 class CourseSectionTable extends _i1.Table<int?> {
@@ -317,12 +437,33 @@ class CourseSectionTable extends _i1.Table<int?> {
       'minimumEnrollment',
       this,
     );
+    reservedSeats = _i1.ColumnInt(
+      'reservedSeats',
+      this,
+      hasDefault: true,
+    );
     status = _i1.ColumnString(
       'status',
       this,
     );
     createdAt = _i1.ColumnDateTime(
       'createdAt',
+      this,
+    );
+    updatedAt = _i1.ColumnDateTime(
+      'updatedAt',
+      this,
+    );
+    gradeEntryStartAt = _i1.ColumnDateTime(
+      'gradeEntryStartAt',
+      this,
+    );
+    gradeEntryEndAt = _i1.ColumnDateTime(
+      'gradeEntryEndAt',
+      this,
+    );
+    gradeExtensionRequestedAt = _i1.ColumnDateTime(
+      'gradeExtensionRequestedAt',
       this,
     );
   }
@@ -350,12 +491,27 @@ class CourseSectionTable extends _i1.Table<int?> {
   /// Si so toi thieu de mo lop
   late final _i1.ColumnInt minimumEnrollment;
 
+  /// Cho giu lai cho dang ky bo sung. Phan lop tu dong chi dung
+  /// capacity - reservedSeats.
+  late final _i1.ColumnInt reservedSeats;
+
   /// Trang thai lop hoc phan
-  /// DRAFT, OPEN, CLOSED, CANCELLED, COMPLETED
+  /// DRAFT, OPEN, CLOSED, IN_PROGRESS, COMPLETED, CANCELLED
   late final _i1.ColumnString status;
 
   /// Thoi gian tao lop
   late final _i1.ColumnDateTime createdAt;
+
+  /// Thoi gian cap nhat gan nhat
+  late final _i1.ColumnDateTime updatedAt;
+
+  /// Khoang thoi gian giang vien duoc tai len bang diem (UTC)
+  late final _i1.ColumnDateTime gradeEntryStartAt;
+
+  late final _i1.ColumnDateTime gradeEntryEndAt;
+
+  /// Khac null khi giang vien dang cho admin duyet gia han
+  late final _i1.ColumnDateTime gradeExtensionRequestedAt;
 
   @override
   List<_i1.Column> get columns => [
@@ -367,8 +523,13 @@ class CourseSectionTable extends _i1.Table<int?> {
     sectionCode,
     capacity,
     minimumEnrollment,
+    reservedSeats,
     status,
     createdAt,
+    updatedAt,
+    gradeEntryStartAt,
+    gradeEntryEndAt,
+    gradeExtensionRequestedAt,
   ];
 }
 

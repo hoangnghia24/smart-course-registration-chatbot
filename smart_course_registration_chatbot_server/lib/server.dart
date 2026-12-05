@@ -9,9 +9,7 @@ import 'src/generated/protocol.dart';
 import 'src/web/routes/app_config_route.dart';
 import 'src/web/routes/root.dart';
 import 'src/web/app_health_route.dart';
-import 'src/services/auth/email_verification_service.dart';
-import 'src/services/auth/dev_seed_accounts.dart';
-import 'src/services/seed/dev_seed_sample_data.dart';
+import 'src/services/seed/app_seed.dart';
 
 /// The starting point of the Serverpod server.
 void run(List<String> args) async {
@@ -28,10 +26,7 @@ void run(List<String> args) async {
       ),
     ],
     identityProviderBuilders: [
-      EmailIdpConfigFromPasswords(
-        sendRegistrationVerificationCode: sendRegistrationCode,
-        sendPasswordResetVerificationCode: sendPasswordResetCode,
-      ),
+      EmailIdpConfigFromPasswords(),
     ],
     authUsersConfig: AuthUsersConfig(
       onBeforeAuthUserCreated:
@@ -91,19 +86,12 @@ void run(List<String> args) async {
   // Start the server and apply pending schema migrations BEFORE demo seeding.
   await pod.start();
 
-  // Automatically seed demo COURSES only in development mode.
-  // The seeder itself checks whether the course catalog already contains data.
-  // It is safe to call on every startup: existing rows are never overwritten.
-  if (pod.runMode == 'development') {
+  // Sample data (docs/pdf_curriculum_database.md) after migrations: on by default in
+  // development, opt-in with SEED_DATA=true in staging/production.
+  if (AppSeed.isEnabled(pod.runMode, Platform.environment['SEED_DATA'])) {
     final session = await pod.createSession();
     try {
-      await DevSeedSampleData.run(session);
-
-      // Account provisioning remains opt-in because it requires secrets.
-      if (Platform.environment['APP_ENV'] == 'development' &&
-          Platform.environment['ALLOW_DEV_SEED'] == 'true') {
-        await DevSeedAccounts.run(session);
-      }
+      await AppSeed.run(session, pod.runMode);
     } finally {
       await session.close();
     }

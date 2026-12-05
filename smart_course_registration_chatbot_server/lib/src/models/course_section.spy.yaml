@@ -23,12 +23,26 @@ fields:
   ### Si so toi thieu de mo lop
   minimumEnrollment: int?
 
+  ### Cho giu lai cho dang ky bo sung. Phan lop tu dong chi dung
+  ### capacity - reservedSeats.
+  reservedSeats: int, default=0
+
   ### Trang thai lop hoc phan
-  ### DRAFT, OPEN, CLOSED, CANCELLED, COMPLETED
+  ### DRAFT, OPEN, CLOSED, IN_PROGRESS, COMPLETED, CANCELLED
   status: String
 
   ### Thoi gian tao lop
   createdAt: DateTime
+
+  ### Thoi gian cap nhat gan nhat
+  updatedAt: DateTime?
+
+  ### Khoang thoi gian giang vien duoc tai len bang diem (UTC)
+  gradeEntryStartAt: DateTime?
+  gradeEntryEndAt: DateTime?
+
+  ### Khac null khi giang vien dang cho admin duyet gia han
+  gradeExtensionRequestedAt: DateTime?
 
 indexes:
   ### Ma lop khong trung trong cung hoc ky

@@ -13,9 +13,9 @@ class AcademicProgressDetails {
   });
 
   final int? curriculumVersionId;
-  final int? totalCredits;
-  final int? earnedCredits;
-  final int? remainingCredits;
+  final double? totalCredits;
+  final double? earnedCredits;
+  final double? remainingCredits;
   final String creditStatus;
   final double? gpa;
   final String gpaStatus;

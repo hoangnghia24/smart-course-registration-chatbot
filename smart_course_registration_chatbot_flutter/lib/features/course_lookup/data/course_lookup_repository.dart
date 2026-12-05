@@ -1,3 +1,5 @@
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
+
 /// Hợp đồng dữ liệu của màn hình F03.
 ///
 /// F03 có hai nguồn: bản mẫu phục vụ test Figma và Serverpod RPC thật.
@@ -55,6 +57,13 @@ abstract class CourseLookupRepository {
 /// Giao diện tùy chọn cho API chi tiết F03-02, không ảnh hưởng các test demo cũ.
 abstract class CourseDetailsRepository {
   Future<CourseInfo> getCourseById(int courseId);
+}
+
+/// F05 được dùng trong màn F03; danh sách đã được backend lọc theo CTĐT.
+abstract class CourseSectionLookupRepository {
+  Future<RegistrationContextDto> getRegistrationContext();
+  Future<List<CourseSectionDto>> getAvailableSections(int termId);
+  Future<CourseSectionDto> getSectionDetails(int sectionId);
 }
 
 /// DỮ LIỆU MINH HỌA CỦA FIGMA, KHÔNG LẤY TỪ CƠ SỞ DỮ LIỆU.

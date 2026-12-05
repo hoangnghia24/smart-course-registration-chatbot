@@ -17,6 +17,19 @@ fields:
   startAt: DateTime
   endAt: DateTime
 
+  # Moi hoc ky co hai dot giang day. Nullable de migration khong pha du lieu cu;
+  # endpoint quan tri luon yeu cau day du va validate cac moc nay.
+  phase1StartAt: DateTime?
+  phase1EndAt: DateTime?
+  phase2StartAt: DateTime?
+  phase2EndAt: DateTime?
+
+  # Cua so dang ky va dieu chinh doc lap voi dot giang day.
+  registrationStartAt: DateTime?
+  registrationEndAt: DateTime?
+  adjustmentStartAt: DateTime?
+  adjustmentEndAt: DateTime?
+
 indexes:
   academic_term_year_name_unique_idx:
     fields: academicYear, termName

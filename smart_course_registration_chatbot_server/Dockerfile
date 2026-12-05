@@ -45,6 +45,9 @@ COPY --from=build /app/smart_course_registration_chatbot_server/config/ config/
 COPY --from=build /app/smart_course_registration_chatbot_server/web/ web/
 COPY --from=build /app/smart_course_registration_chatbot_server/migrations/ migrations/
 
+# Data read by the sample-data seed (AppSeed, enabled with SEED_DATA=true).
+COPY --from=build /app/smart_course_registration_chatbot_server/data/curricula.json data/curricula.json
+
 # This file is required to enable the endpoint log filter in Insights.
 COPY --from=build /app/smart_course_registration_chatbot_server/lib/src/generated/protocol.yaml lib/src/generated/protocol.yaml
 

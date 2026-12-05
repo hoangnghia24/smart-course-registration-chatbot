@@ -2,8 +2,39 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/dashboard_widgets.dart';
+import '../auth/data/f01_auth_gateway.dart';
+import '../auth/f01_auth_scope.dart';
 import 'academic_progress_repository_scope.dart';
 import 'academic_progress_screen.dart';
+import 'data/academic_progress_repository.dart';
+
+void openAcademicProgress(
+  BuildContext context,
+  AcademicProgressRepository? repository,
+) {
+  if (!F01AuthScope.ensureRole(
+    context,
+    allowedRoles: const {F01Role.student},
+  )) {
+    return;
+  }
+  if (repository == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Chức năng F23 chưa được kết nối Serverpod.'),
+      ),
+    );
+    return;
+  }
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => F01RoleGuard(
+        allowedRoles: const {F01Role.student},
+        child: AcademicProgressScreen(repository: repository),
+      ),
+    ),
+  );
+}
 
 /// Thẻ F23 để thêm vào StudentDashboard, không thay đổi các thẻ F01/F03/F04.
 class AcademicProgressQuickAccess extends StatelessWidget {
@@ -20,21 +51,7 @@ class AcademicProgressQuickAccess extends StatelessWidget {
         icon: Icons.fact_check_outlined,
         iconColor: AppColors.primary,
         iconBackground: AppColors.blueSoft,
-        onTap: () {
-          if (repository == null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Chức năng F23 chưa được kết nối Serverpod.'),
-              ),
-            );
-            return;
-          }
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => AcademicProgressScreen(repository: repository),
-            ),
-          );
-        },
+        onTap: () => openAcademicProgress(context, repository),
       ),
     );
   }

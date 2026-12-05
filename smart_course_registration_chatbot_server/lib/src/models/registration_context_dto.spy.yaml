@@ -1,0 +1,10 @@
+class: RegistrationContextDto
+fields:
+  ### OPEN, CLOSED, MULTIPLE_OPEN_TERMS.
+  status: String
+  term: AcademicTerm?
+  serverTime: DateTime
+  ### INITIAL or ADJUSTMENT when OPEN.
+  windowType: String?
+  windowStartAt: DateTime?
+  windowEndAt: DateTime?

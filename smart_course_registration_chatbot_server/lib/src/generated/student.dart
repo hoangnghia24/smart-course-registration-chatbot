@@ -21,6 +21,8 @@ abstract class Student
     required this.studentCode,
     required this.curriculumVersionId,
     required this.academicStatus,
+    this.admissionYear,
+    this.specializationId,
   });
 
   factory Student({
@@ -29,6 +31,8 @@ abstract class Student
     required String studentCode,
     required int curriculumVersionId,
     required String academicStatus,
+    int? admissionYear,
+    int? specializationId,
   }) = _StudentImpl;
 
   factory Student.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -38,6 +42,8 @@ abstract class Student
       studentCode: jsonSerialization['studentCode'] as String,
       curriculumVersionId: jsonSerialization['curriculumVersionId'] as int,
       academicStatus: jsonSerialization['academicStatus'] as String,
+      admissionYear: jsonSerialization['admissionYear'] as int?,
+      specializationId: jsonSerialization['specializationId'] as int?,
     );
   }
 
@@ -54,7 +60,15 @@ abstract class Student
 
   int curriculumVersionId;
 
+  /// STUDYING is the canonical status eligible for registration.
   String academicStatus;
+
+  /// F07 - Nam nhap hoc. Dung de tu dong chon phien ban CTDT theo nam
+  /// hieu luc (hoc che tin chi). Nullable de tuong thich du lieu cu.
+  int? admissionYear;
+
+  /// Chuyên ngành đã chọn (từ năm 3); null nếu chưa chọn hoặc ngành không có
+  int? specializationId;
 
   @override
   _i1.Table<int?> get table => t;
@@ -68,6 +82,8 @@ abstract class Student
     String? studentCode,
     int? curriculumVersionId,
     String? academicStatus,
+    int? admissionYear,
+    int? specializationId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -78,6 +94,8 @@ abstract class Student
       'studentCode': studentCode,
       'curriculumVersionId': curriculumVersionId,
       'academicStatus': academicStatus,
+      if (admissionYear != null) 'admissionYear': admissionYear,
+      if (specializationId != null) 'specializationId': specializationId,
     };
   }
 
@@ -125,12 +143,16 @@ class _StudentImpl extends Student {
     required String studentCode,
     required int curriculumVersionId,
     required String academicStatus,
+    int? admissionYear,
+    int? specializationId,
   }) : super._(
          id: id,
          userAccountId: userAccountId,
          studentCode: studentCode,
          curriculumVersionId: curriculumVersionId,
          academicStatus: academicStatus,
+         admissionYear: admissionYear,
+         specializationId: specializationId,
        );
 
   /// Returns a shallow copy of this [Student]
@@ -143,6 +165,8 @@ class _StudentImpl extends Student {
     String? studentCode,
     int? curriculumVersionId,
     String? academicStatus,
+    Object? admissionYear = _Undefined,
+    Object? specializationId = _Undefined,
   }) {
     return Student(
       id: id is int? ? id : this.id,
@@ -150,6 +174,10 @@ class _StudentImpl extends Student {
       studentCode: studentCode ?? this.studentCode,
       curriculumVersionId: curriculumVersionId ?? this.curriculumVersionId,
       academicStatus: academicStatus ?? this.academicStatus,
+      admissionYear: admissionYear is int? ? admissionYear : this.admissionYear,
+      specializationId: specializationId is int?
+          ? specializationId
+          : this.specializationId,
     );
   }
 }
@@ -177,6 +205,16 @@ class StudentUpdateTable extends _i1.UpdateTable<StudentTable> {
         table.academicStatus,
         value,
       );
+
+  _i1.ColumnValue<int, int> admissionYear(int? value) => _i1.ColumnValue(
+    table.admissionYear,
+    value,
+  );
+
+  _i1.ColumnValue<int, int> specializationId(int? value) => _i1.ColumnValue(
+    table.specializationId,
+    value,
+  );
 }
 
 class StudentTable extends _i1.Table<int?> {
@@ -198,6 +236,14 @@ class StudentTable extends _i1.Table<int?> {
       'academicStatus',
       this,
     );
+    admissionYear = _i1.ColumnInt(
+      'admissionYear',
+      this,
+    );
+    specializationId = _i1.ColumnInt(
+      'specializationId',
+      this,
+    );
   }
 
   late final StudentUpdateTable updateTable;
@@ -208,7 +254,15 @@ class StudentTable extends _i1.Table<int?> {
 
   late final _i1.ColumnInt curriculumVersionId;
 
+  /// STUDYING is the canonical status eligible for registration.
   late final _i1.ColumnString academicStatus;
+
+  /// F07 - Nam nhap hoc. Dung de tu dong chon phien ban CTDT theo nam
+  /// hieu luc (hoc che tin chi). Nullable de tuong thich du lieu cu.
+  late final _i1.ColumnInt admissionYear;
+
+  /// Chuyên ngành đã chọn (từ năm 3); null nếu chưa chọn hoặc ngành không có
+  late final _i1.ColumnInt specializationId;
 
   @override
   List<_i1.Column> get columns => [
@@ -217,6 +271,8 @@ class StudentTable extends _i1.Table<int?> {
     studentCode,
     curriculumVersionId,
     academicStatus,
+    admissionYear,
+    specializationId,
   ];
 }
 

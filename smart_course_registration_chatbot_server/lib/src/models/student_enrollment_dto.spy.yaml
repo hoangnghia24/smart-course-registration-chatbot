@@ -1,0 +1,11 @@
+class: StudentEnrollmentDto
+fields:
+  enrollmentId: int
+  section: CourseSectionDto
+  status: String
+  isOfficial: bool
+  enrollmentType: String
+  source: EnrollmentSource
+  registrationOrigin: RegistrationOrigin
+  registeredAt: DateTime
+  cancelledAt: DateTime?

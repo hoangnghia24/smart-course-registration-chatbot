@@ -12,7 +12,8 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 
 import 'package:serverpod/serverpod.dart' as _i1;
-import 'registration_origin.dart' as _i2;
+import 'enrollment_source.dart' as _i2;
+import 'registration_origin.dart' as _i3;
 
 abstract class Enrollment
     implements _i1.TableRow<int?>, _i1.ProtocolSerialization {
@@ -23,6 +24,7 @@ abstract class Enrollment
     required this.enrollmentType,
     required this.status,
     required this.registrationOrigin,
+    _i2.EnrollmentSource? source,
     required this.registeredAt,
     this.cancelledAt,
     this.submittedAt,
@@ -31,7 +33,7 @@ abstract class Enrollment
     required this.resultStatus,
     this.publishedAt,
     this.enteredByLecturerId,
-  });
+  }) : source = source ?? _i2.EnrollmentSource.selfRegistered;
 
   factory Enrollment({
     int? id,
@@ -39,7 +41,8 @@ abstract class Enrollment
     required int sectionId,
     required String enrollmentType,
     required String status,
-    required _i2.RegistrationOrigin registrationOrigin,
+    required _i3.RegistrationOrigin registrationOrigin,
+    _i2.EnrollmentSource? source,
     required DateTime registeredAt,
     DateTime? cancelledAt,
     DateTime? submittedAt,
@@ -57,9 +60,14 @@ abstract class Enrollment
       sectionId: jsonSerialization['sectionId'] as int,
       enrollmentType: jsonSerialization['enrollmentType'] as String,
       status: jsonSerialization['status'] as String,
-      registrationOrigin: _i2.RegistrationOrigin.fromJson(
+      registrationOrigin: _i3.RegistrationOrigin.fromJson(
         (jsonSerialization['registrationOrigin'] as String),
       ),
+      source: jsonSerialization['source'] == null
+          ? null
+          : _i2.EnrollmentSource.fromJson(
+              (jsonSerialization['source'] as String),
+            ),
       registeredAt: _i1.DateTimeJsonExtension.fromJson(
         jsonSerialization['registeredAt'],
       ),
@@ -107,7 +115,10 @@ abstract class Enrollment
   String status;
 
   /// Thời điểm đăng ký
-  _i2.RegistrationOrigin registrationOrigin;
+  _i3.RegistrationOrigin registrationOrigin;
+
+  /// Nguon tao dang ky: phan lop tu dong hoac sinh vien tu dang ky.
+  _i2.EnrollmentSource source;
 
   /// Thoi gian dang ky
   DateTime registeredAt;
@@ -147,7 +158,8 @@ abstract class Enrollment
     int? sectionId,
     String? enrollmentType,
     String? status,
-    _i2.RegistrationOrigin? registrationOrigin,
+    _i3.RegistrationOrigin? registrationOrigin,
+    _i2.EnrollmentSource? source,
     DateTime? registeredAt,
     DateTime? cancelledAt,
     DateTime? submittedAt,
@@ -167,6 +179,7 @@ abstract class Enrollment
       'enrollmentType': enrollmentType,
       'status': status,
       'registrationOrigin': registrationOrigin.toJson(),
+      'source': source.toJson(),
       'registeredAt': registeredAt.toJson(),
       if (cancelledAt != null) 'cancelledAt': cancelledAt?.toJson(),
       if (submittedAt != null) 'submittedAt': submittedAt?.toJson(),
@@ -223,7 +236,8 @@ class _EnrollmentImpl extends Enrollment {
     required int sectionId,
     required String enrollmentType,
     required String status,
-    required _i2.RegistrationOrigin registrationOrigin,
+    required _i3.RegistrationOrigin registrationOrigin,
+    _i2.EnrollmentSource? source,
     required DateTime registeredAt,
     DateTime? cancelledAt,
     DateTime? submittedAt,
@@ -239,6 +253,7 @@ class _EnrollmentImpl extends Enrollment {
          enrollmentType: enrollmentType,
          status: status,
          registrationOrigin: registrationOrigin,
+         source: source,
          registeredAt: registeredAt,
          cancelledAt: cancelledAt,
          submittedAt: submittedAt,
@@ -259,7 +274,8 @@ class _EnrollmentImpl extends Enrollment {
     int? sectionId,
     String? enrollmentType,
     String? status,
-    _i2.RegistrationOrigin? registrationOrigin,
+    _i3.RegistrationOrigin? registrationOrigin,
+    _i2.EnrollmentSource? source,
     DateTime? registeredAt,
     Object? cancelledAt = _Undefined,
     Object? submittedAt = _Undefined,
@@ -276,6 +292,7 @@ class _EnrollmentImpl extends Enrollment {
       enrollmentType: enrollmentType ?? this.enrollmentType,
       status: status ?? this.status,
       registrationOrigin: registrationOrigin ?? this.registrationOrigin,
+      source: source ?? this.source,
       registeredAt: registeredAt ?? this.registeredAt,
       cancelledAt: cancelledAt is DateTime? ? cancelledAt : this.cancelledAt,
       submittedAt: submittedAt is DateTime? ? submittedAt : this.submittedAt,
@@ -314,9 +331,16 @@ class EnrollmentUpdateTable extends _i1.UpdateTable<EnrollmentTable> {
     value,
   );
 
-  _i1.ColumnValue<_i2.RegistrationOrigin, _i2.RegistrationOrigin>
-  registrationOrigin(_i2.RegistrationOrigin value) => _i1.ColumnValue(
+  _i1.ColumnValue<_i3.RegistrationOrigin, _i3.RegistrationOrigin>
+  registrationOrigin(_i3.RegistrationOrigin value) => _i1.ColumnValue(
     table.registrationOrigin,
+    value,
+  );
+
+  _i1.ColumnValue<_i2.EnrollmentSource, _i2.EnrollmentSource> source(
+    _i2.EnrollmentSource value,
+  ) => _i1.ColumnValue(
+    table.source,
     value,
   );
 
@@ -389,6 +413,12 @@ class EnrollmentTable extends _i1.Table<int?> {
       this,
       _i1.EnumSerialization.byName,
     );
+    source = _i1.ColumnEnum(
+      'source',
+      this,
+      _i1.EnumSerialization.byName,
+      hasDefault: true,
+    );
     registeredAt = _i1.ColumnDateTime(
       'registeredAt',
       this,
@@ -440,7 +470,10 @@ class EnrollmentTable extends _i1.Table<int?> {
   late final _i1.ColumnString status;
 
   /// Thời điểm đăng ký
-  late final _i1.ColumnEnum<_i2.RegistrationOrigin> registrationOrigin;
+  late final _i1.ColumnEnum<_i3.RegistrationOrigin> registrationOrigin;
+
+  /// Nguon tao dang ky: phan lop tu dong hoac sinh vien tu dang ky.
+  late final _i1.ColumnEnum<_i2.EnrollmentSource> source;
 
   /// Thoi gian dang ky
   late final _i1.ColumnDateTime registeredAt;
@@ -476,6 +509,7 @@ class EnrollmentTable extends _i1.Table<int?> {
     enrollmentType,
     status,
     registrationOrigin,
+    source,
     registeredAt,
     cancelledAt,
     submittedAt,

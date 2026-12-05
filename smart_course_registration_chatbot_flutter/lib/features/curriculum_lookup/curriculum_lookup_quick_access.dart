@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/dashboard_widgets.dart';
+import '../auth/data/f01_auth_gateway.dart';
+import '../auth/f01_auth_scope.dart';
 import 'curriculum_lookup_repository_scope.dart';
 import 'curriculum_lookup_screen.dart';
 
@@ -22,6 +24,12 @@ class CurriculumLookupQuickAccess extends StatelessWidget {
         iconColor: AppColors.primary,
         iconBackground: AppColors.blueSoft,
         onTap: () {
+          if (!F01AuthScope.ensureRole(
+            context,
+            allowedRoles: const {F01Role.student},
+          )) {
+            return;
+          }
           if (repository == null) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -32,7 +40,10 @@ class CurriculumLookupQuickAccess extends StatelessWidget {
           }
           Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => CurriculumLookupScreen(repository: repository),
+              builder: (_) => F01RoleGuard(
+                allowedRoles: const {F01Role.student},
+                child: CurriculumLookupScreen(repository: repository),
+              ),
             ),
           );
         },

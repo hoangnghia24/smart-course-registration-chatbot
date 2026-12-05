@@ -1,0 +1,17 @@
+class: AcademicTermInput
+fields:
+  id: int?
+  academicYear: String
+  termName: String
+  status: String
+  maxCreditsPerTerm: double, default=28
+  startAt: DateTime
+  endAt: DateTime
+  phase1StartAt: DateTime
+  phase1EndAt: DateTime
+  phase2StartAt: DateTime
+  phase2EndAt: DateTime
+  registrationStartAt: DateTime
+  registrationEndAt: DateTime
+  adjustmentStartAt: DateTime
+  adjustmentEndAt: DateTime

@@ -1,0 +1,8 @@
+class: AutoAssignmentRequest
+fields:
+  termId: int
+  courseId: int
+  curriculumVersionId: int
+  admissionYear: int
+  plannedSemester: int
+  sectionIds: List<int>

@@ -112,20 +112,12 @@ class AccountGuard {
     return lecturer!.id!;
   }
 
-  /// Xác định ID quản trị viên đang đăng nhập
+  /// Xác định ID tài khoản của quản trị viên đang đăng nhập.
   static Future<int> requireAdminId(Session session) async {
     final account = await requireRole(
       session,
       allowedRoles: {AccountRole.admin},
     );
-
-    if (account.id == null) {
-      throw AppException(
-        code: 'ADMIN_NOT_FOUND',
-        message: 'Không tìm thấy tài khoản quản trị viên.',
-      );
-    }
-
     return account.id!;
   }
 }

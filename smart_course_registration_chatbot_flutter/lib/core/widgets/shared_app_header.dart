@@ -274,7 +274,7 @@ class SharedAppHeader extends StatelessWidget implements PreferredSizeWidget {
           if (onSignOut != null)
             IconButton(
               key: signOutKey,
-              tooltip: 'Đăng xuất demo',
+              tooltip: 'Đăng xuất',
               onPressed: onSignOut,
               icon: const Icon(Icons.logout_rounded, color: Colors.white),
             ),

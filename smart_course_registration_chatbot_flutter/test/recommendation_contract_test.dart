@@ -2,6 +2,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/recommendation/data/contract_recommendation_repository.dart';
 
 void main() {
+  test('F24 contract giữ tín chỉ thập phân và null', () {
+    final decimal = parseRecommendationContract({
+      'items': [],
+      'earnedCredits': 86.25,
+      'totalCredits': 150.5,
+    });
+    expect(decimal.earnedCredits, 86.25);
+    expect(decimal.totalCredits, 150.5);
+
+    final missing = parseRecommendationContract({
+      'items': [],
+      'earnedCredits': null,
+      'totalCredits': 150,
+    });
+    expect(missing.earnedCredits, isNull);
+    expect(missing.totalCredits, 150);
+  });
+
   test(
     'Official contract: eligible và priority độc lập, reasonCodes nguyên trạng',
     () {

@@ -1,5 +1,10 @@
 academic:
   - getMyProgress:
+academicTerm:
+  - createTerm:
+  - updateTerm:
+  - getTerms:
+  - getTermDetails:
 account:
   - me:
   - logoutAll:
@@ -15,21 +20,46 @@ course:
   - deleteCourse:
   - searchCourses:
   - getCourseById:
+courseSection:
+  - setGradeEntryWindow:
+  - requestGradeExtension:
+  - reviewGradeExtension:
+  - downloadGradeTemplate:
+  - uploadGrades:
+  - getRegisteredStudents:
+  - createSection:
+  - updateSection:
+  - getSections:
+  - getSectionDetails:
+  - openSection:
+  - closeSection:
+  - cancelSection:
+  - previewAutoAssignment:
+  - confirmAutoAssignment:
+  - getMyTeachingSections:
+  - getAvailableSections:
+curriculumAdmin:
+  - listCurriculums:
+  - getVersion:
+  - previewVersionForAdmission:
+  - getStudentAssignment:
 emailIdp:
-  - login:
   - startRegistration:
   - verifyRegistrationCode:
   - finishRegistration:
   - startPasswordReset:
   - verifyPasswordResetCode:
   - finishPasswordReset:
-  - hasAccount:
-googleIdp:
   - login:
   - hasAccount:
-jwtRefresh:
-  - refreshAccessToken:
 student:
+  - getRegistrationContext:
+  - registerSection:
+  - getRegistrationPlan:
+  - checkRegistrationEligibility:
+  - cancelRegistration:
+  - switchSection:
+  - getMyRegistrations:
+  - getMyTimetable:
+  - getRegistrationRecommendations:
   - getMyCurriculum:
-greeting:
-  - hello:

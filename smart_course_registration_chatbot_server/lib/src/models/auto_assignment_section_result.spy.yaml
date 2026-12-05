@@ -1,0 +1,9 @@
+class: AutoAssignmentSectionResult
+fields:
+  sectionId: int
+  sectionCode: String
+  assignedCount: int
+  currentEnrollment: int
+  autoAssignmentCapacity: int
+  remainingAutoCapacity: int
+  availableSeats: int
