@@ -67,6 +67,7 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
   Timer? _debounce;
   Timer? _registrationExpiry;
   CourseLookupFilter _filter = CourseLookupFilter.all;
+  String? _groupCode;
   List<CourseInfo> _courses = const [];
   String? _expandedCode;
   String? _error;
@@ -174,6 +175,7 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
     _curriculumError = null;
     _curriculumLoading = false;
     _filter = CourseLookupFilter.all;
+    _groupCode = null;
     _searchController.clear();
     _expandedCode = null;
     _detailFuture = null;
@@ -258,6 +260,7 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
       _detailFuture = null;
       _sections = const [];
       _curriculum = null;
+      _groupCode = null;
       _curriculumLoading = false;
       _curriculumError = null;
       _sectionsLoading = false;
@@ -398,6 +401,12 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
       setState(() {
         _curriculum = details;
         _curriculumLoading = false;
+        if (_groupCode != null &&
+            !curriculumGroups(details?.items ?? const []).any(
+              (group) => group.code == _groupCode,
+            )) {
+          _groupCode = null;
+        }
       });
       _applySectionFilters();
     } catch (error) {
@@ -570,6 +579,7 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
       curriculumItems: _curriculumRepository == null
           ? null
           : _curriculum!.items,
+      groupCode: _groupCode,
     );
     final nextExpanded = result.any((course) => course.code == _expandedCode)
         ? _expandedCode
@@ -640,6 +650,14 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
     }
     _filter = filter;
     _loadCourses();
+  }
+
+  void _resetLocalFilters() {
+    _debounce?.cancel();
+    _searchController.clear();
+    _filter = CourseLookupFilter.all;
+    _groupCode = null;
+    _applySectionFilters();
   }
 
   void _showSampleWarning() {
@@ -874,14 +892,76 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
 
   Widget _buildFilters() {
     if (_studentSectionsMode && _curriculumRepository != null) {
-      return Row(
+      final groups = curriculumGroups(_curriculum?.items ?? const []);
+      final validCodes = groups.map((group) => group.code).toSet();
+      final incompleteGroups =
+          _curriculum?.items.any(
+            (item) => !validCodes.contains(item.groupCode?.trim() ?? ''),
+          ) ??
+          false;
+      return Column(
         key: const ValueKey('f37-filter-bar'),
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _curriculumFilter(CourseLookupFilter.all, 'Tất cả'),
-          const SizedBox(width: 8),
-          _curriculumFilter(CourseLookupFilter.mandatory, 'Bắt buộc'),
-          const SizedBox(width: 8),
-          _curriculumFilter(CourseLookupFilter.elective, 'Tự chọn'),
+          Row(
+            children: [
+              _curriculumFilter(CourseLookupFilter.all, 'Tất cả'),
+              const SizedBox(width: 8),
+              _curriculumFilter(CourseLookupFilter.mandatory, 'Bắt buộc'),
+              const SizedBox(width: 8),
+              _curriculumFilter(CourseLookupFilter.elective, 'Tự chọn'),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (groups.isNotEmpty)
+            DropdownButtonFormField<String>(
+              key: const ValueKey('f37-group-filter'),
+              initialValue: _groupCode ?? '',
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Nhóm kiến thức',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              items: [
+                const DropdownMenuItem(
+                  value: '',
+                  child: Text('Tất cả nhóm kiến thức'),
+                ),
+                for (final group in groups)
+                  DropdownMenuItem(
+                    value: group.code,
+                    child: Text(group.name, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (value) {
+                _groupCode = value == null || value.isEmpty ? null : value;
+                _applySectionFilters();
+              },
+            )
+          else
+            const Text(
+              'CTĐT chưa có metadata nhóm kiến thức đầy đủ để lọc.',
+              key: ValueKey('f37-groups-unavailable'),
+              style: TextStyle(color: AppColors.mutedText, fontSize: 12),
+            ),
+          if (groups.isNotEmpty && incompleteGroups)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'Một số học phần thiếu hoặc xung đột metadata nhóm; vẫn có thể dùng các bộ lọc khác.',
+                key: ValueKey('f37-groups-incomplete'),
+                style: TextStyle(color: AppColors.mutedText, fontSize: 12),
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              key: const ValueKey('f37-reset-filters'),
+              onPressed: _resetLocalFilters,
+              child: const Text('Đặt lại bộ lọc'),
+            ),
+          ),
         ],
       );
     }
@@ -1040,13 +1120,14 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
               _sections.isEmpty ||
                   (_curriculumRepository != null &&
                       _filter == CourseLookupFilter.all &&
+                      _groupCode == null &&
                       _searchController.text.trim().isEmpty)
               ? 'Hiện chưa có lớp học phần đang mở phù hợp để tra cứu.'
               : 'Không có học phần phù hợp với từ khóa hoặc bộ lọc.',
-          actionLabel: _sections.isEmpty ? 'Tải lại' : 'Xóa tìm kiếm',
+          actionLabel: _sections.isEmpty ? 'Tải lại' : 'Đặt lại bộ lọc',
           onAction: _sections.isEmpty
               ? _loadRegistrationContext
-              : _onClearSearch,
+              : _resetLocalFilters,
         );
       }
     }

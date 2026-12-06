@@ -14,6 +14,7 @@ CurriculumCourse item(
   bool required, {
   String? groupCode,
   String? groupName,
+  int? groupOrder,
 }) => CurriculumCourse(
   code: code,
   name: code,
@@ -22,6 +23,7 @@ CurriculumCourse item(
   isRequired: required,
   groupCode: groupCode,
   groupName: groupName,
+  groupOrder: groupOrder,
 );
 
 CurriculumDetails curriculum(List<CurriculumCourse> items) => CurriculumDetails(
@@ -139,6 +141,70 @@ class FakeCurriculum implements CurriculumLookupRepository {
 }
 
 void main() {
+  test('group choices follow API order, deduplicate, and reject conflicts', () {
+    final groups = curriculumGroups([
+      item('A', true, groupCode: 'LATE', groupName: 'Nhóm sau', groupOrder: 3),
+      item(
+        'B',
+        false,
+        groupCode: 'EARLY',
+        groupName: 'Nhóm trước',
+        groupOrder: 1,
+      ),
+      item(
+        'C',
+        true,
+        groupCode: 'EARLY',
+        groupName: 'Nhóm trước',
+        groupOrder: 1,
+      ),
+      item('D', true, groupCode: 'CONFLICT', groupName: 'Tên 1'),
+      item('E', true, groupCode: 'CONFLICT', groupName: 'Tên 2'),
+      item('F', true, groupCode: 'MISSING'),
+      item('G', true, groupName: 'Không có mã'),
+    ]);
+    expect(groups.map((group) => group.code), ['EARLY', 'LATE']);
+    expect(groups.map((group) => group.name), ['Nhóm trước', 'Nhóm sau']);
+  });
+
+  test(
+    'group combines with type, keyword and term without widening API rows',
+    () {
+      final rows = [
+        section(101, 'MOPR'),
+        section(102, 'OOPR'),
+        section(103, 'OUT'),
+      ];
+      final items = [
+        item('MOPR', true, groupCode: 'A', groupName: 'Nhóm A'),
+        item('OOPR', false, groupCode: 'B', groupName: 'Nhóm B'),
+      ];
+      List<CourseInfo> result({
+        required CourseLookupFilter filter,
+        String query = '',
+        int termId = 1,
+      }) => coursesWithOpenSections(
+        rows,
+        termId: termId,
+        query: query,
+        filter: filter,
+        groupCode: 'A',
+        curriculumItems: items,
+      );
+      expect(result(filter: CourseLookupFilter.all).map((c) => c.code), [
+        'MOPR',
+      ]);
+      expect(result(filter: CourseLookupFilter.mandatory), hasLength(1));
+      expect(result(filter: CourseLookupFilter.elective), isEmpty);
+      expect(
+        result(filter: CourseLookupFilter.all, query: 'LHP101'),
+        hasLength(1),
+      );
+      expect(result(filter: CourseLookupFilter.all, query: 'LHP102'), isEmpty);
+      expect(result(filter: CourseLookupFilter.all, termId: 2), isEmpty);
+    },
+  );
+
   test(
     'joins by course code, deduplicates curriculum items, and keeps all classes',
     () {
@@ -235,6 +301,10 @@ void main() {
       expect(find.byKey(const ValueKey('section-card-102')), findsOneWidget);
       expect(find.text('Nhóm môn: CSN · Cơ sở ngành'), findsOneWidget);
       expect(find.text('Nhóm môn: Chưa phân nhóm'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('f37-groups-incomplete')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
       await tester.tap(find.byKey(const ValueKey('f37-filter-mandatory')));
       await tester.pumpAndSettle();
@@ -271,6 +341,38 @@ void main() {
     expect(find.byKey(const ValueKey('course-card-OOPR')), findsNothing);
     expect(plan.calls, 1);
     expect(sections.sectionCalls, 1);
+  });
+
+  testWidgets('group choice combines locally and reset restores all courses', (
+    tester,
+  ) async {
+    final sections = FakeSections();
+    final plan = FakeCurriculum(
+      curriculum([
+        item('MOPR', true, groupCode: 'A', groupName: 'Nhóm A', groupOrder: 2),
+        item('OOPR', false, groupCode: 'B', groupName: 'Nhóm B', groupOrder: 1),
+      ]),
+    );
+    await pumpF37(tester, sections, plan);
+    await tester.tap(find.byKey(const ValueKey('f37-group-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nhóm A').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('course-card-MOPR')), findsOneWidget);
+    expect(find.byKey(const ValueKey('course-card-OOPR')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('f37-filter-elective')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Không có học phần phù hợp với từ khóa hoặc bộ lọc.'),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('f37-reset-filters')));
+    await tester.tap(find.byKey(const ValueKey('f37-reset-filters')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('course-card-MOPR')), findsOneWidget);
+    expect(find.byKey(const ValueKey('course-card-OOPR')), findsOneWidget);
+    expect(sections.sectionCalls, 1);
+    expect(plan.calls, 1);
   });
 
   testWidgets('conflicting curriculum rows do not invent a type or group', (
@@ -329,8 +431,11 @@ void main() {
     tester,
   ) async {
     final oldSections = FakeSections();
-    final oldPlan = FakeCurriculum(curriculum([item('MOPR', true)]))
-      ..error = StateError('offline');
+    final oldPlan = FakeCurriculum(
+      curriculum([
+        item('MOPR', true, groupCode: 'OLD', groupName: 'Nhóm cũ'),
+      ]),
+    )..error = StateError('offline');
     await pumpF37(tester, oldSections, oldPlan);
     expect(
       find.byKey(const ValueKey('course-eligibility-error')),
@@ -340,17 +445,29 @@ void main() {
     await tester.tap(find.text('Tải lại'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('course-card-MOPR')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('f37-group-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nhóm cũ').last);
+    await tester.pumpAndSettle();
 
     oldSections.pending = Completer<List<CourseSectionDto>>();
     await tester.ensureVisible(find.text('Tải lại lớp học phần'));
     await tester.tap(find.text('Tải lại lớp học phần'));
     await tester.pump();
     final nextSections = FakeSections()..rows = [section(201, 'OOPR')];
-    final nextPlan = FakeCurriculum(curriculum([item('OOPR', false)]));
+    final nextPlan = FakeCurriculum(
+      curriculum([
+        item('OOPR', false, groupCode: 'NEW', groupName: 'Nhóm mới'),
+      ]),
+    );
     await pumpF37(tester, nextSections, nextPlan, student: 'SV2');
     oldSections.pending!.complete([section(101, 'MOPR')]);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('course-card-MOPR')), findsNothing);
     expect(find.byKey(const ValueKey('course-card-OOPR')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('f37-group-filter')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nhóm cũ'), findsNothing);
+    expect(find.text('Nhóm mới'), findsOneWidget);
   });
 }
