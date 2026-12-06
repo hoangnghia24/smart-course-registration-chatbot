@@ -723,6 +723,68 @@ void main() {
     expect(find.text('Sĩ số hiện tại: 29'), findsOneWidget);
   });
 
+  testWidgets(
+    'registration button is locked while request is pending and sends one RPC',
+    (tester) async {
+      final pending = Completer<StudentEnrollmentDto>();
+      final repo = _RegistrationWidgetRepository(
+        detailLoader: (_) async => section(101, 10, 1),
+        eligibilityLoader: (_) async => _widgetEligibility(eligible: true),
+        registerLoader: (_) => pending.future,
+      );
+      final controller = RegistrationController(repo);
+      addTearDown(() {
+        controller.dispose();
+        if (!pending.isCompleted) pending.complete(_widgetEnrollment(101));
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CourseSectionDetailSheet(
+              sectionId: 101,
+              term: term(1, 'Há»c ká»³ 1'),
+              load: repo.loadDetail,
+              onRefreshList: () {},
+              registrationController: controller,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final submit = find.byKey(const ValueKey('section-register-submit'));
+      tester.widget<FilledButton>(submit).onPressed!.call();
+      await tester.pumpAndSettle();
+      final confirm = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(FilledButton),
+      );
+      tester.widget<FilledButton>(confirm).onPressed!.call();
+      await tester.pump();
+
+      expect(repo.registerCalls, 1);
+      final lockedSubmit = find.byKey(
+        const ValueKey('section-register-submit'),
+      );
+      expect(
+        tester.widget<FilledButton>(lockedSubmit).onPressed,
+        isNull,
+      );
+      await tester.tap(lockedSubmit, warnIfMissed: false);
+      await tester.pump();
+      expect(repo.registerCalls, 1);
+
+      pending.complete(_widgetEnrollment(101));
+      await tester.pumpAndSettle();
+      expect(repo.registerCalls, 1);
+      expect(
+        find.byKey(const ValueKey('section-registration-success')),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('Backend rejection is shown without a retrying register call', (
     tester,
   ) async {
@@ -1386,6 +1448,17 @@ void main() {
       sectionLecturerLabel(base.copyWith(lecturerName: null)),
       'Mã giảng viên',
     );
+  });
+
+  test('registrationErrorMessage ánh xạ PREREQUISITE_NOT_MET sang thông báo tiếng Việt an toàn', () {
+    final msg = registrationErrorMessage(
+      AppException(
+        code: 'PREREQUISITE_NOT_MET',
+        message: 'internal prerequisite trace',
+      ),
+    );
+    expect(msg, 'Chưa đạt điều kiện môn tiên quyết.');
+    expect(msg, isNot(contains('internal')));
   });
 }
 
