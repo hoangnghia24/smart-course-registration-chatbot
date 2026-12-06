@@ -16,6 +16,8 @@ import 'features/academic_progress/academic_progress_repository_scope.dart';
 import 'features/academic_progress/data/serverpod_academic_progress_repository.dart';
 import 'features/admin/course_management/data/course_management_repository_scope.dart';
 import 'features/admin/course_management/data/serverpod_course_management_repository.dart';
+import 'features/admin/section_management/data/section_management_repository_scope.dart';
+import 'features/admin/section_management/data/serverpod_section_management_repository.dart';
 import 'features/admin/term_management/data/term_management_repository_scope.dart';
 import 'features/admin/term_management/data/serverpod_term_management_repository.dart';
 import 'features/recommendation/data/serverpod_recommendation_repository.dart';
@@ -69,22 +71,25 @@ Future<void> main() async {
                   repository: academicRepository,
                   child: CourseManagementRepositoryScope(
                     repository: ServerpodCourseManagementRepository(client),
-                    child: TermManagementRepositoryScope(
-                      repository: ServerpodTermManagementRepository(client),
-                      child: RecommendationRepositoryScope(
-                        // F24/F27 chưa có endpoint chính thức; adapter hiện tại chỉ
-                        // hiển thị dữ liệu F04/F23 và giữ trạng thái gợi ý chưa xác định.
-                        repository:
-                            ServerpodRecommendationRepository.fromRepositories(
-                              curriculum: curriculumRepository,
-                              progress: academicRepository,
+                    child: SectionManagementRepositoryScope(
+                      repository: ServerpodSectionManagementRepository(client),
+                      child: TermManagementRepositoryScope(
+                        repository: ServerpodTermManagementRepository(client),
+                        child: RecommendationRepositoryScope(
+                          // F24/F27 chưa có endpoint chính thức; adapter hiện tại chỉ
+                          // hiển thị dữ liệu F04/F23 và giữ trạng thái gợi ý chưa xác định.
+                          repository:
+                              ServerpodRecommendationRepository.fromRepositories(
+                                curriculum: curriculumRepository,
+                                progress: academicRepository,
+                              ),
+                          child: ChatbotRepositoryScope(
+                            repository: ChatbotRepositoryImpl(
+                              dataSource: ServerpodChatbotDataSource(client),
                             ),
-                        child: ChatbotRepositoryScope(
-                          repository: ChatbotRepositoryImpl(
-                            dataSource: ServerpodChatbotDataSource(client),
-                          ),
-                          child: SmartCourseApp(
-                            f01Gateway: ServerpodF01AuthGateway(client),
+                            child: SmartCourseApp(
+                              f01Gateway: ServerpodF01AuthGateway(client),
+                            ),
                           ),
                         ),
                       ),

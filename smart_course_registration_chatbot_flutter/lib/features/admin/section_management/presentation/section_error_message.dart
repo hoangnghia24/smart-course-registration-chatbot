@@ -1,0 +1,41 @@
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
+
+String sectionErrorMessage(Object error) {
+  if (error is AppException) {
+    return switch (error.code.toUpperCase()) {
+      'INVALID_ID' => 'ID lớp học phần không hợp lệ.',
+      'INVALID_PAGINATION' => 'Thông số phân trang không hợp lệ.',
+      'INVALID_TEACHING_PHASE' => 'Đợt giảng dạy chỉ nhận Đợt 1 hoặc Đợt 2.',
+      'INVALID_SECTION_CODE' =>
+        'Mã lớp học phần không hợp lệ (tối đa 50 ký tự).',
+      'INVALID_CAPACITY' =>
+        'Cấu hình sĩ số tối đa, tối thiểu hoặc chỗ dự phòng không hợp lệ.',
+      'INVALID_SECTION_STATUS' => 'Trạng thái lớp học phần không hợp lệ.',
+      'SECTION_INCOMPLETE' => 'Lớp học phần phải có ít nhất một lịch học trước khi mở.',
+      'INVALID_TIMETABLE' => 'Thứ hoặc tiết học không hợp lệ.',
+      'INVALID_ROOM' => 'Phòng học là bắt buộc cho từng buổi học.',
+      'SECTION_TIMETABLE_CONFLICT' =>
+        'Các buổi học trong cùng lớp đang bị trùng lịch.',
+      'LECTURER_TIMETABLE_CONFLICT' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Giảng viên phụ trách bị trùng lịch với lớp học phần khác.',
+      'SECTION_CODE_EXISTS' => 'Mã lớp học phần đã tồn tại trong học kỳ này.',
+      'SECTION_NOT_FOUND' => 'Không tìm thấy lớp học phần.',
+      'COURSE_NOT_FOUND' => 'Môn học không tồn tại hoặc đã ngừng hoạt động.',
+      'TERM_NOT_FOUND' => 'Không tìm thấy học kỳ đã chọn.',
+      'LECTURER_NOT_AVAILABLE' =>
+        'Giảng viên không tồn tại hoặc không ở trạng thái giảng dạy.',
+      'TEACHING_PHASE_NOT_CONFIGURED' =>
+        'Học kỳ chưa cấu hình thời gian cho đợt giảng dạy đã chọn.',
+      'AUTH_REQUIRED' => 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      'FORBIDDEN' ||
+      'ADMIN_NOT_FOUND' ||
+      'ACCOUNT_INACTIVE' ||
+      'ACCOUNT_NOT_PROVISIONED' =>
+        'Tài khoản không có quyền quản lý lớp học phần.',
+      _ => 'Không thể xử lý yêu cầu lớp học phần. Vui lòng thử lại.',
+    };
+  }
+  return 'Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.';
+}

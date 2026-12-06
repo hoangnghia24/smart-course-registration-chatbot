@@ -5,6 +5,7 @@ import '../../core/widgets/dashboard_widgets.dart';
 import '../../data/mock/mock_dashboard_data.dart';
 import '../auth/data/f01_auth_gateway.dart';
 import 'course_management/course_management_quick_access.dart';
+import 'section_management/section_management_quick_access.dart';
 import 'term_management/term_management_quick_access.dart';
 import '../grade_entry/data/grade_entry_repository_scope.dart';
 import '../grade_entry/presentation/admin_grade_screens.dart';
@@ -212,12 +213,13 @@ class AdminDashboard extends StatelessWidget {
             },
           ),
           const SizedBox(height: 8),
-          const FeatureCard(
+          FeatureCard(
             title: 'Quản lý lớp học phần',
             subtitle: 'Mở lớp và theo dõi trạng thái duyệt',
             icon: Icons.bar_chart_rounded,
             iconColor: AppColors.green,
             iconBackground: AppColors.greenSoft,
+            onTap: () => SectionManagementQuickAccess.open(context),
           ),
           const SizedBox(height: 8),
           const FeatureCard(
