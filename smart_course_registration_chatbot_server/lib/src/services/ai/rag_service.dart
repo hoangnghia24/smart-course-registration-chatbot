@@ -47,6 +47,9 @@ class RagService {
   List<RagRecord> _records = const [];
   Map<String, List<double>> _vectors = const {};
 
+  /// Chờ đọc xong dữ liệu RAG và embedding cache (dùng khi khởi động server).
+  Future<void> warmUp() => _loaded;
+
   /// Trả về văn bản ngữ cảnh đã lọc theo chương trình và khóa.
   Future<String> retrieve(
     String question, {

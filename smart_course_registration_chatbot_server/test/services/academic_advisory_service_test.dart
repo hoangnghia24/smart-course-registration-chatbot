@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/academic_advisory_service.dart';
+import 'package:smart_course_registration_chatbot_server/src/services/academic_progress_service.dart';
 import 'package:test/test.dart';
 
 AcademicCourseProgressDto course(
@@ -25,6 +26,8 @@ StudentAcademicContext context(
   double limit = 28,
   String? sectionTerm,
   Map<int, List<Map<String, Object?>>> availableSections = const {},
+  List<GradeRecord> gradeRecords = const [],
+  double? gpa,
 }) => StudentAcademicContext(
   student: Student(
     userAccountId: 1,
@@ -48,7 +51,8 @@ StudentAcademicContext context(
   progress: AcademicProgressDto(
     curriculumVersionId: 1,
     creditStatus: 'POLICY_PENDING',
-    gpaStatus: 'NO_DATA',
+    gpa: gpa,
+    gpaStatus: gpa == null ? 'NO_DATA' : 'AVAILABLE',
     courses: courses,
   ),
   prerequisites: prerequisites,
@@ -58,6 +62,25 @@ StudentAcademicContext context(
   creditLimit: limit,
   sectionTerm: sectionTerm,
   availableSections: availableSections,
+  gradeRecords: gradeRecords,
+);
+
+GradeRecord grade(
+  int id,
+  String result, {
+  String term = '2025-2026 HK1',
+  double? score,
+}) => GradeRecord(
+  courseId: id,
+  code: 'C$id',
+  name: 'Môn $id',
+  credits: 3,
+  result: result,
+  inCurriculum: true,
+  term: term,
+  processScore: score == null ? null : score - 1,
+  finalExamScore: score,
+  score: score,
 );
 
 void main() {
@@ -295,5 +318,269 @@ void main() {
         expect(prompt['openSections'], isEmpty);
       }
     }
+  });
+
+  test('grade questions get summary and attempts but no study plan', () {
+    final academic = context(
+      [
+        course(1, 1, 'PASSED'),
+        course(2, 1, 'PASSED'),
+        course(3, 1, 'FAILED'),
+        course(4, 2, 'IN_PROGRESS'),
+        course(5, 2, 'NOT_STARTED'),
+      ],
+      gradeRecords: [
+        grade(1, 'PASSED', score: 8),
+        grade(2, 'FAILED', score: 3),
+        grade(2, 'PASSED', term: '2025-2026 HK2', score: 6.5),
+        grade(3, 'FAILED', score: 2),
+        grade(4, 'PENDING', term: '2026-2027 HK1'),
+      ],
+    );
+    final prompt =
+        jsonDecode(
+              AcademicAdvisoryService.buildPromptData(
+                academic,
+                'Bảng điểm của tôi thế nào?',
+                targetSemester: 2,
+                termCount: 1,
+              ),
+            )
+            as Map<String, dynamic>;
+
+    final summary = prompt['gradeSummary'] as Map<String, dynamic>;
+    expect(summary['passedCount'], 2);
+    expect(summary['failedNotYetPassed'], ['C3 Môn 3']);
+    expect(summary['failedThenPassed'], ['C2 Môn 2']);
+    final records = (prompt['gradeRecords'] as List)
+        .cast<Map<String, dynamic>>();
+    // Lượt PENDING không được gửi khi sinh viên chỉ hỏi bảng điểm.
+    expect(records, hasLength(4));
+    expect(records[1], containsPair('score', 3.0));
+    expect(records.map((r) => r['result']), isNot(contains('PENDING')));
+    expect(prompt['plans'], isEmpty);
+  });
+
+  test('failed-course question keeps only failed attempts and the plan', () {
+    final academic = context(
+      [course(1, 1, 'PASSED'), course(2, 1, 'PASSED'), course(3, 1, 'FAILED')],
+      gradeRecords: [
+        grade(1, 'PASSED', score: 8),
+        grade(2, 'FAILED', score: 3),
+        grade(2, 'PASSED', term: '2025-2026 HK2', score: 6.5),
+        grade(3, 'FAILED', score: 2),
+      ],
+    );
+    final prompt =
+        jsonDecode(
+              AcademicAdvisoryService.buildPromptData(
+                academic,
+                'Tôi trượt môn nào, cần học lại gì?',
+                targetSemester: 2,
+                termCount: 1,
+              ),
+            )
+            as Map<String, dynamic>;
+    final codes = (prompt['gradeRecords'] as List).map((r) => r['code']);
+    expect(codes, ['C2', 'C2', 'C3']);
+    expect(prompt['plans'], isNotEmpty);
+  });
+
+  test('plan questions without grade intent omit grade records', () {
+    final prompt =
+        jsonDecode(
+              AcademicAdvisoryService.buildPromptData(
+                context(
+                  [course(1, 1, 'PASSED'), course(2, 2, 'NOT_STARTED')],
+                  gradeRecords: [grade(1, 'PASSED', score: 8)],
+                ),
+                'Kỳ tiếp theo tôi nên học những môn nào?',
+                targetSemester: 2,
+                termCount: 1,
+              ),
+            )
+            as Map<String, dynamic>;
+    expect(prompt.containsKey('gradeRecords'), isFalse);
+    expect(prompt['plans'], isNotEmpty);
+  });
+
+  group('quickGradeAnswer', () {
+    final academic = context(
+      [
+        course(1, 1, 'PASSED'),
+        course(2, 1, 'PASSED'),
+        course(3, 1, 'FAILED'),
+        course(4, 2, 'NOT_STARTED'),
+        course(5, 2, 'IN_PROGRESS').copyWith(statusDetail: 'PENDING_GRADE'),
+      ],
+      gradeRecords: [
+        grade(1, 'PASSED', score: 8),
+        grade(2, 'FAILED', score: 3),
+        grade(2, 'PASSED', term: '2025-2026 HK2', score: 6.5),
+        grade(3, 'FAILED', score: 2),
+        grade(5, 'PENDING'),
+      ],
+    );
+
+    test('graded-course question lists only published grades', () {
+      final answer = AcademicAdvisoryService.quickGradeAnswer(
+        academic,
+        'Những môn nào tôi đã có điểm rồi?',
+      )!;
+      expect(answer, contains('C1 Môn 1'));
+      expect(answer, contains('C3 Môn 3'));
+      expect(answer, isNot(contains('C5')));
+      expect(answer, isNot(contains('C4')));
+      expect(answer, isNot(contains('chờ công bố')));
+    });
+
+    test('pending question lists only courses waiting for grades', () {
+      final answer = AcademicAdvisoryService.quickGradeAnswer(
+        academic,
+        'Môn nào tôi chưa có điểm?',
+      )!;
+      expect(answer, contains('C5 Môn 5'));
+      expect(answer, isNot(contains('C1')));
+    });
+
+    test('LLM prompt omits pending attempts unless asked', () {
+      final data =
+          jsonDecode(
+                AcademicAdvisoryService.buildPromptData(
+                  academic,
+                  'Bảng điểm của tôi',
+                  targetSemester: 2,
+                  termCount: 1,
+                ),
+              )
+              as Map<String, dynamic>;
+      final codes = (data['gradeRecords'] as List).map((r) => r['code']);
+      expect(codes, isNot(contains('C5')));
+    });
+
+    test('lists failed and retaken courses without the LLM', () {
+      final answer = AcademicAdvisoryService.quickGradeAnswer(
+        academic,
+        'Tôi đã rớt những môn nào?',
+      )!;
+      expect(answer, contains('Môn đang rớt'));
+      expect(answer, contains('C3 Môn 3: QT 1, CK 2, TK 2 - Rớt'));
+      expect(answer, contains('học lại đạt'));
+      expect(answer, contains('C2 Môn 2: 6.5'));
+      expect(answer, isNot(contains('C1 Môn 1')));
+    });
+
+    test('grade table groups official attempts by term', () {
+      final answer = AcademicAdvisoryService.quickGradeAnswer(
+        academic,
+        'Cho mình xem bảng điểm',
+      )!;
+      expect(answer, contains('2025-2026 HK1'));
+      expect(answer, contains('2025-2026 HK2'));
+      expect(answer, contains('C1 Môn 1: QT 7, CK 8, TK 8 - Đạt'));
+      expect(answer, contains('GPA'));
+    });
+
+    test('passed list and single course lookup', () {
+      final passed = AcademicAdvisoryService.quickGradeAnswer(
+        academic,
+        'Mình đã học xong những môn nào?',
+      )!;
+      expect(passed, contains('Bạn đã hoàn thành 2 môn'));
+      final single = AcademicAdvisoryService.quickGradeAnswer(
+        academic,
+        'Điểm môn C2 của tôi',
+      )!;
+      expect(single, startsWith('C2 Môn 2:'));
+      expect(single.split('\n'), hasLength(3));
+    });
+
+    test('GPA question answers only the GPA', () {
+      final answer = AcademicAdvisoryService.quickGradeAnswer(
+        context([course(1, 1, 'PASSED')], gpa: 7.85),
+        'GPA của tôi là bao nhiêu?',
+      )!;
+      expect(answer, startsWith('GPA tích lũy: 7.85/10'));
+      expect(answer, isNot(contains('C1')));
+      expect(
+        AcademicAdvisoryService.quickGradeAnswer(academic, 'Điểm trung bình?'),
+        contains('chưa có điểm tổng kết'),
+      );
+    });
+
+    test('highest, lowest and top-N use the best score per course', () {
+      String ask(String q) =>
+          AcademicAdvisoryService.quickGradeAnswer(academic, q)!;
+      final highest = ask('môn tôi có điểm cao nhất');
+      expect(highest, startsWith('Môn có điểm cao nhất'));
+      expect(highest, contains('C1 Môn 1: 8'));
+      expect(highest, isNot(contains('Bảng điểm')));
+      // C2 rớt 3 rồi học lại 6.5: lấy 6.5, nên thấp nhất là C3 (2).
+      final lowest = ask('Môn nào điểm thấp nhất?');
+      expect(lowest, contains('C3 Môn 3: 2'));
+      expect(lowest, isNot(contains('C2')));
+      final top2 = ask('2 môn điểm cao nhất của tôi');
+      expect(top2.split('\n'), hasLength(3));
+      expect(top2, contains('C2 Môn 2: 6.5'));
+    });
+
+    test('filters courses by a score threshold', () {
+      final above = AcademicAdvisoryService.quickGradeAnswer(
+        academic,
+        'Những môn có điểm trên 6',
+      )!;
+      expect(above, startsWith('Có 2 môn điểm trên 6:'));
+      expect(above, isNot(contains('C3')));
+      final below = AcademicAdvisoryService.quickGradeAnswer(
+        academic,
+        'môn nào điểm dưới 5',
+      )!;
+      expect(below, contains('C3 Môn 3: 2'));
+      expect(below, isNot(contains('C1')));
+    });
+
+    test('unrecognized grade questions fall back to the LLM', () {
+      expect(
+        AcademicAdvisoryService.quickGradeAnswer(
+          academic,
+          'Điểm học kỳ 2025-2026 HK2 có khác gì kỳ trước',
+        ),
+        isNull,
+      );
+    });
+
+    test('reason and plan questions still go to the LLM', () {
+      for (final question in [
+        'Tại sao tôi rớt môn C3?',
+        'Tôi rớt môn nào, kỳ tới nên học lại gì?',
+        'Điểm của tôi có ổn không, làm sao cải thiện?',
+      ]) {
+        expect(
+          AcademicAdvisoryService.quickGradeAnswer(academic, question),
+          isNull,
+          reason: question,
+        );
+      }
+    });
+  });
+
+  group('calculateGpa', () {
+    test('weights 10-point scores by credits', () {
+      // (9*3 + 6*2 + 3*1) / 6 = 7.0
+      expect(
+        calculateGpa([
+          (score: 9.0, credits: 3),
+          (score: 6.0, credits: 2),
+          (score: 3.0, credits: 1),
+        ]),
+        7.0,
+      );
+      // (7.3*3 + 6.1*2) / 5 = 6.82
+      expect(
+        calculateGpa([(score: 7.3, credits: 3), (score: 6.1, credits: 2)]),
+        6.82,
+      );
+      expect(calculateGpa(const []), isNull);
+    });
   });
 }

@@ -120,6 +120,8 @@ class AcademicProgressService {
 
     // 8. tiến độ học tập của từng học phần trong CTDT
     final progressCourses = <AcademicCourseProgressDto>[];
+    // Điểm cao nhất đã công bố của từng môn, dùng để tính GPA.
+    final gpaCourses = <int, GpaCourse>{};
 
     for (final item in items) {
       final course = coursesById[item.courseId];
@@ -160,6 +162,20 @@ class AcademicProgressService {
         if (enrollment.status == 'COMPLETED' &&
             enrollment.gradeStatus != 'PUBLISHED') {
           waitingForGrade = true;
+        }
+      }
+
+      if (item.countsTowardDegree) {
+        double? best;
+        for (final enrollment in official) {
+          final s = enrollment.score;
+          if (s != null && (best == null || s > best)) best = s;
+        }
+        if (best != null) {
+          gpaCourses[item.courseId] = (
+            score: best,
+            credits: item.credits ?? course.credits,
+          );
         }
       }
 
@@ -227,6 +243,9 @@ class AcademicProgressService {
       return a.course.code.compareTo(b.course.code);
     });
 
+    final gpa = calculateGpa(gpaCourses.values);
+    final gpaStatus = gpa == null ? 'NO_DATA' : 'AVAILABLE';
+
     // 10. Tinh tin chi.
     // CTDT theo PDF co tong tin chi tot nghiep va so tin chi tung khoi tu
     // chon: tinh theo quy tac do. Neu thieu, chi tinh khi moi mon bat buoc.
@@ -250,8 +269,8 @@ class AcademicProgressService {
         earnedCredits: earned.toDouble(),
         remainingCredits: remaining < 0 ? 0 : remaining.toDouble(),
         creditStatus: 'CONFIRMED',
-        gpa: null,
-        gpaStatus: _gpaStatus(progressCourses),
+        gpa: gpa,
+        gpaStatus: gpaStatus,
         courses: progressCourses,
       );
     }
@@ -299,22 +318,32 @@ class AcademicProgressService {
       earnedCredits: earnedCredits,
       remainingCredits: remainingCredits,
       creditStatus: canCalculateCredits ? 'CONFIRMED' : 'POLICY_PENDING',
-      gpa: null,
-      gpaStatus: _gpaStatus(progressCourses),
+      gpa: gpa,
+      gpaStatus: gpaStatus,
       courses: progressCourses,
     );
   }
+}
 
-  // 11. GPA: chua tu tinh khi chua co quy che
-  static String _gpaStatus(List<AcademicCourseProgressDto> courses) {
-    final hasOfficialResults = courses.any(
-      (e) =>
-          e.status == 'PASSED' ||
-          e.status == 'FAILED' ||
-          e.scoreStatus == 'POLICY_PENDING',
-    );
-    return hasOfficialResults ? 'POLICY_PENDING' : 'NO_DATA';
+// 11. GPA tích lũy, thang 10 (cùng thang với điểm từng môn):
+// - Chỉ dùng điểm tổng kết đã công bố chính thức.
+// - Môn học nhiều lần (học lại, cải thiện) lấy điểm cao nhất.
+// - Bỏ môn không tính vào tốt nghiệp (GDTC, GDQP...): countsTowardDegree=false.
+// - Trung bình có trọng số tín chỉ; môn rớt vẫn tính cho tới khi học lại đạt.
+
+typedef GpaCourse = ({double score, int credits});
+
+/// GPA thang 10 làm tròn 2 chữ số; null khi chưa có môn nào có điểm.
+double? calculateGpa(Iterable<GpaCourse> courses) {
+  var credits = 0;
+  var points = 0.0;
+  for (final course in courses) {
+    if (course.credits <= 0) continue;
+    credits += course.credits;
+    points += course.score * course.credits;
   }
+  if (credits == 0) return null;
+  return (points / credits * 100).round() / 100;
 }
 
 /// Groups an item belongs to: its primary group plus every membership.

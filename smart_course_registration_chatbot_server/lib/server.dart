@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:serverpod/serverpod.dart';
@@ -9,6 +10,8 @@ import 'src/generated/protocol.dart';
 import 'src/web/routes/app_config_route.dart';
 import 'src/web/routes/root.dart';
 import 'src/web/app_health_route.dart';
+import 'src/services/ai/ai_service.dart';
+import 'src/services/ai/rag_service.dart';
 import 'src/services/seed/app_seed.dart';
 
 /// The starting point of the Serverpod server.
@@ -86,6 +89,10 @@ void run(List<String> args) async {
   // Start the server and apply pending schema migrations BEFORE demo seeding.
   await pod.start();
 
+  // Nạp sẵn dữ liệu RAG và model Ollama ở nền để câu hỏi đầu tiên không phải
+  // chờ đọc file embedding và nạp model vào GPU (~10 giây).
+  unawaited(_warmUpChatbot());
+
   // Sample data (docs/pdf_curriculum_database.md) after migrations: on by default in
   // development, opt-in with SEED_DATA=true in staging/production.
   if (AppSeed.isEnabled(pod.runMode, Platform.environment['SEED_DATA'])) {
@@ -95,5 +102,18 @@ void run(List<String> args) async {
     } finally {
       await session.close();
     }
+  }
+}
+
+Future<void> _warmUpChatbot() async {
+  final stopwatch = Stopwatch()..start();
+  try {
+    await RagService.instance().warmUp();
+    await AiService.instance.warmUp();
+    stdout.writeln(
+      '[Chatbot] Warm-up xong sau ${stopwatch.elapsedMilliseconds} ms.',
+    );
+  } catch (error) {
+    stdout.writeln('[Chatbot] Warm-up thất bại, bỏ qua: $error');
   }
 }
