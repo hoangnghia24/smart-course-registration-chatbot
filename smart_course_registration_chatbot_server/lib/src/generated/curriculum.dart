@@ -21,6 +21,8 @@ abstract class Curriculum
     required this.name,
     required this.majorCode,
     required this.status,
+    this.facultyId,
+    this.trainingType,
   });
 
   factory Curriculum({
@@ -29,6 +31,8 @@ abstract class Curriculum
     required String name,
     required String majorCode,
     required String status,
+    int? facultyId,
+    String? trainingType,
   }) = _CurriculumImpl;
 
   factory Curriculum.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -38,6 +42,8 @@ abstract class Curriculum
       name: jsonSerialization['name'] as String,
       majorCode: jsonSerialization['majorCode'] as String,
       status: jsonSerialization['status'] as String,
+      facultyId: jsonSerialization['facultyId'] as int?,
+      trainingType: jsonSerialization['trainingType'] as String?,
     );
   }
 
@@ -56,6 +62,12 @@ abstract class Curriculum
 
   String status;
 
+  /// Khoa quản lý ngành
+  int? facultyId;
+
+  /// Hệ đào tạo: "Đại trà", "Chất lượng cao tiếng Nhật"
+  String? trainingType;
+
   @override
   _i1.Table<int?> get table => t;
 
@@ -68,6 +80,8 @@ abstract class Curriculum
     String? name,
     String? majorCode,
     String? status,
+    int? facultyId,
+    String? trainingType,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -78,6 +92,8 @@ abstract class Curriculum
       'name': name,
       'majorCode': majorCode,
       'status': status,
+      if (facultyId != null) 'facultyId': facultyId,
+      if (trainingType != null) 'trainingType': trainingType,
     };
   }
 
@@ -125,12 +141,16 @@ class _CurriculumImpl extends Curriculum {
     required String name,
     required String majorCode,
     required String status,
+    int? facultyId,
+    String? trainingType,
   }) : super._(
          id: id,
          code: code,
          name: name,
          majorCode: majorCode,
          status: status,
+         facultyId: facultyId,
+         trainingType: trainingType,
        );
 
   /// Returns a shallow copy of this [Curriculum]
@@ -143,6 +163,8 @@ class _CurriculumImpl extends Curriculum {
     String? name,
     String? majorCode,
     String? status,
+    Object? facultyId = _Undefined,
+    Object? trainingType = _Undefined,
   }) {
     return Curriculum(
       id: id is int? ? id : this.id,
@@ -150,6 +172,8 @@ class _CurriculumImpl extends Curriculum {
       name: name ?? this.name,
       majorCode: majorCode ?? this.majorCode,
       status: status ?? this.status,
+      facultyId: facultyId is int? ? facultyId : this.facultyId,
+      trainingType: trainingType is String? ? trainingType : this.trainingType,
     );
   }
 }
@@ -176,6 +200,17 @@ class CurriculumUpdateTable extends _i1.UpdateTable<CurriculumTable> {
     table.status,
     value,
   );
+
+  _i1.ColumnValue<int, int> facultyId(int? value) => _i1.ColumnValue(
+    table.facultyId,
+    value,
+  );
+
+  _i1.ColumnValue<String, String> trainingType(String? value) =>
+      _i1.ColumnValue(
+        table.trainingType,
+        value,
+      );
 }
 
 class CurriculumTable extends _i1.Table<int?> {
@@ -197,6 +232,14 @@ class CurriculumTable extends _i1.Table<int?> {
       'status',
       this,
     );
+    facultyId = _i1.ColumnInt(
+      'facultyId',
+      this,
+    );
+    trainingType = _i1.ColumnString(
+      'trainingType',
+      this,
+    );
   }
 
   late final CurriculumUpdateTable updateTable;
@@ -209,6 +252,12 @@ class CurriculumTable extends _i1.Table<int?> {
 
   late final _i1.ColumnString status;
 
+  /// Khoa quản lý ngành
+  late final _i1.ColumnInt facultyId;
+
+  /// Hệ đào tạo: "Đại trà", "Chất lượng cao tiếng Nhật"
+  late final _i1.ColumnString trainingType;
+
   @override
   List<_i1.Column> get columns => [
     id,
@@ -216,6 +265,8 @@ class CurriculumTable extends _i1.Table<int?> {
     name,
     majorCode,
     status,
+    facultyId,
+    trainingType,
   ];
 }
 

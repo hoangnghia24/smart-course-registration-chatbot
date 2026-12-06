@@ -6,6 +6,7 @@ import '../../../core/widgets/shared_app_header.dart';
 import '../../auth/f01_auth_scope.dart';
 import '../../auth/data/f01_auth_gateway.dart';
 import '../data/grade_entry_repository.dart';
+import '../data/grade_entry_view_models.dart';
 
 const _muted = Color(0xFF68788D);
 const _blue = Color(0xFF0D47A1);
@@ -21,7 +22,7 @@ class AdminGradeSectionsScreen extends StatefulWidget {
 
 class _AdminGradeSectionsScreenState extends State<AdminGradeSectionsScreen> {
   List<CourseSectionDto>? sections;
-  Map<int, GradeWindowStatusDto> statuses = {};
+  Map<int, GradeWindowStatus> statuses = {};
   String? error;
   String query = '';
 
@@ -38,9 +39,11 @@ class _AdminGradeSectionsScreenState extends State<AdminGradeSectionsScreen> {
     });
     try {
       final loaded = await widget.repository.adminSections();
-      final current = await Future.wait(
-        loaded.map((section) => widget.repository.status(section.id)),
-      );
+      final current = widget.repository.supportsF19Api
+          ? await Future.wait(
+              loaded.map((section) => widget.repository.status(section.id)),
+            )
+          : <GradeWindowStatus>[];
       if (mounted) {
         setState(() {
           sections = loaded;
@@ -79,6 +82,11 @@ class _AdminGradeSectionsScreenState extends State<AdminGradeSectionsScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          if (!widget.repository.supportsF19Api)
+            const _AdminMessage(
+              'Backend chưa cung cấp trạng thái hạn, lịch sử và quyết định mở lại điểm F19.',
+              null,
+            ),
           TextField(
             onChanged: (value) => setState(() => query = value),
             decoration: const InputDecoration(
@@ -123,9 +131,11 @@ class _AdminGradeSectionsScreenState extends State<AdminGradeSectionsScreen> {
                         style: const TextStyle(color: _muted),
                       ),
                       Text(
-                        _stateLabel(
-                          statuses[section.id]?.state ?? 'unconfigured',
-                        ),
+                        widget.repository.supportsF19Api
+                            ? _stateLabel(
+                                statuses[section.id]?.state ?? 'unconfigured',
+                              )
+                            : 'Trạng thái F19 chưa có API',
                         style: const TextStyle(
                           color: _blue,
                           fontWeight: FontWeight.w700,
@@ -178,8 +188,8 @@ class AdminGradeDetailScreen extends StatefulWidget {
 }
 
 class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
-  GradeWindowStatusDto? status;
-  List<GradeHistoryDto> history = [];
+  GradeWindowStatus? status;
+  List<GradeHistory> history = [];
   DateTime? start;
   DateTime? end;
   DateTime? reopenStart;
@@ -210,8 +220,12 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
       error = null;
     });
     try {
-      final loadedStatus = await widget.repository.status(widget.section.id);
-      final loadedHistory = await widget.repository.history(widget.section.id);
+      final loadedStatus = widget.repository.supportsF19Api
+          ? await widget.repository.status(widget.section.id)
+          : null;
+      final loadedHistory = widget.repository.supportsF19Api
+          ? await widget.repository.history(widget.section.id)
+          : <GradeHistory>[];
       if (mounted) {
         setState(() {
           status = loadedStatus;
@@ -331,6 +345,11 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
         if (busy) const Center(child: CircularProgressIndicator()),
         if (error != null) _AdminMessage(error!, _load),
         if (notice != null) _AdminMessage(notice!, null),
+        if (!widget.repository.supportsF19Api)
+          const _AdminMessage(
+            'Backend chưa cung cấp trạng thái hạn, lịch sử và quyết định mở lại điểm F19. Chỉ có thể thiết lập hạn nhập điểm cơ bản.',
+            null,
+          ),
         Card(
           color: Colors.white,
           child: Padding(
@@ -345,7 +364,10 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
                 _DateButton(
                   'Bắt đầu',
                   start,
-                  busy || status == null || status!.extensionEndAt != null
+                  busy ||
+                          (widget.repository.supportsF19Api &&
+                              status == null) ||
+                          status?.extensionEndAt != null
                       ? null
                       : () async {
                           final picked = await _choose(start);
@@ -355,7 +377,10 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
                 _DateButton(
                   'Kết thúc',
                   end,
-                  busy || status == null || status!.extensionEndAt != null
+                  busy ||
+                          (widget.repository.supportsF19Api &&
+                              status == null) ||
+                          status?.extensionEndAt != null
                       ? null
                       : () async {
                           final picked = await _choose(end);
@@ -373,7 +398,10 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
                   ),
                 FilledButton(
                   onPressed:
-                      busy || status == null || status!.extensionEndAt != null
+                      busy ||
+                          (widget.repository.supportsF19Api &&
+                              status == null) ||
+                          status?.extensionEndAt != null
                       ? null
                       : _saveWindow,
                   child: const Text('Lưu thời hạn nhập điểm'),
@@ -467,7 +495,7 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
           'LỊCH SỬ CẬP NHẬT VÀ GIA HẠN',
           style: TextStyle(fontWeight: FontWeight.w700, color: _blue),
         ),
-        if (!busy && history.isEmpty)
+        if (widget.repository.supportsF19Api && !busy && history.isEmpty)
           const _AdminMessage('Chưa có lịch sử.', null),
         for (final event in history)
           Card(

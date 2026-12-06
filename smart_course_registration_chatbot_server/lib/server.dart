@@ -9,7 +9,7 @@ import 'src/generated/protocol.dart';
 import 'src/web/routes/app_config_route.dart';
 import 'src/web/routes/root.dart';
 import 'src/web/app_health_route.dart';
-import 'src/services/seed/dev_seed_sample_data.dart';
+import 'src/services/seed/app_seed.dart';
 
 /// The starting point of the Serverpod server.
 void run(List<String> args) async {
@@ -86,13 +86,12 @@ void run(List<String> args) async {
   // Start the server and apply pending schema migrations BEFORE demo seeding.
   await pod.start();
 
-  // Seed the owned DEV fixtures after migrations. The catalog seeder is
-  // idempotent per row, so it can add newly introduced sample data to an
-  // existing development database without deleting application data.
-  if (pod.runMode == 'development') {
+  // Sample data (docs/pdf_curriculum_database.md) after migrations: on by default in
+  // development, opt-in with SEED_DATA=true in staging/production.
+  if (AppSeed.isEnabled(pod.runMode, Platform.environment['SEED_DATA'])) {
     final session = await pod.createSession();
     try {
-      await DevSeedSampleData.run(session);
+      await AppSeed.run(session, pod.runMode);
     } finally {
       await session.close();
     }

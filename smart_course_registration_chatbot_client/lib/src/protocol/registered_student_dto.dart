@@ -17,7 +17,6 @@ abstract class RegisteredStudentDto implements _i1.SerializableModel {
   RegisteredStudentDto._({
     required this.studentId,
     required this.studentCode,
-    this.studentName,
     required this.schoolEmail,
     required this.enrollmentId,
     required this.registeredAt,
@@ -27,7 +26,6 @@ abstract class RegisteredStudentDto implements _i1.SerializableModel {
   factory RegisteredStudentDto({
     required int studentId,
     required String studentCode,
-    String? studentName,
     required String schoolEmail,
     required int enrollmentId,
     required DateTime registeredAt,
@@ -40,7 +38,6 @@ abstract class RegisteredStudentDto implements _i1.SerializableModel {
     return RegisteredStudentDto(
       studentId: jsonSerialization['studentId'] as int,
       studentCode: jsonSerialization['studentCode'] as String,
-      studentName: jsonSerialization['studentName'] as String?,
       schoolEmail: jsonSerialization['schoolEmail'] as String,
       enrollmentId: jsonSerialization['enrollmentId'] as int,
       registeredAt: _i1.DateTimeJsonExtension.fromJson(
@@ -53,8 +50,6 @@ abstract class RegisteredStudentDto implements _i1.SerializableModel {
   int studentId;
 
   String studentCode;
-
-  String? studentName;
 
   String schoolEmail;
 
@@ -70,7 +65,6 @@ abstract class RegisteredStudentDto implements _i1.SerializableModel {
   RegisteredStudentDto copyWith({
     int? studentId,
     String? studentCode,
-    String? studentName,
     String? schoolEmail,
     int? enrollmentId,
     DateTime? registeredAt,
@@ -82,7 +76,6 @@ abstract class RegisteredStudentDto implements _i1.SerializableModel {
       '__className__': 'RegisteredStudentDto',
       'studentId': studentId,
       'studentCode': studentCode,
-      if (studentName != null) 'studentName': studentName,
       'schoolEmail': schoolEmail,
       'enrollmentId': enrollmentId,
       'registeredAt': registeredAt.toJson(),
@@ -96,13 +89,10 @@ abstract class RegisteredStudentDto implements _i1.SerializableModel {
   }
 }
 
-class _Undefined {}
-
 class _RegisteredStudentDtoImpl extends RegisteredStudentDto {
   _RegisteredStudentDtoImpl({
     required int studentId,
     required String studentCode,
-    String? studentName,
     required String schoolEmail,
     required int enrollmentId,
     required DateTime registeredAt,
@@ -110,7 +100,6 @@ class _RegisteredStudentDtoImpl extends RegisteredStudentDto {
   }) : super._(
          studentId: studentId,
          studentCode: studentCode,
-         studentName: studentName,
          schoolEmail: schoolEmail,
          enrollmentId: enrollmentId,
          registeredAt: registeredAt,
@@ -124,7 +113,6 @@ class _RegisteredStudentDtoImpl extends RegisteredStudentDto {
   RegisteredStudentDto copyWith({
     int? studentId,
     String? studentCode,
-    Object? studentName = _Undefined,
     String? schoolEmail,
     int? enrollmentId,
     DateTime? registeredAt,
@@ -133,7 +121,6 @@ class _RegisteredStudentDtoImpl extends RegisteredStudentDto {
     return RegisteredStudentDto(
       studentId: studentId ?? this.studentId,
       studentCode: studentCode ?? this.studentCode,
-      studentName: studentName is String? ? studentName : this.studentName,
       schoolEmail: schoolEmail ?? this.schoolEmail,
       enrollmentId: enrollmentId ?? this.enrollmentId,
       registeredAt: registeredAt ?? this.registeredAt,

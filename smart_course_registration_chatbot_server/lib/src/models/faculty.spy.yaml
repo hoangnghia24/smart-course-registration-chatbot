@@ -1,0 +1,13 @@
+### Khoa quản lý các ngành (CTĐT). Đề tài giới hạn ở Khoa Công nghệ Thông tin.
+class: Faculty
+table: app_faculty
+serverOnly: true
+
+fields:
+  code: String
+  name: String
+
+indexes:
+  app_faculty_code_unique:
+    fields: code
+    unique: true

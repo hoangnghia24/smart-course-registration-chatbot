@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 import '../data/grade_entry_repository.dart';
+import '../data/grade_entry_view_models.dart';
 
 class GradeEntryController extends ChangeNotifier {
   GradeEntryController(this.repository, this.section);
@@ -11,13 +12,14 @@ class GradeEntryController extends ChangeNotifier {
   final GradeEntryRepository repository;
   final CourseSectionDto section;
   List<RegisteredStudentDto> students = [];
-  GradeWindowStatusDto? window;
-  GradePreviewDto? preview;
+  GradeWindowStatus? window;
+  GradePreview? preview;
   PickedGradeFile? selectedFile;
   String? busy;
   String? error;
   int? updatedCount;
   bool extensionActivatedLocally = false;
+  bool get supportsF19Api => repository.supportsF19Api;
   final Stopwatch _elapsed = Stopwatch();
   Timer? _ticker;
   bool _disposed = false;
@@ -43,7 +45,7 @@ class GradeEntryController extends ChangeNotifier {
         (boundary == null || now.isBefore(boundary));
   }
 
-  void _setWindow(GradeWindowStatusDto value) {
+  void _setWindow(GradeWindowStatus value) {
     if (_disposed) return;
     window = value;
     _elapsed
@@ -72,7 +74,7 @@ class GradeEntryController extends ChangeNotifier {
 
   Future<void> load() async => _run('Đang tải danh sách...', () async {
     students = await repository.students(section.id);
-    _setWindow(await repository.status(section.id));
+    if (supportsF19Api) _setWindow(await repository.status(section.id));
   });
 
   Future<void> refreshWindow() async =>

@@ -7,6 +7,10 @@ fields:
   name: String
   majorCode: String
   status: String
+  ### Khoa quản lý ngành
+  facultyId: int?, relation(parent=app_faculty)
+  ### Hệ đào tạo: "Đại trà", "Chất lượng cao tiếng Nhật"
+  trainingType: String?
 
 indexes:
   app_curriculum_code_unique:

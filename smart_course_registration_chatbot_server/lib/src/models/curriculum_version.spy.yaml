@@ -24,6 +24,14 @@ fields:
   ### Thoi diem cong bo chinh thuc
   publishedAt: DateTime?
 
+  ### Khóa tuyển sinh áp dụng (2023-2025 dùng bản 2023; 2026 dùng bản 2026)
+  admissionYearFrom: int?
+  admissionYearTo: int?
+  ### File PDF nguồn của phiên bản
+  sourceFile: String?
+  ### Học kỳ bắt đầu phân chuyên ngành; null nếu ngành không có chuyên ngành
+  specializationStartSemester: int?
+
 indexes:
   app_curriculum_version_unique:
     fields: curriculumId, versionCode

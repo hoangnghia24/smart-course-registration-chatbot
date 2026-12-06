@@ -44,14 +44,6 @@ fields:
   ### Khac null khi giang vien dang cho admin duyet gia han
   gradeExtensionRequestedAt: DateTime?
 
-  ### Gia han tu dong mot lan, tinh tu luc giang vien kich hoat (UTC)
-  gradeExtensionActivatedAt: DateTime?
-  gradeExtensionEndAt: DateTime?
-
-  ### Khoang mo lai do Admin quyet dinh (UTC)
-  gradeReopenStartAt: DateTime?
-  gradeReopenEndAt: DateTime?
-
 indexes:
   ### Ma lop khong trung trong cung hoc ky
   course_section_term_code_unique_idx:

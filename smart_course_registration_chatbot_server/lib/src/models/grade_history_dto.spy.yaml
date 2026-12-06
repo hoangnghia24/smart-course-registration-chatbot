@@ -1,6 +1,0 @@
-class: GradeHistoryDto
-fields:
-  action: String
-  createdAt: DateTime
-  actorName: String?
-  details: String?

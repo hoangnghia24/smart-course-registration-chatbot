@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
@@ -7,7 +5,6 @@ import '../security/account_guard.dart';
 import '../services/auto_assignment_service.dart';
 import '../services/course_section_service.dart';
 import '../services/grade_service.dart';
-import '../services/grade_window_policy.dart';
 import '../services/student_registration_service.dart';
 
 class CourseSectionEndpoint extends Endpoint {
@@ -21,104 +18,87 @@ class CourseSectionEndpoint extends Endpoint {
     DateTime startAt,
     DateTime endAt,
   ) async {
-    final adminId = await AccountGuard.requireAdminId(session);
+    await AccountGuard.requireAdminId(session);
     if (!startAt.isBefore(endAt)) {
       throw AppException(
         code: 'INVALID_GRADE_WINDOW',
         message: 'Thoi gian bat dau phai truoc thoi gian ket thuc.',
       );
     }
-    await session.db.transaction((tx) async {
-      final section = await _lockedSection(session, sectionId, tx);
-      if (!GradeWindowPolicy.canChangeInitialWindow(section)) {
-        throw AppException(
-          code: 'GRADE_WINDOW_LOCKED',
-          message:
-              'Lớp đã sử dụng gia hạn; hãy quyết định mở lại và ghi lý do.',
-        );
-      }
-      section.gradeEntryStartAt = startAt.toUtc();
-      section.gradeEntryEndAt = endAt.toUtc();
-      section.gradeExtensionRequestedAt = null;
-      section.updatedAt = DateTime.now().toUtc();
-      await CourseSection.db.updateRow(session, section, transaction: tx);
-      await _event(
-        session,
-        tx,
-        sectionId,
-        adminId,
-        'WINDOW_SET',
-        jsonEncode({
-          'startAt': startAt.toUtc().toIso8601String(),
-          'endAt': endAt.toUtc().toIso8601String(),
-        }),
+    final section = await CourseSection.db.findById(session, sectionId);
+    if (section == null) {
+      throw AppException(
+        code: 'SECTION_NOT_FOUND',
+        message: 'Khong tim thay lop hoc phan.',
       );
-    });
-    return CourseSectionService.toDto(
-      session,
-      (await CourseSection.db.findById(session, sectionId))!,
-    );
+    }
+    section.gradeEntryStartAt = startAt.toUtc();
+    section.gradeEntryEndAt = endAt.toUtc();
+    section.gradeExtensionRequestedAt = null;
+    section.updatedAt = DateTime.now().toUtc();
+    await CourseSection.db.updateRow(session, section);
+    return CourseSectionService.toDto(session, section);
   }
 
-  /// Giang vien tu kich hoat mot lan, dung 3 ngay ke tu luc may chu ghi nhan.
+  /// Giang vien chi duoc xin gia han sau khi het han.
   Future<CourseSectionDto> requestGradeExtension(
     Session session,
     int sectionId,
   ) async {
     final lecturerId = await AccountGuard.requireLecturerId(session);
-    await session.db.transaction((tx) async {
-      final section = await _lockedSection(session, sectionId, tx);
-      if (section.lecturerId != lecturerId) {
-        throw AppException(
-          code: 'FORBIDDEN',
-          message: 'Bạn không phụ trách lớp này.',
-        );
-      }
-      final now = DateTime.now().toUtc();
-      if (!GradeWindowPolicy.evaluate(section, now).canExtend ||
-          section.gradeExtensionActivatedAt != null) {
-        throw AppException(
-          code: 'EXTENSION_UNAVAILABLE',
-          message: 'Không còn lượt gia hạn tự động.',
-        );
-      }
-      section.gradeExtensionActivatedAt = now;
-      section.gradeExtensionEndAt = now.add(const Duration(days: 3));
-      section.gradeExtensionRequestedAt = null;
-      section.updatedAt = now;
-      await CourseSection.db.updateRow(session, section, transaction: tx);
-      final lecturer = (await Lecturer.db.findById(
-        session,
-        lecturerId,
-        transaction: tx,
-      ))!;
-      await _event(
-        session,
-        tx,
-        sectionId,
-        lecturer.userAccountId,
-        'EXTENSION_ACTIVATED',
-        jsonEncode({'endAt': section.gradeExtensionEndAt!.toIso8601String()}),
+    final section = await CourseSection.db.findById(session, sectionId);
+    if (section == null || section.lecturerId != lecturerId) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Ban khong duoc xin gia han cho lop nay.',
       );
-    });
-    return CourseSectionService.toDto(
-      session,
-      (await CourseSection.db.findById(session, sectionId))!,
-    );
+    }
+    if (section.gradeEntryEndAt == null ||
+        !DateTime.now().toUtc().isAfter(section.gradeEntryEndAt!)) {
+      throw AppException(
+        code: 'GRADE_WINDOW_OPEN',
+        message: 'Chi duoc xin gia han sau khi het han nhap diem.',
+      );
+    }
+    if (section.gradeExtensionRequestedAt != null) {
+      throw AppException(
+        code: 'EXTENSION_PENDING',
+        message: 'Yeu cau gia han dang cho duyet.',
+      );
+    }
+    section.gradeExtensionRequestedAt = DateTime.now().toUtc();
+    section.updatedAt = section.gradeExtensionRequestedAt;
+    await CourseSection.db.updateRow(session, section);
+    return CourseSectionService.toDto(session, section);
   }
 
-  /// Legacy RPC: F19 uses automatic extension and decideGradeReopen instead.
+  /// Duyet gia han 3 ngay ke tu luc duyet, hoac tu han cu neu con hieu luc.
   Future<CourseSectionDto> reviewGradeExtension(
     Session session,
     int sectionId,
     bool approve,
   ) async {
     await AccountGuard.requireAdminId(session);
-    throw AppException(
-      code: 'EXTENSION_AUTO',
-      message:
-          'Gia hạn F19 do giảng viên tự kích hoạt; dùng quyết định mở lại sau khi hết hạn.',
-    );
+    final section = await CourseSection.db.findById(session, sectionId);
+    if (section == null ||
+        section.gradeExtensionRequestedAt == null ||
+        section.gradeEntryEndAt == null) {
+      throw AppException(
+        code: 'EXTENSION_NOT_PENDING',
+        message: 'Khong co yeu cau gia han cho duyet.',
+      );
+    }
+    if (approve) {
+      final now = DateTime.now().toUtc();
+      final base = section.gradeEntryEndAt!.isAfter(now)
+          ? section.gradeEntryEndAt!
+          : now;
+      section.gradeEntryEndAt = base.add(const Duration(days: 3));
+    }
+    section.gradeExtensionRequestedAt = null;
+    section.updatedAt = DateTime.now().toUtc();
+    await CourseSection.db.updateRow(session, section);
+    return CourseSectionService.toDto(session, section);
   }
 
   /// Tra ve noi dung XLSX; client luu bytes thanh file .xlsx.
@@ -145,141 +125,6 @@ class CourseSectionEndpoint extends Endpoint {
   ) async {
     final lecturerId = await AccountGuard.requireLecturerId(session);
     return GradeService.importGrades(session, sectionId, lecturerId, fileBytes);
-  }
-
-  Future<GradePreviewDto> validateGradeFile(
-    Session session,
-    int sectionId,
-    List<int> fileBytes,
-  ) async {
-    final lecturerId = await AccountGuard.requireLecturerId(session);
-    return GradeService.validateGrades(
-      session,
-      sectionId,
-      lecturerId,
-      fileBytes,
-    );
-  }
-
-  Future<GradeWindowStatusDto> getGradeWindowStatus(
-    Session session,
-    int sectionId,
-  ) async {
-    final account = await AccountGuard.requireRole(
-      session,
-      allowedRoles: {AccountRole.admin, AccountRole.lecturer},
-    );
-    final section = await CourseSection.db.findById(session, sectionId);
-    if (section == null) {
-      throw AppException(
-        code: 'SECTION_NOT_FOUND',
-        message: 'Không tìm thấy lớp học phần.',
-      );
-    }
-    if (account.role == AccountRole.lecturer) {
-      final lecturer = await Lecturer.db.findFirstRow(
-        session,
-        where: (t) => t.userAccountId.equals(account.id!),
-      );
-      if (lecturer?.id != section.lecturerId) {
-        throw AppException(
-          code: 'FORBIDDEN',
-          message: 'Bạn không phụ trách lớp này.',
-        );
-      }
-    }
-    return GradeWindowPolicy.evaluate(section, DateTime.now().toUtc());
-  }
-
-  Future<List<GradeHistoryDto>> getGradeHistory(
-    Session session,
-    int sectionId,
-  ) async {
-    await getGradeWindowStatus(session, sectionId);
-    final events = await GradeEntryEvent.db.find(
-      session,
-      where: (t) => t.sectionId.equals(sectionId),
-      orderBy: (t) => t.createdAt,
-      orderDescending: true,
-    );
-    final result = <GradeHistoryDto>[];
-    for (final event in events) {
-      final actor = await UserAccount.db.findById(
-        session,
-        event.actorUserAccountId,
-      );
-      result.add(
-        GradeHistoryDto(
-          action: event.action,
-          createdAt: event.createdAt,
-          actorName: actor?.name ?? actor?.schoolEmail,
-          details: event.details,
-        ),
-      );
-    }
-    return result;
-  }
-
-  Future<GradeWindowStatusDto> decideGradeReopen(
-    Session session,
-    int sectionId,
-    bool approve,
-    String reason,
-    DateTime? startAt,
-    DateTime? endAt,
-  ) async {
-    final adminId = await AccountGuard.requireAdminId(session);
-    if (reason.trim().isEmpty) {
-      throw AppException(
-        code: 'REASON_REQUIRED',
-        message: 'Cần ghi lý do quyết định.',
-      );
-    }
-    await session.db.transaction((tx) async {
-      final section = await _lockedSection(session, sectionId, tx);
-      final now = DateTime.now().toUtc();
-      if (section.gradeExtensionActivatedAt == null ||
-          section.gradeExtensionEndAt == null ||
-          now.isBefore(section.gradeExtensionEndAt!)) {
-        throw AppException(
-          code: 'REOPEN_UNAVAILABLE',
-          message: 'Chỉ quyết định mở lại sau khi hết lượt gia hạn.',
-        );
-      }
-      if (approve) {
-        if (startAt == null ||
-            endAt == null ||
-            !startAt.isBefore(endAt) ||
-            !endAt.toUtc().isAfter(now)) {
-          throw AppException(
-            code: 'INVALID_REOPEN_WINDOW',
-            message: 'Khoảng mở lại phải hợp lệ và chưa kết thúc.',
-          );
-        }
-        section.gradeReopenStartAt = startAt.toUtc();
-        section.gradeReopenEndAt = endAt.toUtc();
-        section.updatedAt = now;
-        await CourseSection.db.updateRow(session, section, transaction: tx);
-      } else {
-        section.gradeReopenStartAt = null;
-        section.gradeReopenEndAt = null;
-        section.updatedAt = now;
-        await CourseSection.db.updateRow(session, section, transaction: tx);
-      }
-      await _event(
-        session,
-        tx,
-        sectionId,
-        adminId,
-        approve ? 'REOPEN_APPROVED' : 'REOPEN_DENIED',
-        jsonEncode({
-          'reason': reason.trim(),
-          'startAt': approve ? startAt!.toUtc().toIso8601String() : null,
-          'endAt': approve ? endAt!.toUtc().toIso8601String() : null,
-        }),
-      );
-    });
-    return getGradeWindowStatus(session, sectionId);
   }
 
   Future<List<RegisteredStudentDto>> getRegisteredStudents(
@@ -524,49 +369,5 @@ class CourseSectionEndpoint extends Endpoint {
       result.add(await CourseSectionService.toDto(session, row));
     }
     return result;
-  }
-
-  Future<CourseSection> _lockedSection(
-    Session session,
-    int sectionId,
-    Transaction tx,
-  ) async {
-    final rows = await session.db.unsafeQuery(
-      'SELECT id FROM app_course_section WHERE id = @id FOR UPDATE',
-      transaction: tx,
-      parameters: QueryParameters.named({'id': sectionId}),
-    );
-    if (rows.isEmpty) {
-      throw AppException(
-        code: 'SECTION_NOT_FOUND',
-        message: 'Không tìm thấy lớp học phần.',
-      );
-    }
-    return (await CourseSection.db.findById(
-      session,
-      sectionId,
-      transaction: tx,
-    ))!;
-  }
-
-  Future<void> _event(
-    Session session,
-    Transaction tx,
-    int sectionId,
-    int actorId,
-    String action,
-    String details,
-  ) async {
-    await GradeEntryEvent.db.insertRow(
-      session,
-      GradeEntryEvent(
-        sectionId: sectionId,
-        actorUserAccountId: actorId,
-        action: action,
-        createdAt: DateTime.now().toUtc(),
-        details: details,
-      ),
-      transaction: tx,
-    );
   }
 }

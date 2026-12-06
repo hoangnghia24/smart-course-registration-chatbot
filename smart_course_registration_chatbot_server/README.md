@@ -13,3 +13,6 @@ Then you can start the Serverpod server.
 When you are finished, you can shut down Serverpod with `Ctrl-C`, then stop Postgres and Redis.
 
     docker compose stop
+
+For portable PDF curricula and linked development accounts/sections, configure
+`.env` and follow [the dev seed guide](docs/pdf_curriculum_database.md).

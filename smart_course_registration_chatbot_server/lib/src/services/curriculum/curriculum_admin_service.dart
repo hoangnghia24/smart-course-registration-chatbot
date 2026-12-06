@@ -820,9 +820,27 @@ class CurriculumAdminService {
     required int from,
     required int to,
   }) async {
+    // Chuyen nganh cua phien ban (CNPM/HTTT/TTNT).
+    final specializations = await Specialization.db.find(
+      session,
+      where: (t) => t.curriculumVersionId.equals(from),
+      transaction: tx,
+    );
+    final newSpecializationId = <int, int>{};
+    for (final sp in specializations) {
+      final copy = await Specialization.db.insertRow(
+        session,
+        sp.copyWith(id: null, curriculumVersionId: to),
+        transaction: tx,
+      );
+      newSpecializationId[sp.id!] = copy.id!;
+    }
+
+    // Khoi kien thuc: giu cay cha-con va quy tac chon.
     final groups = await CurriculumGroup.db.find(
       session,
       where: (t) => t.curriculumVersionId.equals(from),
+      orderBy: (t) => t.groupOrder,
       transaction: tx,
     );
     final newGroupId = <int, int>{};
@@ -834,10 +852,29 @@ class CurriculumAdminService {
           groupCode: g.groupCode,
           groupName: g.groupName,
           groupOrder: g.groupOrder,
+          groupType: g.groupType,
+          requiredCredits: g.requiredCredits,
+          minCourses: g.minCourses,
+          selectionNote: g.selectionNote,
+          specializationId: g.specializationId == null
+              ? null
+              : newSpecializationId[g.specializationId],
         ),
         transaction: tx,
       );
       newGroupId[g.id!] = copy.id!;
+    }
+    for (final g in groups.where((g) => g.parentGroupId != null)) {
+      final copy = await CurriculumGroup.db.findById(
+        session,
+        newGroupId[g.id!]!,
+        transaction: tx,
+      );
+      await CurriculumGroup.db.updateRow(
+        session,
+        copy!.copyWith(parentGroupId: newGroupId[g.parentGroupId]),
+        transaction: tx,
+      );
     }
 
     final items = await CurriculumItem.db.find(
@@ -845,33 +882,88 @@ class CurriculumAdminService {
       where: (t) => t.curriculumVersionId.equals(from),
       transaction: tx,
     );
-    if (items.isEmpty) return;
-
-    // Phien ban moi lay tin chi hien hanh cua Course (chup lai tai thoi diem tao).
-    final courseIds = items.map((i) => i.courseId).toSet();
-    final courses = await Course.db.find(
-      session,
-      where: (t) => t.id.inSet(courseIds),
-      transaction: tx,
-    );
-    final creditsById = {for (final c in courses) c.id!: c.credits};
-
-    await CurriculumItem.db.insert(
-      session,
-      [
-        for (final i in items)
-          CurriculumItem(
+    if (items.isNotEmpty) {
+      // Phien ban moi lay tin chi hien hanh cua Course (chup lai tai thoi
+      // diem tao).
+      final courseIds = items.map((i) => i.courseId).toSet();
+      final courses = await Course.db.find(
+        session,
+        where: (t) => t.id.inSet(courseIds),
+        transaction: tx,
+      );
+      final creditsById = {for (final c in courses) c.id!: c.credits};
+      final newItemId = <int, int>{};
+      for (final i in items) {
+        final copy = await CurriculumItem.db.insertRow(
+          session,
+          i.copyWith(
+            id: null,
             curriculumVersionId: to,
-            courseId: i.courseId,
-            semester: i.semester,
-            isRequired: i.isRequired,
             groupId: i.groupId == null ? null : newGroupId[i.groupId],
-            itemOrder: i.itemOrder,
             credits: creditsById[i.courseId] ?? i.credits,
           ),
-      ],
+          transaction: tx,
+        );
+        newItemId[i.id!] = copy.id!;
+      }
+      final memberships = await CurriculumItemMembership.db.find(
+        session,
+        where: (t) => t.curriculumItemId.inSet(newItemId.keys.toSet()),
+        transaction: tx,
+      );
+      if (memberships.isNotEmpty) {
+        await CurriculumItemMembership.db.insert(
+          session,
+          [
+            for (final m in memberships)
+              CurriculumItemMembership(
+                curriculumItemId: newItemId[m.curriculumItemId]!,
+                groupId: newGroupId[m.groupId]!,
+              ),
+          ],
+          transaction: tx,
+        );
+      }
+    }
+
+    // Ke hoach giang day (o tu chon) va dieu kien tien quyet rieng phien ban.
+    final slots = await CurriculumPlanSlot.db.find(
+      session,
+      where: (t) => t.curriculumVersionId.equals(from),
       transaction: tx,
     );
+    if (slots.isNotEmpty) {
+      await CurriculumPlanSlot.db.insert(
+        session,
+        [
+          for (final s in slots)
+            s.copyWith(
+              id: null,
+              curriculumVersionId: to,
+              groupId: s.groupId == null ? null : newGroupId[s.groupId],
+              specializationId: s.specializationId == null
+                  ? null
+                  : newSpecializationId[s.specializationId],
+            ),
+        ],
+        transaction: tx,
+      );
+    }
+    final prerequisites = await Prerequisite.db.find(
+      session,
+      where: (t) => t.curriculumVersionId.equals(from),
+      transaction: tx,
+    );
+    if (prerequisites.isNotEmpty) {
+      await Prerequisite.db.insert(
+        session,
+        [
+          for (final p in prerequisites)
+            p.copyWith(id: null, curriculumVersionId: to),
+        ],
+        transaction: tx,
+      );
+    }
   }
 
   static Future<Map<int, AdminCurriculumVersionSummaryDto>> _buildSummaries(

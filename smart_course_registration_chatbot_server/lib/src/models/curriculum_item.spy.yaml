@@ -14,6 +14,17 @@ fields:
   ### Phien ban da cong bo khong doi khi Course bi sua tin chi.
   ### Nullable chi de tuong thich du lieu cu (backfill trong migration).
   credits: int?
+  ### Tín chỉ lý thuyết / thực hành, ví dụ 3(2+1)
+  theoryCredits: int?
+  practiceCredits: int?
+  ### false: không tính vào tín chỉ tốt nghiệp (GDTC, GDQP, chuyên đề bổ trợ)
+  countsTowardDegree: bool, default=true
+  ### Đợt 1/2 trong học kỳ theo kế hoạch giảng dạy
+  teachingPhase: int?
+  ### false: môn không xếp trong kế hoạch giảng dạy; semester là học kỳ gợi ý
+  isScheduled: bool, default=true
+  ### Tên học phần in trong PDF của phiên bản (khác tên chuẩn ở app_course)
+  courseName: String?
 
 indexes:
   app_curriculum_item_unique:

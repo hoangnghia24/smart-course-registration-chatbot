@@ -4,6 +4,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:file_saver/file_saver.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
+import 'grade_entry_view_models.dart';
+
 class PickedGradeFile {
   const PickedGradeFile(this.name, this.bytes);
   final String name;
@@ -11,18 +13,20 @@ class PickedGradeFile {
 }
 
 abstract class GradeEntryRepository {
+  bool get supportsF19Api => true;
+
   Future<List<CourseSectionDto>> mySections();
   Future<List<CourseSectionDto>> adminSections();
   Future<List<RegisteredStudentDto>> students(int sectionId);
-  Future<GradeWindowStatusDto> status(int sectionId);
-  Future<List<GradeHistoryDto>> history(int sectionId);
-  Future<GradePreviewDto> validate(int sectionId, Uint8List bytes);
+  Future<GradeWindowStatus> status(int sectionId);
+  Future<List<GradeHistory>> history(int sectionId);
+  Future<GradePreview> validate(int sectionId, Uint8List bytes);
   Future<int> upload(int sectionId, Uint8List bytes);
   Future<void> download(int sectionId, String sectionCode);
   Future<PickedGradeFile?> pickFile();
   Future<void> extend(int sectionId);
   Future<void> setWindow(int sectionId, DateTime start, DateTime end);
-  Future<GradeWindowStatusDto> decide(
+  Future<GradeWindowStatus> decide(
     int sectionId,
     bool approve,
     String reason,
@@ -34,6 +38,13 @@ abstract class GradeEntryRepository {
 class ServerpodGradeEntryRepository implements GradeEntryRepository {
   const ServerpodGradeEntryRepository(this.client);
   final Client client;
+
+  @override
+  bool get supportsF19Api => false;
+
+  static UnsupportedError get _missingF19Api => UnsupportedError(
+    'Backend chưa hỗ trợ kiểm tra file, trạng thái hạn, lịch sử và mở lại điểm F19.',
+  );
 
   @override
   Future<List<CourseSectionDto>> mySections() =>
@@ -58,20 +69,20 @@ class ServerpodGradeEntryRepository implements GradeEntryRepository {
       client.courseSection.getRegisteredStudents(sectionId);
 
   @override
-  Future<GradeWindowStatusDto> status(int sectionId) =>
-      client.courseSection.getGradeWindowStatus(sectionId);
+  Future<GradeWindowStatus> status(int sectionId) =>
+      Future.error(_missingF19Api);
 
   @override
-  Future<List<GradeHistoryDto>> history(int sectionId) =>
-      client.courseSection.getGradeHistory(sectionId);
+  Future<List<GradeHistory>> history(int sectionId) =>
+      Future.error(_missingF19Api);
 
   @override
-  Future<GradePreviewDto> validate(int sectionId, Uint8List bytes) =>
-      client.courseSection.validateGradeFile(sectionId, bytes.toList());
+  Future<GradePreview> validate(int sectionId, Uint8List bytes) =>
+      Future.error(_missingF19Api);
 
   @override
   Future<int> upload(int sectionId, Uint8List bytes) =>
-      client.courseSection.uploadGrades(sectionId, bytes.toList());
+      Future.error(_missingF19Api);
 
   @override
   Future<void> download(int sectionId, String sectionCode) async {
@@ -100,7 +111,7 @@ class ServerpodGradeEntryRepository implements GradeEntryRepository {
 
   @override
   Future<void> extend(int sectionId) async {
-    await client.courseSection.requestGradeExtension(sectionId);
+    throw _missingF19Api;
   }
 
   @override
@@ -113,17 +124,11 @@ class ServerpodGradeEntryRepository implements GradeEntryRepository {
   }
 
   @override
-  Future<GradeWindowStatusDto> decide(
+  Future<GradeWindowStatus> decide(
     int sectionId,
     bool approve,
     String reason,
     DateTime? start,
     DateTime? end,
-  ) => client.courseSection.decideGradeReopen(
-    sectionId,
-    approve,
-    reason,
-    start?.toUtc(),
-    end?.toUtc(),
-  );
+  ) => Future.error(_missingF19Api);
 }

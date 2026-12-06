@@ -141,7 +141,7 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
                 student.studentCode.toLowerCase().contains(
                   query.toLowerCase(),
                 ) ||
-                (student.studentName ?? '').toLowerCase().contains(
+                student.schoolEmail.toLowerCase().contains(
                   query.toLowerCase(),
                 ),
           )
@@ -188,6 +188,10 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
               ),
             ),
             const SizedBox(height: 12),
+            if (!controller.supportsF19Api)
+              const _Message(
+                'Backend chưa cung cấp kiểm tra file và trạng thái hạn F19. Tải mẫu Excel vẫn khả dụng; cập nhật điểm đang tạm khóa.',
+              ),
             _Card(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -268,7 +272,7 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
                       child: Icon(Icons.person, color: _blue),
                     ),
                     title: Text(
-                      student.studentName ?? student.schoolEmail,
+                      student.schoolEmail,
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     subtitle: Text('MSSV: ${student.studentCode}'),
@@ -309,7 +313,11 @@ class GradeUploadScreen extends StatelessWidget {
                   : 'Quản lý nhập điểm',
               '${controller.section.courseName} · ${controller.section.sectionCode}',
             ),
-            if (window == null)
+            if (!controller.supportsF19Api)
+              const _Message(
+                'Backend chưa cung cấp kiểm tra file, trạng thái hạn và mở lại điểm F19.',
+              )
+            else if (window == null)
               _Message(
                 'Chưa tải được thời hạn.',
                 onRetry: controller.refreshWindow,

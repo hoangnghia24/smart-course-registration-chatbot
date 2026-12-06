@@ -776,34 +776,6 @@
           "columnType": 4,
           "isNullable": true,
           "dartType": "DateTime?"
-        },
-        {
-          "__className__": "serverpod.ColumnDefinition",
-          "name": "gradeExtensionActivatedAt",
-          "columnType": 4,
-          "isNullable": true,
-          "dartType": "DateTime?"
-        },
-        {
-          "__className__": "serverpod.ColumnDefinition",
-          "name": "gradeExtensionEndAt",
-          "columnType": 4,
-          "isNullable": true,
-          "dartType": "DateTime?"
-        },
-        {
-          "__className__": "serverpod.ColumnDefinition",
-          "name": "gradeReopenStartAt",
-          "columnType": 4,
-          "isNullable": true,
-          "dartType": "DateTime?"
-        },
-        {
-          "__className__": "serverpod.ColumnDefinition",
-          "name": "gradeReopenEndAt",
-          "columnType": 4,
-          "isNullable": true,
-          "dartType": "DateTime?"
         }
       ],
       "foreignKeys": [
@@ -967,9 +939,38 @@
           "columnType": 0,
           "isNullable": false,
           "dartType": "String"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "facultyId",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "trainingType",
+          "columnType": 0,
+          "isNullable": true,
+          "dartType": "String?"
         }
       ],
-      "foreignKeys": [],
+      "foreignKeys": [
+        {
+          "__className__": "serverpod.ForeignKeyDefinition",
+          "constraintName": "app_curriculum_fk_0",
+          "columns": [
+            "facultyId"
+          ],
+          "referenceTable": "app_faculty",
+          "referenceTableSchema": "public",
+          "referenceColumns": [
+            "id"
+          ],
+          "onUpdate": 3,
+          "onDelete": 3
+        }
+      ],
       "indexes": [
         {
           "__className__": "serverpod.IndexDefinition",
@@ -1044,6 +1045,49 @@
           "columnType": 6,
           "isNullable": false,
           "dartType": "int"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "parentGroupId",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "groupType",
+          "columnType": 0,
+          "isNullable": false,
+          "columnDefault": "'REQUIRED'::text",
+          "dartType": "String"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "requiredCredits",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "minCourses",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "selectionNote",
+          "columnType": 0,
+          "isNullable": true,
+          "dartType": "String?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "specializationId",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
         }
       ],
       "foreignKeys": [
@@ -1181,6 +1225,50 @@
           "columnType": 6,
           "isNullable": true,
           "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "theoryCredits",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "practiceCredits",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "countsTowardDegree",
+          "columnType": 1,
+          "isNullable": false,
+          "columnDefault": "true",
+          "dartType": "bool"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "teachingPhase",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "isScheduled",
+          "columnType": 1,
+          "isNullable": false,
+          "columnDefault": "true",
+          "dartType": "bool"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "courseName",
+          "columnType": 0,
+          "isNullable": true,
+          "dartType": "String?"
         }
       ],
       "foreignKeys": [
@@ -1266,6 +1354,270 @@
     },
     {
       "__className__": "serverpod.TableDefinition",
+      "name": "app_curriculum_item_membership",
+      "dartName": "CurriculumItemMembership",
+      "module": "smart_course_registration_chatbot",
+      "schema": "public",
+      "columns": [
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "id",
+          "columnType": 6,
+          "isNullable": false,
+          "columnDefault": "nextval('app_curriculum_item_membership_id_seq'::regclass)",
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "curriculumItemId",
+          "columnType": 6,
+          "isNullable": false,
+          "dartType": "int"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "groupId",
+          "columnType": 6,
+          "isNullable": false,
+          "dartType": "int"
+        }
+      ],
+      "foreignKeys": [
+        {
+          "__className__": "serverpod.ForeignKeyDefinition",
+          "constraintName": "app_curriculum_item_membership_fk_0",
+          "columns": [
+            "curriculumItemId"
+          ],
+          "referenceTable": "app_curriculum_item",
+          "referenceTableSchema": "public",
+          "referenceColumns": [
+            "id"
+          ],
+          "onUpdate": 3,
+          "onDelete": 4
+        },
+        {
+          "__className__": "serverpod.ForeignKeyDefinition",
+          "constraintName": "app_curriculum_item_membership_fk_1",
+          "columns": [
+            "groupId"
+          ],
+          "referenceTable": "app_curriculum_group",
+          "referenceTableSchema": "public",
+          "referenceColumns": [
+            "id"
+          ],
+          "onUpdate": 3,
+          "onDelete": 4
+        }
+      ],
+      "indexes": [
+        {
+          "__className__": "serverpod.IndexDefinition",
+          "indexName": "app_curriculum_item_membership_pkey",
+          "elements": [
+            {
+              "__className__": "serverpod.IndexElementDefinition",
+              "type": 0,
+              "definition": "id"
+            }
+          ],
+          "type": "btree",
+          "isUnique": true,
+          "isPrimary": true
+        },
+        {
+          "__className__": "serverpod.IndexDefinition",
+          "indexName": "app_curriculum_item_membership_unique",
+          "elements": [
+            {
+              "__className__": "serverpod.IndexElementDefinition",
+              "type": 0,
+              "definition": "curriculumItemId"
+            },
+            {
+              "__className__": "serverpod.IndexElementDefinition",
+              "type": 0,
+              "definition": "groupId"
+            }
+          ],
+          "type": "btree",
+          "isUnique": true,
+          "isPrimary": false
+        },
+        {
+          "__className__": "serverpod.IndexDefinition",
+          "indexName": "app_curriculum_item_membership_group_idx",
+          "elements": [
+            {
+              "__className__": "serverpod.IndexElementDefinition",
+              "type": 0,
+              "definition": "groupId"
+            }
+          ],
+          "type": "btree",
+          "isUnique": false,
+          "isPrimary": false
+        }
+      ],
+      "managed": true
+    },
+    {
+      "__className__": "serverpod.TableDefinition",
+      "name": "app_curriculum_plan_slot",
+      "dartName": "CurriculumPlanSlot",
+      "module": "smart_course_registration_chatbot",
+      "schema": "public",
+      "columns": [
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "id",
+          "columnType": 6,
+          "isNullable": false,
+          "columnDefault": "nextval('app_curriculum_plan_slot_id_seq'::regclass)",
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "curriculumVersionId",
+          "columnType": 6,
+          "isNullable": false,
+          "dartType": "int"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "semester",
+          "columnType": 6,
+          "isNullable": false,
+          "dartType": "int"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "teachingPhase",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "label",
+          "columnType": 0,
+          "isNullable": false,
+          "dartType": "String"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "credits",
+          "columnType": 6,
+          "isNullable": false,
+          "dartType": "int"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "groupId",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "specializationId",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "slotOrder",
+          "columnType": 6,
+          "isNullable": false,
+          "dartType": "int"
+        }
+      ],
+      "foreignKeys": [
+        {
+          "__className__": "serverpod.ForeignKeyDefinition",
+          "constraintName": "app_curriculum_plan_slot_fk_0",
+          "columns": [
+            "curriculumVersionId"
+          ],
+          "referenceTable": "app_curriculum_version",
+          "referenceTableSchema": "public",
+          "referenceColumns": [
+            "id"
+          ],
+          "onUpdate": 3,
+          "onDelete": 4
+        },
+        {
+          "__className__": "serverpod.ForeignKeyDefinition",
+          "constraintName": "app_curriculum_plan_slot_fk_1",
+          "columns": [
+            "groupId"
+          ],
+          "referenceTable": "app_curriculum_group",
+          "referenceTableSchema": "public",
+          "referenceColumns": [
+            "id"
+          ],
+          "onUpdate": 3,
+          "onDelete": 0
+        },
+        {
+          "__className__": "serverpod.ForeignKeyDefinition",
+          "constraintName": "app_curriculum_plan_slot_fk_2",
+          "columns": [
+            "specializationId"
+          ],
+          "referenceTable": "app_specialization",
+          "referenceTableSchema": "public",
+          "referenceColumns": [
+            "id"
+          ],
+          "onUpdate": 3,
+          "onDelete": 0
+        }
+      ],
+      "indexes": [
+        {
+          "__className__": "serverpod.IndexDefinition",
+          "indexName": "app_curriculum_plan_slot_pkey",
+          "elements": [
+            {
+              "__className__": "serverpod.IndexElementDefinition",
+              "type": 0,
+              "definition": "id"
+            }
+          ],
+          "type": "btree",
+          "isUnique": true,
+          "isPrimary": true
+        },
+        {
+          "__className__": "serverpod.IndexDefinition",
+          "indexName": "app_curriculum_plan_slot_version_idx",
+          "elements": [
+            {
+              "__className__": "serverpod.IndexElementDefinition",
+              "type": 0,
+              "definition": "curriculumVersionId"
+            },
+            {
+              "__className__": "serverpod.IndexElementDefinition",
+              "type": 0,
+              "definition": "semester"
+            }
+          ],
+          "type": "btree",
+          "isUnique": false,
+          "isPrimary": false
+        }
+      ],
+      "managed": true
+    },
+    {
+      "__className__": "serverpod.TableDefinition",
       "name": "app_curriculum_version",
       "dartName": "CurriculumVersion",
       "module": "smart_course_registration_chatbot",
@@ -1328,6 +1680,34 @@
           "columnType": 4,
           "isNullable": true,
           "dartType": "DateTime?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "admissionYearFrom",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "admissionYearTo",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "sourceFile",
+          "columnType": 0,
+          "isNullable": true,
+          "dartType": "String?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "specializationStartSemester",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
         }
       ],
       "foreignKeys": [
@@ -1489,20 +1869,6 @@
         {
           "__className__": "serverpod.ColumnDefinition",
           "name": "score",
-          "columnType": 3,
-          "isNullable": true,
-          "dartType": "double?"
-        },
-        {
-          "__className__": "serverpod.ColumnDefinition",
-          "name": "processScore",
-          "columnType": 3,
-          "isNullable": true,
-          "dartType": "double?"
-        },
-        {
-          "__className__": "serverpod.ColumnDefinition",
-          "name": "finalExamScore",
           "columnType": 3,
           "isNullable": true,
           "dartType": "double?"
@@ -1681,8 +2047,8 @@
     },
     {
       "__className__": "serverpod.TableDefinition",
-      "name": "app_grade_entry_event",
-      "dartName": "GradeEntryEvent",
+      "name": "app_faculty",
+      "dartName": "Faculty",
       "module": "smart_course_registration_chatbot",
       "schema": "public",
       "columns": [
@@ -1691,79 +2057,29 @@
           "name": "id",
           "columnType": 6,
           "isNullable": false,
-          "columnDefault": "nextval('app_grade_entry_event_id_seq'::regclass)",
+          "columnDefault": "nextval('app_faculty_id_seq'::regclass)",
           "dartType": "int?"
         },
         {
           "__className__": "serverpod.ColumnDefinition",
-          "name": "sectionId",
-          "columnType": 6,
-          "isNullable": false,
-          "dartType": "int"
-        },
-        {
-          "__className__": "serverpod.ColumnDefinition",
-          "name": "actorUserAccountId",
-          "columnType": 6,
-          "isNullable": false,
-          "dartType": "int"
-        },
-        {
-          "__className__": "serverpod.ColumnDefinition",
-          "name": "action",
+          "name": "code",
           "columnType": 0,
           "isNullable": false,
           "dartType": "String"
         },
         {
           "__className__": "serverpod.ColumnDefinition",
-          "name": "createdAt",
-          "columnType": 4,
-          "isNullable": false,
-          "dartType": "DateTime"
-        },
-        {
-          "__className__": "serverpod.ColumnDefinition",
-          "name": "details",
+          "name": "name",
           "columnType": 0,
-          "isNullable": true,
-          "dartType": "String?"
+          "isNullable": false,
+          "dartType": "String"
         }
       ],
-      "foreignKeys": [
-        {
-          "__className__": "serverpod.ForeignKeyDefinition",
-          "constraintName": "app_grade_entry_event_fk_0",
-          "columns": [
-            "sectionId"
-          ],
-          "referenceTable": "app_course_section",
-          "referenceTableSchema": "public",
-          "referenceColumns": [
-            "id"
-          ],
-          "onUpdate": 3,
-          "onDelete": 2
-        },
-        {
-          "__className__": "serverpod.ForeignKeyDefinition",
-          "constraintName": "app_grade_entry_event_fk_1",
-          "columns": [
-            "actorUserAccountId"
-          ],
-          "referenceTable": "app_user_account",
-          "referenceTableSchema": "public",
-          "referenceColumns": [
-            "id"
-          ],
-          "onUpdate": 3,
-          "onDelete": 2
-        }
-      ],
+      "foreignKeys": [],
       "indexes": [
         {
           "__className__": "serverpod.IndexDefinition",
-          "indexName": "app_grade_entry_event_pkey",
+          "indexName": "app_faculty_pkey",
           "elements": [
             {
               "__className__": "serverpod.IndexElementDefinition",
@@ -1777,21 +2093,16 @@
         },
         {
           "__className__": "serverpod.IndexDefinition",
-          "indexName": "grade_entry_event_section_time_idx",
+          "indexName": "app_faculty_code_unique",
           "elements": [
             {
               "__className__": "serverpod.IndexElementDefinition",
               "type": 0,
-              "definition": "sectionId"
-            },
-            {
-              "__className__": "serverpod.IndexElementDefinition",
-              "type": 0,
-              "definition": "createdAt"
+              "definition": "code"
             }
           ],
           "type": "btree",
-          "isUnique": false,
+          "isUnique": true,
           "isPrimary": false
         }
       ],
@@ -1924,6 +2235,21 @@
           "columnType": 6,
           "isNullable": false,
           "dartType": "int"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "curriculumVersionId",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "relationType",
+          "columnType": 0,
+          "isNullable": false,
+          "columnDefault": "'PREREQUISITE'::text",
+          "dartType": "String"
         }
       ],
       "foreignKeys": [
@@ -1954,6 +2280,20 @@
           ],
           "onUpdate": 3,
           "onDelete": 2
+        },
+        {
+          "__className__": "serverpod.ForeignKeyDefinition",
+          "constraintName": "app_prerequisite_fk_2",
+          "columns": [
+            "curriculumVersionId"
+          ],
+          "referenceTable": "app_curriculum_version",
+          "referenceTableSchema": "public",
+          "referenceColumns": [
+            "id"
+          ],
+          "onUpdate": 3,
+          "onDelete": 4
         }
       ],
       "indexes": [
@@ -1984,10 +2324,34 @@
               "__className__": "serverpod.IndexElementDefinition",
               "type": 0,
               "definition": "prerequisiteCourseId"
+            },
+            {
+              "__className__": "serverpod.IndexElementDefinition",
+              "type": 0,
+              "definition": "curriculumVersionId"
             }
           ],
           "type": "btree",
           "isUnique": true,
+          "isPrimary": false
+        },
+        {
+          "__className__": "serverpod.IndexDefinition",
+          "indexName": "prerequisite_version_course_idx",
+          "elements": [
+            {
+              "__className__": "serverpod.IndexElementDefinition",
+              "type": 0,
+              "definition": "curriculumVersionId"
+            },
+            {
+              "__className__": "serverpod.IndexElementDefinition",
+              "type": 0,
+              "definition": "courseId"
+            }
+          ],
+          "type": "btree",
+          "isUnique": false,
           "isPrimary": false
         },
         {
@@ -2002,6 +2366,103 @@
           ],
           "type": "btree",
           "isUnique": false,
+          "isPrimary": false
+        }
+      ],
+      "managed": true
+    },
+    {
+      "__className__": "serverpod.TableDefinition",
+      "name": "app_specialization",
+      "dartName": "Specialization",
+      "module": "smart_course_registration_chatbot",
+      "schema": "public",
+      "columns": [
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "id",
+          "columnType": 6,
+          "isNullable": false,
+          "columnDefault": "nextval('app_specialization_id_seq'::regclass)",
+          "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "curriculumVersionId",
+          "columnType": 6,
+          "isNullable": false,
+          "dartType": "int"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "code",
+          "columnType": 0,
+          "isNullable": false,
+          "dartType": "String"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "name",
+          "columnType": 0,
+          "isNullable": false,
+          "dartType": "String"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "startSemester",
+          "columnType": 6,
+          "isNullable": false,
+          "dartType": "int"
+        }
+      ],
+      "foreignKeys": [
+        {
+          "__className__": "serverpod.ForeignKeyDefinition",
+          "constraintName": "app_specialization_fk_0",
+          "columns": [
+            "curriculumVersionId"
+          ],
+          "referenceTable": "app_curriculum_version",
+          "referenceTableSchema": "public",
+          "referenceColumns": [
+            "id"
+          ],
+          "onUpdate": 3,
+          "onDelete": 4
+        }
+      ],
+      "indexes": [
+        {
+          "__className__": "serverpod.IndexDefinition",
+          "indexName": "app_specialization_pkey",
+          "elements": [
+            {
+              "__className__": "serverpod.IndexElementDefinition",
+              "type": 0,
+              "definition": "id"
+            }
+          ],
+          "type": "btree",
+          "isUnique": true,
+          "isPrimary": true
+        },
+        {
+          "__className__": "serverpod.IndexDefinition",
+          "indexName": "app_specialization_version_code_unique",
+          "elements": [
+            {
+              "__className__": "serverpod.IndexElementDefinition",
+              "type": 0,
+              "definition": "curriculumVersionId"
+            },
+            {
+              "__className__": "serverpod.IndexElementDefinition",
+              "type": 0,
+              "definition": "code"
+            }
+          ],
+          "type": "btree",
+          "isUnique": true,
           "isPrimary": false
         }
       ],
@@ -2056,6 +2517,13 @@
           "columnType": 6,
           "isNullable": true,
           "dartType": "int?"
+        },
+        {
+          "__className__": "serverpod.ColumnDefinition",
+          "name": "specializationId",
+          "columnType": 6,
+          "isNullable": true,
+          "dartType": "int?"
         }
       ],
       "foreignKeys": [
@@ -2086,6 +2554,20 @@
           ],
           "onUpdate": 3,
           "onDelete": 3
+        },
+        {
+          "__className__": "serverpod.ForeignKeyDefinition",
+          "constraintName": "app_student_fk_2",
+          "columns": [
+            "specializationId"
+          ],
+          "referenceTable": "app_specialization",
+          "referenceTableSchema": "public",
+          "referenceColumns": [
+            "id"
+          ],
+          "onUpdate": 3,
+          "onDelete": 0
         }
       ],
       "indexes": [
@@ -5548,7 +6030,7 @@
     {
       "__className__": "serverpod.DatabaseMigrationVersion",
       "module": "smart_course_registration_chatbot",
-      "version": "20261204120743927-f19-grade-entry"
+      "version": "20261205193621284-curriculum-pdf-model"
     },
     {
       "__className__": "serverpod.DatabaseMigrationVersion",

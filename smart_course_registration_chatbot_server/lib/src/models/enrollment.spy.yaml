@@ -39,10 +39,6 @@ fields:
   ### Diem so
   score: double?
 
-  ### Diem qua trinh va cuoi ky do giang vien nhap; score la tong ket
-  processScore: double?
-  finalExamScore: double?
-
   ### Trang thai cong bo diem
   ### NOT_ENTERED, DRAFT, FINALIZED, PUBLISHED
   gradeStatus: String

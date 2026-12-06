@@ -5,6 +5,7 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import 'academic_progress_service.dart';
 import 'enrollment_rules.dart';
+import 'prerequisite_rules.dart';
 
 /// A snapshot for one request. No advisory state is stored in the database.
 class StudentAcademicContext {
@@ -122,12 +123,11 @@ class AcademicAdvisoryService {
     if (curriculum == null || progress == null) return null;
 
     final courseIds = progress.courses.map((e) => e.courseId).toSet();
-    final prerequisites = courseIds.isEmpty
-        ? <Prerequisite>[]
-        : await Prerequisite.db.find(
-            session,
-            where: (t) => t.courseId.inSet(courseIds),
-          );
+    final prerequisites = await blockingPrerequisites(
+      session,
+      courseIds: courseIds,
+      curriculumVersionId: student.curriculumVersionId,
+    );
     final prerequisiteIds = prerequisites
         .map((e) => e.prerequisiteCourseId)
         .toSet();

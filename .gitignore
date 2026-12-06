@@ -24,3 +24,6 @@ coverage/
 Thumbs.db
 # Widget Preview related
 .widget_preview/
+
+# Python extraction helpers
+__pycache__/

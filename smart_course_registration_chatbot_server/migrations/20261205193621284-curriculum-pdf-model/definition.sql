@@ -143,11 +143,7 @@ CREATE TABLE "app_course_section" (
     "updatedAt" timestamp without time zone,
     "gradeEntryStartAt" timestamp without time zone,
     "gradeEntryEndAt" timestamp without time zone,
-    "gradeExtensionRequestedAt" timestamp without time zone,
-    "gradeExtensionActivatedAt" timestamp without time zone,
-    "gradeExtensionEndAt" timestamp without time zone,
-    "gradeReopenStartAt" timestamp without time zone,
-    "gradeReopenEndAt" timestamp without time zone
+    "gradeExtensionRequestedAt" timestamp without time zone
 );
 
 -- Indexes
@@ -163,7 +159,9 @@ CREATE TABLE "app_curriculum" (
     "code" text NOT NULL,
     "name" text NOT NULL,
     "majorCode" text NOT NULL,
-    "status" text NOT NULL
+    "status" text NOT NULL,
+    "facultyId" bigint,
+    "trainingType" text
 );
 
 -- Indexes
@@ -177,7 +175,13 @@ CREATE TABLE "app_curriculum_group" (
     "curriculumVersionId" bigint NOT NULL,
     "groupCode" text NOT NULL,
     "groupName" text NOT NULL,
-    "groupOrder" bigint NOT NULL
+    "groupOrder" bigint NOT NULL,
+    "parentGroupId" bigint,
+    "groupType" text NOT NULL DEFAULT 'REQUIRED'::text,
+    "requiredCredits" bigint,
+    "minCourses" bigint,
+    "selectionNote" text,
+    "specializationId" bigint
 );
 
 -- Indexes
@@ -195,11 +199,48 @@ CREATE TABLE "app_curriculum_item" (
     "isRequired" boolean NOT NULL,
     "groupId" bigint,
     "itemOrder" bigint,
-    "credits" bigint
+    "credits" bigint,
+    "theoryCredits" bigint,
+    "practiceCredits" bigint,
+    "countsTowardDegree" boolean NOT NULL DEFAULT true,
+    "teachingPhase" bigint,
+    "isScheduled" boolean NOT NULL DEFAULT true,
+    "courseName" text
 );
 
 -- Indexes
 CREATE UNIQUE INDEX "app_curriculum_item_unique" ON "app_curriculum_item" USING btree ("curriculumVersionId", "courseId");
+
+--
+-- Class CurriculumItemMembership as table app_curriculum_item_membership
+--
+CREATE TABLE "app_curriculum_item_membership" (
+    "id" bigserial PRIMARY KEY,
+    "curriculumItemId" bigint NOT NULL,
+    "groupId" bigint NOT NULL
+);
+
+-- Indexes
+CREATE UNIQUE INDEX "app_curriculum_item_membership_unique" ON "app_curriculum_item_membership" USING btree ("curriculumItemId", "groupId");
+CREATE INDEX "app_curriculum_item_membership_group_idx" ON "app_curriculum_item_membership" USING btree ("groupId");
+
+--
+-- Class CurriculumPlanSlot as table app_curriculum_plan_slot
+--
+CREATE TABLE "app_curriculum_plan_slot" (
+    "id" bigserial PRIMARY KEY,
+    "curriculumVersionId" bigint NOT NULL,
+    "semester" bigint NOT NULL,
+    "teachingPhase" bigint,
+    "label" text NOT NULL,
+    "credits" bigint NOT NULL,
+    "groupId" bigint,
+    "specializationId" bigint,
+    "slotOrder" bigint NOT NULL
+);
+
+-- Indexes
+CREATE INDEX "app_curriculum_plan_slot_version_idx" ON "app_curriculum_plan_slot" USING btree ("curriculumVersionId", "semester");
 
 --
 -- Class CurriculumVersion as table app_curriculum_version
@@ -212,7 +253,11 @@ CREATE TABLE "app_curriculum_version" (
     "status" text NOT NULL,
     "totalCreditsRequired" bigint,
     "revision" bigint NOT NULL DEFAULT 1,
-    "publishedAt" timestamp without time zone
+    "publishedAt" timestamp without time zone,
+    "admissionYearFrom" bigint,
+    "admissionYearTo" bigint,
+    "sourceFile" text,
+    "specializationStartSemester" bigint
 );
 
 -- Indexes
@@ -234,8 +279,6 @@ CREATE TABLE "app_enrollment" (
     "cancelledAt" timestamp without time zone,
     "submittedAt" timestamp without time zone,
     "score" double precision,
-    "processScore" double precision,
-    "finalExamScore" double precision,
     "gradeStatus" text NOT NULL,
     "resultStatus" text NOT NULL,
     "publishedAt" timestamp without time zone,
@@ -249,19 +292,16 @@ CREATE INDEX "enrollment_student_section_idx" ON "app_enrollment" USING btree ("
 CREATE INDEX "enrollment_student_grade_idx" ON "app_enrollment" USING btree ("studentId", "gradeStatus", "publishedAt");
 
 --
--- Class GradeEntryEvent as table app_grade_entry_event
+-- Class Faculty as table app_faculty
 --
-CREATE TABLE "app_grade_entry_event" (
+CREATE TABLE "app_faculty" (
     "id" bigserial PRIMARY KEY,
-    "sectionId" bigint NOT NULL,
-    "actorUserAccountId" bigint NOT NULL,
-    "action" text NOT NULL,
-    "createdAt" timestamp without time zone NOT NULL,
-    "details" text
+    "code" text NOT NULL,
+    "name" text NOT NULL
 );
 
 -- Indexes
-CREATE INDEX "grade_entry_event_section_time_idx" ON "app_grade_entry_event" USING btree ("sectionId", "createdAt");
+CREATE UNIQUE INDEX "app_faculty_code_unique" ON "app_faculty" USING btree ("code");
 
 --
 -- Class Lecturer as table app_lecturer
@@ -283,12 +323,29 @@ CREATE UNIQUE INDEX "app_lecturer_code_unique" ON "app_lecturer" USING btree ("l
 CREATE TABLE "app_prerequisite" (
     "id" bigserial PRIMARY KEY,
     "courseId" bigint NOT NULL,
-    "prerequisiteCourseId" bigint NOT NULL
+    "prerequisiteCourseId" bigint NOT NULL,
+    "curriculumVersionId" bigint,
+    "relationType" text NOT NULL DEFAULT 'PREREQUISITE'::text
 );
 
 -- Indexes
-CREATE UNIQUE INDEX "prerequisite_course_pair_unique_idx" ON "app_prerequisite" USING btree ("courseId", "prerequisiteCourseId");
+CREATE UNIQUE INDEX "prerequisite_course_pair_unique_idx" ON "app_prerequisite" USING btree ("courseId", "prerequisiteCourseId", "curriculumVersionId");
+CREATE INDEX "prerequisite_version_course_idx" ON "app_prerequisite" USING btree ("curriculumVersionId", "courseId");
 CREATE INDEX "prerequisite_reverse_lookup_idx" ON "app_prerequisite" USING btree ("prerequisiteCourseId");
+
+--
+-- Class Specialization as table app_specialization
+--
+CREATE TABLE "app_specialization" (
+    "id" bigserial PRIMARY KEY,
+    "curriculumVersionId" bigint NOT NULL,
+    "code" text NOT NULL,
+    "name" text NOT NULL,
+    "startSemester" bigint NOT NULL
+);
+
+-- Indexes
+CREATE UNIQUE INDEX "app_specialization_version_code_unique" ON "app_specialization" USING btree ("curriculumVersionId", "code");
 
 --
 -- Class Student as table app_student
@@ -299,7 +356,8 @@ CREATE TABLE "app_student" (
     "studentCode" text NOT NULL,
     "curriculumVersionId" bigint NOT NULL,
     "academicStatus" text NOT NULL,
-    "admissionYear" bigint
+    "admissionYear" bigint,
+    "specializationId" bigint
 );
 
 -- Indexes
@@ -891,6 +949,16 @@ ALTER TABLE ONLY "app_course_section"
     ON UPDATE NO ACTION;
 
 --
+-- Foreign relations for "app_curriculum" table
+--
+ALTER TABLE ONLY "app_curriculum"
+    ADD CONSTRAINT "app_curriculum_fk_0"
+    FOREIGN KEY("facultyId")
+    REFERENCES "app_faculty"("id")
+    ON DELETE NO ACTION
+    ON UPDATE NO ACTION;
+
+--
 -- Foreign relations for "app_curriculum_group" table
 --
 ALTER TABLE ONLY "app_curriculum_group"
@@ -920,6 +988,44 @@ ALTER TABLE ONLY "app_curriculum_item"
     FOREIGN KEY("groupId")
     REFERENCES "app_curriculum_group"("id")
     ON DELETE NO ACTION
+    ON UPDATE NO ACTION;
+
+--
+-- Foreign relations for "app_curriculum_item_membership" table
+--
+ALTER TABLE ONLY "app_curriculum_item_membership"
+    ADD CONSTRAINT "app_curriculum_item_membership_fk_0"
+    FOREIGN KEY("curriculumItemId")
+    REFERENCES "app_curriculum_item"("id")
+    ON DELETE CASCADE
+    ON UPDATE NO ACTION;
+ALTER TABLE ONLY "app_curriculum_item_membership"
+    ADD CONSTRAINT "app_curriculum_item_membership_fk_1"
+    FOREIGN KEY("groupId")
+    REFERENCES "app_curriculum_group"("id")
+    ON DELETE CASCADE
+    ON UPDATE NO ACTION;
+
+--
+-- Foreign relations for "app_curriculum_plan_slot" table
+--
+ALTER TABLE ONLY "app_curriculum_plan_slot"
+    ADD CONSTRAINT "app_curriculum_plan_slot_fk_0"
+    FOREIGN KEY("curriculumVersionId")
+    REFERENCES "app_curriculum_version"("id")
+    ON DELETE CASCADE
+    ON UPDATE NO ACTION;
+ALTER TABLE ONLY "app_curriculum_plan_slot"
+    ADD CONSTRAINT "app_curriculum_plan_slot_fk_1"
+    FOREIGN KEY("groupId")
+    REFERENCES "app_curriculum_group"("id")
+    ON DELETE SET NULL
+    ON UPDATE NO ACTION;
+ALTER TABLE ONLY "app_curriculum_plan_slot"
+    ADD CONSTRAINT "app_curriculum_plan_slot_fk_2"
+    FOREIGN KEY("specializationId")
+    REFERENCES "app_specialization"("id")
+    ON DELETE SET NULL
     ON UPDATE NO ACTION;
 
 --
@@ -955,22 +1061,6 @@ ALTER TABLE ONLY "app_enrollment"
     ON UPDATE NO ACTION;
 
 --
--- Foreign relations for "app_grade_entry_event" table
---
-ALTER TABLE ONLY "app_grade_entry_event"
-    ADD CONSTRAINT "app_grade_entry_event_fk_0"
-    FOREIGN KEY("sectionId")
-    REFERENCES "app_course_section"("id")
-    ON DELETE RESTRICT
-    ON UPDATE NO ACTION;
-ALTER TABLE ONLY "app_grade_entry_event"
-    ADD CONSTRAINT "app_grade_entry_event_fk_1"
-    FOREIGN KEY("actorUserAccountId")
-    REFERENCES "app_user_account"("id")
-    ON DELETE RESTRICT
-    ON UPDATE NO ACTION;
-
---
 -- Foreign relations for "app_lecturer" table
 --
 ALTER TABLE ONLY "app_lecturer"
@@ -995,6 +1085,22 @@ ALTER TABLE ONLY "app_prerequisite"
     REFERENCES "app_course"("id")
     ON DELETE RESTRICT
     ON UPDATE NO ACTION;
+ALTER TABLE ONLY "app_prerequisite"
+    ADD CONSTRAINT "app_prerequisite_fk_2"
+    FOREIGN KEY("curriculumVersionId")
+    REFERENCES "app_curriculum_version"("id")
+    ON DELETE CASCADE
+    ON UPDATE NO ACTION;
+
+--
+-- Foreign relations for "app_specialization" table
+--
+ALTER TABLE ONLY "app_specialization"
+    ADD CONSTRAINT "app_specialization_fk_0"
+    FOREIGN KEY("curriculumVersionId")
+    REFERENCES "app_curriculum_version"("id")
+    ON DELETE CASCADE
+    ON UPDATE NO ACTION;
 
 --
 -- Foreign relations for "app_student" table
@@ -1010,6 +1116,12 @@ ALTER TABLE ONLY "app_student"
     FOREIGN KEY("curriculumVersionId")
     REFERENCES "app_curriculum_version"("id")
     ON DELETE NO ACTION
+    ON UPDATE NO ACTION;
+ALTER TABLE ONLY "app_student"
+    ADD CONSTRAINT "app_student_fk_2"
+    FOREIGN KEY("specializationId")
+    REFERENCES "app_specialization"("id")
+    ON DELETE SET NULL
     ON UPDATE NO ACTION;
 
 --
@@ -1231,9 +1343,9 @@ ALTER TABLE ONLY "serverpod_auth_core_session"
 -- MIGRATION VERSION FOR smart_course_registration_chatbot
 --
 INSERT INTO "serverpod_migrations" ("module", "version", "timestamp")
-    VALUES ('smart_course_registration_chatbot', '20261204120743927-f19-grade-entry', now())
+    VALUES ('smart_course_registration_chatbot', '20261205193621284-curriculum-pdf-model', now())
     ON CONFLICT ("module")
-    DO UPDATE SET "version" = '20261204120743927-f19-grade-entry', "timestamp" = now();
+    DO UPDATE SET "version" = '20261205193621284-curriculum-pdf-model', "timestamp" = now();
 
 --
 -- MIGRATION VERSION FOR serverpod
