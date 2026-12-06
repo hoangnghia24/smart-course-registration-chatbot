@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -191,6 +192,175 @@ void main() {
       expect(repo.statusCalls, 0);
     },
   );
+
+  test('ServerpodGradeEntryRepository maps F19 DTOs and enables F19 API', () {
+    final repo = ServerpodGradeEntryRepository(Client('http://localhost:8080/'));
+    expect(repo.supportsF19Api, isTrue);
+
+    final status = ServerpodGradeEntryRepository.mapWindowStatus(
+      GradeWindowStatusDto(
+        sectionId: 33,
+        state: 'reopened',
+        serverNow: DateTime.utc(2026, 12, 6, 10),
+        canUpload: true,
+        canExtend: false,
+        startAt: DateTime.utc(2026, 12, 1),
+        endAt: DateTime.utc(2026, 12, 3),
+        extensionEndAt: DateTime.utc(2026, 12, 6),
+        reopenStartAt: DateTime.utc(2026, 12, 6, 8),
+        reopenEndAt: DateTime.utc(2026, 12, 7, 8),
+      ),
+    );
+    expect(status.sectionId, 33);
+    expect(status.state, 'reopened');
+    expect(status.canUpload, isTrue);
+    expect(status.reopenEndAt, DateTime.utc(2026, 12, 7, 8));
+
+    final history = ServerpodGradeEntryRepository.mapHistory(
+      GradeHistoryDto(
+        action: 'GRADES_UPLOADED',
+        createdAt: DateTime.utc(2026, 12, 6, 11),
+        actorName: 'Giảng viên DEV PDF 3',
+        details: 'Cập nhật 1 sinh viên',
+      ),
+    );
+    expect(history.action, 'GRADES_UPLOADED');
+    expect(history.actorName, 'Giảng viên DEV PDF 3');
+
+    final preview = ServerpodGradeEntryRepository.mapPreview(
+      GradePreviewDto(
+        totalStudents: 2,
+        validRows: 1,
+        errorRows: 1,
+        isValid: false,
+        rows: [
+          GradePreviewRowDto(
+            rowNumber: 2,
+            studentCode: '23110001',
+            studentName: 'Nguyễn Văn A',
+            processScore: 7.5,
+            finalExamScore: 8.5,
+            totalScore: 8.0,
+          ),
+        ],
+        errors: [
+          GradeValidationErrorDto(
+            rowNumber: 3,
+            studentCode: '23110002',
+            message: 'Thiếu điểm cuối kỳ.',
+          ),
+        ],
+      ),
+    );
+    expect(preview.isValid, isFalse);
+    expect(preview.rows.single.processScore, 7.5);
+    expect(preview.rows.single.finalExamScore, 8.5);
+    expect(preview.rows.single.totalScore, 8.0);
+    expect(preview.errors.single.message, 'Thiếu điểm cuối kỳ.');
+  });
+
+  testWidgets('LecturerRosterScreen shows studentName and filters by name', (
+    tester,
+  ) async {
+    final repo = _FakeGradeRepository()
+      ..roster = [
+        RegisteredStudentDto(
+          studentId: 1,
+          studentCode: '23110001',
+          studentName: 'Nguyễn Minh An',
+          schoolEmail: '23110001@hcmute.edu.vn',
+          enrollmentId: 10,
+          registeredAt: DateTime.utc(2026, 9, 1),
+          status: 'ENROLLED',
+        ),
+        RegisteredStudentDto(
+          studentId: 2,
+          studentCode: '23110002',
+          studentName: 'Trần Bảo Bình',
+          schoolEmail: '23110002@hcmute.edu.vn',
+          enrollmentId: 11,
+          registeredAt: DateTime.utc(2026, 9, 1),
+          status: 'ENROLLED',
+        ),
+      ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LecturerRosterScreen(repository: repo, section: section()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nguyễn Minh An'), findsOneWidget);
+    expect(find.textContaining('MSSV: 23110001'), findsOneWidget);
+    expect(find.text('Trần Bảo Bình'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Bảo Bình');
+    await tester.pumpAndSettle();
+    expect(find.text('Trần Bảo Bình'), findsOneWidget);
+    expect(find.text('Nguyễn Minh An'), findsNothing);
+  });
+
+  testWidgets(
+    'invalid preview shows errors without upload and double tap sends one upload',
+    (tester) async {
+      final pendingUpload = Completer<int>();
+      final repo = _FakeGradeRepository()
+        ..customPreview = const GradePreview(
+          totalStudents: 1,
+          validRows: 0,
+          errorRows: 1,
+          isValid: false,
+          rows: [],
+          errors: [
+            GradeValidationError(
+              rowNumber: 2,
+              studentCode: '23110001',
+              message: 'Điểm tổng kết ngoài khoảng 0..10.',
+            ),
+          ],
+        );
+      final controller = GradeEntryController(repo, section());
+      await controller.refreshWindow();
+      addTearDown(() {
+        if (!pendingUpload.isCompleted) pendingUpload.complete(1);
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(home: GradeUploadScreen(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Chọn tệp Excel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kiểm tra dữ liệu'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Điểm tổng kết ngoài khoảng 0..10.'),
+        findsOneWidget,
+      );
+      expect(find.text('Xác nhận cập nhật điểm'), findsNothing);
+      expect(repo.uploads, 0);
+
+      repo.customPreview = null;
+      repo.pendingUpload = pendingUpload;
+      await tester.tap(find.text('Chọn file khác'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kiểm tra dữ liệu'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Xác nhận cập nhật điểm'));
+      await tester.tap(find.text('Xác nhận cập nhật điểm'));
+      await tester.pump();
+      await tester.tap(find.text('Xác nhận cập nhật điểm'), warnIfMissed: false);
+      await tester.pump();
+      expect(repo.uploads, 1);
+
+      pendingUpload.complete(1);
+      await tester.pumpAndSettle();
+      expect(find.text('Cập nhật điểm thành công'), findsOneWidget);
+      controller.dispose();
+    },
+  );
 }
 
 class _FakeGradeRepository implements GradeEntryRepository {
@@ -205,11 +375,15 @@ class _FakeGradeRepository implements GradeEntryRepository {
   String windowState = 'open';
   DateTime endAt = DateTime.utc(2026, 12, 20);
   List<CourseSectionDto> sections = [];
+  List<RegisteredStudentDto> roster = [];
+  GradePreview? customPreview;
+  Completer<int>? pendingUpload;
   @override
   Future<PickedGradeFile?> pickFile() async =>
       PickedGradeFile('Diem_OOSE_01.xlsx', Uint8List.fromList([1, 2]));
   @override
   Future<GradePreview> validate(int sectionId, Uint8List bytes) async =>
+      customPreview ??
       GradePreview(
         totalStudents: 1,
         validRows: 1,
@@ -230,6 +404,7 @@ class _FakeGradeRepository implements GradeEntryRepository {
   @override
   Future<int> upload(int sectionId, Uint8List bytes) async {
     uploads++;
+    if (pendingUpload != null) return pendingUpload!.future;
     return 1;
   }
 
@@ -268,7 +443,7 @@ class _FakeGradeRepository implements GradeEntryRepository {
   @override
   Future<List<CourseSectionDto>> adminSections() async => sections;
   @override
-  Future<List<RegisteredStudentDto>> students(int sectionId) async => [];
+  Future<List<RegisteredStudentDto>> students(int sectionId) async => roster;
   @override
   Future<void> setWindow(int sectionId, DateTime start, DateTime end) async {}
   @override

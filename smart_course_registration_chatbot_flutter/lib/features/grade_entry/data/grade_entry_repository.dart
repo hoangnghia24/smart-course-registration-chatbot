@@ -40,11 +40,7 @@ class ServerpodGradeEntryRepository implements GradeEntryRepository {
   final Client client;
 
   @override
-  bool get supportsF19Api => false;
-
-  static UnsupportedError get _missingF19Api => UnsupportedError(
-    'Backend chưa hỗ trợ kiểm tra file, trạng thái hạn, lịch sử và mở lại điểm F19.',
-  );
+  bool get supportsF19Api => true;
 
   @override
   Future<List<CourseSectionDto>> mySections() =>
@@ -69,20 +65,22 @@ class ServerpodGradeEntryRepository implements GradeEntryRepository {
       client.courseSection.getRegisteredStudents(sectionId);
 
   @override
-  Future<GradeWindowStatus> status(int sectionId) =>
-      Future.error(_missingF19Api);
+  Future<GradeWindowStatus> status(int sectionId) async =>
+      mapWindowStatus(await client.courseSection.getGradeWindowStatus(sectionId));
 
   @override
-  Future<List<GradeHistory>> history(int sectionId) =>
-      Future.error(_missingF19Api);
+  Future<List<GradeHistory>> history(int sectionId) async =>
+      (await client.courseSection.getGradeHistory(sectionId))
+          .map(mapHistory)
+          .toList(growable: false);
 
   @override
-  Future<GradePreview> validate(int sectionId, Uint8List bytes) =>
-      Future.error(_missingF19Api);
+  Future<GradePreview> validate(int sectionId, Uint8List bytes) async =>
+      mapPreview(await client.courseSection.validateGradeFile(sectionId, bytes));
 
   @override
   Future<int> upload(int sectionId, Uint8List bytes) =>
-      Future.error(_missingF19Api);
+      client.courseSection.uploadGrades(sectionId, bytes);
 
   @override
   Future<void> download(int sectionId, String sectionCode) async {
@@ -111,7 +109,7 @@ class ServerpodGradeEntryRepository implements GradeEntryRepository {
 
   @override
   Future<void> extend(int sectionId) async {
-    throw _missingF19Api;
+    await client.courseSection.requestGradeExtension(sectionId);
   }
 
   @override
@@ -130,5 +128,62 @@ class ServerpodGradeEntryRepository implements GradeEntryRepository {
     String reason,
     DateTime? start,
     DateTime? end,
-  ) => Future.error(_missingF19Api);
+  ) async => mapWindowStatus(
+    await client.courseSection.decideGradeReopen(
+      sectionId,
+      approve,
+      reason,
+      start?.toUtc(),
+      end?.toUtc(),
+    ),
+  );
+
+  static GradeWindowStatus mapWindowStatus(GradeWindowStatusDto dto) =>
+      GradeWindowStatus(
+        sectionId: dto.sectionId,
+        state: dto.state,
+        serverNow: dto.serverNow,
+        canUpload: dto.canUpload,
+        canExtend: dto.canExtend,
+        startAt: dto.startAt,
+        endAt: dto.endAt,
+        extensionEndAt: dto.extensionEndAt,
+        reopenStartAt: dto.reopenStartAt,
+        reopenEndAt: dto.reopenEndAt,
+      );
+
+  static GradeHistory mapHistory(GradeHistoryDto dto) => GradeHistory(
+    action: dto.action,
+    createdAt: dto.createdAt,
+    actorName: dto.actorName,
+    details: dto.details,
+  );
+
+  static GradePreview mapPreview(GradePreviewDto dto) => GradePreview(
+    totalStudents: dto.totalStudents,
+    validRows: dto.validRows,
+    errorRows: dto.errorRows,
+    isValid: dto.isValid,
+    rows: dto.rows
+        .map(
+          (row) => GradePreviewRow(
+            rowNumber: row.rowNumber,
+            studentCode: row.studentCode,
+            studentName: row.studentName,
+            processScore: row.processScore,
+            finalExamScore: row.finalExamScore,
+            totalScore: row.totalScore,
+          ),
+        )
+        .toList(growable: false),
+    errors: dto.errors
+        .map(
+          (error) => GradeValidationError(
+            rowNumber: error.rowNumber,
+            studentCode: error.studentCode,
+            message: error.message,
+          ),
+        )
+        .toList(growable: false),
+  );
 }

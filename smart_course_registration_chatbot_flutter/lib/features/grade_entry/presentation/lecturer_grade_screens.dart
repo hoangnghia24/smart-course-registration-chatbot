@@ -141,6 +141,9 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
                 student.studentCode.toLowerCase().contains(
                   query.toLowerCase(),
                 ) ||
+                (student.studentName ?? '').toLowerCase().contains(
+                  query.toLowerCase(),
+                ) ||
                 student.schoolEmail.toLowerCase().contains(
                   query.toLowerCase(),
                 ),
@@ -272,10 +275,14 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
                       child: Icon(Icons.person, color: _blue),
                     ),
                     title: Text(
-                      student.schoolEmail,
+                      (student.studentName ?? '').trim().isNotEmpty
+                          ? student.studentName!
+                          : student.schoolEmail,
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
-                    subtitle: Text('MSSV: ${student.studentCode}'),
+                    subtitle: Text(
+                      'MSSV: ${student.studentCode} · ${student.schoolEmail}',
+                    ),
                     trailing: const Text(
                       'Đã ĐK',
                       style: TextStyle(color: Color(0xFF2A7A4B)),
