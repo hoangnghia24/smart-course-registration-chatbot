@@ -23,8 +23,11 @@ course:
 courseSection:
   - setGradeEntryWindow:
   - requestGradeExtension:
-  - reviewGradeExtension:
+  - decideGradeReopen:
+  - getGradeWindowStatus:
+  - getGradeHistory:
   - downloadGradeTemplate:
+  - validateGradeFile:
   - uploadGrades:
   - getRegisteredStudents:
   - createSection:

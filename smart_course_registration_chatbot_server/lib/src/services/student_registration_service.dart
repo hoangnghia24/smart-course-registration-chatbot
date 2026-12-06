@@ -753,6 +753,7 @@ class StudentRegistrationService {
         RegisteredStudentDto(
           studentId: student.id!,
           studentCode: student.studentCode,
+          studentName: account?.name,
           schoolEmail: account?.schoolEmail ?? '',
           enrollmentId: enrollment.id!,
           registeredAt: enrollment.registeredAt,
