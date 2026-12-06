@@ -1,0 +1,16 @@
+### Lich su nhap diem cua lop hoc phan (dat han, gia han, tai diem, mo lai)
+class: GradeEntryEvent
+table: app_grade_entry_event
+serverOnly: true
+
+fields:
+  sectionId: int, relation(parent=app_course_section, onDelete=Restrict)
+  actorUserAccountId: int, relation(parent=app_user_account, onDelete=Restrict)
+  ### WINDOW_SET, EXTENSION_ACTIVATED, GRADES_UPLOADED, REOPEN_APPROVED, REOPEN_DENIED
+  action: String
+  createdAt: DateTime
+  details: String?
+
+indexes:
+  grade_entry_event_section_time_idx:
+    fields: sectionId, createdAt

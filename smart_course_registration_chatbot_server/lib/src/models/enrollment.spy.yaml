@@ -39,6 +39,10 @@ fields:
   ### Diem so
   score: double?
 
+  ### Diem qua trinh va cuoi ky; score la diem tong ket
+  processScore: double?
+  finalExamScore: double?
+
   ### Trang thai cong bo diem
   ### NOT_ENTERED, DRAFT, FINALIZED, PUBLISHED
   gradeStatus: String

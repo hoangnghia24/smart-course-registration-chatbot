@@ -11,25 +11,33 @@ class CourseSectionEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
 
+  // ===========================================================================
+  // F19 - Nhap diem
+  // ===========================================================================
+
   /// Admin dat hoac dieu chinh thoi gian nhap diem cua mot lop.
+  /// Sau khi giang vien da dung luot gia han, Admin phai dung [decideGradeReopen].
   Future<CourseSectionDto> setGradeEntryWindow(
     Session session,
     int sectionId,
     DateTime startAt,
     DateTime endAt,
   ) async {
-    await AccountGuard.requireAdminId(session);
+    final account = await AccountGuard.requireRole(
+      session,
+      allowedRoles: {AccountRole.admin},
+    );
     if (!startAt.isBefore(endAt)) {
-      throw AppException(
-        code: 'INVALID_GRADE_WINDOW',
-        message: 'Thoi gian bat dau phai truoc thoi gian ket thuc.',
+      _fail(
+        'INVALID_GRADE_WINDOW',
+        'Thời gian bắt đầu phải trước thời gian kết thúc.',
       );
     }
-    final section = await CourseSection.db.findById(session, sectionId);
-    if (section == null) {
-      throw AppException(
-        code: 'SECTION_NOT_FOUND',
-        message: 'Khong tim thay lop hoc phan.',
+    final section = await _findSection(session, sectionId);
+    if (section.gradeExtensionActivatedAt != null) {
+      _fail(
+        'GRADE_WINDOW_LOCKED',
+        'Lớp đã dùng lượt gia hạn. Hãy dùng chức năng mở lại nhập điểm.',
       );
     }
     section.gradeEntryStartAt = startAt.toUtc();
@@ -37,68 +45,122 @@ class CourseSectionEndpoint extends Endpoint {
     section.gradeExtensionRequestedAt = null;
     section.updatedAt = DateTime.now().toUtc();
     await CourseSection.db.updateRow(session, section);
+    await GradeService.addEvent(
+      session,
+      sectionId: sectionId,
+      actorUserAccountId: account.id!,
+      action: 'WINDOW_SET',
+      details:
+          '${_fmt(section.gradeEntryStartAt)} - ${_fmt(section.gradeEntryEndAt)}',
+    );
     return CourseSectionService.toDto(session, section);
   }
 
-  /// Giang vien chi duoc xin gia han sau khi het han.
+  /// Giang vien tu kich hoat gia han 3 ngay, chi mot lan va chi sau khi het han.
+  /// Khong can Admin duyet.
   Future<CourseSectionDto> requestGradeExtension(
     Session session,
     int sectionId,
   ) async {
-    final lecturerId = await AccountGuard.requireLecturerId(session);
-    final section = await CourseSection.db.findById(session, sectionId);
-    if (section == null || section.lecturerId != lecturerId) {
-      throw AppException(
-        code: 'FORBIDDEN',
-        message: 'Ban khong duoc xin gia han cho lop nay.',
+    final account = await AccountGuard.requireRole(
+      session,
+      allowedRoles: {AccountRole.lecturer},
+    );
+    final section = await _findLecturerSection(session, sectionId, account);
+    final now = DateTime.now().toUtc();
+    if (!GradeService.windowStatus(section, now).canExtend) {
+      _fail(
+        'EXTENSION_UNAVAILABLE',
+        'Chỉ được gia hạn một lần, sau khi đã hết hạn nhập điểm.',
       );
     }
-    if (section.gradeEntryEndAt == null ||
-        !DateTime.now().toUtc().isAfter(section.gradeEntryEndAt!)) {
-      throw AppException(
-        code: 'GRADE_WINDOW_OPEN',
-        message: 'Chi duoc xin gia han sau khi het han nhap diem.',
-      );
-    }
-    if (section.gradeExtensionRequestedAt != null) {
-      throw AppException(
-        code: 'EXTENSION_PENDING',
-        message: 'Yeu cau gia han dang cho duyet.',
-      );
-    }
-    section.gradeExtensionRequestedAt = DateTime.now().toUtc();
-    section.updatedAt = section.gradeExtensionRequestedAt;
+    section.gradeExtensionActivatedAt = now;
+    section.gradeExtensionEndAt = now.add(GradeService.extensionDuration);
+    section.updatedAt = now;
     await CourseSection.db.updateRow(session, section);
+    await GradeService.addEvent(
+      session,
+      sectionId: sectionId,
+      actorUserAccountId: account.id!,
+      action: 'EXTENSION_ACTIVATED',
+      details: 'Gia hạn đến ${_fmt(section.gradeExtensionEndAt)}',
+    );
     return CourseSectionService.toDto(session, section);
   }
 
-  /// Duyet gia han 3 ngay ke tu luc duyet, hoac tu han cu neu con hieu luc.
-  Future<CourseSectionDto> reviewGradeExtension(
+  /// Admin cho phep (approve=true, can startAt/endAt) hoac khong cho phep
+  /// mo lai nhap diem sau khi giang vien da het gia han. Bat buoc co ly do.
+  Future<GradeWindowStatusDto> decideGradeReopen(
     Session session,
     int sectionId,
     bool approve,
+    String reason,
+    DateTime? startAt,
+    DateTime? endAt,
   ) async {
-    await AccountGuard.requireAdminId(session);
-    final section = await CourseSection.db.findById(session, sectionId);
-    if (section == null ||
-        section.gradeExtensionRequestedAt == null ||
-        section.gradeEntryEndAt == null) {
-      throw AppException(
-        code: 'EXTENSION_NOT_PENDING',
-        message: 'Khong co yeu cau gia han cho duyet.',
+    final account = await AccountGuard.requireRole(
+      session,
+      allowedRoles: {AccountRole.admin},
+    );
+    if (reason.trim().isEmpty) {
+      _fail('REASON_REQUIRED', 'Vui lòng nhập lý do.');
+    }
+    final section = await _findSection(session, sectionId);
+    final now = DateTime.now().toUtc();
+    final state = GradeService.windowStatus(section, now).state;
+    if (state != 'awaitingAdmin' &&
+        state != 'reopenScheduled' &&
+        state != 'reopened') {
+      _fail(
+        'REOPEN_UNAVAILABLE',
+        'Chỉ mở lại được khi giảng viên đã hết hạn gia hạn.',
       );
     }
+
+    String details = 'Lý do: ${reason.trim()}';
     if (approve) {
-      final now = DateTime.now().toUtc();
-      final base = section.gradeEntryEndAt!.isAfter(now)
-          ? section.gradeEntryEndAt!
-          : now;
-      section.gradeEntryEndAt = base.add(const Duration(days: 3));
+      if (startAt == null || endAt == null || !startAt.isBefore(endAt)) {
+        _fail('INVALID_REOPEN_WINDOW', 'Thời gian mở lại không hợp lệ.');
+      }
+      if (!endAt.toUtc().isAfter(now)) {
+        _fail('INVALID_REOPEN_WINDOW', 'Thời gian kết thúc phải sau hiện tại.');
+      }
+      section.gradeReopenStartAt = startAt.toUtc();
+      section.gradeReopenEndAt = endAt.toUtc();
+      details +=
+          ' · ${_fmt(section.gradeReopenStartAt)} - ${_fmt(section.gradeReopenEndAt)}';
+    } else {
+      section.gradeReopenStartAt = null;
+      section.gradeReopenEndAt = null;
     }
-    section.gradeExtensionRequestedAt = null;
-    section.updatedAt = DateTime.now().toUtc();
+    section.updatedAt = now;
     await CourseSection.db.updateRow(session, section);
-    return CourseSectionService.toDto(session, section);
+    await GradeService.addEvent(
+      session,
+      sectionId: sectionId,
+      actorUserAccountId: account.id!,
+      action: approve ? 'REOPEN_APPROVED' : 'REOPEN_DENIED',
+      details: details,
+    );
+    return GradeService.windowStatus(section, now);
+  }
+
+  /// Trang thai thoi han nhap diem (Admin hoac giang vien cua lop).
+  Future<GradeWindowStatusDto> getGradeWindowStatus(
+    Session session,
+    int sectionId,
+  ) async {
+    final section = await _findViewableSection(session, sectionId);
+    return GradeService.windowStatus(section, DateTime.now().toUtc());
+  }
+
+  /// Lich su nhap diem cua lop (Admin hoac giang vien cua lop).
+  Future<List<GradeHistoryDto>> getGradeHistory(
+    Session session,
+    int sectionId,
+  ) async {
+    await _findViewableSection(session, sectionId);
+    return GradeService.history(session, sectionId);
   }
 
   /// Tra ve noi dung XLSX; client luu bytes thanh file .xlsx.
@@ -106,15 +168,26 @@ class CourseSectionEndpoint extends Endpoint {
     Session session,
     int sectionId,
   ) async {
-    final lecturerId = await AccountGuard.requireLecturerId(session);
-    final section = await CourseSection.db.findById(session, sectionId);
-    if (section == null || section.lecturerId != lecturerId) {
-      throw AppException(
-        code: 'FORBIDDEN',
-        message: 'Ban khong duoc tai danh sach lop nay.',
-      );
-    }
+    final account = await AccountGuard.requireRole(
+      session,
+      allowedRoles: {AccountRole.lecturer},
+    );
+    final section = await _findLecturerSection(session, sectionId, account);
     return GradeService.downloadTemplate(session, section);
+  }
+
+  /// Kiem tra file diem truoc khi tai len, khong luu du lieu.
+  Future<GradePreviewDto> validateGradeFile(
+    Session session,
+    int sectionId,
+    List<int> fileBytes,
+  ) async {
+    final account = await AccountGuard.requireRole(
+      session,
+      allowedRoles: {AccountRole.lecturer},
+    );
+    final section = await _findLecturerSection(session, sectionId, account);
+    return GradeService.validateFile(session, section, fileBytes);
   }
 
   /// Nhan bytes cua file .xlsx, tra ve so sinh vien da duoc cap nhat diem.
@@ -123,8 +196,12 @@ class CourseSectionEndpoint extends Endpoint {
     int sectionId,
     List<int> fileBytes,
   ) async {
-    final lecturerId = await AccountGuard.requireLecturerId(session);
-    return GradeService.importGrades(session, sectionId, lecturerId, fileBytes);
+    final account = await AccountGuard.requireRole(
+      session,
+      allowedRoles: {AccountRole.lecturer},
+    );
+    final section = await _findLecturerSection(session, sectionId, account);
+    return GradeService.importGrades(session, section, account.id!, fileBytes);
   }
 
   Future<List<RegisteredStudentDto>> getRegisteredStudents(
@@ -370,4 +447,54 @@ class CourseSectionEndpoint extends Endpoint {
     }
     return result;
   }
+
+  // ---------------------------------------------------------------------------
+  // Helpers cho F19
+  // ---------------------------------------------------------------------------
+
+  Future<CourseSection> _findSection(Session session, int sectionId) async {
+    final section = await CourseSection.db.findById(session, sectionId);
+    if (section == null) {
+      _fail('SECTION_NOT_FOUND', 'Không tìm thấy lớp học phần.');
+    }
+    return section;
+  }
+
+  /// Lop phai do giang vien [account] phu trach.
+  Future<CourseSection> _findLecturerSection(
+    Session session,
+    int sectionId,
+    UserAccount account,
+  ) async {
+    final section = await _findSection(session, sectionId);
+    final lecturer = await Lecturer.db.findFirstRow(
+      session,
+      where: (t) => t.userAccountId.equals(account.id!),
+    );
+    if (lecturer == null || lecturer.id != section.lecturerId) {
+      _fail('FORBIDDEN', 'Bạn không phụ trách lớp học phần này.');
+    }
+    return section;
+  }
+
+  /// Admin xem moi lop; giang vien chi xem lop minh phu trach.
+  Future<CourseSection> _findViewableSection(
+    Session session,
+    int sectionId,
+  ) async {
+    final account = await AccountGuard.requireRole(
+      session,
+      allowedRoles: {AccountRole.admin, AccountRole.lecturer},
+    );
+    if (account.role == AccountRole.admin) {
+      return _findSection(session, sectionId);
+    }
+    return _findLecturerSection(session, sectionId, account);
+  }
+
+  static String _fmt(DateTime? value) =>
+      value == null ? '' : value.toUtc().toIso8601String();
+
+  static Never _fail(String code, String message) =>
+      throw AppException(code: code, message: message);
 }

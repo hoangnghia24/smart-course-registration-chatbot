@@ -30,6 +30,10 @@ abstract class CourseSection implements _i1.SerializableModel {
     this.gradeEntryStartAt,
     this.gradeEntryEndAt,
     this.gradeExtensionRequestedAt,
+    this.gradeExtensionActivatedAt,
+    this.gradeExtensionEndAt,
+    this.gradeReopenStartAt,
+    this.gradeReopenEndAt,
   }) : reservedSeats = reservedSeats ?? 0;
 
   factory CourseSection({
@@ -48,6 +52,10 @@ abstract class CourseSection implements _i1.SerializableModel {
     DateTime? gradeEntryStartAt,
     DateTime? gradeEntryEndAt,
     DateTime? gradeExtensionRequestedAt,
+    DateTime? gradeExtensionActivatedAt,
+    DateTime? gradeExtensionEndAt,
+    DateTime? gradeReopenStartAt,
+    DateTime? gradeReopenEndAt,
   }) = _CourseSectionImpl;
 
   factory CourseSection.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -83,6 +91,27 @@ abstract class CourseSection implements _i1.SerializableModel {
           ? null
           : _i1.DateTimeJsonExtension.fromJson(
               jsonSerialization['gradeExtensionRequestedAt'],
+            ),
+      gradeExtensionActivatedAt:
+          jsonSerialization['gradeExtensionActivatedAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gradeExtensionActivatedAt'],
+            ),
+      gradeExtensionEndAt: jsonSerialization['gradeExtensionEndAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gradeExtensionEndAt'],
+            ),
+      gradeReopenStartAt: jsonSerialization['gradeReopenStartAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gradeReopenStartAt'],
+            ),
+      gradeReopenEndAt: jsonSerialization['gradeReopenEndAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gradeReopenEndAt'],
             ),
     );
   }
@@ -135,6 +164,16 @@ abstract class CourseSection implements _i1.SerializableModel {
   /// Khac null khi giang vien dang cho admin duyet gia han
   DateTime? gradeExtensionRequestedAt;
 
+  /// Gia han tu dong mot lan (3 ngay), tinh tu luc giang vien kich hoat (UTC)
+  DateTime? gradeExtensionActivatedAt;
+
+  DateTime? gradeExtensionEndAt;
+
+  /// Khoang mo lai do Admin quyet dinh (UTC)
+  DateTime? gradeReopenStartAt;
+
+  DateTime? gradeReopenEndAt;
+
   /// Returns a shallow copy of this [CourseSection]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -154,6 +193,10 @@ abstract class CourseSection implements _i1.SerializableModel {
     DateTime? gradeEntryStartAt,
     DateTime? gradeEntryEndAt,
     DateTime? gradeExtensionRequestedAt,
+    DateTime? gradeExtensionActivatedAt,
+    DateTime? gradeExtensionEndAt,
+    DateTime? gradeReopenStartAt,
+    DateTime? gradeReopenEndAt,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -176,6 +219,14 @@ abstract class CourseSection implements _i1.SerializableModel {
       if (gradeEntryEndAt != null) 'gradeEntryEndAt': gradeEntryEndAt?.toJson(),
       if (gradeExtensionRequestedAt != null)
         'gradeExtensionRequestedAt': gradeExtensionRequestedAt?.toJson(),
+      if (gradeExtensionActivatedAt != null)
+        'gradeExtensionActivatedAt': gradeExtensionActivatedAt?.toJson(),
+      if (gradeExtensionEndAt != null)
+        'gradeExtensionEndAt': gradeExtensionEndAt?.toJson(),
+      if (gradeReopenStartAt != null)
+        'gradeReopenStartAt': gradeReopenStartAt?.toJson(),
+      if (gradeReopenEndAt != null)
+        'gradeReopenEndAt': gradeReopenEndAt?.toJson(),
     };
   }
 
@@ -204,6 +255,10 @@ class _CourseSectionImpl extends CourseSection {
     DateTime? gradeEntryStartAt,
     DateTime? gradeEntryEndAt,
     DateTime? gradeExtensionRequestedAt,
+    DateTime? gradeExtensionActivatedAt,
+    DateTime? gradeExtensionEndAt,
+    DateTime? gradeReopenStartAt,
+    DateTime? gradeReopenEndAt,
   }) : super._(
          id: id,
          courseId: courseId,
@@ -220,6 +275,10 @@ class _CourseSectionImpl extends CourseSection {
          gradeEntryStartAt: gradeEntryStartAt,
          gradeEntryEndAt: gradeEntryEndAt,
          gradeExtensionRequestedAt: gradeExtensionRequestedAt,
+         gradeExtensionActivatedAt: gradeExtensionActivatedAt,
+         gradeExtensionEndAt: gradeExtensionEndAt,
+         gradeReopenStartAt: gradeReopenStartAt,
+         gradeReopenEndAt: gradeReopenEndAt,
        );
 
   /// Returns a shallow copy of this [CourseSection]
@@ -242,6 +301,10 @@ class _CourseSectionImpl extends CourseSection {
     Object? gradeEntryStartAt = _Undefined,
     Object? gradeEntryEndAt = _Undefined,
     Object? gradeExtensionRequestedAt = _Undefined,
+    Object? gradeExtensionActivatedAt = _Undefined,
+    Object? gradeExtensionEndAt = _Undefined,
+    Object? gradeReopenStartAt = _Undefined,
+    Object? gradeReopenEndAt = _Undefined,
   }) {
     return CourseSection(
       id: id is int? ? id : this.id,
@@ -267,6 +330,18 @@ class _CourseSectionImpl extends CourseSection {
       gradeExtensionRequestedAt: gradeExtensionRequestedAt is DateTime?
           ? gradeExtensionRequestedAt
           : this.gradeExtensionRequestedAt,
+      gradeExtensionActivatedAt: gradeExtensionActivatedAt is DateTime?
+          ? gradeExtensionActivatedAt
+          : this.gradeExtensionActivatedAt,
+      gradeExtensionEndAt: gradeExtensionEndAt is DateTime?
+          ? gradeExtensionEndAt
+          : this.gradeExtensionEndAt,
+      gradeReopenStartAt: gradeReopenStartAt is DateTime?
+          ? gradeReopenStartAt
+          : this.gradeReopenStartAt,
+      gradeReopenEndAt: gradeReopenEndAt is DateTime?
+          ? gradeReopenEndAt
+          : this.gradeReopenEndAt,
     );
   }
 }

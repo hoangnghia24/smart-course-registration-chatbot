@@ -108,6 +108,10 @@ class CourseSectionService {
         gradeEntryStartAt: existing?.gradeEntryStartAt,
         gradeEntryEndAt: existing?.gradeEntryEndAt,
         gradeExtensionRequestedAt: existing?.gradeExtensionRequestedAt,
+        gradeExtensionActivatedAt: existing?.gradeExtensionActivatedAt,
+        gradeExtensionEndAt: existing?.gradeExtensionEndAt,
+        gradeReopenStartAt: existing?.gradeReopenStartAt,
+        gradeReopenEndAt: existing?.gradeReopenEndAt,
       );
       CourseSection saved;
       if (isCreate) {

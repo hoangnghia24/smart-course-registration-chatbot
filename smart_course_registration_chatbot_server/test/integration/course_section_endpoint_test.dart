@@ -1115,7 +1115,7 @@ void main() {
       },
     );
     test(
-      'lecturer imports XLSX only in the admin window and can request 3 days',
+      'lecturer imports 3 grade columns and self-extends 3 days once',
       () async {
         final fixture = await _studentFixture(setup, course);
         final section = await sectionEndpoint.createSection(
@@ -1155,11 +1155,18 @@ void main() {
           section.id,
         );
         final excel = Excel.decodeBytes(bytes);
-        excel['Grades'].updateCell(
-          CellIndex.indexByString('C3'),
-          DoubleCellValue(8.5),
-        );
+        excel['Grades']
+          ..updateCell(CellIndex.indexByString('C2'), DoubleCellValue(8))
+          ..updateCell(CellIndex.indexByString('D2'), DoubleCellValue(9))
+          ..updateCell(CellIndex.indexByString('E2'), DoubleCellValue(8.5));
         final filled = excel.encode()!;
+        final preview = await sectionEndpoint.validateGradeFile(
+          lecturerSession,
+          section.id,
+          filled,
+        );
+        expect(preview.isValid, isTrue);
+        expect(preview.rows.single.totalScore, 8.5);
         await expectLater(
           sectionEndpoint.uploadGrades(lecturerSession, section.id, filled),
           throwsA(
@@ -1170,22 +1177,40 @@ void main() {
             ),
           ),
         );
+        expect(
+          (await sectionEndpoint.getGradeWindowStatus(
+            lecturerSession,
+            section.id,
+          )).canExtend,
+          isTrue,
+        );
         await sectionEndpoint.requestGradeExtension(
           lecturerSession,
           section.id,
         );
-        final extended = await sectionEndpoint.reviewGradeExtension(
+        final status = await sectionEndpoint.getGradeWindowStatus(
           adminSession,
           section.id,
-          true,
         );
+        expect(status.state, 'extension');
         expect(
-          extended.gradeEntryEndAt!.isAfter(now.add(const Duration(days: 2))),
+          status.extensionEndAt!.isAfter(now.add(const Duration(days: 2))),
           isTrue,
+        );
+        // Chi duoc gia han mot lan.
+        await expectLater(
+          sectionEndpoint.requestGradeExtension(lecturerSession, section.id),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'EXTENSION_UNAVAILABLE',
+            ),
+          ),
         );
         final invalidExcel = Excel.decodeBytes(bytes);
         invalidExcel['Grades'].updateCell(
-          CellIndex.indexByString('C3'),
+          CellIndex.indexByString('C2'),
           DoubleCellValue(11),
         );
         await expectLater(
@@ -1195,7 +1220,11 @@ void main() {
             invalidExcel.encode()!,
           ),
           throwsA(
-            isA<AppException>().having((e) => e.code, 'code', 'INVALID_GRADE'),
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'INVALID_GRADE_FILE',
+            ),
           ),
         );
         expect(
@@ -1213,7 +1242,18 @@ void main() {
         final saved = await Enrollment.db.findById(setup, enrollment.id!);
         expect(saved!.score, 8.5);
         expect(saved.gradeStatus, 'FINALIZED');
+        expect(saved.processScore, 8);
+        expect(saved.finalExamScore, 9);
         expect(saved.enteredByLecturerId, lecturer.id);
+        final history = await sectionEndpoint.getGradeHistory(
+          adminSession,
+          section.id,
+        );
+        expect(history.map((e) => e.action).toSet(), {
+          'WINDOW_SET',
+          'EXTENSION_ACTIVATED',
+          'GRADES_UPLOADED',
+        });
       },
     );
   });
