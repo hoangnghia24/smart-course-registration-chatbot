@@ -95,6 +95,14 @@ class _MeetingCard extends StatelessWidget {
             'Mã lớp: ${meeting.section.sectionCode}',
             style: const TextStyle(color: Color(0xFF66758A), fontSize: 12),
           ),
+          if (meeting.section.teachingPhase == 1 ||
+              meeting.section.teachingPhase == 2) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Đợt ${meeting.section.teachingPhase}',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ],
           if (lecturer != null) ...[
             const SizedBox(height: 10),
             Text('Giảng viên: $lecturer', style: const TextStyle(fontSize: 12)),

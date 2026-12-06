@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 import '../../auth/f01_auth_controller.dart';
+import '../../student_timetable/student_timetable_changes.dart';
 import '../data/student_registration_repository.dart';
 import '../domain/registration_lecturer_formatter.dart';
 import '../domain/registration_view_model.dart';
@@ -31,7 +32,13 @@ class SwitchSectionOutcome {
   final String? message;
 }
 
-enum CancelRegistrationResultKind { succeeded, rejected, uncertain, ignored }
+enum CancelRegistrationResultKind {
+  succeeded,
+  succeededUnsynced,
+  rejected,
+  uncertain,
+  ignored,
+}
 
 class CancelRegistrationOutcome {
   const CancelRegistrationOutcome({required this.kind, this.message});
@@ -230,6 +237,7 @@ class RegistrationController extends ChangeNotifier {
       }
       registrationSubmitting = false;
       notifyListeners();
+      notifyStudentTimetableChanged();
       return RegistrationOutcome(
         kind: RegistrationResultKind.succeeded,
         enrollment: enrollment,
@@ -310,6 +318,22 @@ class RegistrationController extends ChangeNotifier {
         );
       }
       notifyListeners();
+      await _fetchContext(
+        triggeredByBoundary: false,
+        forceOverrideLoading: true,
+      );
+      if (_disposed) {
+        return const CancelRegistrationOutcome(
+          kind: CancelRegistrationResultKind.ignored,
+        );
+      }
+      if (_cancelConfirmedAbsent(id)) {
+        notifyStudentTimetableChanged();
+        return const CancelRegistrationOutcome(
+          kind: CancelRegistrationResultKind.succeeded,
+          message: 'Đã xác nhận đăng ký học phần được hủy.',
+        );
+      }
       return const CancelRegistrationOutcome(
         kind: CancelRegistrationResultKind.uncertain,
         message:
@@ -323,9 +347,9 @@ class RegistrationController extends ChangeNotifier {
         kind: CancelRegistrationResultKind.ignored,
       );
     }
-    _sessionStore.unresolvedCancelIds.remove(id);
-    _sessionStore.uncertainCancelIds.remove(id);
+    _sessionStore.uncertainCancelIds.add(id);
     notifyListeners();
+    notifyStudentTimetableChanged();
     await _fetchContext(
       triggeredByBoundary: false,
       forceOverrideLoading: true,
@@ -335,11 +359,22 @@ class RegistrationController extends ChangeNotifier {
         kind: CancelRegistrationResultKind.ignored,
       );
     }
+    if (_cancelConfirmedAbsent(id)) {
+      return const CancelRegistrationOutcome(
+        kind: CancelRegistrationResultKind.succeeded,
+        message: 'Đã hủy đăng ký học phần thành công.',
+      );
+    }
     return const CancelRegistrationOutcome(
-      kind: CancelRegistrationResultKind.succeeded,
-      message: 'Đã hủy đăng ký học phần thành công.',
+      kind: CancelRegistrationResultKind.succeededUnsynced,
+      message:
+          'Backend đã hủy đăng ký, nhưng danh sách chưa đồng bộ. Vui lòng tải lại để kiểm tra.',
     );
   }
+
+  bool _cancelConfirmedAbsent(int id) =>
+      results != null &&
+      !results!.active.any((item) => item.enrollmentId == id);
 
   /// Called when the app returns from the background.
   void onResume() {

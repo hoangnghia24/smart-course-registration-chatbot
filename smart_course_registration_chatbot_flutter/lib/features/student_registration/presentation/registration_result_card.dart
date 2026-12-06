@@ -92,6 +92,12 @@ class RegistrationResultCard extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
+                _badge(
+                  enrollment.status.toUpperCase() == 'ENROLLED'
+                      ? 'Đã đăng ký'
+                      : enrollment.status,
+                  key: ValueKey('f17-card-status-${enrollment.enrollmentId}'),
+                ),
                 _badge(switch (enrollment.source) {
                   EnrollmentSource.selfRegistered => 'Tự đăng ký',
                   EnrollmentSource.autoAssigned => 'Phân lớp tự động',

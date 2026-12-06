@@ -166,14 +166,16 @@ class FakeRegistrationRepository implements StudentRegistrationRepository {
   Future<RegistrationEligibilityDto> checkRegistrationEligibility(
     int sectionId, {
     String? enrollmentType,
-  }) => eligibilityLoader?.call(sectionId) ??
+  }) =>
+      eligibilityLoader?.call(sectionId) ??
       Future<RegistrationEligibilityDto>.error(UnimplementedError());
 
   @override
   Future<StudentEnrollmentDto> registerSection(
     int sectionId, {
     String? enrollmentType,
-  }) => registerLoader?.call(sectionId) ??
+  }) =>
+      registerLoader?.call(sectionId) ??
       Future<StudentEnrollmentDto>.error(UnimplementedError());
 
   @override
@@ -622,27 +624,30 @@ void main() {
     expect(registerCalls, 1);
   });
 
-  test('duplicate register taps are ignored while request is pending', () async {
-    final repo = FakeRegistrationRepository(
-      contextLoader: () async => openContext(1),
-      resultLoader: (_) async => const [],
-    );
-    final completer = Completer<StudentEnrollmentDto>();
-    var registerCalls = 0;
-    repo.registerLoader = (_) {
-      registerCalls++;
-      return completer.future;
-    };
-    final controller = RegistrationController(repo);
-    addTearDown(controller.dispose);
+  test(
+    'duplicate register taps are ignored while request is pending',
+    () async {
+      final repo = FakeRegistrationRepository(
+        contextLoader: () async => openContext(1),
+        resultLoader: (_) async => const [],
+      );
+      final completer = Completer<StudentEnrollmentDto>();
+      var registerCalls = 0;
+      repo.registerLoader = (_) {
+        registerCalls++;
+        return completer.future;
+      };
+      final controller = RegistrationController(repo);
+      addTearDown(controller.dispose);
 
-    final first = controller.registerSection(10);
-    final second = await controller.registerSection(10);
-    expect(second.kind, RegistrationResultKind.ignored);
-    expect(registerCalls, 1);
-    completer.complete(enrollment(10, 1));
-    expect((await first).kind, RegistrationResultKind.succeeded);
-  });
+      final first = controller.registerSection(10);
+      final second = await controller.registerSection(10);
+      expect(second.kind, RegistrationResultKind.ignored);
+      expect(registerCalls, 1);
+      completer.complete(enrollment(10, 1));
+      expect((await first).kind, RegistrationResultKind.succeeded);
+    },
+  );
 
   test(
     'groups by official flag and selected term, preserving backend order',
@@ -1247,6 +1252,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('3 tín chỉ'), findsOneWidget);
+      expect(find.text('Đã đăng ký'), findsOneWidget);
+      expect(find.byKey(const ValueKey('f17-card-status-2')), findsNothing);
       expect(find.text('GV: TS. Trần Thị Minh'), findsOneWidget);
       expect(find.textContaining('Thứ Hai'), findsOneWidget);
       expect(find.byKey(const ValueKey('f17-history-2')), findsNothing);

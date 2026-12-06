@@ -36,6 +36,7 @@ class _CancelRepository implements StudentRegistrationRepository {
   Future<StudentEnrollmentDto> Function(int)? onCancel;
   int contextCalls = 0;
   int readCalls = 0;
+  bool failReads = false;
   final cancelCalls = <int>[];
 
   @override
@@ -59,6 +60,7 @@ class _CancelRepository implements StudentRegistrationRepository {
   @override
   Future<List<StudentEnrollmentDto>> getMyRegistrations(int termId) async {
     readCalls++;
+    if (failReads) throw StateError('read failed');
     return List.of(records);
   }
 
@@ -136,10 +138,63 @@ void main() {
     expect(duplicate.kind, CancelRegistrationResultKind.ignored);
     expect(controller.cancelSubmittingIds, contains(101));
     expect(repo.cancelCalls, [101]);
+    repo.records = [repo.records.last];
     completer.complete(
-      repo.records.first.copyWith(status: 'CANCELLED', isOfficial: false),
+      f17CardFixtures().first.copyWith(status: 'CANCELLED', isOfficial: false),
     );
     expect((await first).kind, CancelRegistrationResultKind.succeeded);
+  });
+
+  test(
+    'confirmed write with failed refresh stays locked until read verifies it',
+    () async {
+      final repo = _CancelRepository();
+      final record = repo.records.first;
+      final controller = RegistrationController(repo);
+      addTearDown(controller.dispose);
+      await controller.loadContext();
+      repo.onCancel = (_) async {
+        repo.records = [repo.records.last];
+        repo.failReads = true;
+        return record.copyWith(status: 'CANCELLED', isOfficial: false);
+      };
+
+      final result = await controller.cancelRegistration(record);
+      expect(result.kind, CancelRegistrationResultKind.succeededUnsynced);
+      expect(result.message, contains('chưa đồng bộ'));
+      expect(controller.resultsError, isNotNull);
+      expect(controller.isCancelUncertain(record.enrollmentId), isTrue);
+      expect(
+        (await controller.cancelRegistration(record)).kind,
+        CancelRegistrationResultKind.ignored,
+      );
+      expect(repo.cancelCalls, [record.enrollmentId]);
+
+      repo.failReads = false;
+      await controller.refresh();
+      expect(controller.results!.activeCredits, 3);
+      expect(controller.isCancelUncertain(record.enrollmentId), isFalse);
+    },
+  );
+
+  test('timeout verifies by read without another write', () async {
+    final repo = _CancelRepository();
+    final pending = Completer<StudentEnrollmentDto>();
+    repo.onCancel = (_) => pending.future;
+    final record = repo.records.first;
+    final controller = RegistrationController(
+      repo,
+      requestTimeout: const Duration(milliseconds: 20),
+    );
+    addTearDown(controller.dispose);
+    await controller.loadContext();
+    repo.records = [repo.records.last];
+
+    final result = await controller.cancelRegistration(record);
+    expect(result.kind, CancelRegistrationResultKind.succeeded);
+    expect(repo.cancelCalls, [record.enrollmentId]);
+    expect(controller.results!.activeCredits, 3);
+    pending.complete(record.copyWith(status: 'CANCELLED', isOfficial: false));
   });
 
   test(
