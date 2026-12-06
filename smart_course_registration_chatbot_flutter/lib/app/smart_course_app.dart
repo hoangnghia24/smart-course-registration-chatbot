@@ -524,6 +524,10 @@ class _VerifiedRoleDashboard extends StatelessWidget {
       ),
     };
 
+    final dashboardNotice = user.role == F01Role.student
+        ? 'Tiến độ tín chỉ lấy từ dữ liệu học vụ'
+        : 'Thông tin thống kê trên Dashboard chưa kết nối API';
+
     return Column(
       children: [
         Material(
@@ -538,8 +542,7 @@ class _VerifiedRoleDashboard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Đã xác thực tài khoản #${user.accountId} • '
-                      'Thông tin thống kê trên Dashboard chưa kết nối API',
+                      'Đã xác thực tài khoản #${user.accountId} • $dashboardNotice',
                       style: const TextStyle(fontSize: 11),
                     ),
                   ),

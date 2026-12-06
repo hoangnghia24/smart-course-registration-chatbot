@@ -294,6 +294,46 @@ void main() {
     expect(find.text('0'), findsOneWidget);
   });
 
+  testWidgets('Dashboard không chia cho 0 hoặc vượt giới hạn thanh tiến độ', (
+    tester,
+  ) async {
+    await _show(tester, _FakeRepository(() async => _credits(0, 0)));
+    expect(find.text('0'), findsNWidgets(3));
+    expect(find.byKey(const ValueKey('dashboard-progress-bar')), findsNothing);
+
+    await _show(tester, _FakeRepository(() async => _credits(160, 150)));
+    final bar = tester.widget<LinearProgressIndicator>(
+      find.byKey(const ValueKey('dashboard-progress-bar')),
+    );
+    expect(bar.value, 1);
+    expect(find.text('160'), findsOneWidget);
+  });
+
+  testWidgets('Dashboard ẩn số khi creditStatus không xác định', (
+    tester,
+  ) async {
+    await _show(
+      tester,
+      _FakeRepository(
+        () async => const AcademicProgressDetails(
+          totalCredits: 150,
+          earnedCredits: 86,
+          remainingCredits: 64,
+          creditStatus: 'UNKNOWN',
+          gpaStatus: 'NO_DATA',
+          courses: [],
+        ),
+      ),
+    );
+    expect(find.text('86'), findsNothing);
+    expect(find.text('150'), findsNothing);
+    expect(find.byKey(const ValueKey('dashboard-progress-bar')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('dashboard-credit-status')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Dashboard ẩn mọi số khi POLICY_PENDING', (tester) async {
     await _show(
       tester,
