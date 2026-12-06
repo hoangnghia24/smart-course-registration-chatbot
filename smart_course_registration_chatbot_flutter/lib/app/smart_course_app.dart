@@ -376,6 +376,7 @@ class _SmartCourseAppState extends State<SmartCourseApp>
             ? ServerpodRecommendationRepository.fromRepositories(
                 curriculum: outerRecommendation.curriculum,
                 progress: _wrappedAcademicProgressRepo!,
+                registration: outerRecommendation.registration,
               )
             : outerRecommendation;
         _wrappedRecommendationRepo = _AuthObservingRecommendationRepository(

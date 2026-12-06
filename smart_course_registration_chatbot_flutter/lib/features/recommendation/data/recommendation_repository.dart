@@ -70,6 +70,7 @@ class RecommendationOverview {
     this.curriculumVersion,
     this.partialMessage,
     this.isOfficialRecommendation = false,
+    this.registrationWindowClosed = false,
     this.semesterId,
     this.policyVersion,
     this.calculatedAt,
@@ -87,6 +88,9 @@ class RecommendationOverview {
 
   /// Chỉ true khi nguồn là API Rule Engine F24/F27 thật.
   final bool isOfficialRecommendation;
+
+  /// The official registration context has no open term for suggestions.
+  final bool registrationWindowClosed;
   final int? semesterId;
   final String? policyVersion;
   final DateTime? calculatedAt;

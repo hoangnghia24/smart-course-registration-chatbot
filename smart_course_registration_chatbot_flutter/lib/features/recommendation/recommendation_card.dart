@@ -26,7 +26,8 @@ class RecommendationCard extends StatelessWidget {
       if (course.reasonCode != null) course.reasonCode!,
     }.map((e) => e.toUpperCase());
     return codes.contains('RETAKE_RECOMMENDED') ||
-        codes.contains('RETAKE_REQUIRED');
+        codes.contains('RETAKE_REQUIRED') ||
+        codes.contains('ELECTIVE_RETAKE_OPTION');
   }
 
   @override
@@ -45,8 +46,8 @@ class RecommendationCard extends StatelessWidget {
     // KHÔNG tuyên bố danh sách lớp là dữ liệu thật của backend.
     final actionText = isOfficial
         ? isRetake
-              ? 'Xem các lớp học lại đang mở'
-              : 'Xem thông tin và lớp học phần'
+              ? 'Xem lý do học lại'
+              : 'Xem thông tin học phần'
         : 'Xem thông tin môn học';
 
     final subtitleParts = <String>[];

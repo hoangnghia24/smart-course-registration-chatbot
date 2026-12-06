@@ -28,7 +28,7 @@ void main() {
       expect(find.text('Hệ điều hành'), findsOneWidget);
       expect(find.text('Nên ưu tiên'), findsOneWidget);
       // Nếu không có nút action thì không tự tạo một điều hướng.
-      expect(find.text('Xem thông tin và lớp học phần'), findsNothing);
+      expect(find.text('Xem thông tin học phần'), findsNothing);
       expect(find.textContaining('3 tín chỉ'), findsOneWidget);
     },
   );
@@ -70,8 +70,8 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Xem thông tin và lớp học phần'), findsOneWidget);
-    expect(find.text('Xem các lớp học lại đang mở'), findsOneWidget);
+    expect(find.text('Xem thông tin học phần'), findsOneWidget);
+    expect(find.text('Xem lý do học lại'), findsOneWidget);
     expect(find.text('Nên ưu tiên'), findsNWidgets(2));
     await tester.tap(find.byKey(const ValueKey('f24-action-OS')));
     await tester.tap(find.byKey(const ValueKey('f24-action-MATH')));
@@ -98,6 +98,41 @@ void main() {
     );
     expect(find.text('Chưa đủ điều kiện'), findsOneWidget);
     expect(find.text('Nên ưu tiên'), findsOneWidget);
+  });
+
+  testWidgets('Backend required and elective retake codes both show Học lại', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              RecommendationCard(
+                isOfficial: true,
+                course: RecommendationCourse(
+                  code: 'REQ',
+                  name: 'Môn bắt buộc',
+                  reasonCodes: ['RETAKE_REQUIRED'],
+                ),
+              ),
+              RecommendationCard(
+                isOfficial: true,
+                course: RecommendationCourse(
+                  code: 'ELEC',
+                  name: 'Môn tự chọn',
+                  reasonCodes: ['ELECTIVE_RETAKE_OPTION'],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('f24-retake-REQ')), findsOneWidget);
+    expect(find.byKey(const ValueKey('f24-retake-ELEC')), findsOneWidget);
+    expect(find.text('Chưa xác định'), findsNWidgets(2));
+    expect(find.text('Nên ưu tiên'), findsNothing);
   });
 
   testWidgets('Có thể hiển thị đồng thời Đủ điều kiện và Nên ưu tiên', (

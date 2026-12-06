@@ -76,12 +76,14 @@ Future<void> main() async {
                       child: TermManagementRepositoryScope(
                         repository: ServerpodTermManagementRepository(client),
                         child: RecommendationRepositoryScope(
-                          // F24/F27 chưa có endpoint chính thức; adapter hiện tại chỉ
-                          // hiển thị dữ liệu F04/F23 và giữ trạng thái gợi ý chưa xác định.
                           repository:
                               ServerpodRecommendationRepository.fromRepositories(
                                 curriculum: curriculumRepository,
                                 progress: academicRepository,
+                                registration:
+                                    ServerpodRegistrationRecommendationSource(
+                                      client,
+                                    ),
                               ),
                           child: ChatbotRepositoryScope(
                             repository: ChatbotRepositoryImpl(

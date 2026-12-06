@@ -219,7 +219,7 @@ void main() {
     expect(find.text('Lộ trình học tập'), findsWidgets);
     expect(find.text('Kế hoạch học tập cá nhân'), findsOneWidget);
     expect(find.text('Thứ tự môn học đề xuất'), findsOneWidget);
-    expect(find.text('Gợi ý học kỳ tiếp theo'), findsOneWidget);
+    expect(find.text('Gợi ý học phần trong đợt đăng ký'), findsOneWidget);
     expect(find.byKey(const ValueKey('f24-preview-notice')), findsOneWidget);
     expect(find.text('Học theo thứ tự phù hợp'), findsOneWidget);
     expect(find.text('1 môn cần học lại'), findsOneWidget);
@@ -273,8 +273,8 @@ void main() {
     expect(find.byKey(const ValueKey('f24-course-CS404')), findsOneWidget);
     expect(find.text('Nên ưu tiên'), findsNWidgets(4));
     expect(find.text('Học lại'), findsOneWidget);
-    expect(find.text('Xem thông tin và lớp học phần'), findsNWidgets(4));
-    expect(find.text('Xem các lớp học lại đang mở'), findsOneWidget);
+    expect(find.text('Xem thông tin học phần'), findsNWidgets(4));
+    expect(find.text('Xem lý do học lại'), findsOneWidget);
     expect(find.byKey(const ValueKey('f24-course-CS999')), findsOneWidget);
     expect(find.text('Chưa đủ điều kiện'), findsOneWidget);
   });
