@@ -2001,4 +2001,92 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('RegistrationResultCard courseCode display (SCRC-48)', () {
+    testWidgets(
+      'displays courseCode distinctly from sectionCode and preserves all card fields',
+      (tester) async {
+        final record = f17CardFixtures().first;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: RegistrationResultCard(enrollment: record)),
+          ),
+        );
+
+        final courseCodeFinder = find.byKey(
+          ValueKey('f17-card-course-code-${record.enrollmentId}'),
+        );
+        final sectionCodeFinder = find.byKey(
+          ValueKey('f17-card-section-code-${record.enrollmentId}'),
+        );
+        expect(courseCodeFinder, findsOneWidget);
+        expect(sectionCodeFinder, findsOneWidget);
+        expect(
+          find.text('Mã môn: ${record.section.courseCode}', findRichText: true),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Mã LHP: ${record.section.sectionCode}', findRichText: true),
+          findsOneWidget,
+        );
+        expect(find.text(record.section.courseName), findsOneWidget);
+        expect(find.text('${record.section.credits} TC'), findsOneWidget);
+        expect(find.text('Đợt giảng dạy: ${record.section.teachingPhase}'), findsOneWidget);
+        expect(find.text('Đã đăng ký'), findsOneWidget);
+        expect(find.text('Phân lớp tự động'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'renders long courseCode and long courseName on 320px viewport without overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 720);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final base = f17CardFixtures()[3];
+        final longRecord = base.copyWith(
+          section: base.section.copyWith(
+            courseCode: 'SE431180_EXTENDED_CURRICULUM_CODE_2026',
+            sectionCode: 'SE431180_01CLC_NHOM_THUC_HANH_SO_1',
+          ),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: RegistrationResultCard(
+                  enrollment: longRecord,
+                  onSwitchSection: () {},
+                  onCancel: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(
+          find.text(
+            'Mã môn: ${longRecord.section.courseCode}',
+            findRichText: true,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Mã LHP: ${longRecord.section.sectionCode}',
+            findRichText: true,
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
 }

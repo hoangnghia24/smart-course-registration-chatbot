@@ -67,6 +67,20 @@ class RegistrationResultCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text.rich(
+              key: ValueKey('f17-card-course-code-${enrollment.enrollmentId}'),
+              TextSpan(
+                children: [
+                  const TextSpan(text: 'Mã môn: '),
+                  TextSpan(
+                    text: section.courseCode,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+              style: const TextStyle(color: AppColors.text, fontSize: 14),
+            ),
+            const SizedBox(height: 4),
+            Text.rich(
               key: ValueKey('f17-card-section-code-${enrollment.enrollmentId}'),
               TextSpan(
                 children: [
