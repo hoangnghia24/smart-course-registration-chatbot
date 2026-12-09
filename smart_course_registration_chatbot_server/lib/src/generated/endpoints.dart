@@ -16,24 +16,25 @@ import '../endpoints/academic_endpoint.dart' as _i2;
 import '../endpoints/academic_term_endpoint.dart' as _i3;
 import '../endpoints/account_endpoint.dart' as _i4;
 import '../endpoints/admin_account_endpoint.dart' as _i5;
-import '../endpoints/chatbot_endpoint.dart' as _i6;
-import '../endpoints/course_endpoint.dart' as _i7;
-import '../endpoints/course_section_endpoint.dart' as _i8;
-import '../endpoints/curriculum_admin_endpoint.dart' as _i9;
-import '../endpoints/email_idp_endpoint.dart' as _i10;
-import '../endpoints/student_endpoint.dart' as _i11;
+import '../endpoints/audit_log_endpoint.dart' as _i6;
+import '../endpoints/chatbot_endpoint.dart' as _i7;
+import '../endpoints/course_endpoint.dart' as _i8;
+import '../endpoints/course_section_endpoint.dart' as _i9;
+import '../endpoints/curriculum_admin_endpoint.dart' as _i10;
+import '../endpoints/email_idp_endpoint.dart' as _i11;
+import '../endpoints/student_endpoint.dart' as _i12;
 import 'package:smart_course_registration_chatbot_server/src/generated/academic_term_input.dart'
-    as _i12;
-import 'package:smart_course_registration_chatbot_server/src/generated/course_dto.dart'
     as _i13;
-import 'package:smart_course_registration_chatbot_server/src/generated/course_section_input.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/course_dto.dart'
     as _i14;
-import 'package:smart_course_registration_chatbot_server/src/generated/auto_assignment_request.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/course_section_input.dart'
     as _i15;
-import 'package:serverpod_auth_idp_server/serverpod_auth_idp_server.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/auto_assignment_request.dart'
     as _i16;
-import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
+import 'package:serverpod_auth_idp_server/serverpod_auth_idp_server.dart'
     as _i17;
+import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
+    as _i18;
 
 class Endpoints extends _i1.EndpointDispatch {
   @override
@@ -63,37 +64,43 @@ class Endpoints extends _i1.EndpointDispatch {
           'adminAccount',
           null,
         ),
-      'chatbot': _i6.ChatbotEndpoint()
+      'auditLog': _i6.AuditLogEndpoint()
+        ..initialize(
+          server,
+          'auditLog',
+          null,
+        ),
+      'chatbot': _i7.ChatbotEndpoint()
         ..initialize(
           server,
           'chatbot',
           null,
         ),
-      'course': _i7.CourseEndpoint()
+      'course': _i8.CourseEndpoint()
         ..initialize(
           server,
           'course',
           null,
         ),
-      'courseSection': _i8.CourseSectionEndpoint()
+      'courseSection': _i9.CourseSectionEndpoint()
         ..initialize(
           server,
           'courseSection',
           null,
         ),
-      'curriculumAdmin': _i9.CurriculumAdminEndpoint()
+      'curriculumAdmin': _i10.CurriculumAdminEndpoint()
         ..initialize(
           server,
           'curriculumAdmin',
           null,
         ),
-      'emailIdp': _i10.EmailIdpEndpoint()
+      'emailIdp': _i11.EmailIdpEndpoint()
         ..initialize(
           server,
           'emailIdp',
           null,
         ),
-      'student': _i11.StudentEndpoint()
+      'student': _i12.StudentEndpoint()
         ..initialize(
           server,
           'student',
@@ -125,7 +132,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'input': _i1.ParameterDescription(
               name: 'input',
-              type: _i1.getType<_i12.AcademicTermInput>(),
+              type: _i1.getType<_i13.AcademicTermInput>(),
               nullable: false,
             ),
           },
@@ -144,7 +151,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'input': _i1.ParameterDescription(
               name: 'input',
-              type: _i1.getType<_i12.AcademicTermInput>(),
+              type: _i1.getType<_i13.AcademicTermInput>(),
               nullable: false,
             ),
           },
@@ -256,6 +263,61 @@ class Endpoints extends _i1.EndpointDispatch {
         ),
       },
     );
+    connectors['auditLog'] = _i1.EndpointConnector(
+      name: 'auditLog',
+      endpoint: endpoints['auditLog']!,
+      methodConnectors: {
+        'getLogs': _i1.MethodConnector(
+          name: 'getLogs',
+          params: {
+            'action': _i1.ParameterDescription(
+              name: 'action',
+              type: _i1.getType<String?>(),
+              nullable: true,
+            ),
+            'actorAccountId': _i1.ParameterDescription(
+              name: 'actorAccountId',
+              type: _i1.getType<int?>(),
+              nullable: true,
+            ),
+            'from': _i1.ParameterDescription(
+              name: 'from',
+              type: _i1.getType<DateTime?>(),
+              nullable: true,
+            ),
+            'to': _i1.ParameterDescription(
+              name: 'to',
+              type: _i1.getType<DateTime?>(),
+              nullable: true,
+            ),
+            'page': _i1.ParameterDescription(
+              name: 'page',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'pageSize': _i1.ParameterDescription(
+              name: 'pageSize',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['auditLog'] as _i6.AuditLogEndpoint).getLogs(
+                    session,
+                    action: params['action'],
+                    actorAccountId: params['actorAccountId'],
+                    from: params['from'],
+                    to: params['to'],
+                    page: params['page'],
+                    pageSize: params['pageSize'],
+                  ),
+        ),
+      },
+    );
     connectors['chatbot'] = _i1.EndpointConnector(
       name: 'chatbot',
       endpoint: endpoints['chatbot']!,
@@ -284,7 +346,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['chatbot'] as _i6.ChatbotEndpoint).sendMessage(
+                  (endpoints['chatbot'] as _i7.ChatbotEndpoint).sendMessage(
                     session,
                     params['message'],
                     params['conversationId'],
@@ -316,7 +378,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['course'] as _i7.CourseEndpoint).getCoursesPage(
+                  (endpoints['course'] as _i8.CourseEndpoint).getCoursesPage(
                     session,
                     params['page'],
                     params['pageSize'],
@@ -327,7 +389,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'courseDto': _i1.ParameterDescription(
               name: 'courseDto',
-              type: _i1.getType<_i13.CourseDto>(),
+              type: _i1.getType<_i14.CourseDto>(),
               nullable: false,
             ),
           },
@@ -336,7 +398,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['course'] as _i7.CourseEndpoint).createCourse(
+                  (endpoints['course'] as _i8.CourseEndpoint).createCourse(
                     session,
                     params['courseDto'],
                   ),
@@ -346,7 +408,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'courseDto': _i1.ParameterDescription(
               name: 'courseDto',
-              type: _i1.getType<_i13.CourseDto>(),
+              type: _i1.getType<_i14.CourseDto>(),
               nullable: false,
             ),
           },
@@ -355,7 +417,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['course'] as _i7.CourseEndpoint).updateCourse(
+                  (endpoints['course'] as _i8.CourseEndpoint).updateCourse(
                     session,
                     params['courseDto'],
                   ),
@@ -374,7 +436,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['course'] as _i7.CourseEndpoint).deleteCourse(
+                  (endpoints['course'] as _i8.CourseEndpoint).deleteCourse(
                     session,
                     params['courseId'],
                   ),
@@ -403,7 +465,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['course'] as _i7.CourseEndpoint).searchCourses(
+                  (endpoints['course'] as _i8.CourseEndpoint).searchCourses(
                     session,
                     params['query'],
                     params['page'],
@@ -424,7 +486,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['course'] as _i7.CourseEndpoint).getCourseById(
+                  (endpoints['course'] as _i8.CourseEndpoint).getCourseById(
                     session,
                     params['courseId'],
                   ),
@@ -459,7 +521,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .setGradeEntryWindow(
                         session,
                         params['sectionId'],
@@ -481,7 +543,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .requestGradeExtension(
                         session,
                         params['sectionId'],
@@ -521,7 +583,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .decideGradeReopen(
                         session,
                         params['sectionId'],
@@ -545,7 +607,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .getGradeWindowStatus(
                         session,
                         params['sectionId'],
@@ -565,7 +627,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .getGradeHistory(
                         session,
                         params['sectionId'],
@@ -585,7 +647,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .downloadGradeTemplate(
                         session,
                         params['sectionId'],
@@ -610,7 +672,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .validateGradeFile(
                         session,
                         params['sectionId'],
@@ -636,7 +698,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .uploadGrades(
                         session,
                         params['sectionId'],
@@ -657,7 +719,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .getRegisteredStudents(
                         session,
                         params['sectionId'],
@@ -668,7 +730,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'input': _i1.ParameterDescription(
               name: 'input',
-              type: _i1.getType<_i14.CourseSectionInput>(),
+              type: _i1.getType<_i15.CourseSectionInput>(),
               nullable: false,
             ),
           },
@@ -677,7 +739,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .createSection(
                         session,
                         params['input'],
@@ -688,7 +750,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'input': _i1.ParameterDescription(
               name: 'input',
-              type: _i1.getType<_i14.CourseSectionInput>(),
+              type: _i1.getType<_i15.CourseSectionInput>(),
               nullable: false,
             ),
           },
@@ -697,7 +759,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .updateSection(
                         session,
                         params['input'],
@@ -747,7 +809,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .getSections(
                         session,
                         termId: params['termId'],
@@ -773,7 +835,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .getSectionDetails(
                         session,
                         params['sectionId'],
@@ -793,7 +855,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .openSection(
                         session,
                         params['sectionId'],
@@ -813,7 +875,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .closeSection(
                         session,
                         params['sectionId'],
@@ -833,7 +895,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .cancelSection(
                         session,
                         params['sectionId'],
@@ -844,7 +906,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'request': _i1.ParameterDescription(
               name: 'request',
-              type: _i1.getType<_i15.AutoAssignmentRequest>(),
+              type: _i1.getType<_i16.AutoAssignmentRequest>(),
               nullable: false,
             ),
           },
@@ -853,7 +915,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .previewAutoAssignment(
                         session,
                         params['request'],
@@ -864,7 +926,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'request': _i1.ParameterDescription(
               name: 'request',
-              type: _i1.getType<_i15.AutoAssignmentRequest>(),
+              type: _i1.getType<_i16.AutoAssignmentRequest>(),
               nullable: false,
             ),
           },
@@ -873,7 +935,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .confirmAutoAssignment(
                         session,
                         params['request'],
@@ -887,7 +949,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .getMyTeachingSections(session),
         ),
         'getAvailableSections': _i1.MethodConnector(
@@ -904,7 +966,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['courseSection'] as _i8.CourseSectionEndpoint)
+                  (endpoints['courseSection'] as _i9.CourseSectionEndpoint)
                       .getAvailableSections(
                         session,
                         termId: params['termId'],
@@ -930,7 +992,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['curriculumAdmin'] as _i9.CurriculumAdminEndpoint)
+                  (endpoints['curriculumAdmin'] as _i10.CurriculumAdminEndpoint)
                       .listCurriculums(
                         session,
                         params['query'],
@@ -950,7 +1012,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['curriculumAdmin'] as _i9.CurriculumAdminEndpoint)
+                  (endpoints['curriculumAdmin'] as _i10.CurriculumAdminEndpoint)
                       .getVersion(
                         session,
                         params['versionId'],
@@ -975,7 +1037,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['curriculumAdmin'] as _i9.CurriculumAdminEndpoint)
+                  (endpoints['curriculumAdmin'] as _i10.CurriculumAdminEndpoint)
                       .previewVersionForAdmission(
                         session,
                         params['curriculumCode'],
@@ -996,7 +1058,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['curriculumAdmin'] as _i9.CurriculumAdminEndpoint)
+                  (endpoints['curriculumAdmin'] as _i10.CurriculumAdminEndpoint)
                       .getStudentAssignment(
                         session,
                         params['studentCode'],
@@ -1021,7 +1083,7 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['emailIdp'] as _i10.EmailIdpEndpoint)
+              ) async => (endpoints['emailIdp'] as _i11.EmailIdpEndpoint)
                   .startRegistration(
                     session,
                     email: params['email'],
@@ -1045,7 +1107,7 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['emailIdp'] as _i10.EmailIdpEndpoint)
+              ) async => (endpoints['emailIdp'] as _i11.EmailIdpEndpoint)
                   .verifyRegistrationCode(
                     session,
                     accountRequestId: params['accountRequestId'],
@@ -1070,7 +1132,7 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['emailIdp'] as _i10.EmailIdpEndpoint)
+              ) async => (endpoints['emailIdp'] as _i11.EmailIdpEndpoint)
                   .finishRegistration(
                     session,
                     registrationToken: params['registrationToken'],
@@ -1090,7 +1152,7 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['emailIdp'] as _i10.EmailIdpEndpoint)
+              ) async => (endpoints['emailIdp'] as _i11.EmailIdpEndpoint)
                   .startPasswordReset(
                     session,
                     email: params['email'],
@@ -1114,7 +1176,7 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['emailIdp'] as _i10.EmailIdpEndpoint)
+              ) async => (endpoints['emailIdp'] as _i11.EmailIdpEndpoint)
                   .verifyPasswordResetCode(
                     session,
                     passwordResetRequestId: params['passwordResetRequestId'],
@@ -1139,7 +1201,7 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['emailIdp'] as _i10.EmailIdpEndpoint)
+              ) async => (endpoints['emailIdp'] as _i11.EmailIdpEndpoint)
                   .finishPasswordReset(
                     session,
                     finishPasswordResetToken:
@@ -1165,7 +1227,7 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['emailIdp'] as _i10.EmailIdpEndpoint).login(
+              ) async => (endpoints['emailIdp'] as _i11.EmailIdpEndpoint).login(
                 session,
                 email: params['email'],
                 password: params['password'],
@@ -1178,7 +1240,7 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['emailIdp'] as _i10.EmailIdpEndpoint)
+              ) async => (endpoints['emailIdp'] as _i11.EmailIdpEndpoint)
                   .hasAccount(session),
         ),
       },
@@ -1194,7 +1256,7 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['student'] as _i11.StudentEndpoint)
+              ) async => (endpoints['student'] as _i12.StudentEndpoint)
                   .getRegistrationContext(session),
         ),
         'registerSection': _i1.MethodConnector(
@@ -1215,7 +1277,7 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['student'] as _i11.StudentEndpoint)
+              ) async => (endpoints['student'] as _i12.StudentEndpoint)
                   .registerSection(
                     session,
                     params['sectionId'],
@@ -1235,7 +1297,7 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['student'] as _i11.StudentEndpoint)
+              ) async => (endpoints['student'] as _i12.StudentEndpoint)
                   .getRegistrationPlan(
                     session,
                     params['termId'],
@@ -1259,7 +1321,7 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['student'] as _i11.StudentEndpoint)
+              ) async => (endpoints['student'] as _i12.StudentEndpoint)
                   .checkRegistrationEligibility(
                     session,
                     params['sectionId'],
@@ -1279,7 +1341,7 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['student'] as _i11.StudentEndpoint)
+              ) async => (endpoints['student'] as _i12.StudentEndpoint)
                   .cancelRegistration(
                     session,
                     params['enrollmentId'],
@@ -1304,7 +1366,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['student'] as _i11.StudentEndpoint).switchSection(
+                  (endpoints['student'] as _i12.StudentEndpoint).switchSection(
                     session,
                     params['enrollmentId'],
                     params['targetSectionId'],
@@ -1323,7 +1385,7 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['student'] as _i11.StudentEndpoint)
+              ) async => (endpoints['student'] as _i12.StudentEndpoint)
                   .getMyRegistrations(
                     session,
                     termId: params['termId'],
@@ -1343,7 +1405,7 @@ class Endpoints extends _i1.EndpointDispatch {
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
-                  (endpoints['student'] as _i11.StudentEndpoint).getMyTimetable(
+                  (endpoints['student'] as _i12.StudentEndpoint).getMyTimetable(
                     session,
                     params['termId'],
                   ),
@@ -1361,7 +1423,7 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['student'] as _i11.StudentEndpoint)
+              ) async => (endpoints['student'] as _i12.StudentEndpoint)
                   .getRegistrationRecommendations(
                     session,
                     params['termId'],
@@ -1374,14 +1436,14 @@ class Endpoints extends _i1.EndpointDispatch {
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['student'] as _i11.StudentEndpoint)
+              ) async => (endpoints['student'] as _i12.StudentEndpoint)
                   .getMyCurriculum(session),
         ),
       },
     );
-    modules['serverpod_auth_idp'] = _i16.Endpoints()
+    modules['serverpod_auth_idp'] = _i17.Endpoints()
       ..initializeEndpoints(server);
-    modules['serverpod_auth_core'] = _i17.Endpoints()
+    modules['serverpod_auth_core'] = _i18.Endpoints()
       ..initializeEndpoints(server);
   }
 }

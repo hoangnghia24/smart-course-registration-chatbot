@@ -19,6 +19,10 @@ class ChatbotEndpoint extends Endpoint {
 
   final ChatbotAnswerGenerator? _answerGenerator;
 
+  /// Câu trả lời cho câu hỏi CTĐT chung, dùng lại giữa các sinh viên cùng
+  /// ngành và khóa. Dữ liệu RAG chỉ đổi khi khởi động lại server.
+  static final answerCache = AnswerCache(maxEntries: 200);
+
   static Future<String> _generateAnswer(
     Session session,
     String question,
@@ -26,27 +30,42 @@ class ChatbotEndpoint extends Endpoint {
     List<ChatbotMessage> history,
   ) async {
     final student = await Student.db.findById(session, studentId);
-    final version = student == null
-        ? null
-        : await CurriculumVersion.db.findById(
-            session,
-            student.curriculumVersionId,
-          );
-    final curriculum = version == null
-        ? null
-        : await Curriculum.db.findById(session, version.curriculumId);
-    final program = _resolveRagProgram(curriculum, student?.studentCode);
-    final cohort = _resolveRagCohort(student, version);
+
+    // Câu hỏi chỉ liệt kê điểm/kết quả: backend tự trả lời, không gọi LLM.
+    StudentAcademicContext? academic;
+    if (student != null &&
+        isPersonalAdvisory(question, const []) &&
+        AcademicAdvisoryService.isGradeListQuestion(question) &&
+        !AiService.refersToHistory(question)) {
+      academic = await AcademicAdvisoryService.getStudentAcademicContext(
+        session,
+        student,
+      );
+      final quick = academic == null
+          ? null
+          : AcademicAdvisoryService.quickGradeAnswer(academic, question);
+      if (quick != null) return quick;
+    }
+
     final retrievalQuery = await AiService.instance.rewriteRetrievalQuery(
       question,
       history,
     );
-    if (_isPersonalAdvisory(retrievalQuery, history)) {
-      return _answerPersonalQuestion(
+    if (isPersonalAdvisory(retrievalQuery, history)) {
+      if (student == null) {
+        return 'Chưa tìm thấy hồ sơ sinh viên để lập lộ trình học tập.';
+      }
+      academic ??= await AcademicAdvisoryService.getStudentAcademicContext(
         session,
+        student,
+      );
+      if (academic == null) {
+        return 'Chưa đủ dữ liệu chương trình đào tạo để tư vấn lộ trình cá nhân.';
+      }
+      return _answerPersonalQuestion(
         question,
         retrievalQuery,
-        student,
+        academic,
         history,
       );
     }
@@ -54,29 +73,17 @@ class ChatbotEndpoint extends Endpoint {
       session,
       question,
       retrievalQuery,
-      program,
-      cohort,
+      student,
       history,
     );
   }
 
   static Future<String> _answerPersonalQuestion(
-    Session session,
     String question,
     String retrievalQuery,
-    Student? student,
+    StudentAcademicContext academic,
     List<ChatbotMessage> history,
-  ) async {
-    if (student == null) {
-      return 'Chưa tìm thấy hồ sơ sinh viên để lập lộ trình học tập.';
-    }
-    final academic = await AcademicAdvisoryService.getStudentAcademicContext(
-      session,
-      student,
-    );
-    if (academic == null) {
-      return 'Chưa đủ dữ liệu chương trình đào tạo để tư vấn lộ trình cá nhân.';
-    }
+  ) {
     final target =
         _requestedSemester(retrievalQuery) ??
         AcademicAdvisoryService.nextSemester(academic);
@@ -101,10 +108,29 @@ class ChatbotEndpoint extends Endpoint {
     Session session,
     String question,
     String retrievalQuery,
-    String? program,
-    int? cohort,
+    Student? student,
     List<ChatbotMessage> history,
   ) async {
+    // Ngành/khóa chỉ cần cho câu hỏi CTĐT chung (luồng RAG).
+    final version = student == null
+        ? null
+        : await CurriculumVersion.db.findById(
+            session,
+            student.curriculumVersionId,
+          );
+    final curriculum = version == null
+        ? null
+        : await Curriculum.db.findById(session, version.curriculumId);
+    final program = _resolveRagProgram(curriculum, student?.studentCode);
+    final cohort = _resolveRagCohort(student, version);
+
+    // Chỉ cache câu hỏi mở đầu hội thoại: câu trả lời không phụ thuộc lịch sử.
+    final cacheKey = history.isEmpty
+        ? '$program|$cohort|${AnswerCache.normalize(retrievalQuery)}'
+        : null;
+    final cached = cacheKey == null ? null : answerCache.get(cacheKey);
+    if (cached != null) return cached;
+
     final context = await RagService.instance().retrieve(
       retrievalQuery,
       defaultProgram: program,
@@ -117,24 +143,37 @@ class ChatbotEndpoint extends Endpoint {
     );
 
     if (_requiresRagClarification(context)) return context;
-    return AiService.instance.generateAnswer(
+    final answer = await AiService.instance.generateAnswer(
       question,
       context,
       history: history,
     );
+    if (cacheKey != null) answerCache.put(cacheKey, answer);
+    return answer;
   }
 
-  static bool _isPersonalAdvisory(
+  /// Câu hỏi cần dữ liệu cá nhân (tiến độ, điểm, lộ trình) của sinh viên.
+  static bool isPersonalAdvisory(
     String question,
     List<ChatbotMessage> history,
   ) {
     final q = question.toLowerCase();
+    // Bảng điểm/kết quả học tập luôn là dữ liệu của chính sinh viên đăng nhập.
+    if (RegExp(
+      r'bảng điểm|bang diem|kết quả học tập|ket qua hoc tap|gpa|'
+      r'điểm trung bình|diem trung binh|môn nào rớt|mon nao rot|'
+      r'rớt môn|rot mon|nợ môn|no mon|có điểm|co diem|'
+      r'điểm cao nhất|diem cao nhat|điểm thấp nhất|diem thap nhat|'
+      r'điểm (trên|dưới|từ) \d|diem (tren|duoi|tu) \d',
+    ).hasMatch(q)) {
+      return true;
+    }
     final personal = RegExp(
       r'\b(tôi|toi|mình|minh|em|của tôi|cua toi)\b',
     ).hasMatch(q);
     final intent = RegExp(
       r'tín chỉ|tin chi|tiến độ|tien do|đã học|da hoc|còn thiếu|con thieu|'
-      r'trượt|truot|học lại|hoc lai|học vượt|hoc vuot|học trước|hoc truoc|tốt nghiệp sớm|tot nghiep som|'
+      r'trượt|truot|rớt|học lại|hoc lai|điểm|diem|đậu|qua môn|qua mon|học xong|hoc xong|học vượt|hoc vuot|học trước|hoc truoc|tốt nghiệp sớm|tot nghiep som|'
       r'nen hoc|nên học|đăng ký môn|dang ky mon|lộ trình|lo trinh|'
       r'ưu tiên|uu tien|đủ điều kiện|du dieu kien|chưa học|chua hoc|hoàn thành|hoan thanh|môn bắt buộc|mon bat buoc|chưa thể học|chua the hoc|tiên quyết|tien quyet|đợt 1|đợt 2|dot 1|dot 2',
     ).hasMatch(q);
@@ -154,7 +193,7 @@ class ChatbotEndpoint extends Endpoint {
         .toList()
         .reversed
         .take(2)
-        .any((m) => _isPersonalAdvisory(m.content, const []));
+        .any((m) => isPersonalAdvisory(m.content, const []));
   }
 
   static int? _requestedSemester(String question) {
@@ -492,4 +531,33 @@ class ChatbotEndpoint extends Endpoint {
 
     return '${String.fromCharCodes(characters.take(maxTitleLength))}…';
   }
+}
+
+/// Cache LRU đơn giản trong bộ nhớ cho câu trả lời của LLM.
+class AnswerCache {
+  AnswerCache({required this.maxEntries});
+
+  final int maxEntries;
+  final _entries = <String, String>{};
+
+  /// Chuẩn hóa câu hỏi để các cách gõ khác nhau dùng chung một khóa.
+  static String normalize(String question) => question
+      .toLowerCase()
+      .replaceAll(RegExp(r'[?!.,;:]+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  String? get(String key) {
+    final value = _entries.remove(key);
+    if (value != null) _entries[key] = value; // Đưa lên mới dùng gần nhất.
+    return value;
+  }
+
+  void put(String key, String value) {
+    _entries.remove(key);
+    _entries[key] = value;
+    if (_entries.length > maxEntries) _entries.remove(_entries.keys.first);
+  }
+
+  void clear() => _entries.clear();
 }

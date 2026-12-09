@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'enrollment_rules.dart';
 import 'teaching_schedule_rules.dart';
 
 class CourseSectionService {
@@ -237,11 +238,7 @@ class CourseSectionService {
         Order(column: t.startPeriod),
       ],
     );
-    final currentEnrollment = await Enrollment.db.count(
-      session,
-      where: (t) =>
-          t.sectionId.equals(section.id!) & t.status.equals('ENROLLED'),
-    );
+    final currentEnrollment = await countEnrolled(session, section.id!);
     final timetable = <TimetableSlotDto>[];
     for (final slot in slots) {
       timetable.add(
@@ -382,37 +379,18 @@ class CourseSectionService {
           (sectionId == null ? t.id.notEquals(-1) : t.id.notEquals(sectionId)),
       transaction: transaction,
     );
-    for (final other in otherSections) {
-      final otherTerm = await AcademicTerm.db.findById(
-        session,
-        other.termId,
-        transaction: transaction,
+    final conflict = await findScheduleConflict(
+      session,
+      range: requireTeachingPhaseRange(term, teachingPhase),
+      slots: slots.map(timetableSlotDto).toList(),
+      others: otherSections,
+      transaction: transaction,
+    );
+    if (conflict != null) {
+      throw AppException(
+        code: 'LECTURER_TIMETABLE_CONFLICT',
+        message: 'Giảng viên bị trùng lịch với lớp ${conflict.sectionCode}.',
       );
-      if (otherTerm == null ||
-          !teachingPhasesOverlap(
-            requireTeachingPhaseRange(term, teachingPhase),
-            requireTeachingPhaseRange(otherTerm, other.teachingPhase),
-          )) {
-        continue;
-      }
-      final otherSlots = await TimetableSlot.db.find(
-        session,
-        where: (t) => t.courseSectionId.equals(other.id!),
-        transaction: transaction,
-      );
-      for (final slot in slots) {
-        for (final otherSlot in otherSlots) {
-          if (weeklySlotsOverlap(
-            timetableSlotDto(slot),
-            timetableSlot(otherSlot),
-          )) {
-            throw AppException(
-              code: 'LECTURER_TIMETABLE_CONFLICT',
-              message: 'Giảng viên bị trùng lịch với lớp ${other.sectionCode}.',
-            );
-          }
-        }
-      }
     }
   }
 }

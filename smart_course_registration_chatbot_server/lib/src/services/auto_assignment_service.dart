@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'db_utils.dart';
 import 'enrollment_rules.dart';
 import 'registration_plan_rules.dart';
 import 'teaching_schedule_rules.dart';
@@ -29,20 +30,12 @@ class AutoAssignmentService {
       final studentIds = students.map((s) => s.id!).toList();
       studentIds.sort();
       for (final id in studentIds) {
-        await session.db.unsafeQuery(
-          'SELECT id FROM app_student WHERE id = @id FOR UPDATE',
-          transaction: tx,
-          parameters: QueryParameters.named({'id': id}),
-        );
+        await lockStudentRow(session, tx, id);
       }
       final sectionIds = request.sectionIds.toSet().toList();
       sectionIds.sort();
       for (final id in sectionIds) {
-        await session.db.unsafeQuery(
-          'SELECT id FROM app_course_section WHERE id = @id FOR UPDATE',
-          transaction: tx,
-          parameters: QueryParameters.named({'id': id}),
-        );
+        await lockSectionRow(session, tx, id);
       }
       final result = await _build(
         session,
@@ -64,16 +57,12 @@ class AutoAssignmentService {
         if (duplicate != null) continue;
         await Enrollment.db.insertRow(
           session,
-          Enrollment(
+          newEnrollment(
             studentId: assignment.studentId,
             sectionId: sectionId,
             enrollmentType: 'REGULAR',
-            status: 'ENROLLED',
             registrationOrigin: RegistrationOrigin.initial,
             source: EnrollmentSource.autoAssigned,
-            registeredAt: DateTime.now().toUtc(),
-            gradeStatus: 'NOT_ENTERED',
-            resultStatus: 'PENDING',
           ),
           transaction: tx,
         );
@@ -185,10 +174,9 @@ class AutoAssignmentService {
         );
       }
       sectionSlots[section.id!] = slots;
-      baseCounts[section.id!] = await Enrollment.db.count(
+      baseCounts[section.id!] = await countEnrolled(
         session,
-        where: (t) =>
-            t.sectionId.equals(section.id!) & t.status.equals('ENROLLED'),
+        section.id!,
         transaction: transaction,
       );
     }
@@ -211,20 +199,14 @@ class AutoAssignmentService {
         );
         continue;
       }
-      final enrollments = await Enrollment.db.find(
+      final (
+        :enrollments,
+        sections: sectionById,
+      ) = await loadStudentEnrollments(
         session,
-        where: (t) => t.studentId.equals(student.id!),
+        student.id!,
         transaction: transaction,
       );
-      final enrollmentSectionIds = enrollments.map((e) => e.sectionId).toSet();
-      final enrolledSections = enrollmentSectionIds.isEmpty
-          ? <CourseSection>[]
-          : await CourseSection.db.find(
-              session,
-              where: (t) => t.id.inSet(enrollmentSectionIds),
-              transaction: transaction,
-            );
-      final sectionById = {for (final s in enrolledSections) s.id!: s};
       final reason = await _studentIneligibilityReason(
         session,
         request,
@@ -399,8 +381,8 @@ class AutoAssignmentService {
       sectionById,
       request.termId,
     );
-    if (registeredCredits + course.credits > maxAllowedCredits(term)) {
-      return 'Vượt giới hạn tín chỉ học kỳ.';
+    if (registeredCredits + course.credits > kMaxCreditsPerTerm) {
+      return 'Vượt giới hạn ${kMaxCreditsPerTerm.toInt()} tín chỉ học kỳ.';
     }
     return null;
   }
@@ -428,38 +410,16 @@ class AutoAssignmentService {
       transaction: transaction,
     );
     if (candidateTerm == null) return true;
-    final candidateRange = requireTeachingPhaseRange(
-      candidateTerm,
-      candidate.teachingPhase,
+    final conflict = await findScheduleConflict(
+      session,
+      range: requireTeachingPhaseRange(candidateTerm, candidate.teachingPhase),
+      slots: candidateSlots.map(timetableSlot).toList(),
+      others: enrollments
+          .where((e) => e.status == 'ENROLLED')
+          .map((e) => sectionById[e.sectionId])
+          .nonNulls,
+      transaction: transaction,
     );
-    for (final enrollment in enrollments.where((e) => e.status == 'ENROLLED')) {
-      final other = sectionById[enrollment.sectionId];
-      if (other == null || other.status == 'CANCELLED') continue;
-      final otherTerm = await AcademicTerm.db.findById(
-        session,
-        other.termId,
-        transaction: transaction,
-      );
-      if (otherTerm == null ||
-          !teachingPhasesOverlap(
-            candidateRange,
-            requireTeachingPhaseRange(otherTerm, other.teachingPhase),
-          )) {
-        continue;
-      }
-      final otherSlots = await TimetableSlot.db.find(
-        session,
-        where: (t) => t.courseSectionId.equals(other.id!),
-        transaction: transaction,
-      );
-      for (final a in candidateSlots) {
-        for (final b in otherSlots) {
-          if (weeklySlotsOverlap(timetableSlot(a), timetableSlot(b))) {
-            return true;
-          }
-        }
-      }
-    }
-    return false;
+    return conflict != null;
   }
 }

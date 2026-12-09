@@ -44,7 +44,7 @@ void main() {
       expect(result.registeredCredits, 0);
       expect(result.requestedCredits, 3);
       expect(result.projectedCredits, 3);
-      expect(result.maxAllowedCredits, 3);
+      expect(result.maxAllowedCredits, 28);
       expect(result.checks.map((c) => c.code), [
         'REGISTRATION_PERIOD',
         'STUDENT_STATUS',
@@ -315,7 +315,7 @@ void main() {
         expect(duplicate.projectedCredits, 6);
         expect(
           duplicate.checks.firstWhere((c) => c.code == 'CREDIT_LIMIT').status,
-          'FAILED',
+          'PASSED',
         );
         expect(
           (await endpoint.getMyTimetable(
@@ -486,7 +486,11 @@ void main() {
       'IMPROVEMENT still checks prerequisite, timetable, capacity and credit limit',
       () async {
         await f.result(session, 'PASSED');
-        final prereq = await f.addCourse(session, 'PRE', 1);
+        // Mon dang hoc 26 tin chi + mon cai thien 3 tin chi = 29 > 28.
+        final prereq = await Course.db.updateRow(
+          session,
+          (await f.addCourse(session, 'PRE', 1)).copyWith(credits: 26),
+        );
         await Prerequisite.db.insertRow(
           session,
           Prerequisite(
@@ -901,7 +905,14 @@ void main() {
         try {
           var target = f.section;
           if (scenario != 'DUPLICATE') {
-            final course = await f.addCourse(setup, 'SECOND', 1);
+            var course = await f.addCourse(setup, 'SECOND', 1);
+            if (scenario == 'CREDITS') {
+              // 3 + 26 = 29 > 28: chi mot trong hai yeu cau duoc chap nhan.
+              course = await Course.db.updateRow(
+                setup,
+                course.copyWith(credits: 26),
+              );
+            }
             target = await f.addSection(setup, 'SECOND', course: course);
             if (scenario == 'CREDITS') {
               final slot = (await TimetableSlot.db.find(
@@ -911,11 +922,6 @@ void main() {
               await TimetableSlot.db.updateRow(
                 setup,
                 slot.copyWith(dayOfWeek: 3),
-              );
-            } else {
-              await AcademicTerm.db.updateRow(
-                setup,
-                f.term.copyWith(maxCreditsPerTerm: 28),
               );
             }
           }
@@ -1116,7 +1122,7 @@ class _Fixture {
         academicYear: '2026-2027',
         termName: key,
         status: 'ACTIVE',
-        maxCreditsPerTerm: 3,
+        maxCreditsPerTerm: 28,
         startAt: now,
         endAt: now.add(const Duration(days: 90)),
         phase1StartAt: now,

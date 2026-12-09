@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:smart_course_registration_chatbot_server/src/endpoints/chatbot_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/ai/ai_service.dart';
 import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -94,5 +95,115 @@ void main() {
       (requests.last['messages'] as List).last['content'],
       contains('RAG mới'),
     );
+    // Cùng num_ctx để Ollama không nạp lại model giữa hai request.
+    expect(
+      requests.map((r) => (r['options'] as Map)['num_ctx']).toSet(),
+      {AiService.chatContextSize},
+    );
+  });
+
+  test('skips the rewrite call for standalone questions', () async {
+    var calls = 0;
+    final service = AiService(
+      client: MockClient((request) async {
+        calls++;
+        return http.Response('{}', 500);
+      }),
+    );
+    final history = [
+      ChatbotMessage(
+        conversationId: 1,
+        role: ChatbotMessageRole.user,
+        content: 'Môn Cơ sở dữ liệu có bao nhiêu tín chỉ?',
+        createdAt: DateTime.utc(2026),
+      ),
+    ];
+    const question = 'Học phần Mạng máy tính có điều kiện tiên quyết gì?';
+    expect(await service.rewriteRetrievalQuery(question, history), question);
+    expect(calls, 0);
+  });
+
+  test('detects follow-up questions that need rewriting', () {
+    for (final question in [
+      'Môn đó có tiên quyết gì?',
+      'Còn ngành ATTT khóa 2026 thì sao?',
+      'Tại sao tôi chưa thể học môn Cơ sở dữ liệu?',
+      'Nếu tôi chỉ muốn học 18 tín chỉ thì sao?',
+      'Hãy lập lộ trình cho hai học kỳ tiếp theo.',
+      'mon do co tien quyet gi vay ban oi',
+      'Kỳ 3?',
+    ]) {
+      expect(AiService.needsRewrite(question), isTrue, reason: question);
+    }
+    for (final question in [
+      'Học phần Mạng máy tính có điều kiện tiên quyết gì?',
+      'Tôi đã hoàn thành những môn nào trong chương trình?',
+      'Ngành CNTT khóa 2023 học kỳ 5 gồm những học phần gì?',
+    ]) {
+      expect(AiService.needsRewrite(question), isFalse, reason: question);
+    }
+  });
+
+  test('grade questions use the personal advisory path', () {
+    for (final question in [
+      'Tôi đã rớt những môn nào?',
+      'Cho mình xem bảng điểm',
+      'Điểm môn Cơ sở dữ liệu của tôi là bao nhiêu?',
+      'Kết quả học tập kỳ trước thế nào?',
+      'Mình đã học xong những môn nào?',
+      'Em đã qua môn Lập trình C chưa?',
+      'môn tôi có điểm cao nhất',
+      'Những môn có điểm dưới 5',
+    ]) {
+      expect(
+        ChatbotEndpoint.isPersonalAdvisory(question, const []),
+        isTrue,
+        reason: question,
+      );
+    }
+    for (final question in [
+      'Ngành CNTT khóa 2023 học kỳ 5 gồm những học phần gì?',
+      'Học phần Mạng máy tính có điều kiện tiên quyết gì?',
+    ]) {
+      expect(
+        ChatbotEndpoint.isPersonalAdvisory(question, const []),
+        isFalse,
+        reason: question,
+      );
+    }
+  });
+
+  test('answer cache normalizes keys and evicts the oldest entry', () {
+    final cache = AnswerCache(maxEntries: 2);
+    expect(
+      AnswerCache.normalize('  Kỳ 5   học gì? '),
+      AnswerCache.normalize('kỳ 5 học gì'),
+    );
+    cache.put('a', '1');
+    cache.put('b', '2');
+    expect(cache.get('a'), '1'); // a vừa dùng, b là cũ nhất.
+    cache.put('c', '3');
+    expect(cache.get('b'), isNull);
+    expect(cache.get('a'), '1');
+    expect(cache.get('c'), '3');
+  });
+
+  test('answer length stays bounded', () async {
+    late Map<String, dynamic> body;
+    final service = AiService(
+      client: MockClient((request) async {
+        body = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'message': {'content': 'ok'},
+            }),
+          ),
+          200,
+        );
+      }),
+    );
+    await service.generateAnswer('Kỳ 5 học gì?', 'RAG');
+    expect((body['options'] as Map)['num_predict'], lessThanOrEqualTo(450));
   });
 }

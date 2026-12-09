@@ -1,6 +1,8 @@
 import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
+import '../services/audit_service.dart';
+import '../services/db_utils.dart';
 
 class CourseEndpoint extends Endpoint {
   @override
@@ -64,7 +66,13 @@ class CourseEndpoint extends Endpoint {
     );
 
     try {
-      return _toDto(await Course.db.insertRow(session, course));
+      final saved = await Course.db.insertRow(session, course);
+      await AuditService.log(
+        session,
+        action: AuditService.courseCreated,
+        details: 'Tạo môn ${saved.code} - ${saved.name}',
+      );
+      return _toDto(saved);
     } on DatabaseQueryException catch (error) {
       if (_isCourseCodeConflict(error)) throw _courseCodeExists();
       rethrow;
@@ -150,7 +158,16 @@ class CourseEndpoint extends Endpoint {
     course.isActive = courseDto.isActive;
 
     try {
-      return _toDto(await Course.db.updateRow(session, course));
+      final saved = await Course.db.updateRow(session, course);
+      await AuditService.log(
+        session,
+        action: AuditService.courseUpdated,
+        details:
+            'Cập nhật môn ${saved.code} - ${saved.name}, '
+            '${saved.credits} tín chỉ, '
+            '${saved.isActive ? "đang mở" : "ngừng mở"}',
+      );
+      return _toDto(saved);
     } on DatabaseQueryException catch (error) {
       if (_isCourseCodeConflict(error)) throw _courseCodeExists();
       rethrow;
@@ -184,6 +201,11 @@ class CourseEndpoint extends Endpoint {
           t.isActive(false),
         ],
       );
+      await AuditService.log(
+        session,
+        action: AuditService.courseDeactivated,
+        details: 'Ngừng mở môn học #$courseId',
+      );
 
       return true;
     } on DatabaseUpdateRowException {
@@ -193,14 +215,6 @@ class CourseEndpoint extends Endpoint {
   }
 
   /// Tìm kiếm môn học.
-
-  /// Escape các ký tự đặc biệt trong mẫu ILIKE.
-  static String _escapeLikePattern(String value) {
-    return value
-        .replaceAll(r'\', r'\\')
-        .replaceAll('%', r'\%')
-        .replaceAll('_', r'\_');
-  }
 
   /// Tìm kiếm môn học có phân trang.
   /// Admin: Xem tất cả môn học.
@@ -246,7 +260,7 @@ class CourseEndpoint extends Endpoint {
     }
 
     // 6. Tạo mẫu tìm kiếm.
-    final escapedKeyword = _escapeLikePattern(keyword);
+    final escapedKeyword = escapeLikePattern(keyword);
     final pattern = '%$escapedKeyword%';
 
     // 7. Tính offset.

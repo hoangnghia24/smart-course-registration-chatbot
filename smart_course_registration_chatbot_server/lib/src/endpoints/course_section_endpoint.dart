@@ -2,8 +2,10 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
+import '../services/audit_service.dart';
 import '../services/auto_assignment_service.dart';
 import '../services/course_section_service.dart';
+import '../services/enrollment_rules.dart';
 import '../services/grade_service.dart';
 import '../services/student_registration_service.dart';
 
@@ -53,6 +55,13 @@ class CourseSectionEndpoint extends Endpoint {
       details:
           '${_fmt(section.gradeEntryStartAt)} - ${_fmt(section.gradeEntryEndAt)}',
     );
+    await AuditService.log(
+      session,
+      action: AuditService.gradeWindowSet,
+      details:
+          'Lớp ${section.sectionCode}: nhập điểm '
+          '${_fmt(section.gradeEntryStartAt)} - ${_fmt(section.gradeEntryEndAt)}',
+    );
     return CourseSectionService.toDto(session, section);
   }
 
@@ -84,6 +93,13 @@ class CourseSectionEndpoint extends Endpoint {
       actorUserAccountId: account.id!,
       action: 'EXTENSION_ACTIVATED',
       details: 'Gia hạn đến ${_fmt(section.gradeExtensionEndAt)}',
+    );
+    await AuditService.log(
+      session,
+      action: AuditService.gradeExtensionActivated,
+      details:
+          'Lớp ${section.sectionCode}: gia hạn đến '
+          '${_fmt(section.gradeExtensionEndAt)}',
     );
     return CourseSectionService.toDto(session, section);
   }
@@ -141,6 +157,13 @@ class CourseSectionEndpoint extends Endpoint {
       actorUserAccountId: account.id!,
       action: approve ? 'REOPEN_APPROVED' : 'REOPEN_DENIED',
       details: details,
+    );
+    await AuditService.log(
+      session,
+      action: approve
+          ? AuditService.gradeReopenApproved
+          : AuditService.gradeReopenDenied,
+      details: 'Lớp ${section.sectionCode}: $details',
     );
     return GradeService.windowStatus(section, now);
   }
@@ -201,7 +224,18 @@ class CourseSectionEndpoint extends Endpoint {
       allowedRoles: {AccountRole.lecturer},
     );
     final section = await _findLecturerSection(session, sectionId, account);
-    return GradeService.importGrades(session, section, account.id!, fileBytes);
+    final count = await GradeService.importGrades(
+      session,
+      section,
+      account.id!,
+      fileBytes,
+    );
+    await AuditService.log(
+      session,
+      action: AuditService.gradesUploaded,
+      details: 'Lớp ${section.sectionCode}: cập nhật điểm $count sinh viên',
+    );
+    return count;
   }
 
   Future<List<RegisteredStudentDto>> getRegisteredStudents(
@@ -229,6 +263,11 @@ class CourseSectionEndpoint extends Endpoint {
       input,
       isCreate: true,
     );
+    await AuditService.log(
+      session,
+      action: AuditService.sectionCreated,
+      details: 'Tạo lớp ${section.sectionCode} (sức chứa ${section.capacity})',
+    );
     return CourseSectionService.toDto(session, section);
   }
 
@@ -241,6 +280,13 @@ class CourseSectionEndpoint extends Endpoint {
       session,
       input,
       isCreate: false,
+    );
+    await AuditService.log(
+      session,
+      action: AuditService.sectionUpdated,
+      details:
+          'Cập nhật lớp ${section.sectionCode} '
+          '(sức chứa ${section.capacity}, trạng thái ${section.status})',
     );
     return CourseSectionService.toDto(session, section);
   }
@@ -308,17 +354,11 @@ class CourseSectionEndpoint extends Endpoint {
         AccountRole.student,
       },
     );
-    final section = await CourseSection.db.findById(session, sectionId);
-    if (section == null) {
-      throw AppException(
-        code: 'SECTION_NOT_FOUND',
-        message: 'Không tìm thấy lớp học phần.',
-      );
-    }
+    final section = await _findSection(session, sectionId);
     if (account.role == AccountRole.lecturer) {
-      final lecturer = await Lecturer.db.findFirstRow(
+      final lecturer = await AccountGuard.findLecturerByAccount(
         session,
-        where: (t) => t.userAccountId.equals(account.id!),
+        account.id!,
       );
       if (lecturer?.id != section.lecturerId) {
         throw AppException(
@@ -331,24 +371,15 @@ class CourseSectionEndpoint extends Endpoint {
         session,
         termId: section.termId,
       );
-      final student = await Student.db.findFirstRow(
-        session,
-        where: (t) => t.userAccountId.equals(account.id!),
+      final student = requireStudyingStudent(
+        await AccountGuard.findStudentByAccount(session, account.id!),
       );
-      if (student?.academicStatus != 'STUDYING') {
-        throw AppException(
-          code: 'STUDENT_INACTIVE',
-          message: 'Sinh viên không ở trạng thái được đăng ký.',
-        );
-      }
-      final curriculumItem = student == null
-          ? null
-          : await CurriculumItem.db.findFirstRow(
-              session,
-              where: (t) =>
-                  t.curriculumVersionId.equals(student.curriculumVersionId) &
-                  t.courseId.equals(section.courseId),
-            );
+      final curriculumItem = await CurriculumItem.db.findFirstRow(
+        session,
+        where: (t) =>
+            t.curriculumVersionId.equals(student.curriculumVersionId) &
+            t.courseId.equals(section.courseId),
+      );
       if (section.status != 'OPEN' || curriculumItem == null) {
         throw AppException(
           code: 'FORBIDDEN',
@@ -376,7 +407,17 @@ class CourseSectionEndpoint extends Endpoint {
     await AccountGuard.requireAdminId(session);
     await CourseSectionService.changeStatus(session, sectionId, status);
     final section = await CourseSection.db.findById(session, sectionId);
-    return CourseSectionService.toDto(session, section!);
+    final action = switch (status) {
+      'OPEN' => AuditService.sectionOpened,
+      'CLOSED' => AuditService.sectionClosed,
+      _ => AuditService.sectionCancelled,
+    };
+    await AuditService.log(
+      session,
+      action: action,
+      details: 'Lớp ${section!.sectionCode} chuyển sang $status',
+    );
+    return CourseSectionService.toDto(session, section);
   }
 
   Future<AutoAssignmentResult> previewAutoAssignment(
@@ -392,7 +433,15 @@ class CourseSectionEndpoint extends Endpoint {
     AutoAssignmentRequest request,
   ) async {
     await AccountGuard.requireAdminId(session);
-    return AutoAssignmentService.confirm(session, request);
+    final result = await AutoAssignmentService.confirm(session, request);
+    await AuditService.log(
+      session,
+      action: AuditService.autoAssignmentConfirmed,
+      details:
+          'Xác nhận phân lớp tự động: học kỳ #${request.termId}, '
+          'môn #${request.courseId}, ${request.sectionIds.length} lớp',
+    );
+    return result;
   }
 
   Future<List<CourseSectionDto>> getMyTeachingSections(Session session) async {
@@ -419,16 +468,12 @@ class CourseSectionEndpoint extends Endpoint {
       session,
       termId: termId,
     );
-    final student = await Student.db.findById(session, studentId);
-    if (student?.academicStatus != 'STUDYING') {
-      throw AppException(
-        code: 'STUDENT_INACTIVE',
-        message: 'Sinh viên không ở trạng thái được đăng ký.',
-      );
-    }
+    final student = requireStudyingStudent(
+      await Student.db.findById(session, studentId),
+    );
     final items = await CurriculumItem.db.find(
       session,
-      where: (t) => t.curriculumVersionId.equals(student!.curriculumVersionId),
+      where: (t) => t.curriculumVersionId.equals(student.curriculumVersionId),
     );
     final allowedCourseIds = items.map((item) => item.courseId).toSet();
     if (allowedCourseIds.isEmpty) return [];
@@ -467,9 +512,9 @@ class CourseSectionEndpoint extends Endpoint {
     UserAccount account,
   ) async {
     final section = await _findSection(session, sectionId);
-    final lecturer = await Lecturer.db.findFirstRow(
+    final lecturer = await AccountGuard.findLecturerByAccount(
       session,
-      where: (t) => t.userAccountId.equals(account.id!),
+      account.id!,
     );
     if (lecturer == null || lecturer.id != section.lecturerId) {
       _fail('FORBIDDEN', 'Bạn không phụ trách lớp học phần này.');

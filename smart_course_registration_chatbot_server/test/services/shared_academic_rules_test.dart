@@ -18,9 +18,8 @@ void main() {
     phase2EndAt: DateTime.utc(2026, 12),
   );
 
-  test('credit limit honors the term and the absolute cap of 28', () {
-    expect(maxAllowedCredits(term), 28);
-    expect(maxAllowedCredits(term.copyWith(maxCreditsPerTerm: 18)), 18);
+  test('credit limit is fixed at 28 credits per term', () {
+    expect(kMaxCreditsPerTerm, 28);
   });
 
   test(

@@ -954,9 +954,7 @@ class _CatalogSeed {
       for (final item in items) {
         final pair = sections[item.courseId];
         if (pair == null || pair.length != 2) continue;
-        final preferred = _isSecondFixture(student)
-            ? [pair[1], pair[0]]
-            : pair;
+        final preferred = _isSecondFixture(student) ? [pair[1], pair[0]] : pair;
         CourseSection? section;
         for (final candidate in preferred) {
           final candidateSlot = slotBySection[candidate.id!]!;
@@ -1523,6 +1521,7 @@ class _LecturerSpec {
   const _LecturerSpec(this.number, this.status);
   final int number;
   final LecturerStatus status;
+
   /// GV11007.. GV11010: numbered after the six catalog lecturers.
   String get code => _lecturerCode(6 + number);
   String get email => _schoolEmail(code);
@@ -2126,9 +2125,10 @@ class _Seeder {
         where: (t) => t.studentId.equals(student.id!),
       );
       final existingSections = existing.map((e) => e.sectionId).toSet();
-      final items = (await _seedStudyPlan(session, student))
-          .where((item) => item.semester <= persona.completedSemesters)
-          .toList();
+      final items = (await _seedStudyPlan(
+        session,
+        student,
+      )).where((item) => item.semester <= persona.completedSemesters).toList();
       final overridden = persona.history.map((r) => r.courseCode).toSet();
       final semesterByCourse = <String, int>{};
       final plan = <_Result>[];

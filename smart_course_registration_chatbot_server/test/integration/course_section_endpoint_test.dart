@@ -57,6 +57,29 @@ void main() {
       term = await termEndpoint.createTerm(adminSession, _termInput());
     });
 
+    test('ignores the submitted credit limit and keeps 28', () async {
+      final input = _termInput();
+      final created = await termEndpoint.createTerm(
+        adminSession,
+        input.copyWith(termName: 'HK-CREDIT', maxCreditsPerTerm: 40),
+      );
+      expect(created.maxCreditsPerTerm, 28);
+      final updated = await termEndpoint.updateTerm(
+        adminSession,
+        input.copyWith(
+          id: created.id,
+          termName: 'HK-CREDIT',
+          maxCreditsPerTerm: 10,
+        ),
+      );
+      expect(updated.maxCreditsPerTerm, 28);
+      expect(
+        (await termEndpoint.getTermDetails(adminSession, created.id!))
+            .maxCreditsPerTerm,
+        28,
+      );
+    });
+
     test('creates a term with two valid teaching phases', () async {
       expect(term.maxCreditsPerTerm, 28);
       expect(term.phase1StartAt, isNotNull);

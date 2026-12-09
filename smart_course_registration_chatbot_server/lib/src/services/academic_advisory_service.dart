@@ -19,6 +19,7 @@ class StudentAcademicContext {
     required this.creditLimit,
     this.sectionTerm,
     this.availableSections = const {},
+    this.gradeRecords = const [],
   });
 
   final Student student;
@@ -30,6 +31,53 @@ class StudentAcademicContext {
   final double creditLimit;
   final String? sectionTerm;
   final Map<int, List<Map<String, Object?>>> availableSections;
+
+  /// Từng lượt học có kết quả, kể cả lượt trượt trước khi học lại đạt.
+  final List<GradeRecord> gradeRecords;
+}
+
+/// Một lượt học của sinh viên. Điểm chỉ có giá trị khi đã công bố chính thức
+/// (`isOfficialResult`); lượt chưa công bố chỉ có `result = PENDING`.
+class GradeRecord {
+  GradeRecord({
+    required this.courseId,
+    required this.code,
+    required this.name,
+    required this.credits,
+    required this.result,
+    required this.inCurriculum,
+    this.term,
+    this.termStartAt,
+    this.processScore,
+    this.finalExamScore,
+    this.score,
+  });
+
+  final int courseId;
+  final String code;
+  final String name;
+  final int credits;
+
+  /// PASSED, FAILED (điểm đã công bố) hoặc PENDING (đang học/chờ điểm).
+  final String result;
+  final bool inCurriculum;
+  final String? term;
+  final DateTime? termStartAt;
+  final double? processScore;
+  final double? finalExamScore;
+  final double? score;
+
+  Map<String, Object?> toJson() => {
+    'code': code,
+    'name': name,
+    'credits': credits,
+    'term': term,
+    'result': result,
+    if (processScore != null) 'processScore': processScore,
+    if (finalExamScore != null) 'finalExamScore': finalExamScore,
+    if (score != null) 'score': score,
+    if (!inCurriculum) 'inCurriculum': false,
+  };
 }
 
 class AdvisoryCourse {
@@ -104,49 +152,22 @@ class AcademicAdvisoryService {
     Session session,
     Student student,
   ) async {
-    final version = await CurriculumVersion.db.findById(
-      session,
-      student.curriculumVersionId,
-    );
+    // Các truy vấn không phụ thuộc nhau được chạy song song.
+    final (version, progress, terms) = await (
+      CurriculumVersion.db.findById(session, student.curriculumVersionId),
+      AcademicProgressService.getProgress(session, student),
+      AcademicTerm.db.find(session),
+    ).wait;
     if (version == null ||
-        (version.status != 'PUBLISHED' && version.status != 'ARCHIVED')) {
+        (version.status != 'PUBLISHED' && version.status != 'ARCHIVED') ||
+        progress == null) {
       return null;
     }
-    final curriculum = await Curriculum.db.findById(
-      session,
-      version.curriculumId,
-    );
-    final progress = await AcademicProgressService.getProgress(
-      session,
-      student,
-    );
-    if (curriculum == null || progress == null) return null;
-
-    final courseIds = progress.courses.map((e) => e.courseId).toSet();
-    final prerequisites = await blockingPrerequisites(
-      session,
-      courseIds: courseIds,
-      curriculumVersionId: student.curriculumVersionId,
-    );
-    final prerequisiteIds = prerequisites
-        .map((e) => e.prerequisiteCourseId)
-        .toSet();
-    final prerequisiteCourses = prerequisiteIds.isEmpty
-        ? <Course>[]
-        : await Course.db.find(
-            session,
-            where: (t) => t.id.inSet(prerequisiteIds),
-          );
-    final terms = await AcademicTerm.db.find(session);
     final now = DateTime.now().toUtc();
     final planned = <AcademicTerm>[];
-    final active = <AcademicTerm>[];
     for (final term in terms) {
       if (term.status == 'PLANNED' && term.startAt.isAfter(now)) {
         planned.add(term);
-      }
-      if (term.status == 'ACTIVE') {
-        active.add(term);
       }
     }
     planned.sort((a, b) => a.startAt.compareTo(b.startAt));
@@ -158,18 +179,36 @@ class AcademicAdvisoryService {
       sectionTerm = planned.first;
     }
 
-    var limitTerm = sectionTerm;
-    if (limitTerm == null && active.length == 1) {
-      limitTerm = active.single;
-    }
-    final limit = limitTerm == null || limitTerm.maxCreditsPerTerm <= 0
-        ? 28.0
-        : maxAllowedCredits(limitTerm);
-    final sectionsByCourse = await _loadAvailableSections(
-      session,
-      sectionTerm,
-      courseIds,
-    );
+    const limit = kMaxCreditsPerTerm;
+    final courseIds = progress.courses.map((e) => e.courseId).toSet();
+    final (curriculum, prerequisites, sectionsByCourse, gradeRecords) = await (
+      Curriculum.db.findById(session, version.curriculumId),
+      blockingPrerequisites(
+        session,
+        courseIds: courseIds,
+        curriculumVersionId: student.curriculumVersionId,
+      ),
+      _loadAvailableSections(session, sectionTerm, courseIds),
+      _loadGradeRecords(
+        session,
+        student,
+        progress,
+        {
+          for (final term in terms)
+            if (term.id != null) term.id!: term,
+        },
+      ),
+    ).wait;
+    if (curriculum == null) return null;
+    final prerequisiteIds = prerequisites
+        .map((e) => e.prerequisiteCourseId)
+        .toSet();
+    final prerequisiteCourses = prerequisiteIds.isEmpty
+        ? <Course>[]
+        : await Course.db.find(
+            session,
+            where: (t) => t.id.inSet(prerequisiteIds),
+          );
     final prerequisitesByCourse = <int, List<int>>{};
     for (final row in prerequisites) {
       if (!prerequisitesByCourse.containsKey(row.courseId)) {
@@ -192,7 +231,79 @@ class AcademicAdvisoryService {
           ? null
           : '${sectionTerm.academicYear} ${sectionTerm.termName}',
       availableSections: sectionsByCourse,
+      gradeRecords: gradeRecords,
     );
+  }
+
+  /// Lịch sử học tập theo cùng quy tắc với `AcademicProgressService`: bỏ lượt
+  /// hủy, chỉ đưa điểm đã công bố chính thức, lượt khác là PENDING.
+  static Future<List<GradeRecord>> _loadGradeRecords(
+    Session session,
+    Student student,
+    AcademicProgressDto progress,
+    Map<int, AcademicTerm> termsById,
+  ) async {
+    if (student.id == null) return const [];
+    final (:enrollments, :sections) = await loadStudentEnrollments(
+      session,
+      student.id!,
+    );
+    final active = enrollments
+        .where((e) => countsInAcademicHistory(e, sections[e.sectionId]))
+        .toList();
+    if (active.isEmpty) return const [];
+    final sectionsById = {
+      for (final e in active) e.sectionId: sections[e.sectionId]!,
+    };
+    final curriculumCourses = {
+      for (final item in progress.courses) item.courseId: item.course,
+    };
+    final otherCourseIds = sectionsById.values
+        .map((e) => e.courseId)
+        .where((id) => !curriculumCourses.containsKey(id))
+        .toSet();
+    final otherCourses = otherCourseIds.isEmpty
+        ? <Course>[]
+        : await Course.db.find(
+            session,
+            where: (t) => t.id.inSet(otherCourseIds),
+          );
+    final otherById = {
+      for (final course in otherCourses)
+        if (course.id != null) course.id!: course,
+    };
+
+    final records = <GradeRecord>[];
+    for (final enrollment in active) {
+      final section = sectionsById[enrollment.sectionId];
+      if (section == null) continue;
+      final item = curriculumCourses[section.courseId];
+      final other = otherById[section.courseId];
+      if (item == null && other == null) continue;
+      final term = termsById[section.termId];
+      final official = isOfficialResult(enrollment);
+      records.add(
+        GradeRecord(
+          courseId: section.courseId,
+          code: item?.code ?? other!.code,
+          name: item?.name ?? other!.name,
+          credits: item?.credits ?? other!.credits,
+          result: official ? enrollment.resultStatus : 'PENDING',
+          inCurriculum: item != null,
+          term: term == null ? null : '${term.academicYear} ${term.termName}',
+          termStartAt: term?.startAt,
+          processScore: official ? enrollment.processScore : null,
+          finalExamScore: official ? enrollment.finalExamScore : null,
+          score: official ? enrollment.score : null,
+        ),
+      );
+    }
+    records.sort((a, b) {
+      final at = a.termStartAt, bt = b.termStartAt;
+      if (at != null && bt != null && at != bt) return at.compareTo(bt);
+      return a.code.compareTo(b.code);
+    });
+    return records;
   }
 
   static Future<Map<int, List<Map<String, Object?>>>> _loadAvailableSections(
@@ -412,6 +523,349 @@ class AcademicAdvisoryService {
     );
   }
 
+  static final _gradePattern = RegExp(
+    r'điểm|diem|kết quả học|ket qua hoc|gpa',
+  );
+  static final _passedPattern = RegExp(
+    r'đã học|da hoc|hoàn thành|hoan thanh|học xong|hoc xong|qua môn|qua mon|'
+    r'đậu|đã qua|da qua',
+  );
+  static final _failedPattern = RegExp(
+    r'trượt|truot|rớt|rot mon|học lại|hoc lai|không qua|khong qua|'
+    r'chưa qua|chua qua|nợ môn|no mon',
+  );
+
+  /// Hỏi xem toàn bộ điểm.
+  static final _tablePattern = RegExp(
+    r'bảng điểm|bang diem|kết quả học|ket qua hoc|có điểm|co diem|'
+    r'xem điểm|xem diem|điểm các môn|diem cac mon|điểm tất cả|diem tat ca|'
+    r'điểm của (tôi|mình|em)$|diem cua (toi|minh|em)$',
+  );
+  static final _highestPattern = RegExp(
+    r'cao nhất|cao nhat|tốt nhất|tot nhat|giỏi nhất|gioi nhat',
+  );
+  static final _lowestPattern = RegExp(
+    r'thấp nhất|thap nhat|kém nhất|kem nhat|tệ nhất|te nhat',
+  );
+
+  /// Ngưỡng điểm, ví dụ "trên 8", "dưới 5", "từ 8.5 trở lên".
+  static final _thresholdPattern = RegExp(
+    r'(trên|tren|lớn hơn|lon hon|dưới|duoi|nhỏ hơn|nho hon|từ|>=|<=|>|<)'
+    r'\s*(\d+(?:[.,]\d+)?)',
+  );
+
+  /// Hỏi môn chưa có điểm/đang chờ công bố điểm.
+  static final _pendingPattern = RegExp(
+    r'chưa có điểm|chua co diem|chờ điểm|cho diem|chờ công bố|cho cong bo|'
+    r'chưa công bố|chua cong bo|chưa có kết quả|chua co ket qua',
+  );
+  static final _planPattern = RegExp(
+    r'nên học|nen hoc|lộ trình|lo trinh|kỳ tiếp|ky tiep|kỳ tới|ky toi|'
+    r'kỳ sau|ky sau|đăng ký|dang ky|học lại|hoc lai|học vượt|hoc vuot|'
+    r'kế hoạch|ke hoach|tiên quyết|tien quyet|chưa thể học|chua the hoc',
+  );
+  static final _reasonPattern = RegExp(
+    r'tại sao|tai sao|vì sao|vi sao|lý do|ly do|so sánh|so sanh|nên|'
+    r'cải thiện|cai thien|làm sao|lam sao|thế nào|the nao',
+  );
+
+  /// Câu hỏi về điểm/kết quả học tập của chính sinh viên.
+  static bool asksGradeData(String question) =>
+      _gradePattern.hasMatch(question.toLowerCase());
+
+  /// Câu hỏi chỉ cần liệt kê điểm/kết quả (không hỏi lý do, lộ trình):
+  /// backend tự trả lời bằng [quickGradeAnswer], không cần gọi LLM.
+  static bool isGradeListQuestion(String question) {
+    final q = question.toLowerCase();
+    return (_gradePattern.hasMatch(q) ||
+            _passedPattern.hasMatch(q) ||
+            _failedPattern.hasMatch(q)) &&
+        !_planPattern.hasMatch(q) &&
+        !_reasonPattern.hasMatch(q);
+  }
+
+  /// Câu trả lời dựng sẵn từ điểm đã công bố; null nếu câu hỏi cần LLM.
+  static String? quickGradeAnswer(
+    StudentAcademicContext context,
+    String question,
+  ) {
+    if (!isGradeListQuestion(question)) return null;
+    final q = question.toLowerCase();
+    final asksGrades = _gradePattern.hasMatch(q);
+    final asksPassed = _passedPattern.hasMatch(q);
+    final asksFailed = _failedPattern.hasMatch(q);
+    final asksPending = _pendingPattern.hasMatch(q);
+    final courses = context.progress.courses;
+    final records = context.gradeRecords;
+    final pending = courses
+        .where((c) => c.statusDetail == 'PENDING_GRADE')
+        .map((c) => '- ${c.course.code} ${c.course.name}')
+        .toList();
+
+    // Hỏi riêng GPA (không hỏi bảng điểm): chỉ trả GPA.
+    if (RegExp(r'gpa|điểm trung bình|diem trung binh|điểm tb').hasMatch(q) &&
+        !RegExp(r'bảng điểm|bang diem').hasMatch(q)) {
+      return _gpaLine(context.progress);
+    }
+
+    // Hỏi riêng môn chưa có điểm: chỉ liệt kê môn đang chờ công bố.
+    if (asksPending) {
+      return pending.isEmpty
+          ? 'Bạn không có môn nào đang chờ công bố điểm.'
+          : ['Môn đang chờ công bố điểm:', ...pending].join('\n');
+    }
+
+    // Hỏi môn điểm cao/thấp nhất hoặc lọc theo ngưỡng điểm.
+    final ranked = _rankedAnswer(records, q);
+    if (ranked != null) return ranked;
+
+    // Hỏi điểm của một vài môn cụ thể.
+    final named = courses
+        .where(
+          (c) =>
+              q.contains(c.course.code.toLowerCase()) ||
+              q.contains(c.course.name.toLowerCase()),
+        )
+        .toList();
+    if (named.isNotEmpty) {
+      final lines = <String>[];
+      for (final course in named) {
+        lines.add('${course.course.code} ${course.course.name}:');
+        final attempts = records.where((r) => r.courseId == course.courseId);
+        if (attempts.isEmpty) lines.add('- Chưa có lượt học nào.');
+        for (final record in attempts) {
+          lines.add('- ${_recordLine(record, withName: false)}');
+        }
+      }
+      return lines.join('\n');
+    }
+
+    // Câu hỏi về điểm không thuộc dạng nào ở trên: để LLM trả lời từ
+    // gradeRecords thay vì in cả bảng điểm.
+    final asksTable = _tablePattern.hasMatch(q.replaceAll('?', '').trim());
+    if (asksGrades && !asksTable && !asksPassed && !asksFailed) return null;
+
+    final sections = <String>[];
+    if (asksTable) {
+      final official = records.where((r) => r.result != 'PENDING');
+      if (official.isEmpty) {
+        sections.add('Bạn chưa có điểm nào được công bố chính thức.');
+      } else {
+        final lines = ['Bảng điểm đã công bố của bạn:'];
+        String? term;
+        for (final record in official) {
+          if (lines.length == 1 || record.term != term) {
+            term = record.term;
+            lines.add('\n${term ?? 'Chưa rõ học kỳ'}');
+          }
+          lines.add('- ${_recordLine(record, withTerm: false)}');
+        }
+        sections.add(lines.join('\n'));
+      }
+    } else if (asksPassed) {
+      final passed = courses.where((c) => c.status == 'PASSED').toList();
+      sections.add(
+        passed.isEmpty
+            ? 'Bạn chưa hoàn thành môn nào trong CTĐT.'
+            : [
+                'Bạn đã hoàn thành ${passed.length} môn trong CTĐT:',
+                for (final c in passed)
+                  '- ${c.course.code} ${c.course.name} '
+                      '(${c.course.credits} TC)${_passedScore(records, c)}',
+              ].join('\n'),
+      );
+    }
+
+    // Bảng điểm đã ghi Đạt/Rớt từng lượt, nên chỉ tóm tắt môn rớt khi được hỏi.
+    if (asksFailed) {
+      final failedIds = {
+        for (final r in records)
+          if (r.result == 'FAILED') r.courseId,
+      };
+      final failed = courses.where((c) => c.status == 'FAILED');
+      final retaken = courses.where(
+        (c) => c.status == 'PASSED' && failedIds.contains(c.courseId),
+      );
+      final lines = <String>[
+        if (failed.isEmpty) 'Bạn hiện không có môn nào đang rớt.',
+        if (failed.isNotEmpty) 'Môn đang rớt, chưa học lại đạt:',
+        for (final c in failed) '- ${_failedLine(records, c)}',
+        if (retaken.isNotEmpty) 'Môn đã rớt nhưng học lại đạt:',
+        for (final c in retaken)
+          '- ${c.course.code} ${c.course.name}${_passedScore(records, c)}',
+      ];
+      sections.add(lines.join('\n'));
+    }
+
+    final progress = context.progress;
+    if (progress.creditStatus == 'CONFIRMED' &&
+        progress.earnedCredits != null) {
+      final total = progress.totalCredits;
+      sections.add(
+        'Tín chỉ tích lũy: ${_number(progress.earnedCredits!)}'
+        '${total == null ? '' : '/${_number(total)}'}.',
+      );
+    }
+    if (asksTable) sections.add(_gpaLine(progress));
+    return sections.join('\n\n');
+  }
+
+  /// Lượt điểm cao nhất (đã công bố) của từng môn, sắp giảm dần.
+  static List<GradeRecord> _bestPerCourse(List<GradeRecord> records) {
+    final best = <int, GradeRecord>{};
+    for (final r in records) {
+      if (r.result == 'PENDING' || r.score == null) continue;
+      final current = best[r.courseId];
+      if (current == null || r.score! > current.score!) best[r.courseId] = r;
+    }
+    return best.values.toList()..sort((a, b) => b.score!.compareTo(a.score!));
+  }
+
+  /// Môn điểm cao/thấp nhất ("3 môn điểm cao nhất") hoặc lọc theo ngưỡng
+  /// ("môn trên 8", "dưới 5"). Null nếu câu hỏi không thuộc hai dạng này.
+  static String? _rankedAnswer(List<GradeRecord> records, String q) {
+    final highest = _highestPattern.hasMatch(q);
+    final lowest = _lowestPattern.hasMatch(q);
+    final threshold = _thresholdPattern.firstMatch(q);
+    final value = threshold == null
+        ? null
+        : double.tryParse(threshold.group(2)!.replaceAll(',', '.'));
+    final byThreshold = value != null && value <= 10;
+    if (!highest && !lowest && !byThreshold) return null;
+
+    final best = _bestPerCourse(records);
+    if (best.isEmpty) return 'Bạn chưa có điểm nào được công bố chính thức.';
+    String line(GradeRecord r) =>
+        '- ${r.code} ${r.name}: ${_number(r.score!)}'
+        '${r.term == null ? '' : ' (${r.term})'}';
+
+    if (byThreshold) {
+      final op = threshold!.group(1)!;
+      final below = RegExp(r'dưới|duoi|nhỏ hơn|nho hon|<').hasMatch(op);
+      final inclusive =
+          RegExp(r'từ|=').hasMatch(op) ||
+          RegExp(r'trở lên|tro len|trở xuống|tro xuong').hasMatch(q);
+      final matched = best.where((r) {
+        final s = r.score!;
+        if (below) return inclusive ? s <= value : s < value;
+        return inclusive ? s >= value : s > value;
+      }).toList();
+      if (below) matched.sort((a, b) => a.score!.compareTo(b.score!));
+      final label = switch ((below, inclusive)) {
+        (false, false) => 'trên ${_number(value)}',
+        (false, true) => 'từ ${_number(value)} trở lên',
+        (true, false) => 'dưới ${_number(value)}',
+        (true, true) => 'từ ${_number(value)} trở xuống',
+      };
+      if (matched.isEmpty) return 'Bạn không có môn nào điểm $label.';
+      return [
+        'Có ${matched.length} môn điểm $label:',
+        ...matched.map(line),
+      ].join('\n');
+    }
+
+    // Có nêu số môn ("3 môn") thì lấy đúng số đó; không thì lấy các môn
+    // đồng điểm cao/thấp nhất.
+    final countMatch = RegExp(r'(\d+)\s*(môn|mon)').firstMatch(q);
+    final count = countMatch == null ? null : int.parse(countMatch.group(1)!);
+    final ordered = lowest ? best.reversed.toList() : best;
+    final picked = count != null && count > 0
+        ? ordered.take(count).toList()
+        : ordered.where((r) => r.score == ordered.first.score).toList();
+    final title = lowest ? 'thấp nhất' : 'cao nhất';
+    return [
+      picked.length == 1
+          ? 'Môn có điểm $title của bạn:'
+          : '${picked.length} môn có điểm $title của bạn:',
+      ...picked.map(line),
+      if (lowest && picked.any((r) => r.result == 'FAILED'))
+        'Điểm lấy theo lượt cao nhất của mỗi môn; môn rớt chưa học lại vẫn được tính.',
+    ].join('\n');
+  }
+
+  static String _gpaLine(AcademicProgressDto progress) => progress.gpa == null
+      ? 'GPA: chưa có điểm tổng kết nào được công bố để tính.'
+      : 'GPA tích lũy: ${progress.gpa!.toStringAsFixed(2)}/10 '
+            '(điểm cao nhất mỗi môn, trọng số tín chỉ, không tính GDTC/GDQP).';
+
+  static String _recordLine(
+    GradeRecord r, {
+    bool withName = true,
+    bool withTerm = true,
+  }) {
+    final name = withName ? '${r.code} ${r.name}: ' : '';
+    final term = !withTerm || r.term == null ? '' : ' (${r.term})';
+    if (r.result == 'PENDING') return '${name}chưa có điểm công bố$term';
+    final scores = [
+      if (r.processScore != null) 'QT ${_number(r.processScore!)}',
+      if (r.finalExamScore != null) 'CK ${_number(r.finalExamScore!)}',
+      if (r.score != null) 'TK ${_number(r.score!)}',
+    ];
+    final result = r.result == 'PASSED' ? 'Đạt' : 'Rớt';
+    final detail = scores.isEmpty ? '' : '${scores.join(', ')} - ';
+    return '$name$detail$result$term';
+  }
+
+  static String _failedLine(
+    List<GradeRecord> records,
+    AcademicCourseProgressDto course,
+  ) {
+    final last = records
+        .where((r) => r.courseId == course.courseId && r.result == 'FAILED')
+        .lastOrNull;
+    return last == null
+        ? '${course.course.code} ${course.course.name}: Rớt'
+        : _recordLine(last);
+  }
+
+  static String _passedScore(
+    List<GradeRecord> records,
+    AcademicCourseProgressDto course,
+  ) {
+    final passed = records.where(
+      (r) =>
+          r.courseId == course.courseId &&
+          r.result == 'PASSED' &&
+          r.score != null,
+    );
+    return passed.isEmpty ? '' : ': ${_number(passed.last.score!)}';
+  }
+
+  static String _number(double value) => value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : value.toString();
+
+  /// Tổng hợp đạt/rớt từ tiến độ CTĐT và lịch sử lượt học.
+  static Map<String, Object?> gradeSummary(StudentAcademicContext context) {
+    final passed = <String>[];
+    final failed = <String>[];
+    final pending = <String>[];
+    for (final course in context.progress.courses) {
+      final label = '${course.course.code} ${course.course.name}';
+      if (course.status == 'PASSED') passed.add(label);
+      if (course.status == 'FAILED') failed.add(label);
+      if (course.statusDetail == 'PENDING_GRADE') pending.add(label);
+    }
+    final retakenPassed = <String>{};
+    final failedIds = context.gradeRecords
+        .where((r) => r.result == 'FAILED')
+        .map((r) => r.courseId)
+        .toSet();
+    for (final course in context.progress.courses) {
+      if (course.status == 'PASSED' && failedIds.contains(course.courseId)) {
+        retakenPassed.add('${course.course.code} ${course.course.name}');
+      }
+    }
+    return {
+      'passedCount': passed.length,
+      'failedNotYetPassed': failed,
+      'failedThenPassed': retakenPassed.toList(),
+      'pendingGrade': pending,
+      'gpa': context.progress.gpa,
+      'gpaStatus': context.progress.gpaStatus,
+    };
+  }
+
   static String buildPromptData(
     StudentAcademicContext context,
     String question, {
@@ -428,12 +882,12 @@ class AcademicAdvisoryService {
       allowAdvance: allowAdvance,
     );
     final normalized = question.toLowerCase();
-    final asksPassed = RegExp(
-      r'đã học|da hoc|hoàn thành|hoan thanh',
-    ).hasMatch(normalized);
-    final asksFailed = RegExp(
-      r'trượt|truot|học lại|hoc lai',
-    ).hasMatch(normalized);
+    final asksPassed = _passedPattern.hasMatch(normalized);
+    final asksFailed = _failedPattern.hasMatch(normalized);
+    final asksGrades = _gradePattern.hasMatch(normalized);
+    final asksPlan = _planPattern.hasMatch(normalized);
+    // Câu hỏi chỉ về kết quả học tập không cần lộ trình: bớt dữ liệu cho LLM.
+    final gradeOnly = !asksPlan && (asksGrades || asksPassed || asksFailed);
     final asksRemaining = RegExp(
       r'chưa học|chua hoc|còn thiếu|con thieu|còn những môn|con nhung mon',
     ).hasMatch(normalized);
@@ -491,6 +945,8 @@ class AcademicAdvisoryService {
           'semester': course.semester,
           'required': course.isRequired,
           'status': course.status,
+          if (course.statusDetail != null) 'statusDetail': course.statusDetail,
+          if (course.score != null) 'score': course.score,
         });
       }
     }
@@ -549,8 +1005,32 @@ class AcademicAdvisoryService {
       }
     }
     final planData = <Map<String, Object?>>[];
-    for (final plan in plans) {
-      planData.add(plan.toJson());
+    if (!gradeOnly) {
+      for (final plan in plans) {
+        planData.add(plan.toJson());
+      }
+    }
+
+    final namedIds = named.map((e) => e.courseId).toSet();
+    final includeGrades = asksGrades || asksFailed || asksPassed;
+    final gradeRecords = <Map<String, Object?>>[];
+    for (final record in context.gradeRecords) {
+      if (!includeGrades && !namedIds.contains(record.courseId)) continue;
+      // Lượt chưa có điểm chỉ gửi cho LLM khi sinh viên hỏi về nó.
+      if (record.result == 'PENDING' &&
+          !_pendingPattern.hasMatch(normalized) &&
+          !namedIds.contains(record.courseId)) {
+        continue;
+      }
+      if (asksFailed && !asksGrades && !asksPassed) {
+        // Hỏi riêng môn rớt: chỉ cần lượt trượt và lượt học lại của môn đó.
+        final failedBefore = context.gradeRecords.any(
+          (r) => r.courseId == record.courseId && r.result == 'FAILED',
+        );
+        if (!failedBefore && !namedIds.contains(record.courseId)) continue;
+      }
+      if (gradeRecords.length >= 80) break;
+      gradeRecords.add(record.toJson());
     }
 
     return jsonEncode({
@@ -569,9 +1049,15 @@ class AcademicAdvisoryService {
       'requiredRemainingCount': requiredRemainingCount,
       'namedCourseChecks': namedCourseChecks,
       'knownCourses': selected,
+      'gradeSummary': gradeSummary(context),
+      if (gradeRecords.isNotEmpty) 'gradeRecords': gradeRecords,
       'plans': planData,
       'warnings': [
         'Lộ trình dự kiến có điều kiện; không xác nhận có thể đăng ký ngay.',
+        'Điểm chỉ gồm kết quả đã công bố chính thức; lượt PENDING là đang học hoặc chờ công bố điểm.',
+        context.progress.gpa == null
+            ? 'Chưa có điểm tổng kết đã công bố nên chưa có GPA; không tự tính.'
+            : 'gpa là GPA tích lũy thang 10 (cùng thang với điểm từng môn) do backend tính (điểm cao nhất mỗi môn, trọng số tín chỉ, bỏ GDTC/GDQP); dùng đúng giá trị này, không tự tính lại.',
         'Chưa có định mức từng nhóm tự chọn nên chưa xác định được nhóm tự chọn còn thiếu.',
         'Chỉ kiểm tra quan hệ tiên quyết đã khai báo; chưa xác nhận dữ liệu tiên quyết đã đầy đủ cho các môn không có khai báo.',
         'Học kỳ CTĐT và học kỳ lịch chưa có ánh xạ chính thức; thông tin lớp của kỳ lịch tiếp theo chỉ để tham khảo.',

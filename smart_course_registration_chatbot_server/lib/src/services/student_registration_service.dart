@@ -3,6 +3,7 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import 'academic_progress_service.dart';
 import 'course_section_service.dart';
+import 'db_utils.dart';
 import 'enrollment_rules.dart';
 import 'registration_plan_rules.dart';
 import 'teaching_schedule_rules.dart';
@@ -198,8 +199,11 @@ class StudentRegistrationService {
       section.courseId,
       transaction: tx,
     );
-    final enrollments = await _studentEnrollments(session, tx, studentId);
-    final sections = await _sectionsFor(session, tx, enrollments);
+    final (:enrollments, :sections) = await loadStudentEnrollments(
+      session,
+      studentId,
+      transaction: tx,
+    );
     final active = enrollments
         .where((e) => e.status == 'ENROLLED' && e.id != excludedEnrollmentId)
         .toList();
@@ -218,9 +222,7 @@ class StudentRegistrationService {
       _registrationOrigin(term, DateTime.now().toUtc());
     });
     await check('STUDENT_STATUS', 'Trạng thái học vụ', () async {
-      if (student == null || student.academicStatus != 'STUDYING') {
-        _fail('STUDENT_INACTIVE', 'Sinh viên không ở trạng thái được đăng ký.');
-      }
+      requireStudyingStudent(student);
     });
     await check('CURRICULUM_MEMBERSHIP', 'Thuộc CTĐT', () async {
       final version = await CurriculumVersion.db.findById(
@@ -256,11 +258,7 @@ class StudentRegistrationService {
       if (enrollments.any(
         (e) =>
             e.id != excludedEnrollmentId &&
-            sections[e.sectionId]?.courseId == section.courseId &&
-            sections[e.sectionId]?.status != 'CANCELLED' &&
-            (e.status == 'ENROLLED' ||
-                (e.status == 'COMPLETED' &&
-                    (e.gradeStatus != 'PUBLISHED' || e.publishedAt == null))),
+            _isCourseInProgress(e, sections, section.courseId),
       )) {
         _fail('COURSE_IN_PROGRESS', 'Môn đang học hoặc chờ công bố điểm.');
       }
@@ -293,8 +291,11 @@ class StudentRegistrationService {
       _checkExistingRegistrations(active, sections, section, term, course!);
     }, applicable: course != null);
     await check('CREDIT_LIMIT', 'Giới hạn tín chỉ', () async {
-      if (credits + requested > maxAllowedCredits(term)) {
-        _fail('CREDIT_LIMIT_EXCEEDED', 'Vượt giới hạn 28 tín chỉ của học kỳ.');
+      if (credits + requested > kMaxCreditsPerTerm) {
+        _fail(
+          'CREDIT_LIMIT_EXCEEDED',
+          'Vượt giới hạn ${kMaxCreditsPerTerm.toInt()} tín chỉ của học kỳ.',
+        );
       }
     }, applicable: course != null);
     await check(
@@ -312,7 +313,7 @@ class StudentRegistrationService {
       registeredCredits: credits,
       requestedCredits: requested,
       projectedCredits: credits + requested,
-      maxAllowedCredits: maxAllowedCredits(term),
+      maxAllowedCredits: kMaxCreditsPerTerm,
       checks: checks,
     );
   }
@@ -326,9 +327,7 @@ class StudentRegistrationService {
     if (student == null) {
       _fail('STUDENT_NOT_FOUND', 'Không tìm thấy hồ sơ sinh viên.');
     }
-    if (student.academicStatus != 'STUDYING') {
-      _fail('STUDENT_INACTIVE', 'Sinh viên không ở trạng thái được đăng ký.');
-    }
+    requireStudyingStudent(student);
     final term = await _term(session, null, termId);
     await _requireCurrentTerm(session, null, term);
     final version = await CurriculumVersion.db.findById(
@@ -340,8 +339,10 @@ class StudentRegistrationService {
       session,
       student,
     );
-    final enrollments = await _studentEnrollments(session, null, studentId);
-    final sections = await _sectionsFor(session, null, enrollments);
+    final (:enrollments, :sections) = await loadStudentEnrollments(
+      session,
+      studentId,
+    );
     final active = enrollments.where((e) => e.status == 'ENROLLED').toList();
     final open = await CourseSection.db.find(
       session,
@@ -352,12 +353,7 @@ class StudentRegistrationService {
     for (final item in progress?.courses ?? <AcademicCourseProgressDto>[]) {
       // A passed course may also have an improvement enrollment in progress.
       final inProgress = enrollments.any(
-        (e) =>
-            sections[e.sectionId]?.courseId == item.courseId &&
-            sections[e.sectionId]?.status != 'CANCELLED' &&
-            (e.status == 'ENROLLED' ||
-                (e.status == 'COMPLETED' &&
-                    (e.gradeStatus != 'PUBLISHED' || e.publishedAt == null))),
+        (e) => _isCourseInProgress(e, sections, item.courseId),
       );
       final status = inProgress ? 'IN_PROGRESS' : item.status;
       final category = registrationCategory(
@@ -407,7 +403,7 @@ class StudentRegistrationService {
           ? 'Cần năm nhập học, phiên bản CTĐT công bố phù hợp và kỳ HK1/HK2 của năm học YYYY-YYYY.'
           : null,
       registrationOpen: true,
-      maxAllowedCredits: maxAllowedCredits(term),
+      maxAllowedCredits: kMaxCreditsPerTerm,
       registeredCredits: await registeredCreditsForTerm(
         session,
         null,
@@ -444,16 +440,12 @@ class StudentRegistrationService {
       );
       return Enrollment.db.insertRow(
         session,
-        Enrollment(
+        newEnrollment(
           studentId: studentId,
           sectionId: sectionId,
           enrollmentType: enrollmentType,
-          status: 'ENROLLED',
           registrationOrigin: origin,
           source: EnrollmentSource.selfRegistered,
-          registeredAt: DateTime.now().toUtc(),
-          gradeStatus: 'NOT_ENTERED',
-          resultStatus: 'PENDING',
         ),
         transaction: tx,
       );
@@ -468,16 +460,12 @@ class StudentRegistrationService {
   ) async {
     final enrollment = await session.db.transaction((tx) async {
       await _lockStudent(session, tx, studentId);
-      final current = await Enrollment.db.findById(
+      final current = await _requireActiveEnrollment(
         session,
+        tx,
+        studentId,
         enrollmentId,
-        transaction: tx,
       );
-      if (current == null ||
-          current.studentId != studentId ||
-          current.status != 'ENROLLED') {
-        _fail('ENROLLMENT_NOT_FOUND', 'Không tìm thấy đăng ký hiệu lực.');
-      }
       final section = await _lockSection(session, tx, current.sectionId);
       final term = await _term(session, tx, section.termId);
       await _requireCurrentTerm(session, tx, term);
@@ -502,16 +490,12 @@ class StudentRegistrationService {
   ) async {
     final enrollment = await session.db.transaction((tx) async {
       await _lockStudent(session, tx, studentId);
-      final current = await Enrollment.db.findById(
+      final current = await _requireActiveEnrollment(
         session,
+        tx,
+        studentId,
         enrollmentId,
-        transaction: tx,
       );
-      if (current == null ||
-          current.studentId != studentId ||
-          current.status != 'ENROLLED') {
-        _fail('ENROLLMENT_NOT_FOUND', 'Không tìm thấy đăng ký hiệu lực.');
-      }
       if (current.sectionId == targetSectionId) {
         _fail('ALREADY_ENROLLED', 'Sinh viên đã đăng ký lớp học phần này.');
       }
@@ -555,16 +539,12 @@ class StudentRegistrationService {
       );
       return Enrollment.db.insertRow(
         session,
-        Enrollment(
+        newEnrollment(
           studentId: studentId,
           sectionId: targetSectionId,
           enrollmentType: current.enrollmentType,
-          status: 'ENROLLED',
           registrationOrigin: origin,
           source: EnrollmentSource.selfRegistered,
-          registeredAt: DateTime.now().toUtc(),
-          gradeStatus: 'NOT_ENTERED',
-          resultStatus: 'PENDING',
         ),
         transaction: tx,
       );
@@ -623,10 +603,9 @@ class StudentRegistrationService {
     int studentId,
     int termId,
   ) async {
-    final student = await Student.db.findById(session, studentId);
-    if (student == null || student.academicStatus != 'STUDYING') {
-      _fail('STUDENT_INACTIVE', 'Sinh viên không ở trạng thái được đăng ký.');
-    }
+    final student = requireStudyingStudent(
+      await Student.db.findById(session, studentId),
+    );
     final term = await _term(session, null, termId);
     await _requireCurrentTerm(session, null, term);
     _registrationOrigin(term, DateTime.now().toUtc());
@@ -736,20 +715,9 @@ class StudentRegistrationService {
     Session session,
     int sectionId,
   ) async {
-    final enrollments = await Enrollment.db.find(
-      session,
-      where: (t) => t.sectionId.equals(sectionId) & t.status.equals('ENROLLED'),
-      orderBy: (t) => t.registeredAt,
-    );
-    final result = <RegisteredStudentDto>[];
-    for (final enrollment in enrollments) {
-      final student = await Student.db.findById(session, enrollment.studentId);
-      if (student == null) continue;
-      final account = await UserAccount.db.findById(
-        session,
-        student.userAccountId,
-      );
-      result.add(
+    final roster = await enrolledRoster(session, sectionId);
+    return [
+      for (final (:enrollment, :student, :account) in roster)
         RegisteredStudentDto(
           studentId: student.id!,
           studentCode: student.studentCode,
@@ -759,9 +727,7 @@ class StudentRegistrationService {
           registeredAt: enrollment.registeredAt,
           status: enrollment.status,
         ),
-      );
-    }
-    return result;
+    ];
   }
 
   static Future<void> _lockStudent(
@@ -769,14 +735,28 @@ class StudentRegistrationService {
     Transaction tx,
     int id,
   ) async {
-    final rows = await session.db.unsafeQuery(
-      'SELECT id FROM app_student WHERE id = @id FOR UPDATE',
-      transaction: tx,
-      parameters: QueryParameters.named({'id': id}),
-    );
-    if (rows.isEmpty) {
+    if (!await lockStudentRow(session, tx, id)) {
       _fail('STUDENT_NOT_FOUND', 'Không tìm thấy hồ sơ sinh viên.');
     }
+  }
+
+  static Future<Enrollment> _requireActiveEnrollment(
+    Session session,
+    Transaction tx,
+    int studentId,
+    int enrollmentId,
+  ) async {
+    final current = await Enrollment.db.findById(
+      session,
+      enrollmentId,
+      transaction: tx,
+    );
+    if (current == null ||
+        current.studentId != studentId ||
+        current.status != 'ENROLLED') {
+      _fail('ENROLLMENT_NOT_FOUND', 'Không tìm thấy đăng ký hiệu lực.');
+    }
+    return current;
   }
 
   static Future<CourseSection> _lockSection(
@@ -784,12 +764,7 @@ class StudentRegistrationService {
     Transaction tx,
     int id,
   ) async {
-    final rows = await session.db.unsafeQuery(
-      'SELECT id FROM app_course_section WHERE id = @id FOR UPDATE',
-      transaction: tx,
-      parameters: QueryParameters.named({'id': id}),
-    );
-    if (rows.isEmpty) {
+    if (!await lockSectionRow(session, tx, id)) {
       _fail('SECTION_NOT_FOUND', 'Không tìm thấy lớp học phần.');
     }
     return (await CourseSection.db.findById(session, id, transaction: tx))!;
@@ -834,30 +809,17 @@ class StudentRegistrationService {
     );
   }
 
-  static Future<List<Enrollment>> _studentEnrollments(
-    Session session,
-    Transaction? tx,
-    int studentId,
-  ) => Enrollment.db.find(
-    session,
-    where: (t) => t.studentId.equals(studentId),
-    transaction: tx,
-  );
-
-  static Future<Map<int, CourseSection>> _sectionsFor(
-    Session session,
-    Transaction? tx,
-    List<Enrollment> enrollments,
-  ) async {
-    final ids = enrollments.map((e) => e.sectionId).toSet();
-    if (ids.isEmpty) return {};
-    final rows = await CourseSection.db.find(
-      session,
-      where: (t) => t.id.inSet(ids),
-      transaction: tx,
-    );
-    return {for (final row in rows) row.id!: row};
-  }
+  /// Mon [courseId] dang hoc hoac da hoc xong nhung chua cong bo diem.
+  static bool _isCourseInProgress(
+    Enrollment e,
+    Map<int, CourseSection> sections,
+    int courseId,
+  ) =>
+      sections[e.sectionId]?.courseId == courseId &&
+      sections[e.sectionId]?.status != 'CANCELLED' &&
+      (e.status == 'ENROLLED' ||
+          (e.status == 'COMPLETED' &&
+              (e.gradeStatus != 'PUBLISHED' || e.publishedAt == null)));
 
   static void _checkExistingRegistrations(
     List<Enrollment> active,
@@ -900,32 +862,18 @@ class StudentRegistrationService {
     if (targetSlots.isEmpty) {
       _fail('SECTION_INCOMPLETE', 'Lớp chưa có lịch học.');
     }
-    final targetRange = requireTeachingPhaseRange(term, target.teachingPhase);
-    for (final e in active) {
-      final other = sections[e.sectionId];
-      if (other == null || other.status == 'CANCELLED') continue;
-      final otherTerm = await _term(session, tx, other.termId);
-      if (!teachingPhasesOverlap(
-        targetRange,
-        requireTeachingPhaseRange(otherTerm, other.teachingPhase),
-      )) {
-        continue;
-      }
-      final slots = await TimetableSlot.db.find(
-        session,
-        where: (t) => t.courseSectionId.equals(other.id!),
-        transaction: tx,
+    final conflict = await findScheduleConflict(
+      session,
+      range: requireTeachingPhaseRange(term, target.teachingPhase),
+      slots: targetSlots.map(timetableSlot).toList(),
+      others: active.map((e) => sections[e.sectionId]).nonNulls,
+      transaction: tx,
+    );
+    if (conflict != null) {
+      _fail(
+        'TIMETABLE_CONFLICT',
+        'Trùng thời khóa biểu với lớp đã đăng ký.',
       );
-      for (final a in targetSlots) {
-        for (final b in slots) {
-          if (weeklySlotsOverlap(timetableSlot(a), timetableSlot(b))) {
-            _fail(
-              'TIMETABLE_CONFLICT',
-              'Trùng thời khóa biểu với lớp đã đăng ký.',
-            );
-          }
-        }
-      }
     }
   }
 
@@ -934,12 +882,7 @@ class StudentRegistrationService {
     Transaction? tx,
     CourseSection section,
   ) async {
-    final count = await Enrollment.db.count(
-      session,
-      where: (t) =>
-          t.sectionId.equals(section.id!) & t.status.equals('ENROLLED'),
-      transaction: tx,
-    );
+    final count = await countEnrolled(session, section.id!, transaction: tx);
     if (count >= section.capacity) {
       _fail('SECTION_FULL', 'Lớp học phần đã hết chỗ.');
     }

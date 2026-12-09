@@ -74,14 +74,13 @@ class CurriculumReadService {
     };
 
     // Khong am tham bo mon khoi CTDT khi du lieu bi thieu.
-    final missingCourseIds = courseIds
-        .where((id) => !coursesById.containsKey(id))
-        .toList()
-      ..sort();
+    final missingCourseIds =
+        courseIds.where((id) => !coursesById.containsKey(id)).toList()..sort();
     if (missingCourseIds.isNotEmpty) {
       throw AppException(
         code: 'CURRICULUM_DATA_INCOMPLETE',
-        message: 'CTDT thieu mon hoc tham chieu: '
+        message:
+            'CTDT thieu mon hoc tham chieu: '
             '${missingCourseIds.join(', ')}.',
       );
     }
@@ -114,8 +113,8 @@ class CurriculumReadSnapshot {
   final Map<int, Course> coursesById;
 
   Map<int, CurriculumGroup> get _groupsById => {
-        for (final group in groups) group.id!: group,
-      };
+    for (final group in groups) group.id!: group,
+  };
 
   /// DTO F04 hien co, khong thay doi wire format/API.
   CurriculumDetailsDto toStudentDto() {
@@ -144,16 +143,19 @@ class CurriculumReadSnapshot {
       final semester = a.semester.compareTo(b.semester);
       if (semester != 0) return semester;
 
-      final groupOrder = (a.groupOrder ?? 999999)
-          .compareTo(b.groupOrder ?? 999999);
+      final groupOrder = (a.groupOrder ?? 999999).compareTo(
+        b.groupOrder ?? 999999,
+      );
       if (groupOrder != 0) return groupOrder;
 
-      final groupCode = (a.groupCode ?? '\uffff')
-          .compareTo(b.groupCode ?? '\uffff');
+      final groupCode = (a.groupCode ?? '\uffff').compareTo(
+        b.groupCode ?? '\uffff',
+      );
       if (groupCode != 0) return groupCode;
 
-      final itemOrder = (a.itemOrder ?? 999999)
-          .compareTo(b.itemOrder ?? 999999);
+      final itemOrder = (a.itemOrder ?? 999999).compareTo(
+        b.itemOrder ?? 999999,
+      );
       if (itemOrder != 0) return itemOrder;
 
       return a.course.code.compareTo(b.course.code);
@@ -176,13 +178,13 @@ class CurriculumReadSnapshot {
 
   /// Cac khoi kien thuc cua Admin, theo thu tu tu DB.
   List<AdminCurriculumGroupDto> toAdminGroups() => [
-        for (final group in groups)
-          AdminCurriculumGroupDto(
-            groupCode: group.groupCode,
-            groupName: group.groupName,
-            groupOrder: group.groupOrder,
-          ),
-      ];
+    for (final group in groups)
+      AdminCurriculumGroupDto(
+        groupCode: group.groupCode,
+        groupName: group.groupName,
+        groupOrder: group.groupOrder,
+      ),
+  ];
 
   /// Phan item DTO cho API Admin cu, giu thu tu sap xep truoc refactor.
   List<AdminCurriculumItemDto> toAdminItems() {
@@ -209,8 +211,9 @@ class CurriculumReadSnapshot {
     details.sort((a, b) {
       final semester = a.semester.compareTo(b.semester);
       if (semester != 0) return semester;
-      final itemOrder = (a.itemOrder ?? 999999)
-          .compareTo(b.itemOrder ?? 999999);
+      final itemOrder = (a.itemOrder ?? 999999).compareTo(
+        b.itemOrder ?? 999999,
+      );
       if (itemOrder != 0) return itemOrder;
       return (a.courseCode ?? '').compareTo(b.courseCode ?? '');
     });

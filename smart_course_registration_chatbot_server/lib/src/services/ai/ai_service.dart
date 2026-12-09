@@ -15,6 +15,10 @@ class AiService {
   static const String embeddingModel = 'qwen3-embedding:0.6b';
   static const int embeddingDimensions = 768;
 
+  /// Mọi request tới chat model phải dùng cùng `num_ctx`: Ollama nạp lại
+  /// model (~10 giây trên GPU) mỗi khi `num_ctx` thay đổi giữa hai request.
+  static const int chatContextSize = 8192;
+
   static const String _systemPrompt = '''
 Bạn là trợ lý học vụ Smart Course Registration Chatbot, giao tiếp trực tiếp
 với sinh viên. Bạn hỗ trợ chọn học phần và đăng ký học phần trong CTĐT.
@@ -36,8 +40,9 @@ II. CÁCH TRẢ LỜI
   gợi mở khi đã trả lời đủ.
 - Không dùng các câu như Hãy hỏi sinh viên, Hãy yêu cầu sinh viên,
   Chatbot cần hỏi, hoặc Người dùng cần cung cấp.
-- Mặc định khoảng 100 từ; khi giải thích hoặc liệt kê cả học kỳ có thể dài
-  hơn để đủ thông tin. Có thể dùng bảng Markdown khi liệt kê nhiều môn.
+- Trả lời ngắn gọn, mặc định dưới 100 từ, tối đa khoảng 200 từ kể cả khi
+  liệt kê cả học kỳ. Dùng gạch đầu dòng, mỗi môn một dòng; không dùng bảng
+  Markdown, không chào hỏi, không tóm tắt lại ở cuối.
 
 III. DỮ LIỆU VÀ ĐỘ CHÍNH XÁC
 - Chỉ dùng DỮ LIỆU TRA CỨU hiện tại và kết quả nghiệp vụ backend được cung cấp
@@ -90,13 +95,17 @@ V. TƯ VẤN ĐĂNG KÝ
   tư vấn cá nhân do backend tính từ hồ sơ, CTĐT và điểm đã công bố. Chỉ diễn
   đạt những môn và tín chỉ trong kết quả này; giữ nguyên reasonCode, trạng thái,
   thứ tự ưu tiên và điều kiện tiên quyết. Không tự thêm môn hoặc sửa kết luận.
+- Khi hỏi điểm hoặc kết quả học tập, dùng gradeSummary, gradeRecords và
+  knownCourses: nêu đúng điểm quá trình, cuối kỳ, tổng kết và học kỳ của từng
+  lượt học; môn đã trượt rồi học lại đạt thì nêu cả hai lượt. Lượt PENDING là
+  đang học hoặc chờ công bố, không nói là đạt hay trượt. GPA chỉ dùng giá trị
+  gpa (thang 10, như điểm từng môn) backend cung cấp, không tự tính; không suy đoán điểm chưa công bố.
 - Ưu tiên giải thích môn bắt buộc đã trượt; không đề nghị học lại môn đã đạt.
   Phân biệt môn phù hợp lộ trình, đủ điều kiện học tập, có lớp mở và có thể
   đăng ký ngay. Kế hoạch nhiều kỳ là dự kiến có điều kiện.
 - Nếu backend trả null cho tín chỉ hoặc cảnh báo thiếu dữ liệu, nói rõ chưa
   xác định được. Không khẳng định còn chỗ, không trùng lịch hay đã mở đăng ký
   khi backend chưa cung cấp dữ liệu. Không yêu cầu nhập lại ngành, khóa hoặc mã SV.
-- Với nhiều môn, có thể trình bày bảng Markdown ngắn nếu giúp dễ đọc.
 
 VI. NGỮ CẢNH HỘI THOẠI
 - Dùng các lượt trước để hiểu môn đó, kỳ đó, ngành đó và các câu trả lời ngắn.
@@ -131,7 +140,7 @@ VI. NGỮ CẢNH HỘI THOẠI
         'stream': false,
         // Qwen3.5: dùng tham số think ở cấp request.
         'think': false,
-        'keep_alive': '10m',
+        'keep_alive': _keepAlive,
         'messages': [
           {'role': 'system', 'content': _systemPrompt},
           ..._historyMessages(history),
@@ -140,8 +149,9 @@ VI. NGỮ CẢNH HỘI THOẠI
         'options': {
           'temperature': 0.2,
           'top_p': 0.85,
-          'num_ctx': 8192,
-          'num_predict': 700,
+          'num_ctx': chatContextSize,
+          // Thời gian trả lời tỉ lệ với số token sinh ra (~65 token/s).
+          'num_predict': 450,
         },
       },
     );
@@ -180,7 +190,7 @@ VI. NGỮ CẢNH HỘI THOẠI
     List<ChatbotMessage> history,
   ) async {
     final question = message.trim();
-    if (history.isEmpty) return question;
+    if (history.isEmpty || !needsRewrite(question)) return question;
     final response = await _post(
       path: '/api/chat',
       model: _chatModel,
@@ -189,7 +199,7 @@ VI. NGỮ CẢNH HỘI THOẠI
         'model': _chatModel,
         'stream': false,
         'think': false,
-        'keep_alive': '10m',
+        'keep_alive': _keepAlive,
         'messages': [
           {
             'role': 'system',
@@ -207,7 +217,7 @@ Nếu chưa rõ tham chiếu, giữ nguyên câu hỏi. Chỉ xuất một câu 
         ],
         'options': {
           'temperature': 0.0,
-          'num_ctx': 4096,
+          'num_ctx': chatContextSize,
           'num_predict': 128,
         },
       },
@@ -222,6 +232,80 @@ Nếu chưa rõ tham chiếu, giữ nguyên câu hỏi. Chỉ xuất một câu 
       throw _invalidResponse();
     }
     return rewritten.trim();
+  }
+
+  static final RegExp _vietnameseDiacritics = RegExp(
+    r'[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]',
+  );
+  static const Set<String> _referenceWords = {
+    'đó',
+    'đấy',
+    'này',
+    'ấy',
+    'kia',
+    'nó',
+    'trên',
+    'vừa',
+    'vậy',
+    'thế',
+    'còn',
+    'nữa',
+    'sao',
+    'cái',
+  };
+  static const Set<String> _leadingFollowUpWords = {
+    'còn',
+    'nếu',
+    'vậy',
+    'thế',
+    'hãy',
+    'và',
+    'thì',
+    'nhưng',
+    'rồi',
+    'ok',
+  };
+
+  /// Câu hỏi có cần viết lại theo lịch sử không. Chỉ bỏ qua khi câu hỏi
+  /// đủ dài, có dấu tiếng Việt và không có từ tham chiếu ngữ cảnh; còn lại
+  /// vẫn gọi LLM để giữ đúng tham chiếu (môn đó, kỳ đó, thì sao, ...).
+  static bool needsRewrite(String question) {
+    if (!_vietnameseDiacritics.hasMatch(question.toLowerCase())) return true;
+    return _words(question).length < 6 || refersToHistory(question);
+  }
+
+  /// Câu hỏi có từ trỏ về lượt trước (môn đó, còn ..., thì sao, ...).
+  static bool refersToHistory(String question) {
+    final words = _words(question);
+    if (words.isEmpty) return false;
+    if (_leadingFollowUpWords.contains(words.first)) return true;
+    // Gồm cả "sao" trong tại sao/vì sao/thì sao: thường trỏ về lượt trước.
+    return words.any(_referenceWords.contains);
+  }
+
+  static List<String> _words(String question) => question
+      .toLowerCase()
+      .split(RegExp(r'[\s,.;:!?()"“”]+'))
+      .where((word) => word.isNotEmpty)
+      .toList(growable: false);
+
+  /// Nạp sẵn embedding model rồi chat model để request đầu không chờ nạp.
+  /// Nạp chat model sau cùng: nếu Ollama chỉ giữ được một model
+  /// (OLLAMA_MAX_LOADED_MODELS=1) thì chat model vẫn còn trong VRAM.
+  Future<void> warmUp() async {
+    await embedQuery('warm up');
+    await _post(
+      path: '/api/chat',
+      model: _chatModel,
+      timeout: const Duration(seconds: 120),
+      body: {
+        'model': _chatModel,
+        'stream': false,
+        'keep_alive': _keepAlive,
+        'messages': const [],
+        'options': {'num_ctx': chatContextSize},
+      },
+    );
   }
 
   /// Tạo embedding cho nhiều tài liệu trong một request.
@@ -253,7 +337,7 @@ Nếu chưa rõ tham chiếu, giữ nguyên câu hỏi. Chỉ xuất một câu 
         'input': inputs.length == 1 ? inputs.first : inputs,
         'dimensions': embeddingDimensions,
         'truncate': false,
-        'keep_alive': '10m',
+        'keep_alive': _keepAlive,
       },
     );
 
@@ -411,6 +495,13 @@ Nếu chưa rõ tham chiếu, giữ nguyên câu hỏi. Chỉ xuất một câu 
         ? 'http://127.0.0.1:11434'
         : configured;
     return value.replaceFirst(RegExp(r'/+$'), '');
+  }
+
+  /// Thời gian Ollama giữ model trong VRAM sau request cuối.
+  String get _keepAlive {
+    final configured = Platform.environment['CHATBOT_OLLAMA_KEEP_ALIVE']
+        ?.trim();
+    return (configured == null || configured.isEmpty) ? '60m' : configured;
   }
 
   String get _chatModel {
