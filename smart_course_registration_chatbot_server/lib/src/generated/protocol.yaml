@@ -11,6 +11,8 @@ account:
 adminAccount:
   - checkAccess:
   - setActive:
+auditLog:
+  - getLogs:
 chatbot:
   - sendMessage:
 course:

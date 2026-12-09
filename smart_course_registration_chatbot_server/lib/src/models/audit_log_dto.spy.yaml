@@ -1,0 +1,19 @@
+### F35 - Một dòng nhật ký quản trị trả về cho Admin
+class: AuditLogDto
+fields:
+  id: int
+  createdAt: DateTime
+  ### Mã hành động, ví dụ REGISTRATION_CREATED, SECTION_CANCELLED
+  action: String
+  ### Mô tả ngắn để Admin đọc
+  details: String?
+
+  ### Người thực hiện
+  actorAccountId: int
+  actorName: String?
+  actorEmail: String
+  actorRole: AccountRole
+
+  ### Tài khoản bị tác động (nếu có)
+  targetAccountId: int?
+  targetEmail: String?

@@ -2,6 +2,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
+import '../services/audit_service.dart';
 import '../services/curriculum/curriculum_read_service.dart';
 import '../services/student_registration_service.dart';
 
@@ -23,12 +24,20 @@ class StudentEndpoint extends Endpoint {
     String? enrollmentType = 'REGULAR',
   }) async {
     final studentId = await AccountGuard.requireStudentId(session);
-    return StudentRegistrationService.register(
+    final result = await StudentRegistrationService.register(
       session,
       studentId,
       sectionId,
       enrollmentType: enrollmentType ?? 'REGULAR',
     );
+    await AuditService.log(
+      session,
+      action: AuditService.registrationCreated,
+      details:
+          'Đăng ký lớp ${result.section.sectionCode} '
+          '(${result.enrollmentType})',
+    );
+    return result;
   }
 
   Future<StudentRegistrationPlanDto> getRegistrationPlan(
@@ -62,7 +71,17 @@ class StudentEndpoint extends Endpoint {
     int enrollmentId,
   ) async {
     final studentId = await AccountGuard.requireStudentId(session);
-    return StudentRegistrationService.cancel(session, studentId, enrollmentId);
+    final result = await StudentRegistrationService.cancel(
+      session,
+      studentId,
+      enrollmentId,
+    );
+    await AuditService.log(
+      session,
+      action: AuditService.registrationCancelled,
+      details: 'Hủy đăng ký lớp ${result.section.sectionCode}',
+    );
+    return result;
   }
 
   Future<StudentEnrollmentDto> switchSection(
@@ -71,12 +90,20 @@ class StudentEndpoint extends Endpoint {
     int targetSectionId,
   ) async {
     final studentId = await AccountGuard.requireStudentId(session);
-    return StudentRegistrationService.switchSection(
+    final result = await StudentRegistrationService.switchSection(
       session,
       studentId,
       enrollmentId,
       targetSectionId,
     );
+    await AuditService.log(
+      session,
+      action: AuditService.registrationSwitched,
+      details:
+          'Đổi sang lớp ${result.section.sectionCode} '
+          '(đăng ký cũ #$enrollmentId)',
+    );
+    return result;
   }
 
   Future<List<StudentEnrollmentDto>> getMyRegistrations(

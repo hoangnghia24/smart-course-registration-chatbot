@@ -2,6 +2,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
+import '../services/audit_service.dart';
 import '../services/auto_assignment_service.dart';
 import '../services/course_section_service.dart';
 import '../services/enrollment_rules.dart';
@@ -54,6 +55,13 @@ class CourseSectionEndpoint extends Endpoint {
       details:
           '${_fmt(section.gradeEntryStartAt)} - ${_fmt(section.gradeEntryEndAt)}',
     );
+    await AuditService.log(
+      session,
+      action: AuditService.gradeWindowSet,
+      details:
+          'Lớp ${section.sectionCode}: nhập điểm '
+          '${_fmt(section.gradeEntryStartAt)} - ${_fmt(section.gradeEntryEndAt)}',
+    );
     return CourseSectionService.toDto(session, section);
   }
 
@@ -85,6 +93,13 @@ class CourseSectionEndpoint extends Endpoint {
       actorUserAccountId: account.id!,
       action: 'EXTENSION_ACTIVATED',
       details: 'Gia hạn đến ${_fmt(section.gradeExtensionEndAt)}',
+    );
+    await AuditService.log(
+      session,
+      action: AuditService.gradeExtensionActivated,
+      details:
+          'Lớp ${section.sectionCode}: gia hạn đến '
+          '${_fmt(section.gradeExtensionEndAt)}',
     );
     return CourseSectionService.toDto(session, section);
   }
@@ -142,6 +157,13 @@ class CourseSectionEndpoint extends Endpoint {
       actorUserAccountId: account.id!,
       action: approve ? 'REOPEN_APPROVED' : 'REOPEN_DENIED',
       details: details,
+    );
+    await AuditService.log(
+      session,
+      action: approve
+          ? AuditService.gradeReopenApproved
+          : AuditService.gradeReopenDenied,
+      details: 'Lớp ${section.sectionCode}: $details',
     );
     return GradeService.windowStatus(section, now);
   }
@@ -202,7 +224,18 @@ class CourseSectionEndpoint extends Endpoint {
       allowedRoles: {AccountRole.lecturer},
     );
     final section = await _findLecturerSection(session, sectionId, account);
-    return GradeService.importGrades(session, section, account.id!, fileBytes);
+    final count = await GradeService.importGrades(
+      session,
+      section,
+      account.id!,
+      fileBytes,
+    );
+    await AuditService.log(
+      session,
+      action: AuditService.gradesUploaded,
+      details: 'Lớp ${section.sectionCode}: cập nhật điểm $count sinh viên',
+    );
+    return count;
   }
 
   Future<List<RegisteredStudentDto>> getRegisteredStudents(
@@ -230,6 +263,11 @@ class CourseSectionEndpoint extends Endpoint {
       input,
       isCreate: true,
     );
+    await AuditService.log(
+      session,
+      action: AuditService.sectionCreated,
+      details: 'Tạo lớp ${section.sectionCode} (sức chứa ${section.capacity})',
+    );
     return CourseSectionService.toDto(session, section);
   }
 
@@ -242,6 +280,13 @@ class CourseSectionEndpoint extends Endpoint {
       session,
       input,
       isCreate: false,
+    );
+    await AuditService.log(
+      session,
+      action: AuditService.sectionUpdated,
+      details:
+          'Cập nhật lớp ${section.sectionCode} '
+          '(sức chứa ${section.capacity}, trạng thái ${section.status})',
     );
     return CourseSectionService.toDto(session, section);
   }
@@ -362,7 +407,17 @@ class CourseSectionEndpoint extends Endpoint {
     await AccountGuard.requireAdminId(session);
     await CourseSectionService.changeStatus(session, sectionId, status);
     final section = await CourseSection.db.findById(session, sectionId);
-    return CourseSectionService.toDto(session, section!);
+    final action = switch (status) {
+      'OPEN' => AuditService.sectionOpened,
+      'CLOSED' => AuditService.sectionClosed,
+      _ => AuditService.sectionCancelled,
+    };
+    await AuditService.log(
+      session,
+      action: action,
+      details: 'Lớp ${section!.sectionCode} chuyển sang $status',
+    );
+    return CourseSectionService.toDto(session, section);
   }
 
   Future<AutoAssignmentResult> previewAutoAssignment(
@@ -378,7 +433,15 @@ class CourseSectionEndpoint extends Endpoint {
     AutoAssignmentRequest request,
   ) async {
     await AccountGuard.requireAdminId(session);
-    return AutoAssignmentService.confirm(session, request);
+    final result = await AutoAssignmentService.confirm(session, request);
+    await AuditService.log(
+      session,
+      action: AuditService.autoAssignmentConfirmed,
+      details:
+          'Xác nhận phân lớp tự động: học kỳ #${request.termId}, '
+          'môn #${request.courseId}, ${request.sectionIds.length} lớp',
+    );
+    return result;
   }
 
   Future<List<CourseSectionDto>> getMyTeachingSections(Session session) async {

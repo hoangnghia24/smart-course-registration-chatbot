@@ -2,6 +2,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
+import '../services/audit_service.dart';
 import '../services/enrollment_rules.dart';
 
 class AcademicTermEndpoint extends Endpoint {
@@ -23,7 +24,13 @@ class AcademicTermEndpoint extends Endpoint {
     }
     _validate(input);
     await _ensureTermUnique(session, input);
-    return AcademicTerm.db.insertRow(session, _fromInput(input));
+    final term = await AcademicTerm.db.insertRow(session, _fromInput(input));
+    await AuditService.log(
+      session,
+      action: AuditService.termCreated,
+      details: _describeTerm(term),
+    );
+    return term;
   }
 
   Future<AcademicTerm> updateTerm(
@@ -40,7 +47,24 @@ class AcademicTermEndpoint extends Endpoint {
     _validate(input);
     await _findTerm(session, input.id!);
     await _ensureTermUnique(session, input);
-    return AcademicTerm.db.updateRow(session, _fromInput(input));
+    final term = await AcademicTerm.db.updateRow(session, _fromInput(input));
+    await AuditService.log(
+      session,
+      action: AuditService.termUpdated,
+      details: _describeTerm(term),
+    );
+    return term;
+  }
+
+  /// Mô tả ngắn học kỳ và cửa sổ đăng ký để ghi nhật ký.
+  static String _describeTerm(AcademicTerm term) {
+    String day(DateTime? d) =>
+        d == null ? '?' : d.toIso8601String().substring(0, 10);
+    return '${term.termName} ${term.academicYear} (${term.status}); '
+        'đăng ký ${day(term.registrationStartAt)} → '
+        '${day(term.registrationEndAt)}; '
+        'điều chỉnh ${day(term.adjustmentStartAt)} → '
+        '${day(term.adjustmentEndAt)}';
   }
 
   Future<List<AcademicTerm>> getTerms(Session session) async {
