@@ -4,7 +4,7 @@ import 'package:smart_course_registration_chatbot_client/smart_course_registrati
 ///
 /// F03 có hai nguồn: bản mẫu phục vụ test Figma và Serverpod RPC thật.
 /// Chỉ hiển thị dữ liệu học tập cá nhân/lớp học khi có API xác minh.
-enum CourseLookupFilter { all, majorOnly, threeCredits }
+enum CourseLookupFilter { all, majorOnly, threeCredits, mandatory, elective }
 
 class CourseClassInfo {
   const CourseClassInfo({
@@ -33,6 +33,10 @@ class CourseInfo {
     this.id,
     this.description,
     this.isActive,
+    this.isRequired,
+    this.groupCode,
+    this.groupName,
+    this.groupConflict = false,
   });
 
   final String code;
@@ -45,6 +49,12 @@ class CourseInfo {
   final int? id;
   final String? description;
   final bool? isActive;
+
+  /// Null when unavailable or curriculum entries disagree.
+  final bool? isRequired;
+  final String? groupCode;
+  final String? groupName;
+  final bool groupConflict;
 }
 
 abstract class CourseLookupRepository {
@@ -114,6 +124,8 @@ class DemoCourseLookupRepository implements CourseLookupRepository {
             CourseLookupFilter.all => true,
             CourseLookupFilter.majorOnly => course.inMajor,
             CourseLookupFilter.threeCredits => course.credits == 3,
+            CourseLookupFilter.mandatory ||
+            CourseLookupFilter.elective => false,
           };
           return matchesText && matchesFilter;
         })

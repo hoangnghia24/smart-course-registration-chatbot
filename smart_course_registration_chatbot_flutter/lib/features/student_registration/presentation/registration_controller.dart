@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 import '../../auth/f01_auth_controller.dart';
+import '../../student_timetable/student_timetable_changes.dart';
 import '../data/student_registration_repository.dart';
 import '../domain/registration_lecturer_formatter.dart';
 import '../domain/registration_view_model.dart';
@@ -28,6 +29,35 @@ class SwitchSectionOutcome {
 
   final SwitchSectionResultKind kind;
   final StudentEnrollmentDto? updatedEnrollment;
+  final String? message;
+}
+
+enum CancelRegistrationResultKind {
+  succeeded,
+  succeededUnsynced,
+  rejected,
+  uncertain,
+  ignored,
+}
+
+class CancelRegistrationOutcome {
+  const CancelRegistrationOutcome({required this.kind, this.message});
+
+  final CancelRegistrationResultKind kind;
+  final String? message;
+}
+
+enum RegistrationResultKind { succeeded, rejected, uncertain, ignored }
+
+class RegistrationOutcome {
+  const RegistrationOutcome({
+    required this.kind,
+    this.enrollment,
+    this.message,
+  });
+
+  final RegistrationResultKind kind;
+  final StudentEnrollmentDto? enrollment;
   final String? message;
 }
 
@@ -58,6 +88,8 @@ class _PendingSwitchTransaction {
 class _SwitchTransactionSessionStore {
   _PendingSwitchTransaction? pending;
   RegistrationController? attachedController;
+  final Set<int> unresolvedCancelIds = <int>{};
+  final Set<int> uncertainCancelIds = <int>{};
 }
 
 class RegistrationController extends ChangeNotifier {
@@ -69,6 +101,7 @@ class RegistrationController extends ChangeNotifier {
        _sessionStore = _sessionStoreFor(repository) {
     _sessionStore.attachedController = this;
     _restoreSessionSwitchState();
+    _sessionStore.uncertainCancelIds.addAll(_sessionStore.unresolvedCancelIds);
   }
 
   static final Expando<_SwitchTransactionSessionStore> _sessionStores =
@@ -104,8 +137,19 @@ class RegistrationController extends ChangeNotifier {
   bool switchOutcomeUncertain = false;
   String? switchSubmitError;
   SwitchSectionOutcome? _pendingLateSheetOutcome;
+  final Set<int> cancelSubmittingIds = <int>{};
+  RegistrationEligibilityDto? eligibility;
+  bool eligibilityLoading = false;
+  Object? eligibilityError;
+  bool registrationSubmitting = false;
+  String? registrationError;
+
+  bool isCancelUncertain(int enrollmentId) =>
+      _sessionStore.uncertainCancelIds.contains(enrollmentId);
 
   int _epoch = 0;
+  int _eligibilityEpoch = 0;
+  int _registrationEpoch = 0;
   int _switchLoadEpoch = 0;
   int _switchSubmitEpoch = 0;
   bool _disposed = false;
@@ -139,11 +183,198 @@ class RegistrationController extends ChangeNotifier {
 
   Future<void> loadContext() => _fetchContext(triggeredByBoundary: false);
 
+  Future<RegistrationEligibilityDto> checkRegistrationEligibility(
+    int sectionId, {
+    String? enrollmentType,
+  }) async {
+    if (_disposed) {
+      throw StateError('Registration controller đã được giải phóng.');
+    }
+    final request = ++_eligibilityEpoch;
+    eligibilityLoading = true;
+    eligibilityError = null;
+    eligibility = null;
+    notifyListeners();
+    try {
+      final result = await repository
+          .checkRegistrationEligibility(
+            sectionId,
+            enrollmentType: enrollmentType,
+          )
+          .timeout(requestTimeout);
+      if (_disposed || request != _eligibilityEpoch) return result;
+      eligibility = result;
+      eligibilityLoading = false;
+      notifyListeners();
+      return result;
+    } catch (error) {
+      if (!_disposed && request == _eligibilityEpoch) {
+        eligibilityLoading = false;
+        eligibilityError = error;
+        notifyListeners();
+      }
+      rethrow;
+    }
+  }
+
+  Future<RegistrationOutcome> registerSection(
+    int sectionId, {
+    String? enrollmentType,
+  }) async {
+    if (_disposed || registrationSubmitting) {
+      return const RegistrationOutcome(kind: RegistrationResultKind.ignored);
+    }
+    final request = ++_registrationEpoch;
+    registrationSubmitting = true;
+    registrationError = null;
+    notifyListeners();
+    try {
+      final enrollment = await repository
+          .registerSection(sectionId, enrollmentType: enrollmentType)
+          .timeout(requestTimeout);
+      if (_disposed || request != _registrationEpoch) {
+        return const RegistrationOutcome(kind: RegistrationResultKind.ignored);
+      }
+      registrationSubmitting = false;
+      notifyListeners();
+      notifyStudentTimetableChanged();
+      return RegistrationOutcome(
+        kind: RegistrationResultKind.succeeded,
+        enrollment: enrollment,
+        message: 'Đăng ký học phần thành công.',
+      );
+    } on AppException catch (error) {
+      if (_disposed || request != _registrationEpoch) {
+        return const RegistrationOutcome(kind: RegistrationResultKind.ignored);
+      }
+      registrationSubmitting = false;
+      registrationError = registrationErrorMessage(error);
+      notifyListeners();
+      return RegistrationOutcome(
+        kind: RegistrationResultKind.rejected,
+        message: registrationError,
+      );
+    } catch (_) {
+      if (_disposed || request != _registrationEpoch) {
+        return const RegistrationOutcome(kind: RegistrationResultKind.ignored);
+      }
+      registrationSubmitting = false;
+      registrationError =
+          'Chưa thể xác nhận kết quả đăng ký. Vui lòng làm mới danh sách để kiểm tra; không gửi lại yêu cầu lúc này.';
+      notifyListeners();
+      return RegistrationOutcome(
+        kind: RegistrationResultKind.uncertain,
+        message: registrationError,
+      );
+    }
+  }
+
   /// Re-fetches the authoritative backend context before loading registrations.
   Future<void> refresh() async {
     if (_disposed || contextLoading || resultsLoading) return;
     await _fetchContext(triggeredByBoundary: false);
   }
+
+  Future<CancelRegistrationOutcome> cancelRegistration(
+    StudentEnrollmentDto enrollment,
+  ) async {
+    final id = enrollment.enrollmentId;
+    if (_disposed ||
+        id <= 0 ||
+        !enrollment.isOfficial ||
+        enrollment.status.toUpperCase() != 'ENROLLED' ||
+        _sessionStore.unresolvedCancelIds.contains(id)) {
+      return const CancelRegistrationOutcome(
+        kind: CancelRegistrationResultKind.ignored,
+      );
+    }
+
+    _sessionStore.unresolvedCancelIds.add(id);
+    cancelSubmittingIds.add(id);
+    notifyListeners();
+
+    try {
+      await repository.cancelRegistration(id).timeout(requestTimeout);
+    } on AppException catch (error) {
+      _sessionStore.unresolvedCancelIds.remove(id);
+      _sessionStore.uncertainCancelIds.remove(id);
+      cancelSubmittingIds.remove(id);
+      if (_disposed) {
+        return const CancelRegistrationOutcome(
+          kind: CancelRegistrationResultKind.ignored,
+        );
+      }
+      notifyListeners();
+      return CancelRegistrationOutcome(
+        kind: CancelRegistrationResultKind.rejected,
+        message: registrationErrorMessage(error),
+      );
+    } catch (_) {
+      cancelSubmittingIds.remove(id);
+      _sessionStore.uncertainCancelIds.add(id);
+      if (_disposed) {
+        return const CancelRegistrationOutcome(
+          kind: CancelRegistrationResultKind.ignored,
+        );
+      }
+      notifyListeners();
+      await _fetchContext(
+        triggeredByBoundary: false,
+        forceOverrideLoading: true,
+      );
+      if (_disposed) {
+        return const CancelRegistrationOutcome(
+          kind: CancelRegistrationResultKind.ignored,
+        );
+      }
+      if (_cancelConfirmedAbsent(id)) {
+        notifyStudentTimetableChanged();
+        return const CancelRegistrationOutcome(
+          kind: CancelRegistrationResultKind.succeeded,
+          message: 'Đã xác nhận đăng ký học phần được hủy.',
+        );
+      }
+      return const CancelRegistrationOutcome(
+        kind: CancelRegistrationResultKind.uncertain,
+        message:
+            'Chưa thể xác nhận kết quả hủy đăng ký. Vui lòng làm mới danh sách để kiểm tra; không gửi lại yêu cầu lúc này.',
+      );
+    }
+
+    cancelSubmittingIds.remove(id);
+    if (_disposed) {
+      return const CancelRegistrationOutcome(
+        kind: CancelRegistrationResultKind.ignored,
+      );
+    }
+    _sessionStore.uncertainCancelIds.add(id);
+    notifyListeners();
+    notifyStudentTimetableChanged();
+    await _fetchContext(
+      triggeredByBoundary: false,
+      forceOverrideLoading: true,
+    );
+    if (_disposed) {
+      return const CancelRegistrationOutcome(
+        kind: CancelRegistrationResultKind.ignored,
+      );
+    }
+    if (_cancelConfirmedAbsent(id)) {
+      return const CancelRegistrationOutcome(
+        kind: CancelRegistrationResultKind.succeeded,
+        message: 'Đã hủy đăng ký học phần thành công.',
+      );
+    }
+    return const CancelRegistrationOutcome(
+      kind: CancelRegistrationResultKind.succeededUnsynced,
+      message:
+          'Backend đã hủy đăng ký, nhưng danh sách chưa đồng bộ. Vui lòng tải lại để kiểm tra.',
+    );
+  }
+
+  bool _cancelConfirmedAbsent(int id) =>
+      results != null &&
+      !results!.active.any((item) => item.enrollmentId == id);
 
   /// Called when the app returns from the background.
   void onResume() {
@@ -1129,6 +1360,12 @@ class RegistrationController extends ChangeNotifier {
 
       results = RegistrationViewModel(records, expectedTermId);
       _reconcileSessionSwitchFromLoadedResults(results!, expectedTermId);
+      for (final id in _sessionStore.uncertainCancelIds.toList()) {
+        if (!results!.active.any((item) => item.enrollmentId == id)) {
+          _sessionStore.uncertainCancelIds.remove(id);
+          _sessionStore.unresolvedCancelIds.remove(id);
+        }
+      }
       resultsLoading = false;
       notifyListeners();
     } catch (error) {
@@ -1238,6 +1475,8 @@ class RegistrationController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _epoch++;
+    _eligibilityEpoch++;
+    _registrationEpoch++;
     _switchLoadEpoch++;
     _switchSubmitEpoch++;
     _boundaryTimer?.cancel();
@@ -1311,6 +1550,8 @@ String registrationErrorMessage(Object error) {
         return 'Sinh viên đã đạt học phần này trước đó.';
       case 'CREDIT_LIMIT_EXCEEDED':
         return 'Vượt quá giới hạn tín chỉ cho phép của học kỳ.';
+      case 'PREREQUISITE_NOT_MET':
+        return 'Chưa đạt điều kiện môn tiên quyết.';
       case 'SECTION_INCOMPLETE':
         return 'Lớp học phần đích chưa có lịch học hoàn chỉnh.';
       case 'TERM_PHASE_NOT_CONFIGURED':

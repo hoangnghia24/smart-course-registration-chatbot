@@ -15,6 +15,9 @@ import '../features/admin/course_management/domain/admin_course.dart';
 import '../features/admin/curriculum_management/data/curriculum_management_repository.dart';
 import '../features/admin/curriculum_management/data/curriculum_management_repository_scope.dart';
 import '../features/admin/curriculum_management/domain/managed_curriculum.dart';
+import '../features/admin/section_management/data/section_management_repository.dart';
+import '../features/admin/section_management/data/section_management_repository_scope.dart';
+import '../features/admin/section_management/domain/admin_course_section.dart';
 import '../features/admin/term_management/data/term_management_repository.dart';
 import '../features/admin/term_management/data/term_management_repository_scope.dart';
 import '../features/admin/term_management/domain/admin_academic_term.dart';
@@ -75,6 +78,8 @@ class _SmartCourseAppState extends State<SmartCourseApp>
   int _wrappedAcademicProgressEpoch = -1;
   CourseManagementRepository? _rawCourseManagementRepo;
   CourseManagementRepository? _wrappedCourseManagementRepo;
+  SectionManagementRepository? _rawSectionManagementRepo;
+  SectionManagementRepository? _wrappedSectionManagementRepo;
   TermManagementRepository? _rawTermManagementRepo;
   TermManagementRepository? _wrappedTermManagementRepo;
   CurriculumManagementRepository? _rawCurriculumManagementRepo;
@@ -296,6 +301,24 @@ class _SmartCourseAppState extends State<SmartCourseApp>
       );
     }
 
+    final outerSectionManagement = SectionManagementRepositoryScope.maybeOf(
+      context,
+    );
+    if (outerSectionManagement != null) {
+      if (!identical(_rawSectionManagementRepo, outerSectionManagement)) {
+        _rawSectionManagementRepo = outerSectionManagement;
+        _wrappedSectionManagementRepo =
+            _AuthObservingSectionManagementRepository(
+              outerSectionManagement,
+              auth,
+            );
+      }
+      current = SectionManagementRepositoryScope(
+        repository: _wrappedSectionManagementRepo!,
+        child: current,
+      );
+    }
+
     final outerCurriculumManagement =
         CurriculumManagementRepositoryScope.maybeOf(context);
     if (outerCurriculumManagement != null) {
@@ -354,6 +377,7 @@ class _SmartCourseAppState extends State<SmartCourseApp>
             ? ServerpodRecommendationRepository.fromRepositories(
                 curriculum: outerRecommendation.curriculum,
                 progress: _wrappedAcademicProgressRepo!,
+                registration: outerRecommendation.registration,
               )
             : outerRecommendation;
         _wrappedRecommendationRepo = _AuthObservingRecommendationRepository(
@@ -525,6 +549,10 @@ class _VerifiedRoleDashboard extends StatelessWidget {
       ),
     };
 
+    final dashboardNotice = user.role == F01Role.student
+        ? 'Tiến độ tín chỉ lấy từ dữ liệu học vụ'
+        : 'Thông tin thống kê trên Dashboard chưa kết nối API';
+
     return Column(
       children: [
         Material(
@@ -539,8 +567,7 @@ class _VerifiedRoleDashboard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Đã xác thực tài khoản #${user.accountId} • '
-                      'Thông tin thống kê trên Dashboard chưa kết nối API',
+                      'Đã xác thực tài khoản #${user.accountId} • $dashboardNotice',
                       style: const TextStyle(fontSize: 11),
                     ),
                   ),
@@ -741,6 +768,30 @@ class _AuthObservingStudentRegistrationRepository
       _run(_delegate.getRegistrationContext);
 
   @override
+  Future<RegistrationEligibilityDto> checkRegistrationEligibility(
+    int sectionId, {
+    String? enrollmentType,
+  }) =>
+      _run(
+        () => _delegate.checkRegistrationEligibility(
+          sectionId,
+          enrollmentType: enrollmentType,
+        ),
+      );
+
+  @override
+  Future<StudentEnrollmentDto> registerSection(
+    int sectionId, {
+    String? enrollmentType,
+  }) =>
+      _run(
+        () => _delegate.registerSection(
+          sectionId,
+          enrollmentType: enrollmentType,
+        ),
+      );
+
+  @override
   Future<List<StudentEnrollmentDto>> getMyRegistrations(int termId) =>
       _run(() => _delegate.getMyRegistrations(termId));
 
@@ -753,6 +804,10 @@ class _AuthObservingStudentRegistrationRepository
     int enrollmentId,
     int targetSectionId,
   ) => _run(() => _delegate.switchSection(enrollmentId, targetSectionId));
+
+  @override
+  Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId) =>
+      _run(() => _delegate.cancelRegistration(enrollmentId));
 }
 
 class _AuthObservingCourseLookupRepository implements CourseLookupRepository {
@@ -1110,6 +1165,127 @@ class _AuthObservingCourseManagementRepository
       () => _delegate.deactivate(courseId),
     );
   }
+}
+
+class _AuthObservingSectionManagementRepository
+    implements SectionManagementRepository {
+  const _AuthObservingSectionManagementRepository(this._delegate, this._auth);
+
+  final SectionManagementRepository _delegate;
+  final F01AuthController _auth;
+
+  @override
+  bool get supportsLecturerCatalog => _delegate.supportsLecturerCatalog;
+
+  @override
+  bool get supportsAdminStudentList => _delegate.supportsAdminStudentList;
+
+  @override
+  Future<AdminSectionPage> getSections({
+    int? termId,
+    int? teachingPhase,
+    int? courseId,
+    int? lecturerId,
+    String? status,
+    int page = 1,
+    int pageSize = 20,
+  }) => _runGuardedRepositoryCall(
+    _auth,
+    const {F01Role.admin},
+    () => _delegate.getSections(
+      termId: termId,
+      teachingPhase: teachingPhase,
+      courseId: courseId,
+      lecturerId: lecturerId,
+      status: status,
+      page: page,
+      pageSize: pageSize,
+    ),
+  );
+
+  @override
+  Future<AdminCourseSection> getSectionDetails(int sectionId) =>
+      _runGuardedRepositoryCall(
+        _auth,
+        const {F01Role.admin},
+        () => _delegate.getSectionDetails(sectionId),
+      );
+
+  @override
+  Future<AdminCourseSection> createSection(AdminCourseSection section) =>
+      _runGuardedRepositoryCall(
+        _auth,
+        const {F01Role.admin},
+        () => _delegate.createSection(section),
+      );
+
+  @override
+  Future<AdminCourseSection> updateSection(AdminCourseSection section) =>
+      _runGuardedRepositoryCall(
+        _auth,
+        const {F01Role.admin},
+        () => _delegate.updateSection(section),
+      );
+
+  @override
+  Future<AdminCourseSection> openSection(int sectionId) =>
+      _runGuardedRepositoryCall(
+        _auth,
+        const {F01Role.admin},
+        () => _delegate.openSection(sectionId),
+      );
+
+  @override
+  Future<AdminCourseSection> closeSection(int sectionId) =>
+      _runGuardedRepositoryCall(
+        _auth,
+        const {F01Role.admin},
+        () => _delegate.closeSection(sectionId),
+      );
+
+  @override
+  Future<AdminCourseSection> cancelSection(int sectionId) =>
+      _runGuardedRepositoryCall(
+        _auth,
+        const {F01Role.admin},
+        () => _delegate.cancelSection(sectionId),
+      );
+
+  @override
+  Future<List<AdminSectionTermOption>> getTerms() => _runGuardedRepositoryCall(
+    _auth,
+    const {F01Role.admin},
+    _delegate.getTerms,
+  );
+
+  @override
+  Future<List<AdminSectionCourseOption>> getCoursesPage({
+    int page = 1,
+    int pageSize = 50,
+  }) => _runGuardedRepositoryCall(
+    _auth,
+    const {F01Role.admin},
+    () => _delegate.getCoursesPage(page: page, pageSize: pageSize),
+  );
+
+  @override
+  Future<List<AdminSectionCourseOption>> searchCourses({
+    required String query,
+    int page = 1,
+    int pageSize = 50,
+  }) => _runGuardedRepositoryCall(
+    _auth,
+    const {F01Role.admin},
+    () => _delegate.searchCourses(query: query, page: page, pageSize: pageSize),
+  );
+
+  @override
+  Future<List<AdminSectionLecturerOption>> getLecturers() =>
+      _runGuardedRepositoryCall(
+        _auth,
+        const {F01Role.admin},
+        _delegate.getLecturers,
+      );
 }
 
 class _AuthObservingCurriculumManagementRepository

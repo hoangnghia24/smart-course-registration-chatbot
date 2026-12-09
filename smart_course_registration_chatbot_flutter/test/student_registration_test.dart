@@ -151,6 +151,8 @@ class FakeRegistrationRepository implements StudentRegistrationRepository {
 
   Future<RegistrationContextDto> Function() contextLoader;
   Future<List<StudentEnrollmentDto>> Function(int) resultLoader;
+  Future<RegistrationEligibilityDto> Function(int)? eligibilityLoader;
+  Future<StudentEnrollmentDto> Function(int)? registerLoader;
   int contextCalls = 0;
   final requestedTerms = <int>[];
 
@@ -159,6 +161,22 @@ class FakeRegistrationRepository implements StudentRegistrationRepository {
     contextCalls++;
     return contextLoader();
   }
+
+  @override
+  Future<RegistrationEligibilityDto> checkRegistrationEligibility(
+    int sectionId, {
+    String? enrollmentType,
+  }) =>
+      eligibilityLoader?.call(sectionId) ??
+      Future<RegistrationEligibilityDto>.error(UnimplementedError());
+
+  @override
+  Future<StudentEnrollmentDto> registerSection(
+    int sectionId, {
+    String? enrollmentType,
+  }) =>
+      registerLoader?.call(sectionId) ??
+      Future<StudentEnrollmentDto>.error(UnimplementedError());
 
   @override
   Future<List<StudentEnrollmentDto>> getMyRegistrations(int termId) {
@@ -175,6 +193,10 @@ class FakeRegistrationRepository implements StudentRegistrationRepository {
     int enrollmentId,
     int targetSectionId,
   ) => throw UnimplementedError();
+
+  @override
+  Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId) =>
+      throw UnimplementedError();
 }
 
 class FakeRegistrationAuthGateway implements F01SessionListenableGateway {
@@ -267,11 +289,51 @@ class RecordingStudentEndpoint extends EndpointStudent {
   int contextCalls = 0;
   int? lastTermId;
   (int, int)? lastSwitchArgs;
+  int? lastCancelId;
+  int? lastEligibilitySectionId;
+  String? lastEligibilityType;
+  int? lastRegisteredSectionId;
+  String? lastRegisteredType;
 
   @override
   Future<RegistrationContextDto> getRegistrationContext() async {
     contextCalls++;
     return openContext(1);
+  }
+
+  @override
+  Future<RegistrationEligibilityDto> checkRegistrationEligibility(
+    int sectionId, {
+    String? enrollmentType,
+  }) async {
+    lastEligibilitySectionId = sectionId;
+    lastEligibilityType = enrollmentType;
+    return RegistrationEligibilityDto(
+      eligible: true,
+      registeredCredits: 3,
+      requestedCredits: 3,
+      projectedCredits: 6,
+      maxAllowedCredits: 28,
+      checks: [
+        RegistrationConditionDto(
+          code: 'REGISTRATION_PERIOD',
+          title: 'Thời hạn đăng ký',
+          status: 'PASSED',
+          isBlocking: true,
+          message: 'Đủ điều kiện.',
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<StudentEnrollmentDto> registerSection(
+    int sectionId, {
+    String? enrollmentType,
+  }) async {
+    lastRegisteredSectionId = sectionId;
+    lastRegisteredType = enrollmentType;
+    return enrollment(sectionId, 1);
   }
 
   @override
@@ -287,6 +349,12 @@ class RecordingStudentEndpoint extends EndpointStudent {
   ) async {
     lastSwitchArgs = (enrollmentId, targetSectionId);
     return enrollment(99, 1);
+  }
+
+  @override
+  Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId) async {
+    lastCancelId = enrollmentId;
+    return enrollment(enrollmentId, 1, official: false, status: 'CANCELLED');
   }
 }
 
@@ -484,16 +552,100 @@ void main() {
       expect(records.single.section.courseCode, 'MH1');
       final available = await repository.getAvailableSections(1);
       expect(available.single.id, 10);
+      final eligibility = await repository.checkRegistrationEligibility(
+        777,
+        enrollmentType: 'REGULAR',
+      );
+      expect(eligibility.eligible, isTrue);
+      final registered = await repository.registerSection(
+        777,
+        enrollmentType: 'REGULAR',
+      );
+      expect(registered.enrollmentId, 777);
       final switched = await repository.switchSection(555, 888);
       expect(switched.enrollmentId, 99);
+      final cancelled = await repository.cancelRegistration(555);
+      expect(cancelled.status, 'CANCELLED');
       expect(client.registrations.contextCalls, 1);
       expect(client.registrations.lastTermId, 1);
+      expect(client.registrations.lastEligibilitySectionId, 777);
+      expect(client.registrations.lastEligibilityType, 'REGULAR');
+      expect(client.registrations.lastRegisteredSectionId, 777);
+      expect(client.registrations.lastRegisteredType, 'REGULAR');
       expect(client.sections.lastTermId, 1);
       expect(client.registrations.lastSwitchArgs, (555, 888));
+      expect(client.registrations.lastCancelId, 555);
       expect(() => repository.getMyRegistrations(0), throwsArgumentError);
       expect(() => repository.getAvailableSections(0), throwsArgumentError);
       expect(() => repository.switchSection(0, 888), throwsArgumentError);
       expect(() => repository.switchSection(555, 0), throwsArgumentError);
+      expect(() => repository.cancelRegistration(0), throwsArgumentError);
+    },
+  );
+
+  test('eligibility is authoritative and register is sent once', () async {
+    final repo = FakeRegistrationRepository(
+      contextLoader: () async => openContext(1),
+      resultLoader: (_) async => const [],
+    );
+    var eligibilityCalls = 0;
+    var registerCalls = 0;
+    repo.eligibilityLoader = (_) async {
+      eligibilityCalls++;
+      return RegistrationEligibilityDto(
+        eligible: true,
+        registeredCredits: 0,
+        requestedCredits: 3,
+        projectedCredits: 3,
+        maxAllowedCredits: 28,
+        checks: [
+          RegistrationConditionDto(
+            code: 'REGISTRATION_PERIOD',
+            title: 'Thời hạn đăng ký',
+            status: 'PASSED',
+            isBlocking: true,
+            message: 'Đủ điều kiện.',
+          ),
+        ],
+      );
+    };
+    repo.registerLoader = (sectionId) async {
+      registerCalls++;
+      return enrollment(sectionId, 1);
+    };
+    final controller = RegistrationController(repo);
+    addTearDown(controller.dispose);
+
+    final eligibility = await controller.checkRegistrationEligibility(10);
+    expect(eligibility.eligible, isTrue);
+    final outcome = await controller.registerSection(10);
+    expect(outcome.kind, RegistrationResultKind.succeeded);
+    expect(eligibilityCalls, 1);
+    expect(registerCalls, 1);
+  });
+
+  test(
+    'duplicate register taps are ignored while request is pending',
+    () async {
+      final repo = FakeRegistrationRepository(
+        contextLoader: () async => openContext(1),
+        resultLoader: (_) async => const [],
+      );
+      final completer = Completer<StudentEnrollmentDto>();
+      var registerCalls = 0;
+      repo.registerLoader = (_) {
+        registerCalls++;
+        return completer.future;
+      };
+      final controller = RegistrationController(repo);
+      addTearDown(controller.dispose);
+
+      final first = controller.registerSection(10);
+      final second = await controller.registerSection(10);
+      expect(second.kind, RegistrationResultKind.ignored);
+      expect(registerCalls, 1);
+      completer.complete(enrollment(10, 1));
+      expect((await first).kind, RegistrationResultKind.succeeded);
     },
   );
 
@@ -1100,6 +1252,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('3 tín chỉ'), findsOneWidget);
+      expect(find.text('Đã đăng ký'), findsOneWidget);
+      expect(find.byKey(const ValueKey('f17-card-status-2')), findsNothing);
       expect(find.text('GV: TS. Trần Thị Minh'), findsOneWidget);
       expect(find.textContaining('Thứ Hai'), findsOneWidget);
       expect(find.byKey(const ValueKey('f17-history-2')), findsNothing);
@@ -1846,5 +2000,93 @@ void main() {
       expect(gateway.signOutCalls, 1);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  group('RegistrationResultCard courseCode display (SCRC-48)', () {
+    testWidgets(
+      'displays courseCode distinctly from sectionCode and preserves all card fields',
+      (tester) async {
+        final record = f17CardFixtures().first;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: RegistrationResultCard(enrollment: record)),
+          ),
+        );
+
+        final courseCodeFinder = find.byKey(
+          ValueKey('f17-card-course-code-${record.enrollmentId}'),
+        );
+        final sectionCodeFinder = find.byKey(
+          ValueKey('f17-card-section-code-${record.enrollmentId}'),
+        );
+        expect(courseCodeFinder, findsOneWidget);
+        expect(sectionCodeFinder, findsOneWidget);
+        expect(
+          find.text('Mã môn: ${record.section.courseCode}', findRichText: true),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Mã LHP: ${record.section.sectionCode}', findRichText: true),
+          findsOneWidget,
+        );
+        expect(find.text(record.section.courseName), findsOneWidget);
+        expect(find.text('${record.section.credits} TC'), findsOneWidget);
+        expect(find.text('Đợt giảng dạy: ${record.section.teachingPhase}'), findsOneWidget);
+        expect(find.text('Đã đăng ký'), findsOneWidget);
+        expect(find.text('Phân lớp tự động'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'renders long courseCode and long courseName on 320px viewport without overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 720);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final base = f17CardFixtures()[3];
+        final longRecord = base.copyWith(
+          section: base.section.copyWith(
+            courseCode: 'SE431180_EXTENDED_CURRICULUM_CODE_2026',
+            sectionCode: 'SE431180_01CLC_NHOM_THUC_HANH_SO_1',
+          ),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: RegistrationResultCard(
+                  enrollment: longRecord,
+                  onSwitchSection: () {},
+                  onCancel: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(
+          find.text(
+            'Mã môn: ${longRecord.section.courseCode}',
+            findRichText: true,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Mã LHP: ${longRecord.section.sectionCode}',
+            findRichText: true,
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

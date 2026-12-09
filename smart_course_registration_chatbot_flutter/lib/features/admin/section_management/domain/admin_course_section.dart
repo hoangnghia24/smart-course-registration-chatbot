@@ -1,0 +1,151 @@
+class AdminTimetableSlot {
+  const AdminTimetableSlot({
+    this.id,
+    required this.dayOfWeek,
+    required this.startPeriod,
+    required this.endPeriod,
+    required this.room,
+  });
+
+  final int? id;
+  final int dayOfWeek;
+  final int startPeriod;
+  final int endPeriod;
+  final String room;
+
+  AdminTimetableSlot copyWith({
+    int? id,
+    int? dayOfWeek,
+    int? startPeriod,
+    int? endPeriod,
+    String? room,
+  }) => AdminTimetableSlot(
+    id: id ?? this.id,
+    dayOfWeek: dayOfWeek ?? this.dayOfWeek,
+    startPeriod: startPeriod ?? this.startPeriod,
+    endPeriod: endPeriod ?? this.endPeriod,
+    room: room ?? this.room,
+  );
+}
+
+class AdminCourseSection {
+  const AdminCourseSection({
+    this.id,
+    required this.sectionCode,
+    required this.courseId,
+    required this.courseCode,
+    required this.courseName,
+    required this.credits,
+    required this.termId,
+    required this.academicYear,
+    required this.termName,
+    required this.teachingPhase,
+    required this.lecturerId,
+    required this.lecturerCode,
+    this.lecturerName,
+    required this.capacity,
+    required this.minimumEnrollment,
+    this.reservedSeats = 0,
+    this.currentEnrollment = 0,
+    this.availableSeats = 0,
+    this.autoAssignmentCapacity = 0,
+    required this.status,
+    required this.timetable,
+  });
+
+  final int? id;
+  final String sectionCode;
+  final int courseId;
+  final String courseCode;
+  final String courseName;
+  final int credits;
+  final int termId;
+  final String academicYear;
+  final String termName;
+  final int teachingPhase;
+  final int lecturerId;
+  final String lecturerCode;
+  final String? lecturerName;
+  final int capacity;
+  final int minimumEnrollment;
+  final int reservedSeats;
+  final int currentEnrollment;
+  final int availableSeats;
+  final int autoAssignmentCapacity;
+  final String status;
+  final List<AdminTimetableSlot> timetable;
+
+  String get lecturerDisplay {
+    final name = lecturerName?.trim() ?? '';
+    if (name.isEmpty) return lecturerCode;
+    if (lecturerCode.trim().isEmpty) return name;
+    return '$name ($lecturerCode)';
+  }
+
+  String get termDisplay => '$termName · $academicYear';
+
+  bool get isFull => status == 'OPEN' && availableSeats <= 0 && capacity > 0;
+}
+
+class AdminSectionPage {
+  const AdminSectionPage({
+    required this.items,
+    required this.total,
+    required this.page,
+    required this.pageSize,
+  });
+
+  final List<AdminCourseSection> items;
+  final int total;
+  final int page;
+  final int pageSize;
+
+  int get totalPages =>
+      total <= 0 ? 1 : ((total + pageSize - 1) ~/ pageSize);
+}
+
+class AdminSectionTermOption {
+  const AdminSectionTermOption({
+    required this.id,
+    required this.academicYear,
+    required this.termName,
+    required this.status,
+  });
+
+  final int id;
+  final String academicYear;
+  final String termName;
+  final String status;
+
+  String get label => '$termName · $academicYear';
+}
+
+class AdminSectionCourseOption {
+  const AdminSectionCourseOption({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.credits,
+    required this.isActive,
+  });
+
+  final int id;
+  final String code;
+  final String name;
+  final int credits;
+  final bool isActive;
+}
+
+class AdminSectionLecturerOption {
+  const AdminSectionLecturerOption({
+    required this.id,
+    required this.code,
+    required this.name,
+  });
+
+  final int id;
+  final String code;
+  final String name;
+
+  String get label => name.trim().isEmpty ? code : '$name ($code)';
+}

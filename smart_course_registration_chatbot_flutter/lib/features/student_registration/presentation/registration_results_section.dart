@@ -11,10 +11,16 @@ class RegistrationResultsSection extends StatelessWidget {
     super.key,
     required this.model,
     this.onSwitchSection,
+    this.onCancel,
+    this.isCancelSubmitting,
+    this.isCancelUncertain,
   });
 
   final RegistrationViewModel model;
   final ValueChanged<StudentEnrollmentDto>? onSwitchSection;
+  final ValueChanged<StudentEnrollmentDto>? onCancel;
+  final bool Function(int)? isCancelSubmitting;
+  final bool Function(int)? isCancelUncertain;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +74,11 @@ class RegistrationResultsSection extends StatelessWidget {
               onSwitchSection: onSwitchSection == null
                   ? null
                   : () => onSwitchSection!(record),
+              onCancel: onCancel == null ? null : () => onCancel!(record),
+              cancelSubmitting:
+                  isCancelSubmitting?.call(record.enrollmentId) ?? false,
+              cancelUncertain:
+                  isCancelUncertain?.call(record.enrollmentId) ?? false,
             ),
       ],
     );

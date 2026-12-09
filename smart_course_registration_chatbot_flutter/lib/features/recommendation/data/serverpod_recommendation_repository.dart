@@ -1,20 +1,47 @@
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
+
 import '../../academic_progress/data/academic_progress_repository.dart';
 import '../../academic_progress/academic_credit_presentation.dart';
 import '../../academic_progress/data/academic_progress_session_repository.dart';
 import '../../curriculum_lookup/data/curriculum_lookup_repository.dart';
 import 'recommendation_repository.dart';
 
-/// Adapter TẠM THỜI: chỉ phối hợp hai API hiện hữu F04 và F23.
-/// Không gọi endpoint F24/F27 (chưa tồn tại), không tính tiên quyết, không xếp hạng.
+/// The registration context selects the only term accepted by the F24 RPC.
+abstract interface class RegistrationRecommendationSource {
+  Future<RegistrationContextDto> getRegistrationContext();
+  Future<List<RegistrationRecommendationDto>> getRegistrationRecommendations(
+    int termId,
+  );
+}
+
+class ServerpodRegistrationRecommendationSource
+    implements RegistrationRecommendationSource {
+  const ServerpodRegistrationRecommendationSource(this.client);
+  final Client client;
+
+  @override
+  Future<RegistrationContextDto> getRegistrationContext() =>
+      client.student.getRegistrationContext();
+
+  @override
+  Future<List<RegistrationRecommendationDto>> getRegistrationRecommendations(
+    int termId,
+  ) => client.student.getRegistrationRecommendations(termId);
+}
+
+/// Combines official F24 suggestions with F04/F23 progress presentation.
+/// Eligibility and F27 priority remain unknown until the backend supplies them.
 class ServerpodRecommendationRepository
     implements RecommendationRepository, RefreshableRecommendationRepository {
   const ServerpodRecommendationRepository.fromRepositories({
     required this.curriculum,
     required this.progress,
+    this.registration,
   });
 
   final CurriculumLookupRepository curriculum;
   final AcademicProgressRepository progress;
+  final RegistrationRecommendationSource? registration;
 
   @override
   Future<RecommendationOverview?> refreshOverview() async {
@@ -32,6 +59,78 @@ class ServerpodRecommendationRepository
 
   @override
   Future<RecommendationOverview?> getOverview() async {
+    final source = registration;
+    if (source == null) return _getAcademicOverview();
+
+    final context = await source.getRegistrationContext();
+    if (context.status == 'MULTIPLE_OPEN_TERMS') {
+      throw StateError('MULTIPLE_OPEN_TERMS');
+    }
+    if (context.status != 'OPEN' && context.status != 'CLOSED') {
+      throw StateError('REGISTRATION_CONTEXT_INVALID');
+    }
+    var closed = context.status == 'CLOSED';
+    final termId = context.term?.id;
+    if (!closed && termId == null) {
+      throw StateError('REGISTRATION_CONTEXT_INVALID');
+    }
+    List<RegistrationRecommendationDto> suggestions = const [];
+    if (!closed) {
+      try {
+        suggestions = await source.getRegistrationRecommendations(termId!);
+      } on AppException catch (error) {
+        if (error.code != 'REGISTRATION_CLOSED') rethrow;
+        closed = true; // Window closed between context and recommendation RPC.
+      }
+    }
+
+    RecommendationOverview? academic;
+    var academicUnavailable = false;
+    try {
+      academic = await _getAcademicOverview();
+    } catch (error) {
+      if (_isAuthorizationError(error)) rethrow;
+      academicUnavailable = true;
+    }
+    final mapped = suggestions
+        .map(_fromRegistrationDto)
+        .toList(growable: false);
+    return RecommendationOverview(
+      courses: List.unmodifiable(mapped),
+      hasCurriculum: academic?.hasCurriculum ?? false,
+      hasProgress: academic?.hasProgress ?? false,
+      curriculumName: academic?.curriculumName,
+      curriculumVersion: academic?.curriculumVersion,
+      earnedCredits: academic?.earnedCredits,
+      totalCredits: academic?.totalCredits,
+      failedCourseCount: academic?.failedCourseCount,
+      partialMessage: academicUnavailable
+          ? 'Chưa tải được thông tin CTĐT và tiến độ học tập.'
+          : academic?.partialMessage,
+      isOfficialRecommendation: true,
+      registrationWindowClosed: closed,
+      semesterId: termId,
+    );
+  }
+
+  RecommendationCourse _fromRegistrationDto(RegistrationRecommendationDto dto) {
+    final reasonCode = dto.reasonCode.trim();
+    final reason = dto.reason.trim();
+    return RecommendationCourse(
+      courseId: dto.courseId,
+      code: dto.courseCode,
+      name: dto.courseName,
+      credits: dto.credits,
+      semester: dto.curriculumSemester,
+      isRequired: dto.isRequired,
+      reasonCode: reasonCode.isEmpty ? null : reasonCode,
+      reasonCodes: reasonCode.isEmpty ? const [] : [reasonCode],
+      explanations: reason.isEmpty ? const [] : [reason],
+      availableClassCount: dto.sections.length,
+    );
+  }
+
+  Future<RecommendationOverview?> _getAcademicOverview() async {
     CurriculumDetails? curriculumDetails;
     AcademicProgressDetails? progressDetails;
     bool curriculumFailed = false;

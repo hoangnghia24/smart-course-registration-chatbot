@@ -197,6 +197,13 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
                     const SizedBox(height: 10),
                     _softNotice(overview.partialMessage!),
                   ],
+                  if (overview.registrationWindowClosed) ...[
+                    const SizedBox(height: 10),
+                    _softNotice(
+                      'Ngoài thời gian đăng ký học phần. Gợi ý F24 sẽ có khi Backend mở cửa sổ đăng ký.',
+                      key: const ValueKey('f24-window-closed'),
+                    ),
+                  ],
                   if (widget.isPreview) ...[
                     const SizedBox(height: 10),
                     _softNotice(
@@ -217,7 +224,9 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
                     widget.isPreview
                         ? 'Ví dụ minh họa'
                         : (overview.isOfficialRecommendation
-                              ? 'Theo Rule Engine'
+                              ? ordered.isEmpty
+                                    ? 'Chờ F27'
+                                    : 'Theo Rule Engine'
                               : 'Chưa có gợi ý'),
                   ),
                   const SizedBox(height: 10),
@@ -228,7 +237,9 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
                   if (overview.isOfficialRecommendation) ...[
                     if (recommendations.isEmpty)
                       _emptySection(
-                        'Chưa có học phần trong kết quả gợi ý hiện tại.',
+                        overview.registrationWindowClosed
+                            ? 'Chưa có gợi ý vì cửa sổ đăng ký đã đóng.'
+                            : 'Chưa có học phần trong kết quả gợi ý hiện tại.',
                       )
                     else
                       ...recommendations.map(
@@ -285,6 +296,9 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
 
   List<RecommendationCourse> _nextCourses(RecommendationOverview overview) {
     if (!overview.isOfficialRecommendation) return const [];
+    if (overview.courses.every((course) => course.priorityRank == null)) {
+      return List.of(overview.courses, growable: false);
+    }
     // Preserve every backend evaluation, including ineligible and unknown
     // items. Only priorityRank may order official results; no eligibility or
     // reason-code inference is performed here.
@@ -391,8 +405,13 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
               _dotLabel(
                 widget.isPreview
                     ? 'Học theo thứ tự phù hợp'
-                    : overview.isOfficialRecommendation
+                    : overview.isOfficialRecommendation &&
+                          overview.courses.any(
+                            (course) => course.priorityRank != null,
+                          )
                     ? 'Thứ tự học được đề xuất'
+                    : overview.isOfficialRecommendation
+                    ? 'Chưa có thứ tự ưu tiên F27'
                     : 'Chưa có thứ tự gợi ý',
                 const Color(0xFF2D6EC7),
               ),
@@ -470,7 +489,7 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
       child: ordered.isEmpty
           ? _emptyInCard(
               overview.isOfficialRecommendation
-                  ? 'Rule Engine chưa cung cấp thứ tự ưu tiên và điều kiện đủ để lập lộ trình.'
+                  ? 'Backend chưa cung cấp thứ tự ưu tiên F27 để lập lộ trình.'
                   : 'Chưa có thứ tự đề xuất từ Rule Engine. Không dùng thứ tự CTĐT để suy ra môn nên học trước.',
             )
           : Column(
@@ -626,7 +645,7 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
       Expanded(
         child: Text(
           overview.isOfficialRecommendation
-              ? 'Gợi ý học kỳ tiếp theo'
+              ? 'Gợi ý học phần trong đợt đăng ký'
               : 'Học phần trong CTĐT',
           style: const TextStyle(
             color: _ink,

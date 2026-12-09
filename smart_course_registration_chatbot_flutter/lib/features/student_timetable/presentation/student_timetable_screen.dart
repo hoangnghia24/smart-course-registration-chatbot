@@ -5,6 +5,7 @@ import '../../../core/widgets/dashboard_widgets.dart';
 import '../../../core/widgets/shared_app_header.dart';
 import '../../auth/f01_auth_scope.dart';
 import '../data/student_timetable_repository.dart';
+import '../student_timetable_changes.dart';
 import '../domain/timetable_week.dart';
 import 'timetable_controller.dart';
 import 'timetable_list.dart';
@@ -24,13 +25,25 @@ class StudentTimetableScreen extends StatefulWidget {
   State<StudentTimetableScreen> createState() => _StudentTimetableScreenState();
 }
 
-class _StudentTimetableScreenState extends State<StudentTimetableScreen> {
+class _StudentTimetableScreenState extends State<StudentTimetableScreen>
+    with WidgetsBindingObserver {
   late TimetableController controller;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    studentTimetableChanges.addListener(_refreshAfterEnrollmentChange);
     _createController();
+  }
+
+  void _refreshAfterEnrollmentChange() {
+    if (mounted) controller.refresh();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) controller.refresh();
   }
 
   void _createController() {
@@ -57,6 +70,8 @@ class _StudentTimetableScreenState extends State<StudentTimetableScreen> {
 
   @override
   void dispose() {
+    studentTimetableChanges.removeListener(_refreshAfterEnrollmentChange);
+    WidgetsBinding.instance.removeObserver(this);
     controller.removeListener(_update);
     controller.dispose();
     super.dispose();
@@ -79,7 +94,20 @@ class _StudentTimetableScreenState extends State<StudentTimetableScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _termSelector(),
+          Row(
+            children: [
+              Expanded(child: _termSelector()),
+              IconButton(
+                key: const ValueKey('f18-refresh'),
+                tooltip: 'Làm mới thời khóa biểu',
+                onPressed:
+                    controller.termsLoading || controller.timetableLoading
+                    ? null
+                    : controller.refresh,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
           if (controller.selectedTerm != null) ...[
             const SizedBox(height: 14),
             _viewSwitch(),

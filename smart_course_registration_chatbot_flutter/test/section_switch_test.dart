@@ -141,6 +141,18 @@ class FakeSwitchRepository implements StudentRegistrationRepository {
   }
 
   @override
+  Future<RegistrationEligibilityDto> checkRegistrationEligibility(
+    int sectionId, {
+    String? enrollmentType,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<StudentEnrollmentDto> registerSection(
+    int sectionId, {
+    String? enrollmentType,
+  }) => throw UnimplementedError();
+
+  @override
   Future<List<StudentEnrollmentDto>> getMyRegistrations(int termId) async {
     registrationCalls++;
     return await (resultsLoader?.call(termId) ?? Future.value(const []));
@@ -160,6 +172,10 @@ class FakeSwitchRepository implements StudentRegistrationRepository {
     switchCalls.add((enrollmentId, targetSectionId));
     return await switchHandler!(enrollmentId, targetSectionId);
   }
+
+  @override
+  Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId) =>
+      throw UnimplementedError();
 }
 
 class FakeSwitchAuthGateway implements F01SessionListenableGateway {

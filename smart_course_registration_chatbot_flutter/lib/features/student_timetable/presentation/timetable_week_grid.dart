@@ -210,6 +210,9 @@ class _MeetingBlock extends StatelessWidget {
     return Semantics(
       label: [
         meeting.section.courseName,
+        if (meeting.section.teachingPhase == 1 ||
+            meeting.section.teachingPhase == 2)
+          'Đợt ${meeting.section.teachingPhase}',
         meeting.slot.room,
         if (meeting.lecturerName != null) meeting.lecturerName!,
       ].join(', '),
@@ -230,6 +233,7 @@ class _MeetingBlock extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final showRoom = constraints.maxHeight >= 35;
+                  final showPhase = constraints.maxHeight >= 58;
                   final showLecturer =
                       meeting.lecturerName != null &&
                       constraints.maxHeight >= 94 &&
@@ -255,6 +259,18 @@ class _MeetingBlock extends StatelessWidget {
                         if (showRoom)
                           Text(
                             meeting.slot.room,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 8,
+                              color: Color(0xFF536A88),
+                            ),
+                          ),
+                        if (showPhase &&
+                            (meeting.section.teachingPhase == 1 ||
+                                meeting.section.teachingPhase == 2))
+                          Text(
+                            'Đợt ${meeting.section.teachingPhase}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(

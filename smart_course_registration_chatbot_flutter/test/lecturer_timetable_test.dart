@@ -301,6 +301,72 @@ void main() {
     expect(find.byKey(const ValueKey('f18-lecturer-retry')), findsOneWidget);
   });
 
+  testWidgets('loading and retry replace an error with assigned classes', (
+    tester,
+  ) async {
+    final pending = Completer<List<CourseSectionDto>>();
+    final repo = FakeRepository([first], [section()])..pending = pending;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LecturerTimetableScreen(repository: repo, now: () => now),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('f18-lecturer-loading')), findsOneWidget);
+    pending.complete([section()]);
+    await tester.pumpAndSettle();
+    repo.fail = true;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LecturerTimetableScreen(repository: repo, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('f18-lecturer-retry')), findsOneWidget);
+    repo.fail = false;
+    await tester.tap(find.byKey(const ValueKey('f18-lecturer-retry')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('f18-lecturer-week-grid')),
+      findsOneWidget,
+    );
+    expect(repo.sectionCalls, 2);
+  });
+
+  testWidgets('changing lecturer repository drops the previous class', (
+    tester,
+  ) async {
+    final firstRepo = FakeRepository([first], [section(id: 1)]);
+    final secondResponse = Completer<List<CourseSectionDto>>();
+    final secondRepo = FakeRepository([first], [section(id: 2)])
+      ..pending = secondResponse;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LecturerTimetableScreen(repository: firstRepo, now: () => now),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('f18-lecturer-view-list')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('MOBI3301-01'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LecturerTimetableScreen(repository: secondRepo, now: () => now),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('MOBI3301-01'), findsNothing);
+    expect(find.byKey(const ValueKey('f18-lecturer-loading')), findsOneWidget);
+    secondResponse.complete([section(id: 2)]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('f18-lecturer-view-list')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('MOBI3301-01'), findsNothing);
+    expect(find.textContaining('MOBI3301-02'), findsOneWidget);
+  });
+
   testWidgets('lecturer dashboard opens the scoped timetable', (tester) async {
     final repo = FakeRepository([first], [section()]);
     await tester.pumpWidget(

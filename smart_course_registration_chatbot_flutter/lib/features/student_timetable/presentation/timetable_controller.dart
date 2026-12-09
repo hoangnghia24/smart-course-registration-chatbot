@@ -110,10 +110,55 @@ class TimetableController extends ChangeNotifier {
   }
 
   Future<void> retry() async {
-    if (selectedTerm case final term?) {
-      await selectTerm(term);
-    } else {
-      await loadTerms();
+    if (selectedTerm == null) return loadTerms();
+    return refresh();
+  }
+
+  /// Reloads authoritative data while keeping the current view and valid week.
+  Future<void> refresh() async {
+    if (_disposed || termsLoading || timetableLoading) return;
+    final request = ++_requestVersion;
+    final previousTermId = selectedTerm?.id;
+    final previousWeek = weekStart;
+    timetableLoading = true;
+    timetableError = null;
+    enrollments = const [];
+    _notify();
+    try {
+      final loadedTerms = await repository.getTerms();
+      if (_disposed || request != _requestVersion) return;
+      terms = List.unmodifiable(loadedTerms.where((term) => term.id != null));
+      final retained = terms.where((term) => term.id == previousTermId);
+      final term = retained.isNotEmpty
+          ? retained.first
+          : terms.isEmpty
+          ? null
+          : terms.first;
+      selectedTerm = term;
+      if (term == null) {
+        weekStart = null;
+        timetableLoading = false;
+        _notify();
+        return;
+      }
+      if (retained.isEmpty ||
+          previousWeek == null ||
+          previousWeek.isBefore(mondayOf(term.startAt)) ||
+          previousWeek.isAfter(mondayOf(term.endAt))) {
+        weekStart = mondayOf(term.startAt);
+      } else {
+        weekStart = previousWeek;
+      }
+      final loaded = await repository.getMyTimetable(term.id!);
+      if (_disposed || request != _requestVersion) return;
+      enrollments = List.unmodifiable(loaded);
+      timetableLoading = false;
+      _notify();
+    } catch (_) {
+      if (_disposed || request != _requestVersion) return;
+      timetableLoading = false;
+      timetableError = 'Không tải được thời khóa biểu.';
+      _notify();
     }
   }
 

@@ -653,6 +653,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls, 1);
       expect(find.text('86.5'), findsOneWidget);
+      expect(
+        find.textContaining('Tiến độ tín chỉ lấy từ dữ liệu học vụ'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Dashboard chưa kết nối API'),
+        findsNothing,
+      );
 
       final f23Card = find.text('Kết quả học tập');
       await tester.ensureVisible(f23Card);

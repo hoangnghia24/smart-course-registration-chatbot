@@ -14,6 +14,8 @@ import 'package:smart_course_registration_chatbot_flutter/features/course_lookup
 import 'package:smart_course_registration_chatbot_flutter/features/course_lookup/data/course_lookup_repository.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/course_lookup/data/serverpod_course_lookup_repository.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/student/student_dashboard.dart';
+import 'package:smart_course_registration_chatbot_flutter/features/student_registration/data/student_registration_repository.dart';
+import 'package:smart_course_registration_chatbot_flutter/features/student_registration/presentation/registration_controller.dart';
 
 AcademicTerm term(int id, String name, {bool registrationOpen = true}) =>
     AcademicTerm(
@@ -206,6 +208,99 @@ class FakeLookup
         .firstWhere((item) => item.id == sectionId);
   }
 }
+
+class _RegistrationWidgetRepository implements StudentRegistrationRepository {
+  _RegistrationWidgetRepository({
+    required this.detailLoader,
+    required this.eligibilityLoader,
+    required this.registerLoader,
+  });
+
+  final Future<CourseSectionDto> Function(int) detailLoader;
+  final Future<RegistrationEligibilityDto> Function(int) eligibilityLoader;
+  final Future<StudentEnrollmentDto> Function(int) registerLoader;
+  int detailCalls = 0;
+  int eligibilityCalls = 0;
+  int registerCalls = 0;
+
+  @override
+  Future<RegistrationContextDto> getRegistrationContext() async =>
+      openContext(1, 'Học kỳ 1');
+
+  @override
+  Future<RegistrationEligibilityDto> checkRegistrationEligibility(
+    int sectionId, {
+    String? enrollmentType,
+  }) {
+    eligibilityCalls++;
+    return eligibilityLoader(sectionId);
+  }
+
+  @override
+  Future<StudentEnrollmentDto> registerSection(
+    int sectionId, {
+    String? enrollmentType,
+  }) {
+    registerCalls++;
+    return registerLoader(sectionId);
+  }
+
+  @override
+  Future<List<StudentEnrollmentDto>> getMyRegistrations(int termId) async =>
+      const [];
+
+  @override
+  Future<List<CourseSectionDto>> getAvailableSections(int termId) async =>
+      const [];
+
+  @override
+  Future<StudentEnrollmentDto> switchSection(
+    int enrollmentId,
+    int targetSectionId,
+  ) => throw UnimplementedError();
+
+  @override
+  Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId) =>
+      throw UnimplementedError();
+
+  Future<CourseSectionDto> loadDetail(int sectionId) {
+    detailCalls++;
+    return detailLoader(sectionId);
+  }
+}
+
+RegistrationEligibilityDto _widgetEligibility({
+  required bool eligible,
+  String status = 'PASSED',
+  String message = 'Đủ điều kiện.',
+}) => RegistrationEligibilityDto(
+  eligible: eligible,
+  registeredCredits: 3,
+  requestedCredits: 3,
+  projectedCredits: 6,
+  maxAllowedCredits: 28,
+  checks: [
+    RegistrationConditionDto(
+      code: 'REGISTRATION_PERIOD',
+      title: 'Thời hạn đăng ký',
+      status: status,
+      isBlocking: !eligible,
+      message: message,
+      errorCode: eligible ? null : 'REGISTRATION_CLOSED',
+    ),
+  ],
+);
+
+StudentEnrollmentDto _widgetEnrollment(int sectionId) => StudentEnrollmentDto(
+  enrollmentId: sectionId,
+  section: section(sectionId, 10, 1),
+  status: 'ENROLLED',
+  isOfficial: true,
+  enrollmentType: 'REGULAR',
+  source: EnrollmentSource.selfRegistered,
+  registrationOrigin: RegistrationOrigin.initial,
+  registeredAt: DateTime.utc(2026, 12, 2),
+);
 
 class CatalogOnlyLookup
     implements CourseLookupRepository, CourseDetailsRepository {
@@ -456,6 +551,355 @@ void main() {
     expect(find.text('Sức chứa tối đa: 40'), findsOneWidget);
     expect(find.text('Số chỗ còn lại: 12'), findsOneWidget);
     expect(find.textContaining('Thứ 3 · Tiết 3–5 · Phòng B205'), findsWidgets);
+  });
+
+  testWidgets('eligibility checks control the registration button', (
+    tester,
+  ) async {
+    final eligibleRepo = _RegistrationWidgetRepository(
+      detailLoader: (_) async => section(101, 10, 1),
+      eligibilityLoader: (_) async => _widgetEligibility(eligible: true),
+      registerLoader: (_) async => _widgetEnrollment(101),
+    );
+    final eligibleController = RegistrationController(eligibleRepo);
+    addTearDown(eligibleController.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CourseSectionDetailSheet(
+            sectionId: 101,
+            term: term(1, 'Học kỳ 1'),
+            load: eligibleRepo.loadDetail,
+            onRefreshList: () {},
+            registrationController: eligibleController,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('section-register-submit')),
+          )
+          .onPressed,
+      isNotNull,
+    );
+
+    final blockedRepo = _RegistrationWidgetRepository(
+      detailLoader: (_) async => section(102, 10, 1),
+      eligibilityLoader: (_) async => _widgetEligibility(
+        eligible: false,
+        status: 'FAILED',
+        message: 'Lớp đã hết chỗ.',
+      ),
+      registerLoader: (_) async => _widgetEnrollment(102),
+    );
+    final blockedController = RegistrationController(blockedRepo);
+    addTearDown(blockedController.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CourseSectionDetailSheet(
+            key: const ValueKey('blocked-registration-detail'),
+            sectionId: 102,
+            term: term(1, 'Học kỳ 1'),
+            load: blockedRepo.loadDetail,
+            onRefreshList: () {},
+            registrationController: blockedController,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('section-register-submit')),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      find.byKey(const ValueKey('section-eligibility-content')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('cancelling the confirmation dialog does not register', (
+    tester,
+  ) async {
+    final repo = _RegistrationWidgetRepository(
+      detailLoader: (_) async => section(101, 10, 1),
+      eligibilityLoader: (_) async => _widgetEligibility(eligible: true),
+      registerLoader: (_) async => _widgetEnrollment(101),
+    );
+    final controller = RegistrationController(repo);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CourseSectionDetailSheet(
+            sectionId: 101,
+            term: term(1, 'Học kỳ 1'),
+            load: repo.loadDetail,
+            onRefreshList: () {},
+            registrationController: controller,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    tester
+        .widget<FilledButton>(
+          find.byKey(const ValueKey('section-register-submit')),
+        )
+        .onPressed!
+        .call();
+    await tester.pumpAndSettle();
+    final cancel = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextButton),
+    );
+    expect(cancel, findsOneWidget);
+    tester.widget<TextButton>(cancel).onPressed!.call();
+    await tester.pumpAndSettle();
+    expect(repo.registerCalls, 0);
+  });
+
+  testWidgets('successful registration reloads detail and eligibility once', (
+    tester,
+  ) async {
+    late _RegistrationWidgetRepository repo;
+    var refreshCalls = 0;
+    repo = _RegistrationWidgetRepository(
+      detailLoader: (_) async => section(101, 10, 1).copyWith(
+        currentEnrollment: repo.detailCalls > 1 ? 29 : 28,
+        availableSeats: repo.detailCalls > 1 ? 11 : 12,
+      ),
+      eligibilityLoader: (_) async => _widgetEligibility(eligible: true),
+      registerLoader: (_) async => _widgetEnrollment(101),
+    );
+    final controller = RegistrationController(repo);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CourseSectionDetailSheet(
+            sectionId: 101,
+            term: term(1, 'Học kỳ 1'),
+            load: repo.loadDetail,
+            onRefreshList: () => refreshCalls++,
+            registrationController: controller,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    tester
+        .widget<FilledButton>(
+          find.byKey(const ValueKey('section-register-submit')),
+        )
+        .onPressed!
+        .call();
+    await tester.pumpAndSettle();
+    final confirm = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(FilledButton),
+    );
+    expect(confirm, findsOneWidget);
+    tester.widget<FilledButton>(confirm).onPressed!.call();
+    await tester.pump();
+    expect(repo.registerCalls, 1);
+    await tester.pumpAndSettle();
+    expect(repo.registerCalls, 1);
+    expect(repo.detailCalls, 2);
+    expect(repo.eligibilityCalls, 2);
+    expect(refreshCalls, 1);
+    expect(
+      find.byKey(const ValueKey('section-registration-success')),
+      findsOneWidget,
+    );
+    expect(find.text('Sĩ số hiện tại: 29'), findsOneWidget);
+  });
+
+  testWidgets(
+    'registration button is locked while request is pending and sends one RPC',
+    (tester) async {
+      final pending = Completer<StudentEnrollmentDto>();
+      final repo = _RegistrationWidgetRepository(
+        detailLoader: (_) async => section(101, 10, 1),
+        eligibilityLoader: (_) async => _widgetEligibility(eligible: true),
+        registerLoader: (_) => pending.future,
+      );
+      final controller = RegistrationController(repo);
+      addTearDown(() {
+        controller.dispose();
+        if (!pending.isCompleted) pending.complete(_widgetEnrollment(101));
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CourseSectionDetailSheet(
+              sectionId: 101,
+              term: term(1, 'Há»c ká»³ 1'),
+              load: repo.loadDetail,
+              onRefreshList: () {},
+              registrationController: controller,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final submit = find.byKey(const ValueKey('section-register-submit'));
+      tester.widget<FilledButton>(submit).onPressed!.call();
+      await tester.pumpAndSettle();
+      final confirm = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(FilledButton),
+      );
+      tester.widget<FilledButton>(confirm).onPressed!.call();
+      await tester.pump();
+
+      expect(repo.registerCalls, 1);
+      final lockedSubmit = find.byKey(
+        const ValueKey('section-register-submit'),
+      );
+      expect(
+        tester.widget<FilledButton>(lockedSubmit).onPressed,
+        isNull,
+      );
+      await tester.tap(lockedSubmit, warnIfMissed: false);
+      await tester.pump();
+      expect(repo.registerCalls, 1);
+
+      pending.complete(_widgetEnrollment(101));
+      await tester.pumpAndSettle();
+      expect(repo.registerCalls, 1);
+      expect(
+        find.byKey(const ValueKey('section-registration-success')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('Backend rejection is shown without a retrying register call', (
+    tester,
+  ) async {
+    final repo = _RegistrationWidgetRepository(
+      detailLoader: (_) async => section(101, 10, 1),
+      eligibilityLoader: (_) async => _widgetEligibility(eligible: true),
+      registerLoader: (_) async => throw AppException(
+        code: 'SECTION_FULL',
+        message: 'full',
+      ),
+    );
+    final controller = RegistrationController(repo);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CourseSectionDetailSheet(
+            sectionId: 101,
+            term: term(1, 'Học kỳ 1'),
+            load: repo.loadDetail,
+            onRefreshList: () {},
+            registrationController: controller,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    tester
+        .widget<FilledButton>(
+          find.byKey(const ValueKey('section-register-submit')),
+        )
+        .onPressed!
+        .call();
+    await tester.pumpAndSettle();
+    final rejectionConfirm = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(FilledButton),
+    );
+    tester.widget<FilledButton>(rejectionConfirm).onPressed!.call();
+    await tester.pumpAndSettle();
+    expect(repo.registerCalls, 1);
+    expect(
+      find.byKey(const ValueKey('section-registration-result')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('section-registration-success')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('timeout stays uncertain and does not retry registration', (
+    tester,
+  ) async {
+    final pending = Completer<StudentEnrollmentDto>();
+    final repo = _RegistrationWidgetRepository(
+      detailLoader: (_) async => section(101, 10, 1),
+      eligibilityLoader: (_) async => _widgetEligibility(eligible: true),
+      registerLoader: (_) => pending.future,
+    );
+    final controller = RegistrationController(
+      repo,
+      requestTimeout: const Duration(milliseconds: 20),
+    );
+    addTearDown(() {
+      controller.dispose();
+      if (!pending.isCompleted) pending.complete(_widgetEnrollment(101));
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CourseSectionDetailSheet(
+            sectionId: 101,
+            term: term(1, 'Học kỳ 1'),
+            load: repo.loadDetail,
+            onRefreshList: () {},
+            registrationController: controller,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    tester
+        .widget<FilledButton>(
+          find.byKey(const ValueKey('section-register-submit')),
+        )
+        .onPressed!
+        .call();
+    await tester.pumpAndSettle();
+    final timeoutConfirm = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(FilledButton),
+    );
+    tester.widget<FilledButton>(timeoutConfirm).onPressed!.call();
+    await tester.pump();
+    expect(repo.registerCalls, 1);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('section-register-submit')),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.pumpAndSettle();
+    expect(repo.registerCalls, 1);
+    expect(
+      find.byKey(const ValueKey('section-registration-result')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('section-register-submit')),
+      findsNothing,
+    );
   });
 
   testWidgets('local search by course name, course code and section code', (
@@ -1004,6 +1448,17 @@ void main() {
       sectionLecturerLabel(base.copyWith(lecturerName: null)),
       'Mã giảng viên',
     );
+  });
+
+  test('registrationErrorMessage ánh xạ PREREQUISITE_NOT_MET sang thông báo tiếng Việt an toàn', () {
+    final msg = registrationErrorMessage(
+      AppException(
+        code: 'PREREQUISITE_NOT_MET',
+        message: 'internal prerequisite trace',
+      ),
+    );
+    expect(msg, 'Chưa đạt điều kiện môn tiên quyết.');
+    expect(msg, isNot(contains('internal')));
   });
 }
 

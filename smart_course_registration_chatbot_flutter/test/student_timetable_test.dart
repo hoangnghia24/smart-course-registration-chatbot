@@ -8,6 +8,7 @@ import 'package:smart_course_registration_chatbot_flutter/features/student_timet
 import 'package:smart_course_registration_chatbot_flutter/features/student_timetable/domain/timetable_lanes.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/student_timetable/presentation/student_timetable_screen.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/student_timetable/presentation/timetable_controller.dart';
+import 'package:smart_course_registration_chatbot_flutter/features/student_timetable/student_timetable_changes.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/student/student_dashboard.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/student_timetable/student_timetable_repository_scope.dart';
 
@@ -280,6 +281,33 @@ void main() {
       expect(controller.weekStart, DateTime(2026, 12, 7));
       controller.dispose();
     });
+
+    test('refresh keeps term, week and view; failure offers retry', () async {
+      final repository = FakeTimetableRepository(
+        [fixtureTerm(1), fixtureTerm(2)],
+        {
+          1: [fixtureEnrollment()],
+        },
+      );
+      final controller = TimetableController(repository, now: () => current);
+      addTearDown(controller.dispose);
+      await controller.loadTerms();
+      controller.shift(1);
+      controller.setView(TimetableView.list);
+      repository.schedule[1] = [];
+      await controller.refresh();
+      expect(controller.selectedTerm?.id, 1);
+      expect(controller.weekStart, DateTime(2026, 12, 7));
+      expect(controller.view, TimetableView.list);
+      expect(controller.enrollments, isEmpty);
+      repository.failTimetable = true;
+      await controller.refresh();
+      expect(controller.timetableError, isNotNull);
+      repository.failTimetable = false;
+      await controller.retry();
+      expect(controller.timetableError, isNull);
+      expect(controller.weekStart, DateTime(2026, 12, 7));
+    });
   });
 
   Future<void> pumpScreen(
@@ -301,6 +329,30 @@ void main() {
   }
 
   group('F18 widget', () {
+    testWidgets('confirmed registration change refreshes official timetable', (
+      tester,
+    ) async {
+      final repository = FakeTimetableRepository(
+        [fixtureTerm(1)],
+        {
+          1: [fixtureEnrollment(id: 215)],
+        },
+      );
+      await pumpScreen(tester, repository);
+      await tester.tap(find.byKey(const ValueKey('f18-view-list')));
+      await tester.pumpAndSettle();
+      expect(find.text('Đợt 1'), findsOneWidget);
+      expect(find.byKey(const ValueKey('f18-list-215-215')), findsOneWidget);
+      repository.schedule[1] = [];
+      notifyStudentTimetableChanged();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('f18-list-215-215')), findsNothing);
+      expect(
+        find.text('Chưa có thời khóa biểu trong học kỳ này.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
     testWidgets('three overlapping blocks stay visible in separate lanes', (
       tester,
     ) async {

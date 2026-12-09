@@ -9,16 +9,26 @@ class RegistrationResultCard extends StatelessWidget {
     super.key,
     required this.enrollment,
     this.onSwitchSection,
+    this.onCancel,
+    this.cancelSubmitting = false,
+    this.cancelUncertain = false,
   });
 
   final StudentEnrollmentDto enrollment;
   final VoidCallback? onSwitchSection;
+  final VoidCallback? onCancel;
+  final bool cancelSubmitting;
+  final bool cancelUncertain;
 
   @override
   Widget build(BuildContext context) {
     final section = enrollment.section;
     final lecturerLine = formatRegistrationLecturerLine(section);
     final canSwitch = onSwitchSection != null && enrollment.isOfficial;
+    final canCancel =
+        onCancel != null &&
+        enrollment.isOfficial &&
+        enrollment.status.toUpperCase() == 'ENROLLED';
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
@@ -57,6 +67,20 @@ class RegistrationResultCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Text.rich(
+              key: ValueKey('f17-card-course-code-${enrollment.enrollmentId}'),
+              TextSpan(
+                children: [
+                  const TextSpan(text: 'Mã môn: '),
+                  TextSpan(
+                    text: section.courseCode,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+              style: const TextStyle(color: AppColors.text, fontSize: 14),
+            ),
+            const SizedBox(height: 4),
+            Text.rich(
               key: ValueKey('f17-card-section-code-${enrollment.enrollmentId}'),
               TextSpan(
                 children: [
@@ -82,6 +106,12 @@ class RegistrationResultCard extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
+                _badge(
+                  enrollment.status.toUpperCase() == 'ENROLLED'
+                      ? 'Đã đăng ký'
+                      : enrollment.status,
+                  key: ValueKey('f17-card-status-${enrollment.enrollmentId}'),
+                ),
                 _badge(switch (enrollment.source) {
                   EnrollmentSource.selfRegistered => 'Tự đăng ký',
                   EnrollmentSource.autoAssigned => 'Phân lớp tự động',
@@ -125,6 +155,42 @@ class RegistrationResultCard extends StatelessWidget {
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
+                  ),
+                ),
+              ),
+            ],
+            if (canCancel) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: OutlinedButton.icon(
+                  key: ValueKey('f17-cancel-btn-${enrollment.enrollmentId}'),
+                  onPressed: cancelSubmitting || cancelUncertain
+                      ? null
+                      : onCancel,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFB42318),
+                    side: const BorderSide(color: Color(0xFFD6A8A3)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  icon: cancelSubmitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.cancel_outlined, size: 18),
+                  label: Text(
+                    cancelSubmitting
+                        ? 'Đang hủy...'
+                        : cancelUncertain
+                        ? 'Chưa xác định · Làm mới để kiểm tra'
+                        : 'Hủy đăng ký',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
