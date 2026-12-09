@@ -15,3 +15,5 @@ fields:
   registrationEndAt: DateTime
   adjustmentStartAt: DateTime
   adjustmentEndAt: DateTime
+  ### F10: null = giu nguyen danh sach mon (client cu); [] = bo chon tat ca.
+  courseIds: List<int>?

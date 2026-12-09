@@ -37,6 +37,7 @@ class AuditService {
   // Cấu hình học kỳ / cửa sổ đăng ký (admin)
   static const termCreated = 'TERM_CREATED';
   static const termUpdated = 'TERM_UPDATED';
+  static const termCoursesUpdated = 'TERM_COURSES_UPDATED';
 
   // Tài khoản (admin)
   static const accountActivated = 'ACCOUNT_ACTIVATED';

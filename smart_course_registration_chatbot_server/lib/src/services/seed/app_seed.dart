@@ -9,6 +9,7 @@ import '../academic_progress_service.dart';
 import '../auth/school_account_provisioner.dart';
 import '../curriculum/curriculum_rules.dart';
 import '../teaching_schedule_rules.dart';
+import '../term_course_service.dart';
 
 /// The only data seed of the server (one data set for development, testing
 /// and production demos). Documented in docs/pdf_curriculum_database.md.
@@ -47,6 +48,8 @@ class AppSeed {
     }
     await _CatalogSeed.run(session);
     await _ScenarioSeed.run(session);
+    // F10: seed tao lop truc tiep, nen dang ky mon du kien mo tuong ung.
+    await TermCourseService.backfillFromSections(session);
   }
 }
 

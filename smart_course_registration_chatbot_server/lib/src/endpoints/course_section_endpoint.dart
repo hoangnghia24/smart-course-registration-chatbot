@@ -65,8 +65,8 @@ class CourseSectionEndpoint extends Endpoint {
     return CourseSectionService.toDto(session, section);
   }
 
-  /// Giang vien tu kich hoat gia han 3 ngay, chi mot lan va chi sau khi het han.
-  /// Khong can Admin duyet.
+  /// Giang vien tu kich hoat gia han 3 ngay, chi mot lan, chi khi da het han
+  /// ma lop van chua nhap diem. Khong can Admin duyet.
   Future<CourseSectionDto> requestGradeExtension(
     Session session,
     int sectionId,
@@ -77,6 +77,14 @@ class CourseSectionEndpoint extends Endpoint {
     );
     final section = await _findLecturerSection(session, sectionId, account);
     final now = DateTime.now().toUtc();
+
+    // Lop da co diem thi khong can gia han.
+    if (await GradeService.hasGrades(session, sectionId)) {
+      _fail(
+        'GRADES_ALREADY_ENTERED',
+        'Lớp đã nhập điểm nên không cần gia hạn.',
+      );
+    }
     if (!GradeService.windowStatus(section, now).canExtend) {
       _fail(
         'EXTENSION_UNAVAILABLE',
@@ -174,7 +182,11 @@ class CourseSectionEndpoint extends Endpoint {
     int sectionId,
   ) async {
     final section = await _findViewableSection(session, sectionId);
-    return GradeService.windowStatus(section, DateTime.now().toUtc());
+    return GradeService.windowStatus(
+      section,
+      DateTime.now().toUtc(),
+      hasGrades: await GradeService.hasGrades(session, sectionId),
+    );
   }
 
   /// Lich su nhap diem cua lop (Admin hoac giang vien cua lop).

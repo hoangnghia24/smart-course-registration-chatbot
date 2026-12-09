@@ -20,10 +20,14 @@ class GradeService {
   // ---------------------------------------------------------------------------
 
   /// Tinh trang thai nhap diem tai thoi diem [now] (gio server, UTC).
+  ///
+  /// [hasGrades]: lop da duoc tai diem len chua. Giang vien chi duoc gia han
+  /// khi da het han ma lop van chua co diem.
   static GradeWindowStatusDto windowStatus(
     CourseSection section,
-    DateTime now,
-  ) {
+    DateTime now, {
+    bool hasGrades = false,
+  }) {
     final start = section.gradeEntryStartAt;
     final end = section.gradeEntryEndAt;
     final extensionEnd = section.gradeExtensionEndAt;
@@ -56,13 +60,25 @@ class GradeService {
       state: state,
       serverNow: now,
       canUpload: state == 'open' || state == 'extension' || state == 'reopened',
-      canExtend: state == 'expired',
+      canExtend: state == 'expired' && !hasGrades,
       startAt: start,
       endAt: end,
       extensionEndAt: extensionEnd,
       reopenStartAt: reopenStart,
       reopenEndAt: reopenEnd,
     );
+  }
+
+  /// Lop da co diem chua: co it nhat mot sinh vien dang hoc da duoc tai diem.
+  static Future<bool> hasGrades(Session session, int sectionId) async {
+    final graded = await Enrollment.db.count(
+      session,
+      where: (t) =>
+          t.sectionId.equals(sectionId) &
+          t.status.equals('ENROLLED') &
+          t.submittedAt.notEquals(null),
+    );
+    return graded > 0;
   }
 
   // ---------------------------------------------------------------------------

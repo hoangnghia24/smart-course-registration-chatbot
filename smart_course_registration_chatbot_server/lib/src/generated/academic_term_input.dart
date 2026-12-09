@@ -12,6 +12,8 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 
 import 'package:serverpod/serverpod.dart' as _i1;
+import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart'
+    as _i2;
 
 abstract class AcademicTermInput
     implements _i1.SerializableModel, _i1.ProtocolSerialization {
@@ -31,6 +33,7 @@ abstract class AcademicTermInput
     required this.registrationEndAt,
     required this.adjustmentStartAt,
     required this.adjustmentEndAt,
+    this.courseIds,
   }) : maxCreditsPerTerm = maxCreditsPerTerm ?? 28.0;
 
   factory AcademicTermInput({
@@ -49,6 +52,7 @@ abstract class AcademicTermInput
     required DateTime registrationEndAt,
     required DateTime adjustmentStartAt,
     required DateTime adjustmentEndAt,
+    List<int>? courseIds,
   }) = _AcademicTermInputImpl;
 
   factory AcademicTermInput.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -85,6 +89,11 @@ abstract class AcademicTermInput
       adjustmentEndAt: _i1.DateTimeJsonExtension.fromJson(
         jsonSerialization['adjustmentEndAt'],
       ),
+      courseIds: jsonSerialization['courseIds'] == null
+          ? null
+          : _i2.Protocol().deserialize<List<int>>(
+              jsonSerialization['courseIds'],
+            ),
     );
   }
 
@@ -118,6 +127,9 @@ abstract class AcademicTermInput
 
   DateTime adjustmentEndAt;
 
+  /// F10: null = giu nguyen danh sach mon (client cu); [] = bo chon tat ca.
+  List<int>? courseIds;
+
   /// Returns a shallow copy of this [AcademicTermInput]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -137,6 +149,7 @@ abstract class AcademicTermInput
     DateTime? registrationEndAt,
     DateTime? adjustmentStartAt,
     DateTime? adjustmentEndAt,
+    List<int>? courseIds,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -157,6 +170,7 @@ abstract class AcademicTermInput
       'registrationEndAt': registrationEndAt.toJson(),
       'adjustmentStartAt': adjustmentStartAt.toJson(),
       'adjustmentEndAt': adjustmentEndAt.toJson(),
+      if (courseIds != null) 'courseIds': courseIds?.toJson(),
     };
   }
 
@@ -179,6 +193,7 @@ abstract class AcademicTermInput
       'registrationEndAt': registrationEndAt.toJson(),
       'adjustmentStartAt': adjustmentStartAt.toJson(),
       'adjustmentEndAt': adjustmentEndAt.toJson(),
+      if (courseIds != null) 'courseIds': courseIds?.toJson(),
     };
   }
 
@@ -207,6 +222,7 @@ class _AcademicTermInputImpl extends AcademicTermInput {
     required DateTime registrationEndAt,
     required DateTime adjustmentStartAt,
     required DateTime adjustmentEndAt,
+    List<int>? courseIds,
   }) : super._(
          id: id,
          academicYear: academicYear,
@@ -223,6 +239,7 @@ class _AcademicTermInputImpl extends AcademicTermInput {
          registrationEndAt: registrationEndAt,
          adjustmentStartAt: adjustmentStartAt,
          adjustmentEndAt: adjustmentEndAt,
+         courseIds: courseIds,
        );
 
   /// Returns a shallow copy of this [AcademicTermInput]
@@ -245,6 +262,7 @@ class _AcademicTermInputImpl extends AcademicTermInput {
     DateTime? registrationEndAt,
     DateTime? adjustmentStartAt,
     DateTime? adjustmentEndAt,
+    Object? courseIds = _Undefined,
   }) {
     return AcademicTermInput(
       id: id is int? ? id : this.id,
@@ -262,6 +280,9 @@ class _AcademicTermInputImpl extends AcademicTermInput {
       registrationEndAt: registrationEndAt ?? this.registrationEndAt,
       adjustmentStartAt: adjustmentStartAt ?? this.adjustmentStartAt,
       adjustmentEndAt: adjustmentEndAt ?? this.adjustmentEndAt,
+      courseIds: courseIds is List<int>?
+          ? courseIds
+          : this.courseIds?.map((e0) => e0).toList(),
     );
   }
 }

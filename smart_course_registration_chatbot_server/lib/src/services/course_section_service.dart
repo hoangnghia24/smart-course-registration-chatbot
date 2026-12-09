@@ -1,8 +1,10 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'db_utils.dart';
 import 'enrollment_rules.dart';
 import 'teaching_schedule_rules.dart';
+import 'term_course_service.dart';
 
 class CourseSectionService {
   static const validStatuses = {
@@ -21,6 +23,8 @@ class CourseSectionService {
   }) async {
     _validateBasic(input, isCreate: isCreate);
     return session.db.transaction((tx) async {
+      // Khoa lop truoc (thu tu chung: lop -> hoc ky) de doc dung hoc ky cu.
+      if (input.id != null) await lockSectionRow(session, tx, input.id!);
       final existing = input.id == null
           ? null
           : await CourseSection.db.findById(
@@ -33,6 +37,13 @@ class CourseSectionService {
           code: 'SECTION_NOT_FOUND',
           message: 'Không tìm thấy lớp học phần.',
         );
+      }
+      // F10/F11: khoa hoc ky dich (va hoc ky cu neu chuyen lop) theo id tang
+      // dan, cung quy tac voi saveTermCourses, de "bo mon khoi hoc ky" va
+      // "tao lop cho mon do" khong the cung commit.
+      final termIdsToLock = {input.termId, ?existing?.termId}.toList()..sort();
+      for (final termId in termIdsToLock) {
+        await lockTermRow(session, tx, termId);
       }
       final course = await Course.db.findById(
         session,
@@ -49,16 +60,36 @@ class CourseSectionService {
         input.lecturerId,
         transaction: tx,
       );
-      if (course == null || !course.isActive) {
+      if (course == null) {
         throw AppException(
           code: 'COURSE_NOT_FOUND',
-          message: 'Môn học không tồn tại hoặc đã ngừng hoạt động.',
+          message: 'Môn học không tồn tại.',
         );
       }
       if (term == null) {
         throw AppException(
           code: 'TERM_NOT_FOUND',
           message: 'Không tìm thấy học kỳ.',
+        );
+      }
+      // Chi kiem tra mon/hoc ky khi tao lop hoac doi mon/hoc ky; sua thong tin
+      // khac cua lop cu (ke ca khi mon da ngung hoat dong) van duoc phep.
+      final offeringChanged =
+          existing == null ||
+          existing.termId != input.termId ||
+          existing.courseId != input.courseId;
+      if (offeringChanged) {
+        if (!course.isActive) {
+          throw AppException(
+            code: 'COURSE_INACTIVE',
+            message: 'Môn học đã ngừng hoạt động.',
+          );
+        }
+        await TermCourseService.requireOffered(
+          session,
+          input.termId,
+          input.courseId,
+          transaction: tx,
         );
       }
       if (lecturer == null ||

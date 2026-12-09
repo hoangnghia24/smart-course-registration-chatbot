@@ -15,6 +15,16 @@ Future<bool> lockStudentRow(Session session, Transaction tx, int id) =>
 Future<bool> lockSectionRow(Session session, Transaction tx, int id) =>
     _lockRow(session, tx, 'app_course_section', id);
 
+/// Khoa dong hoc ky (SELECT ... FOR UPDATE). Tra ve false neu khong ton tai.
+///
+/// F10 (luu danh sach mon du kien mo) va F11 (tao/doi lop hoc phan) deu khoa
+/// hoc ky trong cung transaction truoc khi doc va ghi `app_academic_term_course`
+/// hoac `app_course_section`, nen "bo mon" va "tao lop cho mon do" khong the
+/// cung commit. Can khoa nhieu hoc ky thi khoa theo id tang dan.
+/// Thu tu chung: sinh vien -> lop hoc phan -> hoc ky.
+Future<bool> lockTermRow(Session session, Transaction tx, int id) =>
+    _lockRow(session, tx, 'app_academic_term', id);
+
 Future<bool> _lockRow(
   Session session,
   Transaction tx,

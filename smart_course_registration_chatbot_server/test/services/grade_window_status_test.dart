@@ -51,6 +51,16 @@ void main() {
     expect(s.canUpload, isFalse);
   });
 
+  test('het han nhung lop da co diem -> khong duoc gia han', () {
+    final s = GradeService.windowStatus(
+      section(start: past, end: yesterday),
+      now,
+      hasGrades: true,
+    );
+    expect(s.state, 'expired');
+    expect(s.canExtend, isFalse);
+  });
+
   test('dang gia han roi het gia han thi cho Admin', () {
     expect(
       state(

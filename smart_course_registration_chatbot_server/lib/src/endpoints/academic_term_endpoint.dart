@@ -3,7 +3,9 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
 import '../services/audit_service.dart';
+import '../services/db_utils.dart';
 import '../services/enrollment_rules.dart';
+import '../services/term_course_service.dart';
 
 class AcademicTermEndpoint extends Endpoint {
   @override
@@ -23,14 +25,33 @@ class AcademicTermEndpoint extends Endpoint {
       );
     }
     _validate(input);
-    await _ensureTermUnique(session, input);
-    final term = await AcademicTerm.db.insertRow(session, _fromInput(input));
+    final courseIds = input.courseIds;
+    if (courseIds != null) TermCourseService.normalizeCourseIds(courseIds);
+    // Hoc ky va danh sach mon luu trong cung transaction (F10).
+    final (term, change) = await session.db.transaction((tx) async {
+      await _ensureTermUnique(session, input, transaction: tx);
+      final inserted = await AcademicTerm.db.insertRow(
+        session,
+        _fromInput(input),
+        transaction: tx,
+      );
+      final change = courseIds == null
+          ? null
+          : await TermCourseService.sync(
+              session,
+              inserted.id!,
+              courseIds,
+              transaction: tx,
+            );
+      return (inserted, change);
+    });
     await AuditService.log(
       session,
       action: AuditService.termCreated,
       details: _describeTerm(term),
     );
-    return term;
+    await _logCourseChange(session, term, change);
+    return _withFixedCreditLimit(term);
   }
 
   Future<AcademicTerm> updateTerm(
@@ -45,15 +66,103 @@ class AcademicTermEndpoint extends Endpoint {
       );
     }
     _validate(input);
-    await _findTerm(session, input.id!);
-    await _ensureTermUnique(session, input);
-    final term = await AcademicTerm.db.updateRow(session, _fromInput(input));
+    final courseIds = input.courseIds;
+    if (courseIds != null) TermCourseService.normalizeCourseIds(courseIds);
+    final (term, change) = await session.db.transaction((tx) async {
+      await _lockTerm(session, tx, input.id!);
+      await _ensureTermUnique(session, input, transaction: tx);
+      final updated = await AcademicTerm.db.updateRow(
+        session,
+        _fromInput(input),
+        transaction: tx,
+      );
+      // courseIds == null: client cu, giu nguyen danh sach mon.
+      final change = courseIds == null
+          ? null
+          : await TermCourseService.sync(
+              session,
+              updated.id!,
+              courseIds,
+              transaction: tx,
+            );
+      return (updated, change);
+    });
     await AuditService.log(
       session,
       action: AuditService.termUpdated,
       details: _describeTerm(term),
     );
-    return term;
+    await _logCourseChange(session, term, change);
+    return _withFixedCreditLimit(term);
+  }
+
+  /// F10 - Danh sach mon du kien mo cua hoc ky (chi Admin).
+  Future<List<AcademicTermCourseDto>> getTermCourses(
+    Session session,
+    int termId,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    await _findTerm(session, termId);
+    return TermCourseService.load(session, termId);
+  }
+
+  /// F10 - Thay toan bo danh sach mon du kien mo cua hoc ky bang [courseIds].
+  ///
+  /// Nguyen tu: loi bat ky (COURSE_NOT_FOUND, COURSE_INACTIVE,
+  /// COURSE_HAS_SECTIONS, INVALID_COURSE_IDS) rollback toan bo.
+  Future<List<AcademicTermCourseDto>> saveTermCourses(
+    Session session,
+    int termId,
+    List<int> courseIds,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    TermCourseService.normalizeCourseIds(courseIds);
+    final (term, change, courses) = await session.db.transaction((tx) async {
+      final term = await _lockTerm(session, tx, termId);
+      final change = await TermCourseService.sync(
+        session,
+        termId,
+        courseIds,
+        transaction: tx,
+      );
+      final courses = await TermCourseService.load(
+        session,
+        termId,
+        transaction: tx,
+      );
+      return (term, change, courses);
+    });
+    await _logCourseChange(session, term, change);
+    return courses;
+  }
+
+  /// Khoa dong hoc ky (quy tac khoa chung voi F11) roi doc lai.
+  static Future<AcademicTerm> _lockTerm(
+    Session session,
+    Transaction tx,
+    int termId,
+  ) async {
+    if (!await lockTermRow(session, tx, termId)) {
+      throw AppException(
+        code: 'TERM_NOT_FOUND',
+        message: 'Không tìm thấy học kỳ.',
+      );
+    }
+    return _findTerm(session, termId, transaction: tx);
+  }
+
+  /// Nhat ky F35 (best effort, sau khi commit). Bo qua neu khong doi gi.
+  static Future<void> _logCourseChange(
+    Session session,
+    AcademicTerm term,
+    TermCourseChange? change,
+  ) async {
+    if (change == null || change.isEmpty) return;
+    await AuditService.log(
+      session,
+      action: AuditService.termCoursesUpdated,
+      details: change.describe(term),
+    );
   }
 
   /// Mô tả ngắn học kỳ và cửa sổ đăng ký để ghi nhật ký.
@@ -98,8 +207,16 @@ class AcademicTermEndpoint extends Endpoint {
     return _withFixedCreditLimit(await _findTerm(session, termId));
   }
 
-  static Future<AcademicTerm> _findTerm(Session session, int termId) async {
-    final term = await AcademicTerm.db.findById(session, termId);
+  static Future<AcademicTerm> _findTerm(
+    Session session,
+    int termId, {
+    Transaction? transaction,
+  }) async {
+    final term = await AcademicTerm.db.findById(
+      session,
+      termId,
+      transaction: transaction,
+    );
     if (term == null) {
       throw AppException(
         code: 'TERM_NOT_FOUND',
@@ -112,14 +229,16 @@ class AcademicTermEndpoint extends Endpoint {
   /// Nam hoc + ten hoc ky la duy nhat (bo qua chinh hoc ky dang cap nhat).
   static Future<void> _ensureTermUnique(
     Session session,
-    AcademicTermInput input,
-  ) async {
+    AcademicTermInput input, {
+    Transaction? transaction,
+  }) async {
     final duplicate = await AcademicTerm.db.findFirstRow(
       session,
       where: (t) =>
           t.academicYear.equals(input.academicYear.trim()) &
           t.termName.equals(input.termName.trim()) &
           (input.id == null ? t.id.notEquals(-1) : t.id.notEquals(input.id!)),
+      transaction: transaction,
     );
     if (duplicate != null) {
       throw AppException(code: 'TERM_EXISTS', message: 'Học kỳ đã tồn tại.');
