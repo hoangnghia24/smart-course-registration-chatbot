@@ -16,6 +16,18 @@ String termErrorMessage(Object error) {
       'PHASE_OUTSIDE_TERM' =>
         'Hai đợt giảng dạy phải nằm trong phạm vi học kỳ.',
       'TERM_EXISTS' => 'Học kỳ đã tồn tại trong năm học này.',
+      'INVALID_COURSE_ID' => 'ID môn học không hợp lệ.',
+      'COURSE_NOT_FOUND' => 'Một hoặc nhiều môn học không tồn tại.',
+      'COURSE_INACTIVE' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Chỉ được chọn mới môn học đang hoạt động.',
+      'COURSE_HAS_SECTIONS' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Không thể bỏ chọn môn học vì đã có lớp học phần trong học kỳ.',
+      'INVALID_PAGINATION' => 'Tham số phân trang không hợp lệ.',
+      'INVALID_SEARCH_QUERY' => 'Từ khóa tìm kiếm quá dài.',
       'ADMIN_NOT_FOUND' ||
       'ACCOUNT_INACTIVE' ||
       'ACCOUNT_NOT_PROVISIONED' ||

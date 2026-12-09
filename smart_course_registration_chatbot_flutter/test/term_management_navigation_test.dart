@@ -13,6 +13,7 @@ import 'package:smart_course_registration_chatbot_flutter/features/admin/course_
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/data/term_management_repository.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/data/term_management_repository_scope.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/domain/admin_academic_term.dart';
+import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/domain/admin_term_course.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/presentation/term_detail_screen.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/presentation/term_form_screen.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/presentation/term_management_screen.dart';
@@ -92,12 +93,25 @@ class _Repo implements TermManagementRepository {
   int lists = 0, details = 0, creates = 0, updates = 0;
 
   @override
+  bool get supportsTermCoursePersistence => false;
+
+  @override
   Future<List<AdminAcademicTerm>> getTerms() async {
     lists++;
     if (pendingList != null) return pendingList!.future;
     if (listError != null) throw listError!;
     return List<AdminAcademicTerm>.from(rows);
   }
+
+  @override
+  Future<List<AdminTermCourse>> getTermCourses(int termId) async => const [];
+
+  @override
+  Future<List<AdminTermCourse>> searchTermCourseCatalog({
+    String query = '',
+    int page = 1,
+    int pageSize = 20,
+  }) async => const [];
 
   @override
   Future<AdminAcademicTerm> getTermDetails(int id) async {
