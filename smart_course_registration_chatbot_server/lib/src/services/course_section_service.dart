@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'db_utils.dart';
 import 'enrollment_rules.dart';
 import 'teaching_schedule_rules.dart';
 
@@ -34,6 +35,19 @@ class CourseSectionService {
           message: 'Không tìm thấy lớp học phần.',
         );
       }
+      final termIdsToLock = <int>{
+        input.termId,
+        if (existing != null) existing.termId,
+      }.toList()..sort();
+      for (final tid in termIdsToLock) {
+        final locked = await lockTermRow(session, tx, tid);
+        if (!locked && tid == input.termId) {
+          throw AppException(
+            code: 'TERM_NOT_FOUND',
+            message: 'Không tìm thấy học kỳ.',
+          );
+        }
+      }
       final course = await Course.db.findById(
         session,
         input.courseId,
@@ -60,6 +74,24 @@ class CourseSectionService {
           code: 'TERM_NOT_FOUND',
           message: 'Không tìm thấy học kỳ.',
         );
+      }
+      final termChangedOrCreated =
+          isCreate ||
+          existing!.termId != input.termId ||
+          existing.courseId != input.courseId;
+      if (termChangedOrCreated) {
+        final offered = await AcademicTermCourse.db.findFirstRow(
+          session,
+          where: (t) =>
+              t.termId.equals(input.termId) & t.courseId.equals(input.courseId),
+          transaction: tx,
+        );
+        if (offered == null) {
+          throw AppException(
+            code: 'COURSE_NOT_OFFERED_IN_TERM',
+            message: 'Môn học chưa được chọn mở trong học kỳ này.',
+          );
+        }
       }
       if (lecturer == null ||
           lecturer.teachingStatus != LecturerStatus.active) {

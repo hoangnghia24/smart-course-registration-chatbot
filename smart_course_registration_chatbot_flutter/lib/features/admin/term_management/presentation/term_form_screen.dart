@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../data/term_management_repository.dart';
 import '../domain/admin_academic_term.dart';
+import '../domain/admin_term_course.dart';
+import 'term_course_selection_card.dart';
 import 'term_error_message.dart';
 import 'term_form_validator.dart';
 import 'term_ui.dart';
@@ -14,13 +18,24 @@ class TermFormScreen extends StatefulWidget {
 }
 
 class _TermFormScreenState extends State<TermFormScreen> {
+  static const int _catalogPageSize = 20;
+
   final _year = TextEditingController(), _name = TextEditingController();
   final _credits = TextEditingController(text: '28');
+  final _courseSearch = TextEditingController();
   final Map<String, DateTime?> _dates = {};
+  final Map<int, AdminTermCourse> _selectedCourses = {};
+
+  List<AdminTermCourse> _catalogCourses = const [];
   String _status = 'PLANNED';
   bool _loading = false, _saving = false, _scheduleChanged = false;
-  String? _error;
+  bool _catalogLoading = true, _loadingMoreCatalog = false, _hasMoreCatalog = false;
+  bool _dirty = false;
+  String? _error, _catalogError, _courseWarning;
   int _request = 0;
+  int _catalogRequest = 0;
+  int _catalogPage = 1;
+  Timer? _searchDebounce;
 
   static const _dateLabels = <String, String>{
     'startAt': 'Bắt đầu học kỳ *',
@@ -38,18 +53,34 @@ class _TermFormScreenState extends State<TermFormScreen> {
   @override
   void initState() {
     super.initState();
+    _year.addListener(_markTextDirty);
+    _name.addListener(_markTextDirty);
     if (widget.termId != null) {
       _loading = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _load();
+        _loadCatalog(reset: true);
+      });
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadCatalog(reset: true));
+    }
+  }
+
+  void _markTextDirty() {
+    if (!_loading && !_dirty) {
+      _dirty = true;
     }
   }
 
   @override
   void dispose() {
     _request++;
+    _catalogRequest++;
+    _searchDebounce?.cancel();
     _year.dispose();
     _name.dispose();
     _credits.dispose();
+    _courseSearch.dispose();
     super.dispose();
   }
 
@@ -60,7 +91,10 @@ class _TermFormScreenState extends State<TermFormScreen> {
       _error = null;
     });
     try {
-      final term = await widget.repository.getTermDetails(widget.termId!);
+      final termFuture = widget.repository.getTermDetails(widget.termId!);
+      final coursesFuture = widget.repository.getTermCourses(widget.termId!);
+      final term = await termFuture;
+      final termCourses = await coursesFuture;
       if (!mounted || request != _request) return;
       _year.text = term.academicYear;
       _name.text = term.termName;
@@ -77,9 +111,16 @@ class _TermFormScreenState extends State<TermFormScreen> {
         'adjustmentStartAt': term.adjustmentStartAt,
         'adjustmentEndAt': term.adjustmentEndAt,
       });
+      _selectedCourses
+        ..clear()
+        ..addEntries(
+          termCourses.map((course) => MapEntry(course.courseId, course)),
+        );
       setState(() {
         _status = term.status;
         _loading = false;
+        _dirty = false;
+        _courseWarning = null;
       });
     } catch (error) {
       if (!mounted || request != _request) return;
@@ -88,6 +129,123 @@ class _TermFormScreenState extends State<TermFormScreen> {
         _loading = false;
       });
     }
+  }
+
+  Future<void> _loadCatalog({required bool reset}) async {
+    final request = ++_catalogRequest;
+    final nextPage = reset ? 1 : _catalogPage + 1;
+    setState(() {
+      if (reset) {
+        _catalogLoading = true;
+        _catalogError = null;
+      } else {
+        _loadingMoreCatalog = true;
+        _catalogError = null;
+      }
+    });
+    try {
+      final items = await widget.repository.searchTermCourseCatalog(
+        query: _courseSearch.text.trim(),
+        page: nextPage,
+        pageSize: _catalogPageSize,
+      );
+      if (!mounted || request != _catalogRequest) return;
+      setState(() {
+        _catalogPage = nextPage;
+        if (reset) {
+          _catalogCourses = items;
+        } else {
+          final existingIds = _catalogCourses.map((e) => e.courseId).toSet();
+          _catalogCourses = [
+            ..._catalogCourses,
+            ...items.where((e) => !existingIds.contains(e.courseId)),
+          ];
+        }
+        _hasMoreCatalog = items.length >= _catalogPageSize;
+        _catalogLoading = false;
+        _loadingMoreCatalog = false;
+      });
+    } catch (error) {
+      if (!mounted || request != _catalogRequest) return;
+      setState(() {
+        _catalogError = termErrorMessage(error);
+        _catalogLoading = false;
+        _loadingMoreCatalog = false;
+      });
+    }
+  }
+
+  void _onCourseSearchChanged(String _) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) _loadCatalog(reset: true);
+    });
+    setState(() {});
+  }
+
+  void _clearCourseSearch() {
+    _searchDebounce?.cancel();
+    _courseSearch.clear();
+    _loadCatalog(reset: true);
+  }
+
+  void _toggleCourse(AdminTermCourse course) {
+    final existing = _selectedCourses[course.courseId];
+    if (existing != null) {
+      if (existing.hasSections) {
+        final msg =
+            'Không thể bỏ chọn môn ${existing.code} vì đã có lớp học phần trong học kỳ.';
+        setState(() => _courseWarning = msg);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(msg)));
+        return;
+      }
+      setState(() {
+        _selectedCourses.remove(course.courseId);
+        _courseWarning = null;
+        _dirty = true;
+      });
+      return;
+    }
+    if (!course.isActive) {
+      final msg = 'Chỉ được chọn mới môn học đang hoạt động (${course.code}).';
+      setState(() => _courseWarning = msg);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(msg)));
+      return;
+    }
+    setState(() {
+      _selectedCourses[course.courseId] = course;
+      _courseWarning = null;
+      _dirty = true;
+    });
+  }
+
+  Future<bool> _confirmDiscard() async {
+    if (!_dirty || _saving) return true;
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Thay đổi chưa được lưu'),
+        content: const Text(
+          'Bạn có thay đổi chưa lưu. Bạn có chắc muốn rời khỏi màn hình này?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Ở lại'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: TermUi.navy),
+            child: const Text('Rời khỏi'),
+          ),
+        ],
+      ),
+    );
+    return discard ?? false;
   }
 
   Future<void> _pick(String key) async {
@@ -128,6 +286,7 @@ class _TermFormScreenState extends State<TermFormScreen> {
     }
     setState(() {
       _dates[key] = instant;
+      _dirty = true;
       if (widget.termId != null &&
           (key == 'startAt' || key == 'endAt' || key.startsWith('phase'))) {
         _scheduleChanged = true;
@@ -137,11 +296,6 @@ class _TermFormScreenState extends State<TermFormScreen> {
   }
 
   AdminAcademicTerm? _candidate() {
-    final credits = double.tryParse(_credits.text.trim().replaceAll(',', '.'));
-    if (credits == null || !credits.isFinite || credits <= 0) {
-      _error = 'Giới hạn tín chỉ phải là số hữu hạn lớn hơn 0.';
-      return null;
-    }
     if (_dates['startAt'] == null || _dates['endAt'] == null) {
       _error = 'Vui lòng chọn ngày bắt đầu và kết thúc học kỳ.';
       return null;
@@ -151,7 +305,8 @@ class _TermFormScreenState extends State<TermFormScreen> {
       academicYear: _year.text,
       termName: _name.text,
       status: _status,
-      maxCreditsPerTerm: credits,
+      maxCreditsPerTerm:
+          double.tryParse(_credits.text.trim().replaceAll(',', '.')) ?? 28,
       startAt: _dates['startAt']!,
       endAt: _dates['endAt']!,
       phase1StartAt: _dates['phase1StartAt'],
@@ -162,6 +317,7 @@ class _TermFormScreenState extends State<TermFormScreen> {
       registrationEndAt: _dates['registrationEndAt'],
       adjustmentStartAt: _dates['adjustmentStartAt'],
       adjustmentEndAt: _dates['adjustmentEndAt'],
+      courseIds: _selectedCourses.keys.toList(growable: false),
     );
   }
 
@@ -188,6 +344,7 @@ class _TermFormScreenState extends State<TermFormScreen> {
         await widget.repository.updateTerm(candidate);
       }
       if (!mounted) return;
+      _dirty = false;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -211,7 +368,18 @@ class _TermFormScreenState extends State<TermFormScreen> {
   @override
   Widget build(BuildContext context) {
     final editing = widget.termId != null;
-    return Scaffold(
+    return PopScope(
+      canPop: !_dirty || _saving,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final navigator = Navigator.of(context);
+        final discard = await _confirmDiscard();
+        if (discard && mounted) {
+          _dirty = false;
+          navigator.pop();
+        }
+      },
+      child: Scaffold(
       backgroundColor: TermUi.background,
       resizeToAvoidBottomInset: true,
       body: SafeArea(
@@ -220,6 +388,13 @@ class _TermFormScreenState extends State<TermFormScreen> {
             TermUi.header(
               context,
               editing ? 'Chỉnh sửa học kỳ' : 'Thêm học kỳ mới',
+              onBack: () async {
+                final navigator = Navigator.of(context);
+                if (await _confirmDiscard() && mounted) {
+                  _dirty = false;
+                  navigator.pop();
+                }
+              },
             ),
             Expanded(
               child: ListView(
@@ -269,17 +444,18 @@ class _TermFormScreenState extends State<TermFormScreen> {
                           _pair(
                             _statusField(),
                             _textField(
-                              'Tín chỉ tối đa *',
+                              'Tín chỉ tối đa (cố định)',
                               _credits,
                               '28',
                               numeric: true,
+                              readOnly: true,
                             ),
                           ),
                           _pair(_dateField('startAt'), _dateField('endAt')),
                           const Padding(
                             padding: EdgeInsets.only(top: 7),
                             child: Text(
-                              'Khi chọn ngày: bắt đầu 00:00, kết thúc 23:59:59.999 (giờ Việt Nam).',
+                              'Giới hạn tín chỉ tối đa cố định 28 tín chỉ theo quy chế. Khi chọn ngày: bắt đầu 00:00, kết thúc 23:59:59.999 (giờ Việt Nam).',
                               style: TextStyle(
                                 fontSize: 10,
                                 color: TermUi.secondary,
@@ -288,6 +464,25 @@ class _TermFormScreenState extends State<TermFormScreen> {
                           ),
                         ],
                       ),
+                    ),
+                    const SizedBox(height: 11),
+                    TermCourseSelectionCard(
+                      searchController: _courseSearch,
+                      onSearchChanged: _onCourseSearchChanged,
+                      onClearSearch: _clearCourseSearch,
+                      selectedCourses: _selectedCourses.values.toList(
+                        growable: false,
+                      )..sort((a, b) => a.code.compareTo(b.code)),
+                      catalogCourses: _catalogCourses,
+                      catalogLoading: _catalogLoading,
+                      loadingMore: _loadingMoreCatalog,
+                      hasMore: _hasMoreCatalog,
+                      catalogError: _catalogError,
+                      courseWarning: _courseWarning,
+                      onRetryCatalog: () => _loadCatalog(reset: true),
+                      onLoadMore: () => _loadCatalog(reset: false),
+                      onToggleCourse: _toggleCourse,
+                      disabled: _saving,
                     ),
                     const SizedBox(height: 11),
                     TermUi.card(
@@ -425,6 +620,7 @@ class _TermFormScreenState extends State<TermFormScreen> {
           ],
         ),
       ),
+    ),
     );
   }
 
@@ -460,6 +656,7 @@ class _TermFormScreenState extends State<TermFormScreen> {
     TextEditingController controller,
     String hint, {
     bool numeric = false,
+    bool readOnly = false,
   }) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -468,11 +665,18 @@ class _TermFormScreenState extends State<TermFormScreen> {
         height: 36,
         child: TextField(
           controller: controller,
+          readOnly: readOnly,
           keyboardType: numeric
               ? const TextInputType.numberWithOptions(decimal: true)
               : TextInputType.text,
-          style: const TextStyle(fontSize: 12),
-          decoration: _decoration(hint),
+          style: TextStyle(
+            fontSize: 12,
+            color: readOnly ? TermUi.secondary : TermUi.ink,
+          ),
+          decoration: _decoration(hint).copyWith(
+            filled: readOnly,
+            fillColor: readOnly ? const Color(0xFFF3F6FA) : null,
+          ),
         ),
       ),
     ],
@@ -498,7 +702,10 @@ class _TermFormScreenState extends State<TermFormScreen> {
                 ),
               )
               .toList(),
-          onChanged: (v) => setState(() => _status = v ?? 'PLANNED'),
+          onChanged: (v) => setState(() {
+            _status = v ?? 'PLANNED';
+            _dirty = true;
+          }),
         ),
       ),
     ],

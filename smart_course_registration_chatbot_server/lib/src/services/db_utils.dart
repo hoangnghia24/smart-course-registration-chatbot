@@ -15,6 +15,14 @@ Future<bool> lockStudentRow(Session session, Transaction tx, int id) =>
 Future<bool> lockSectionRow(Session session, Transaction tx, int id) =>
     _lockRow(session, tx, 'app_course_section', id);
 
+/// Khoa dong hoc ky (SELECT ... FOR UPDATE). Tra ve false neu khong ton tai.
+///
+/// Ca F10 (`updateTerm`, `saveTermCourses`) va F11 (`CourseSectionService.save`)
+/// deu khoa dong hoc ky trong cung transaction truoc khi doc/kiem tra/ghi
+/// `app_academic_term_course` va `app_course_section`.
+Future<bool> lockTermRow(Session session, Transaction tx, int id) =>
+    _lockRow(session, tx, 'app_academic_term', id);
+
 Future<bool> _lockRow(
   Session session,
   Transaction tx,

@@ -15,6 +15,7 @@ class AdminAcademicTerm {
     this.registrationEndAt,
     this.adjustmentStartAt,
     this.adjustmentEndAt,
+    this.courseIds,
   });
 
   final int? id;
@@ -24,5 +25,5 @@ class AdminAcademicTerm {
   final DateTime? phase1StartAt, phase1EndAt, phase2StartAt, phase2EndAt;
   final DateTime? registrationStartAt, registrationEndAt;
   final DateTime? adjustmentStartAt, adjustmentEndAt;
-
+  final List<int>? courseIds;
 }

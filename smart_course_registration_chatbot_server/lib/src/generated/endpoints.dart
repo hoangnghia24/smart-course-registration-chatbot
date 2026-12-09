@@ -165,6 +165,81 @@ class Endpoints extends _i1.EndpointDispatch {
                     params['input'],
                   ),
         ),
+        'getTermCourses': _i1.MethodConnector(
+          name: 'getTermCourses',
+          params: {
+            'termId': _i1.ParameterDescription(
+              name: 'termId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['academicTerm'] as _i3.AcademicTermEndpoint)
+                  .getTermCourses(
+                    session,
+                    params['termId'],
+                  ),
+        ),
+        'saveTermCourses': _i1.MethodConnector(
+          name: 'saveTermCourses',
+          params: {
+            'termId': _i1.ParameterDescription(
+              name: 'termId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'courseIds': _i1.ParameterDescription(
+              name: 'courseIds',
+              type: _i1.getType<List<int>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['academicTerm'] as _i3.AcademicTermEndpoint)
+                  .saveTermCourses(
+                    session,
+                    params['termId'],
+                    params['courseIds'],
+                  ),
+        ),
+        'searchTermCourseCatalog': _i1.MethodConnector(
+          name: 'searchTermCourseCatalog',
+          params: {
+            'query': _i1.ParameterDescription(
+              name: 'query',
+              type: _i1.getType<String>(),
+              nullable: false,
+            ),
+            'page': _i1.ParameterDescription(
+              name: 'page',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'pageSize': _i1.ParameterDescription(
+              name: 'pageSize',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['academicTerm'] as _i3.AcademicTermEndpoint)
+                  .searchTermCourseCatalog(
+                    session,
+                    params['query'],
+                    params['page'],
+                    params['pageSize'],
+                  ),
+        ),
         'getTerms': _i1.MethodConnector(
           name: 'getTerms',
           params: {},

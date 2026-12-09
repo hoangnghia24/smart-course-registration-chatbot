@@ -21,6 +21,7 @@ import '../features/admin/section_management/domain/admin_course_section.dart';
 import '../features/admin/term_management/data/term_management_repository.dart';
 import '../features/admin/term_management/data/term_management_repository_scope.dart';
 import '../features/admin/term_management/domain/admin_academic_term.dart';
+import '../features/admin/term_management/domain/admin_term_course.dart';
 import '../features/auth/data/f01_auth_gateway.dart';
 import '../features/auth/f01_auth_controller.dart';
 import '../features/auth/f01_auth_scope.dart';
@@ -1070,6 +1071,27 @@ class _AuthObservingTermManagementRepository
       _runGuardedRepositoryCall(_auth, const {
         F01Role.admin,
       }, () => _delegate.updateTerm(term));
+
+  @override
+  Future<List<AdminTermCourse>> getTermCourses(int termId) =>
+      _runGuardedRepositoryCall(_auth, const {
+        F01Role.admin,
+      }, () => _delegate.getTermCourses(termId));
+
+  @override
+  Future<List<AdminTermCourse>> searchTermCourseCatalog({
+    String query = '',
+    int page = 1,
+    int pageSize = 20,
+  }) => _runGuardedRepositoryCall(
+    _auth,
+    const {F01Role.admin},
+    () => _delegate.searchTermCourseCatalog(
+      query: query,
+      page: page,
+      pageSize: pageSize,
+    ),
+  );
 }
 
 class _AuthObservingCourseManagementRepository
