@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
+import '../services/db_utils.dart';
 
 class CourseEndpoint extends Endpoint {
   @override
@@ -194,14 +195,6 @@ class CourseEndpoint extends Endpoint {
 
   /// Tìm kiếm môn học.
 
-  /// Escape các ký tự đặc biệt trong mẫu ILIKE.
-  static String _escapeLikePattern(String value) {
-    return value
-        .replaceAll(r'\', r'\\')
-        .replaceAll('%', r'\%')
-        .replaceAll('_', r'\_');
-  }
-
   /// Tìm kiếm môn học có phân trang.
   /// Admin: Xem tất cả môn học.
   /// Student, Lecturer: Chỉ xem môn học đang hoạt động.
@@ -246,7 +239,7 @@ class CourseEndpoint extends Endpoint {
     }
 
     // 6. Tạo mẫu tìm kiếm.
-    final escapedKeyword = _escapeLikePattern(keyword);
+    final escapedKeyword = escapeLikePattern(keyword);
     final pattern = '%$escapedKeyword%';
 
     // 7. Tính offset.

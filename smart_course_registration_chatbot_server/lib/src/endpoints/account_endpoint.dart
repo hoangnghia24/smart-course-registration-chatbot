@@ -18,9 +18,9 @@ class AccountEndpoint extends Endpoint {
 
     // Lấy thông tin Student.
     if (account.role == AccountRole.student) {
-      final student = await Student.db.findFirstRow(
+      final student = await AccountGuard.findStudentByAccount(
         session,
-        where: (t) => t.userAccountId.equals(account.id!),
+        account.id!,
       );
 
       studentCode = student?.studentCode;
@@ -28,9 +28,9 @@ class AccountEndpoint extends Endpoint {
 
     // Lấy thông tin Lecturer.
     if (account.role == AccountRole.lecturer) {
-      final lecturer = await Lecturer.db.findFirstRow(
+      final lecturer = await AccountGuard.findLecturerByAccount(
         session,
-        where: (t) => t.userAccountId.equals(account.id!),
+        account.id!,
       );
 
       lecturerCode = lecturer?.lecturerCode;

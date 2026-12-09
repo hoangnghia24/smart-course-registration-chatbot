@@ -4,6 +4,7 @@ import '../generated/protocol.dart';
 import '../security/account_guard.dart';
 import '../services/auto_assignment_service.dart';
 import '../services/course_section_service.dart';
+import '../services/enrollment_rules.dart';
 import '../services/grade_service.dart';
 import '../services/student_registration_service.dart';
 
@@ -308,17 +309,11 @@ class CourseSectionEndpoint extends Endpoint {
         AccountRole.student,
       },
     );
-    final section = await CourseSection.db.findById(session, sectionId);
-    if (section == null) {
-      throw AppException(
-        code: 'SECTION_NOT_FOUND',
-        message: 'Không tìm thấy lớp học phần.',
-      );
-    }
+    final section = await _findSection(session, sectionId);
     if (account.role == AccountRole.lecturer) {
-      final lecturer = await Lecturer.db.findFirstRow(
+      final lecturer = await AccountGuard.findLecturerByAccount(
         session,
-        where: (t) => t.userAccountId.equals(account.id!),
+        account.id!,
       );
       if (lecturer?.id != section.lecturerId) {
         throw AppException(
@@ -331,24 +326,15 @@ class CourseSectionEndpoint extends Endpoint {
         session,
         termId: section.termId,
       );
-      final student = await Student.db.findFirstRow(
-        session,
-        where: (t) => t.userAccountId.equals(account.id!),
+      final student = requireStudyingStudent(
+        await AccountGuard.findStudentByAccount(session, account.id!),
       );
-      if (student?.academicStatus != 'STUDYING') {
-        throw AppException(
-          code: 'STUDENT_INACTIVE',
-          message: 'Sinh viên không ở trạng thái được đăng ký.',
-        );
-      }
-      final curriculumItem = student == null
-          ? null
-          : await CurriculumItem.db.findFirstRow(
-              session,
-              where: (t) =>
-                  t.curriculumVersionId.equals(student.curriculumVersionId) &
-                  t.courseId.equals(section.courseId),
-            );
+      final curriculumItem = await CurriculumItem.db.findFirstRow(
+        session,
+        where: (t) =>
+            t.curriculumVersionId.equals(student.curriculumVersionId) &
+            t.courseId.equals(section.courseId),
+      );
       if (section.status != 'OPEN' || curriculumItem == null) {
         throw AppException(
           code: 'FORBIDDEN',
@@ -419,16 +405,12 @@ class CourseSectionEndpoint extends Endpoint {
       session,
       termId: termId,
     );
-    final student = await Student.db.findById(session, studentId);
-    if (student?.academicStatus != 'STUDYING') {
-      throw AppException(
-        code: 'STUDENT_INACTIVE',
-        message: 'Sinh viên không ở trạng thái được đăng ký.',
-      );
-    }
+    final student = requireStudyingStudent(
+      await Student.db.findById(session, studentId),
+    );
     final items = await CurriculumItem.db.find(
       session,
-      where: (t) => t.curriculumVersionId.equals(student!.curriculumVersionId),
+      where: (t) => t.curriculumVersionId.equals(student.curriculumVersionId),
     );
     final allowedCourseIds = items.map((item) => item.courseId).toSet();
     if (allowedCourseIds.isEmpty) return [];
@@ -467,9 +449,9 @@ class CourseSectionEndpoint extends Endpoint {
     UserAccount account,
   ) async {
     final section = await _findSection(session, sectionId);
-    final lecturer = await Lecturer.db.findFirstRow(
+    final lecturer = await AccountGuard.findLecturerByAccount(
       session,
-      where: (t) => t.userAccountId.equals(account.id!),
+      account.id!,
     );
     if (lecturer == null || lecturer.id != section.lecturerId) {
       _fail('FORBIDDEN', 'Bạn không phụ trách lớp học phần này.');

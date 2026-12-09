@@ -2,6 +2,7 @@ import 'package:excel/excel.dart';
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'enrollment_rules.dart';
 
 /// Nhap diem bang file XLSX va quan ly thoi han nhap diem cua mot lop.
 ///
@@ -323,24 +324,11 @@ class GradeService {
 
   /// Danh sach sinh vien dang hoc lop, sap xep theo thoi gian dang ky.
   static Future<List<_Member>> _roster(Session session, int sectionId) async {
-    final enrollments = await Enrollment.db.find(
-      session,
-      where: (t) => t.sectionId.equals(sectionId) & t.status.equals('ENROLLED'),
-      orderBy: (t) => t.registeredAt,
-    );
-    final roster = <_Member>[];
-    for (final enrollment in enrollments) {
-      final student = await Student.db.findById(session, enrollment.studentId);
-      if (student == null) continue;
-      final account = await UserAccount.db.findById(
-        session,
-        student.userAccountId,
-      );
-      roster.add(
+    final roster = await enrolledRoster(session, sectionId);
+    return [
+      for (final (:enrollment, :student, :account) in roster)
         _Member(enrollment, student.studentCode, account?.name ?? ''),
-      );
-    }
-    return roster;
+    ];
   }
 
   /// Tra ve diem 0-10, hoac null neu trong/khong hop le.

@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../../generated/protocol.dart';
+import '../db_utils.dart';
 import 'curriculum_rules.dart';
 import 'curriculum_read_service.dart';
 
@@ -35,7 +36,7 @@ class CurriculumAdminService {
         limit: 200,
       );
     } else {
-      final pattern = '%${_escapeLike(keyword)}%';
+      final pattern = '%${escapeLikePattern(keyword)}%';
       curriculums = await Curriculum.db.find(
         session,
         where: (t) =>
@@ -773,11 +774,6 @@ class CurriculumAdminService {
   // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
-
-  static String _escapeLike(String value) => value
-      .replaceAll(r'\', r'\\')
-      .replaceAll('%', r'\%')
-      .replaceAll('_', r'\_');
 
   static AppException _versionNotFound() => AppException(
     code: 'VERSION_NOT_FOUND',

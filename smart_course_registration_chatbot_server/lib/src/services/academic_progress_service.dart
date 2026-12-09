@@ -73,42 +73,18 @@ class AcademicProgressService {
         if (course.id != null) course.id!: course,
     };
 
-    // 5. lấy lịch sử học tập của sinh viên
-    final enrollments = student.id == null
-        ? <Enrollment>[]
-        : await Enrollment.db.find(
-            session,
-            where: (t) => t.studentId.equals(student.id!),
-          );
-
-    // 6. lấy các lớp học phần liên quan
-    final sectionIds = enrollments.map((e) => e.sectionId).toSet();
-
-    final sections = sectionIds.isEmpty
-        ? <CourseSection>[]
-        : await CourseSection.db.find(
-            session,
-            where: (t) => t.id.inSet(sectionIds),
-          );
-
-    final sectionsById = <int, CourseSection>{
-      for (final section in sections)
-        if (section.id != null) section.id!: section,
-    };
+    // 5-6. lấy lịch sử học tập của sinh viên và các lớp học phần liên quan
+    final (:enrollments, sections: sectionsById) = student.id == null
+        ? (enrollments: <Enrollment>[], sections: <int, CourseSection>{})
+        : await loadStudentEnrollments(session, student.id!);
 
     // 7. lịch sử các lần học của từng học phần, bỏ qua các lần học bị hủy
     final historyByCourse = <int, List<Enrollment>>{};
 
     for (final enrollment in enrollments) {
-      // Bỏ qua các lần học bị hủy
-      if (enrollment.status == 'CANCELLED' ||
-          enrollment.status == 'SECTION_CANCELLED') {
-        continue;
-      }
-
       final section = sectionsById[enrollment.sectionId];
-
-      if (section == null || section.status == 'CANCELLED') {
+      // Bỏ qua các lần học bị hủy
+      if (section == null || !countsInAcademicHistory(enrollment, section)) {
         continue;
       }
 

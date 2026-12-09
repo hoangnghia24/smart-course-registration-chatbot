@@ -2,6 +2,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
+import '../services/enrollment_rules.dart';
 
 class AcademicTermEndpoint extends Endpoint {
   @override
@@ -21,15 +22,7 @@ class AcademicTermEndpoint extends Endpoint {
       );
     }
     _validate(input);
-    final duplicate = await AcademicTerm.db.findFirstRow(
-      session,
-      where: (t) =>
-          t.academicYear.equals(input.academicYear.trim()) &
-          t.termName.equals(input.termName.trim()),
-    );
-    if (duplicate != null) {
-      throw AppException(code: 'TERM_EXISTS', message: 'Học kỳ đã tồn tại.');
-    }
+    await _ensureTermUnique(session, input);
     return AcademicTerm.db.insertRow(session, _fromInput(input));
   }
 
@@ -45,23 +38,8 @@ class AcademicTermEndpoint extends Endpoint {
       );
     }
     _validate(input);
-    final current = await AcademicTerm.db.findById(session, input.id!);
-    if (current == null) {
-      throw AppException(
-        code: 'TERM_NOT_FOUND',
-        message: 'Không tìm thấy học kỳ.',
-      );
-    }
-    final duplicate = await AcademicTerm.db.findFirstRow(
-      session,
-      where: (t) =>
-          t.academicYear.equals(input.academicYear.trim()) &
-          t.termName.equals(input.termName.trim()) &
-          t.id.notEquals(input.id!),
-    );
-    if (duplicate != null) {
-      throw AppException(code: 'TERM_EXISTS', message: 'Học kỳ đã tồn tại.');
-    }
+    await _findTerm(session, input.id!);
+    await _ensureTermUnique(session, input);
     return AcademicTerm.db.updateRow(session, _fromInput(input));
   }
 
@@ -74,13 +52,14 @@ class AcademicTermEndpoint extends Endpoint {
         AccountRole.student,
       },
     );
-    return AcademicTerm.db.find(
+    final terms = await AcademicTerm.db.find(
       session,
       orderByList: (t) => [
         Order(column: t.startAt, orderDescending: true),
         Order(column: t.id, orderDescending: true),
       ],
     );
+    return terms.map(_withFixedCreditLimit).toList();
   }
 
   Future<AcademicTerm> getTermDetails(Session session, int termId) async {
@@ -92,6 +71,10 @@ class AcademicTermEndpoint extends Endpoint {
         AccountRole.student,
       },
     );
+    return _withFixedCreditLimit(await _findTerm(session, termId));
+  }
+
+  static Future<AcademicTerm> _findTerm(Session session, int termId) async {
     final term = await AcademicTerm.db.findById(session, termId);
     if (term == null) {
       throw AppException(
@@ -102,12 +85,35 @@ class AcademicTermEndpoint extends Endpoint {
     return term;
   }
 
+  /// Nam hoc + ten hoc ky la duy nhat (bo qua chinh hoc ky dang cap nhat).
+  static Future<void> _ensureTermUnique(
+    Session session,
+    AcademicTermInput input,
+  ) async {
+    final duplicate = await AcademicTerm.db.findFirstRow(
+      session,
+      where: (t) =>
+          t.academicYear.equals(input.academicYear.trim()) &
+          t.termName.equals(input.termName.trim()) &
+          (input.id == null ? t.id.notEquals(-1) : t.id.notEquals(input.id!)),
+    );
+    if (duplicate != null) {
+      throw AppException(code: 'TERM_EXISTS', message: 'Học kỳ đã tồn tại.');
+    }
+  }
+
+  /// Du lieu cu co the con gia tri khac 28; luon tra ve gioi han co dinh.
+  static AcademicTerm _withFixedCreditLimit(AcademicTerm term) =>
+      term.copyWith(maxCreditsPerTerm: kMaxCreditsPerTerm);
+
+  /// `input.maxCreditsPerTerm` bi bo qua: gioi han tin chi khong con dieu
+  /// chinh duoc, moi hoc ky luon la [kMaxCreditsPerTerm].
   static AcademicTerm _fromInput(AcademicTermInput input) => AcademicTerm(
     id: input.id,
     academicYear: input.academicYear.trim(),
     termName: input.termName.trim(),
     status: input.status.trim().toUpperCase(),
-    maxCreditsPerTerm: input.maxCreditsPerTerm,
+    maxCreditsPerTerm: kMaxCreditsPerTerm,
     startAt: input.startAt.toUtc(),
     endAt: input.endAt.toUtc(),
     phase1StartAt: input.phase1StartAt.toUtc(),
@@ -132,12 +138,6 @@ class AcademicTermEndpoint extends Endpoint {
       throw AppException(
         code: 'INVALID_TERM_STATUS',
         message: 'Trạng thái học kỳ không hợp lệ.',
-      );
-    }
-    if (input.maxCreditsPerTerm <= 0) {
-      throw AppException(
-        code: 'INVALID_MAX_CREDITS',
-        message: 'Giới hạn tín chỉ phải lớn hơn 0.',
       );
     }
     _ordered(input.startAt, input.endAt, 'học kỳ');

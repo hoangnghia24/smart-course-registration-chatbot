@@ -165,13 +165,9 @@ class AcademicAdvisoryService {
     }
     final now = DateTime.now().toUtc();
     final planned = <AcademicTerm>[];
-    final active = <AcademicTerm>[];
     for (final term in terms) {
       if (term.status == 'PLANNED' && term.startAt.isAfter(now)) {
         planned.add(term);
-      }
-      if (term.status == 'ACTIVE') {
-        active.add(term);
       }
     }
     planned.sort((a, b) => a.startAt.compareTo(b.startAt));
@@ -183,13 +179,7 @@ class AcademicAdvisoryService {
       sectionTerm = planned.first;
     }
 
-    var limitTerm = sectionTerm;
-    if (limitTerm == null && active.length == 1) {
-      limitTerm = active.single;
-    }
-    final limit = limitTerm == null || limitTerm.maxCreditsPerTerm <= 0
-        ? 28.0
-        : maxAllowedCredits(limitTerm);
+    const limit = kMaxCreditsPerTerm;
     final courseIds = progress.courses.map((e) => e.courseId).toSet();
     final (curriculum, prerequisites, sectionsByCourse, gradeRecords) = await (
       Curriculum.db.findById(session, version.curriculumId),
@@ -254,25 +244,16 @@ class AcademicAdvisoryService {
     Map<int, AcademicTerm> termsById,
   ) async {
     if (student.id == null) return const [];
-    final enrollments = await Enrollment.db.find(
+    final (:enrollments, :sections) = await loadStudentEnrollments(
       session,
-      where: (t) => t.studentId.equals(student.id!),
+      student.id!,
     );
     final active = enrollments
-        .where(
-          (e) => e.status != 'CANCELLED' && e.status != 'SECTION_CANCELLED',
-        )
+        .where((e) => countsInAcademicHistory(e, sections[e.sectionId]))
         .toList();
     if (active.isEmpty) return const [];
-
-    final sections = await CourseSection.db.find(
-      session,
-      where: (t) => t.id.inSet(active.map((e) => e.sectionId).toSet()),
-    );
     final sectionsById = {
-      for (final section in sections)
-        if (section.id != null && section.status != 'CANCELLED')
-          section.id!: section,
+      for (final e in active) e.sectionId: sections[e.sectionId]!,
     };
     final curriculumCourses = {
       for (final item in progress.courses) item.courseId: item.course,

@@ -118,9 +118,9 @@ class StudentEndpoint extends Endpoint {
       allowedRoles: {AccountRole.student},
     );
 
-    final student = await Student.db.findFirstRow(
+    final student = await AccountGuard.findStudentByAccount(
       session,
-      where: (t) => t.userAccountId.equals(account.id!),
+      account.id!,
     );
     if (student == null) return null;
 

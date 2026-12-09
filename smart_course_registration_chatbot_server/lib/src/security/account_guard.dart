@@ -75,10 +75,7 @@ class AccountGuard {
       allowedRoles: {AccountRole.student},
     );
 
-    final student = await Student.db.findFirstRow(
-      session,
-      where: (t) => t.userAccountId.equals(account.id!),
-    );
+    final student = await findStudentByAccount(session, account.id!);
 
     if (student?.id == null) {
       throw AppException(
@@ -97,10 +94,7 @@ class AccountGuard {
       allowedRoles: {AccountRole.lecturer},
     );
 
-    final lecturer = await Lecturer.db.findFirstRow(
-      session,
-      where: (t) => t.userAccountId.equals(account.id!),
-    );
+    final lecturer = await findLecturerByAccount(session, account.id!);
 
     if (lecturer?.id == null) {
       throw AppException(
@@ -111,6 +105,24 @@ class AccountGuard {
 
     return lecturer!.id!;
   }
+
+  /// Hồ sơ sinh viên gắn với tài khoản [accountId]; null nếu chưa có.
+  static Future<Student?> findStudentByAccount(
+    Session session,
+    int accountId,
+  ) => Student.db.findFirstRow(
+    session,
+    where: (t) => t.userAccountId.equals(accountId),
+  );
+
+  /// Hồ sơ giảng viên gắn với tài khoản [accountId]; null nếu chưa có.
+  static Future<Lecturer?> findLecturerByAccount(
+    Session session,
+    int accountId,
+  ) => Lecturer.db.findFirstRow(
+    session,
+    where: (t) => t.userAccountId.equals(accountId),
+  );
 
   /// Xác định ID tài khoản của quản trị viên đang đăng nhập.
   static Future<int> requireAdminId(Session session) async {
