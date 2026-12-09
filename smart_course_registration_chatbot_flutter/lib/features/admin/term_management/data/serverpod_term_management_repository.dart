@@ -10,8 +10,8 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
         getTermDetails: client.academicTerm.getTermDetails,
         createTerm: client.academicTerm.createTerm,
         updateTerm: client.academicTerm.updateTerm,
-        getTermCourses: client.academicTerm.getTermCourses,
-        searchTermCourseCatalog: client.academicTerm.searchTermCourseCatalog,
+        getCoursesPage: client.course.getCoursesPage,
+        searchCourses: client.course.searchCourses,
       );
 
   ServerpodTermManagementRepository.fromRpc({
@@ -19,22 +19,24 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
     required Future<AcademicTerm> Function(int) getTermDetails,
     required Future<AcademicTerm> Function(AcademicTermInput) createTerm,
     required Future<AcademicTerm> Function(AcademicTermInput) updateTerm,
-    Future<List<AcademicTermCourseDto>> Function(int)? getTermCourses,
-    Future<List<CourseDto>> Function(String, int, int)? searchTermCourseCatalog,
+    Future<List<CourseDto>> Function(int, int)? getCoursesPage,
+    Future<List<CourseDto>> Function(String, int, int)? searchCourses,
   }) : _getTerms = getTerms,
        _getTermDetails = getTermDetails,
        _createTerm = createTerm,
        _updateTerm = updateTerm,
-       _getTermCourses = getTermCourses,
-       _searchTermCourseCatalog = searchTermCourseCatalog;
+       _getCoursesPage = getCoursesPage,
+       _searchCourses = searchCourses;
 
   final Future<List<AcademicTerm>> Function() _getTerms;
   final Future<AcademicTerm> Function(int) _getTermDetails;
   final Future<AcademicTerm> Function(AcademicTermInput) _createTerm;
   final Future<AcademicTerm> Function(AcademicTermInput) _updateTerm;
-  final Future<List<AcademicTermCourseDto>> Function(int)? _getTermCourses;
-  final Future<List<CourseDto>> Function(String, int, int)?
-  _searchTermCourseCatalog;
+  final Future<List<CourseDto>> Function(int, int)? _getCoursesPage;
+  final Future<List<CourseDto>> Function(String, int, int)? _searchCourses;
+
+  @override
+  bool get supportsTermCoursePersistence => false;
 
   static AdminAcademicTerm mapFromRpc(AcademicTerm term) => AdminAcademicTerm(
     id: term.id,
@@ -80,19 +82,8 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
       registrationEndAt: term.registrationEndAt!,
       adjustmentStartAt: term.adjustmentStartAt!,
       adjustmentEndAt: term.adjustmentEndAt!,
-      courseIds: term.courseIds,
     );
   }
-
-  static AdminTermCourse mapTermCourseFromRpc(AcademicTermCourseDto dto) =>
-      AdminTermCourse(
-        courseId: dto.courseId,
-        code: dto.code,
-        name: dto.name,
-        credits: dto.credits,
-        isActive: dto.isActive,
-        hasSections: dto.hasSections,
-      );
 
   static AdminTermCourse mapCatalogCourseFromRpc(CourseDto dto) =>
       AdminTermCourse(
@@ -127,14 +118,11 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
     return mapFromRpc(await _updateTerm(toInput(term, create: false)));
   }
 
+  /// Backend hiện chưa hỗ trợ API lưu/tải danh sách môn học theo học kỳ.
   @override
   Future<List<AdminTermCourse>> getTermCourses(int termId) async {
     if (termId <= 0) throw ArgumentError.value(termId, 'termId');
-    final rpc = _getTermCourses;
-    if (rpc == null) return const [];
-    return (await rpc(termId))
-        .map(mapTermCourseFromRpc)
-        .toList(growable: false);
+    return const [];
   }
 
   @override
@@ -147,10 +135,19 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
     if (pageSize < 1 || pageSize > 50) {
       throw ArgumentError.value(pageSize, 'pageSize');
     }
-    final rpc = _searchTermCourseCatalog;
-    if (rpc == null) return const [];
-    return (await rpc(query, page, pageSize))
-        .where((dto) => dto.id != null)
+    final keyword = query.trim();
+    final List<CourseDto> raw;
+    if (keyword.isEmpty) {
+      final rpc = _getCoursesPage;
+      if (rpc == null) return const [];
+      raw = await rpc(page, pageSize);
+    } else {
+      final rpc = _searchCourses;
+      if (rpc == null) return const [];
+      raw = await rpc(keyword, page, pageSize);
+    }
+    return raw
+        .where((dto) => dto.id != null && dto.isActive)
         .map(mapCatalogCourseFromRpc)
         .toList(growable: false);
   }

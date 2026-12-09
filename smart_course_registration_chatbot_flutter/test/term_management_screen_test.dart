@@ -29,6 +29,9 @@ class FakeTermRepository implements TermManagementRepository {
   AdminAcademicTerm? lastUpdated;
 
   @override
+  bool get supportsTermCoursePersistence => false;
+
+  @override
   Future<List<AdminAcademicTerm>> getTerms() async {
     lists++;
     if (pendingList != null) return pendingList!.future;
@@ -128,6 +131,14 @@ Future<void> _pickDateAndTime(
   String? minuteText,
 }) async {
   final button = find.byKey(ValueKey('f10-date-$key'));
+  if (button.evaluate().isEmpty) {
+    final delta = (key == 'startAt' || key == 'endAt') ? -150.0 : 150.0;
+    await tester.scrollUntilVisible(
+      button,
+      delta,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
   await tester.ensureVisible(button);
   await tester.pumpAndSettle();
   await tester.tap(button);

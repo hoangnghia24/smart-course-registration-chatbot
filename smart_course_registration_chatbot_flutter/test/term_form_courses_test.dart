@@ -17,6 +17,9 @@ class _CourseFakeTermRepo implements TermManagementRepository {
   int catalogCalls = 0;
 
   @override
+  bool get supportsTermCoursePersistence => false;
+
+  @override
   Future<List<AdminAcademicTerm>> getTerms() async =>
       storedTerm == null ? const [] : [storedTerm!];
 
@@ -83,7 +86,7 @@ AdminAcademicTerm _sampleTerm() => AdminAcademicTerm(
 );
 
 void main() {
-  test('ServerpodTermManagementRepository maps term courses and forwards courseIds', () async {
+  test('ServerpodTermManagementRepository maps courses from develop CourseEndpoint and filters active', () async {
     AcademicTermInput? capturedInput;
     final repo = ServerpodTermManagementRepository.fromRpc(
       getTerms: () async => const [],
@@ -109,17 +112,23 @@ void main() {
         );
       },
       updateTerm: (_) async => throw UnimplementedError(),
-      getTermCourses: (termId) async => [
-        AcademicTermCourseDto(
-          courseId: 11,
+      getCoursesPage: (page, pageSize) async => [
+        CourseDto(
+          id: 11,
           code: 'CS101',
           name: 'Nhập môn lập trình',
           credits: 3,
           isActive: true,
-          hasSections: true,
+        ),
+        CourseDto(
+          id: 99,
+          code: 'OLD999',
+          name: 'Môn ngừng mở',
+          credits: 2,
+          isActive: false,
         ),
       ],
-      searchTermCourseCatalog: (query, page, pageSize) async => [
+      searchCourses: (query, page, pageSize) async => [
         CourseDto(
           id: 12,
           code: 'CS102',
@@ -130,12 +139,17 @@ void main() {
       ],
     );
 
-    final loaded = await repo.getTermCourses(9);
-    expect(loaded.single.courseId, 11);
-    expect(loaded.single.hasSections, isTrue);
+    expect(repo.supportsTermCoursePersistence, isFalse);
+    expect(await repo.getTermCourses(9), isEmpty);
 
-    final catalog = await repo.searchTermCourseCatalog(query: 'CS', page: 1);
-    expect(catalog.single.courseId, 12);
+    final pageCatalog = await repo.searchTermCourseCatalog(query: '', page: 1);
+    expect(pageCatalog.map((e) => e.courseId).toList(), [11]);
+
+    final searchCatalog = await repo.searchTermCourseCatalog(
+      query: 'CS102',
+      page: 1,
+    );
+    expect(searchCatalog.single.courseId, 12);
 
     await repo.createTerm(
       AdminAcademicTerm(
@@ -153,10 +167,9 @@ void main() {
         registrationEndAt: DateTime.utc(2027, 8, 20),
         adjustmentStartAt: DateTime.utc(2027, 8, 21),
         adjustmentEndAt: DateTime.utc(2027, 8, 28),
-        courseIds: const [11, 12],
       ),
     );
-    expect(capturedInput?.courseIds, [11, 12]);
+    expect(capturedInput?.termName, 'HK1');
   });
 
   testWidgets('preserves selected courses across search and pagination, blocks locked uncheck, and retries catalog error', (tester) async {

@@ -1,9 +1,0 @@
-class: AcademicTermCourseDto
-
-fields:
-  courseId: int
-  code: String
-  name: String
-  credits: int
-  isActive: bool
-  hasSections: bool

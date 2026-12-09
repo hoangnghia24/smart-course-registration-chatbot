@@ -1048,6 +1048,10 @@ class _AuthObservingTermManagementRepository
   final F01AuthController _auth;
 
   @override
+  bool get supportsTermCoursePersistence =>
+      _delegate.supportsTermCoursePersistence;
+
+  @override
   Future<List<AdminAcademicTerm>> getTerms() => _runGuardedRepositoryCall(
     _auth,
     const {F01Role.admin},

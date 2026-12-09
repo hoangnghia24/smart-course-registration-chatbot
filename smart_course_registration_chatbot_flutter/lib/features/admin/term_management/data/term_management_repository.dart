@@ -2,6 +2,7 @@ import '../domain/admin_academic_term.dart';
 import '../domain/admin_term_course.dart';
 
 abstract interface class TermManagementRepository {
+  bool get supportsTermCoursePersistence => false;
   Future<List<AdminAcademicTerm>> getTerms();
   Future<AdminAcademicTerm> getTermDetails(int termId);
   Future<AdminAcademicTerm> createTerm(AdminAcademicTerm term);

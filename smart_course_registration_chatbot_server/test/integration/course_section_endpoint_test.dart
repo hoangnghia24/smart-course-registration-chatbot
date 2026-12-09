@@ -54,10 +54,7 @@ void main() {
       );
       termEndpoint = AcademicTermEndpoint();
       sectionEndpoint = CourseSectionEndpoint();
-      term = await termEndpoint.createTerm(
-        adminSession,
-        _termInput().copyWith(courseIds: [course.id!]),
-      );
+      term = await termEndpoint.createTerm(adminSession, _termInput());
     });
 
     test('ignores the submitted credit limit and keeps 28', () async {
@@ -1101,11 +1098,6 @@ void main() {
             isRequired: false,
             credits: 2,
           ),
-        );
-        await termEndpoint.saveTermCourses(
-          adminSession,
-          term.id!,
-          [course.id!, elective.id!],
         );
         final electiveSection = await sectionEndpoint.createSection(
           adminSession,

@@ -3,9 +3,6 @@ academic:
 academicTerm:
   - createTerm:
   - updateTerm:
-  - getTermCourses:
-  - saveTermCourses:
-  - searchTermCourseCatalog:
   - getTerms:
   - getTermDetails:
 account:

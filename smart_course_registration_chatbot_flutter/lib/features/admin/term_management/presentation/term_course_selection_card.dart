@@ -19,6 +19,7 @@ class TermCourseSelectionCard extends StatelessWidget {
     required this.onRetryCatalog,
     required this.onLoadMore,
     required this.onToggleCourse,
+    this.supportsPersistence = true,
     this.disabled = false,
   });
 
@@ -35,6 +36,7 @@ class TermCourseSelectionCard extends StatelessWidget {
   final VoidCallback onRetryCatalog;
   final VoidCallback onLoadMore;
   final ValueChanged<AdminTermCourse> onToggleCourse;
+  final bool supportsPersistence;
   final bool disabled;
 
   @override
@@ -82,6 +84,40 @@ class TermCourseSelectionCard extends StatelessWidget {
             'Chỉ chọn mới các môn đang hoạt động. Nhấn Lưu để ghi nhận thay đổi.',
             style: TextStyle(fontSize: 10, color: TermUi.secondary),
           ),
+          if (!supportsPersistence) ...[
+            const SizedBox(height: 8),
+            Container(
+              key: const ValueKey('f10-course-preview-notice'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE6EFFD),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFC5DAF9)),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 16,
+                    color: TermUi.navy,
+                  ),
+                  SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Chưa có API lưu danh sách môn theo học kỳ: các lựa chọn bên dưới chỉ lưu tạm trên giao diện.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: TermUi.navy,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (selectedCourses.isNotEmpty) ...[
             const SizedBox(height: 8),
             const Text(

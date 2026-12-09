@@ -93,6 +93,9 @@ class _Repo implements TermManagementRepository {
   int lists = 0, details = 0, creates = 0, updates = 0;
 
   @override
+  bool get supportsTermCoursePersistence => false;
+
+  @override
   Future<List<AdminAcademicTerm>> getTerms() async {
     lists++;
     if (pendingList != null) return pendingList!.future;

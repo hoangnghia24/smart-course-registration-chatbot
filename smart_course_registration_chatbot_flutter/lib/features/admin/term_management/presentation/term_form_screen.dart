@@ -345,12 +345,16 @@ class _TermFormScreenState extends State<TermFormScreen> {
       }
       if (!mounted) return;
       _dirty = false;
+      final baseMsg = widget.termId == null
+          ? 'Đã thêm học kỳ.'
+          : 'Đã lưu thay đổi.';
+      final notice =
+          !widget.repository.supportsTermCoursePersistence &&
+                  _selectedCourses.isNotEmpty
+              ? 'Đã lưu thông tin học kỳ (danh sách môn chọn tạm thời chưa được lưu lên máy chủ do chưa có API).'
+              : baseMsg;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            widget.termId == null ? 'Đã thêm học kỳ.' : 'Đã lưu thay đổi.',
-          ),
-        ),
+        SnackBar(content: Text(notice)),
       );
       Navigator.of(context).pop(true);
     } catch (error) {
@@ -482,6 +486,8 @@ class _TermFormScreenState extends State<TermFormScreen> {
                       onRetryCatalog: () => _loadCatalog(reset: true),
                       onLoadMore: () => _loadCatalog(reset: false),
                       onToggleCourse: _toggleCourse,
+                      supportsPersistence:
+                          widget.repository.supportsTermCoursePersistence,
                       disabled: _saving,
                     ),
                     const SizedBox(height: 11),

@@ -15,4 +15,3 @@ fields:
   registrationEndAt: DateTime
   adjustmentStartAt: DateTime
   adjustmentEndAt: DateTime
-  courseIds: List<int>?
