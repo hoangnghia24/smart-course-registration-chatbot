@@ -13,9 +13,9 @@ class AcademicProgressDetails {
   });
 
   final int? curriculumVersionId;
-  final int? totalCredits;
-  final int? earnedCredits;
-  final int? remainingCredits;
+  final double? totalCredits;
+  final double? earnedCredits;
+  final double? remainingCredits;
   final String creditStatus;
   final double? gpa;
   final String gpaStatus;
@@ -37,6 +37,11 @@ class AcademicCourseProgress {
     this.statusDetail,
     this.score,
     required this.scoreStatus,
+    this.processScore,
+    this.finalExamScore,
+    this.totalScore,
+    this.gradeStatus,
+    this.submittedAt,
   });
 
   final String code;
@@ -56,6 +61,19 @@ class AcademicCourseProgress {
 
   /// AVAILABLE / NOT_PUBLISHED / NO_DATA / POLICY_PENDING.
   final String scoreStatus;
+
+  /// Ba thành phần điểm khi giảng viên đã nhập (FINALIZED) hoặc đã công bố (PUBLISHED).
+  final double? processScore;
+  final double? finalExamScore;
+  final double? totalScore;
+
+  /// FINALIZED / PUBLISHED (null nếu chưa nhập hoặc nháp).
+  final String? gradeStatus;
+  final DateTime? submittedAt;
+
+  bool get hasComponentGrades =>
+      (gradeStatus == 'FINALIZED' || gradeStatus == 'PUBLISHED') &&
+      (processScore != null || finalExamScore != null || totalScore != null);
 }
 
 abstract class AcademicProgressRepository {

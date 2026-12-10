@@ -1,0 +1,27 @@
+# Nhập điểm bằng Excel (BE – F19)
+
+Các phương thức thuộc `courseSection` endpoint:
+
+| Vai trò | Phương thức | Ý nghĩa |
+| --- | --- | --- |
+| Admin | `setGradeEntryWindow(sectionId, startAt, endAt)` | Đặt thời hạn nhập điểm (UTC). Bị khóa khi giảng viên đã dùng lượt gia hạn. |
+| Giảng viên của lớp | `downloadGradeTemplate(sectionId)` | Lấy bytes XLSX: trang `Grades` gồm `MSSV, Họ tên, Quá trình, Cuối kỳ, Tổng kết`, trang `Section` chứa mã lớp. |
+| Giảng viên của lớp | `validateGradeFile(sectionId, fileBytes)` | Kiểm tra file, trả `GradePreviewDto` (dòng hợp lệ + lỗi), không lưu. |
+| Giảng viên của lớp | `uploadGrades(sectionId, fileBytes)` | Lưu điểm nếu file hợp lệ và đang trong hạn; trả số sinh viên được cập nhật. |
+| Giảng viên của lớp | `requestGradeExtension(sectionId)` | Tự gia hạn 3 ngày, **một lần**, chỉ sau khi hết hạn. Không cần Admin duyệt. |
+| Admin, Giảng viên của lớp | `getGradeWindowStatus(sectionId)` | Trạng thái thời hạn theo giờ server (`GradeWindowStatusDto`). |
+| Admin, Giảng viên của lớp | `getGradeHistory(sectionId)` | Lịch sử: `WINDOW_SET`, `EXTENSION_ACTIVATED`, `GRADES_UPLOADED`, `REOPEN_APPROVED`, `REOPEN_DENIED`. |
+| Admin | `decideGradeReopen(sectionId, approve, reason, startAt?, endAt?)` | Cho phép/không cho phép mở lại sau khi hết gia hạn. Bắt buộc lý do; cho phép thì cần `startAt < endAt`. |
+
+`getRegisteredStudents` trả thêm `studentName`.
+
+## Trạng thái (`state`)
+
+`unconfigured` → `upcoming` → `open` → `expired` (được gia hạn) → `extension` (3 ngày) → `awaitingAdmin` → `reopenScheduled` / `reopened`. Lớp bị hủy: `cancelled`.
+Chỉ `open`, `extension`, `reopened` được tải điểm lên.
+
+## Điểm
+
+Mỗi sinh viên trong lớp phải có đủ 3 điểm từ 0 đến 10. `Enrollment.processScore`, `Enrollment.finalExamScore` lưu điểm quá trình/cuối kỳ; `Enrollment.score` là điểm tổng kết. Điểm được đánh dấu `FINALIZED`. File tối đa 100 KB.
+
+Chạy migration `20261206022450657-grade-window-reopen` trước khi dùng.

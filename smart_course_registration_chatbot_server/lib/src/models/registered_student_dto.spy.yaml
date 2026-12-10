@@ -1,0 +1,9 @@
+class: RegisteredStudentDto
+fields:
+  studentId: int
+  studentCode: String
+  studentName: String?
+  schoolEmail: String
+  enrollmentId: int
+  registeredAt: DateTime
+  status: String

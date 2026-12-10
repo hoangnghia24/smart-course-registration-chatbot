@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/shared_app_header.dart';
+import 'academic_credit_presentation.dart';
 import 'data/academic_progress_repository.dart';
+import 'data/academic_progress_session_repository.dart';
 
 class _ThemeColors {
   static const primary = Color(0xFF0D47A1);
@@ -54,14 +56,32 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
     });
   }
 
-  Future<void> _load() async {
+  @override
+  void didUpdateWidget(covariant AcademicProgressScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, widget.repository)) {
+      _requestId++;
+      _details = null;
+      _error = null;
+      _loading = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load();
+      });
+    }
+  }
+
+  Future<void> _load({bool refresh = false}) async {
     final requestId = ++_requestId;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final data = await widget.repository.getMyProgress();
+      final repository = widget.repository;
+      final data =
+          await (refresh && repository is AcademicProgressSessionRepository
+              ? repository.refresh()
+              : repository.getMyProgress());
       if (!mounted || requestId != _requestId) return;
       setState(() {
         _details = data;
@@ -161,7 +181,7 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
     }).toList()..sort(_compareCourses);
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => _load(refresh: true),
       child: ListView(
         key: const ValueKey('f23-scroll-view'),
         physics: const AlwaysScrollableScrollPhysics(),
@@ -230,11 +250,11 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
                 child: _statCard(
                   keyName: 'f23-credits',
                   title: 'Tín chỉ tích lũy',
-                  value: data.earnedCredits != null
-                      ? '${data.earnedCredits}'
+                  value: data.confirmedEarnedCredits != null
+                      ? formatCredits(data.confirmedEarnedCredits!)
                       : '—',
-                  subtext: data.totalCredits != null
-                      ? 'Trong ${data.totalCredits} tín chỉ CTĐT'
+                  subtext: data.confirmedTotalCredits != null
+                      ? 'Trong ${formatCredits(data.confirmedTotalCredits!)} tín chỉ CTĐT'
                       : 'Tổng tín chỉ chưa xác định',
                   icon: Icons.check_circle_outline_rounded,
                   accent: _ThemeColors.green,
@@ -243,18 +263,20 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
             ],
           ),
           const SizedBox(height: 9),
-          if (data.remainingCredits != null)
+          if (data.confirmedRemainingCredits != null)
             Text(
-              'Tín chỉ còn thiếu: ${data.remainingCredits}',
+              'Tín chỉ còn thiếu: ${formatCredits(data.confirmedRemainingCredits!)}',
               key: const ValueKey('f23-remaining-credits'),
               style: const TextStyle(color: _ThemeColors.muted, fontSize: 12),
             ),
-          if (data.totalCredits == null || data.earnedCredits == null)
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
+          if (data.confirmedTotalCredits == null ||
+              data.confirmedEarnedCredits == null ||
+              data.confirmedRemainingCredits == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
               child: Text(
-                'Một số tín chỉ chưa thể tổng hợp vì quy tắc môn tự chọn hoặc dữ liệu học vụ chưa hoàn chỉnh.',
-                style: TextStyle(
+                data.creditExplanation,
+                style: const TextStyle(
                   color: _ThemeColors.muted,
                   fontSize: 11,
                   height: 1.35,
@@ -295,7 +317,8 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
           const SizedBox(height: 10),
           const Text(
             'Thông tin dựa trên kết quả học vụ được backend cung cấp. '
-            'GPA, điểm và tín chỉ chưa đủ điều kiện sẽ không được tự tính hoặc giả lập.',
+            'GPA, điểm và tín chỉ chưa đủ điều kiện sẽ không được tự tính hoặc giả lập. '
+            'Nếu phát hiện sai sót về điểm, sinh viên liên hệ giảng viên phụ trách học phần.',
             style: TextStyle(
               color: _ThemeColors.muted,
               fontSize: 11,
@@ -413,8 +436,11 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
     final (label, foreground, background, statusIcon) = _statusStyle(
       course.status,
     );
-    final scoreVisible =
+    final officialScoreVisible =
         course.scoreStatus == 'AVAILABLE' && course.score != null;
+    final displayScore = officialScoreVisible ? course.score : null;
+    final scoreVisible = displayScore != null;
+    final showComponentGrades = course.hasComponentGrades;
     final groupName = (course.groupName ?? course.groupCode ?? '').trim();
     return Container(
       key: ValueKey('f23-course-${course.code}'),
@@ -513,6 +539,57 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
                               ),
                             ),
                           ),
+                      if (showComponentGrades)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Container(
+                            key: ValueKey(
+                              'f21-grade-components-${course.code}',
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF6F9FF),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: _ThemeColors.border),
+                            ),
+                            child: Wrap(
+                              spacing: 10,
+                              runSpacing: 4,
+                              children: [
+                                if (course.processScore != null)
+                                  Text(
+                                    'Quá trình: ${_formatComponentScore(course.processScore!)}',
+                                    style: const TextStyle(
+                                      color: _ThemeColors.ink,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                if (course.finalExamScore != null)
+                                  Text(
+                                    'Cuối kỳ: ${_formatComponentScore(course.finalExamScore!)}',
+                                    style: const TextStyle(
+                                      color: _ThemeColors.ink,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                if (course.totalScore != null)
+                                  Text(
+                                    'Tổng kết: ${_formatComponentScore(course.totalScore!)}',
+                                    style: const TextStyle(
+                                      color: _ThemeColors.primary,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -521,7 +598,7 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      scoreVisible ? _formatScore(course.score!) : '—',
+                      scoreVisible ? _formatScore(displayScore) : '—',
                       key: ValueKey('f23-score-${course.code}'),
                       style: TextStyle(
                         fontSize: 15,
@@ -568,7 +645,7 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
           Text(message, textAlign: TextAlign.center),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: _load,
+            onPressed: () => _load(refresh: true),
             icon: const Icon(Icons.refresh),
             label: const Text('Thử lại'),
           ),
@@ -611,6 +688,11 @@ String _formatScore(double value) => value
     .toStringAsFixed(2)
     .replaceFirst(RegExp(r'0+$'), '')
     .replaceFirst(RegExp(r'\.$'), '');
+
+String _formatComponentScore(double value) {
+  final fixed = value.toStringAsFixed(2);
+  return fixed.endsWith('0') ? fixed.substring(0, fixed.length - 1) : fixed;
+}
 
 String _gpaExplanation(String status) => switch (status) {
   'POLICY_PENDING' => 'Chờ quy chế tính GPA',

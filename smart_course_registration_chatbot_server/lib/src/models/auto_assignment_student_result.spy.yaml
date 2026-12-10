@@ -1,0 +1,7 @@
+class: AutoAssignmentStudentResult
+fields:
+  studentId: int
+  studentCode: String
+  sectionId: int?
+  sectionCode: String?
+  reason: String?

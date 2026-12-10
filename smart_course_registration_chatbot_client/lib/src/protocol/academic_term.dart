@@ -22,6 +22,14 @@ abstract class AcademicTerm implements _i1.SerializableModel {
     required this.maxCreditsPerTerm,
     required this.startAt,
     required this.endAt,
+    this.phase1StartAt,
+    this.phase1EndAt,
+    this.phase2StartAt,
+    this.phase2EndAt,
+    this.registrationStartAt,
+    this.registrationEndAt,
+    this.adjustmentStartAt,
+    this.adjustmentEndAt,
   });
 
   factory AcademicTerm({
@@ -32,6 +40,14 @@ abstract class AcademicTerm implements _i1.SerializableModel {
     required double maxCreditsPerTerm,
     required DateTime startAt,
     required DateTime endAt,
+    DateTime? phase1StartAt,
+    DateTime? phase1EndAt,
+    DateTime? phase2StartAt,
+    DateTime? phase2EndAt,
+    DateTime? registrationStartAt,
+    DateTime? registrationEndAt,
+    DateTime? adjustmentStartAt,
+    DateTime? adjustmentEndAt,
   }) = _AcademicTermImpl;
 
   factory AcademicTerm.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -44,6 +60,46 @@ abstract class AcademicTerm implements _i1.SerializableModel {
           .toDouble(),
       startAt: _i1.DateTimeJsonExtension.fromJson(jsonSerialization['startAt']),
       endAt: _i1.DateTimeJsonExtension.fromJson(jsonSerialization['endAt']),
+      phase1StartAt: jsonSerialization['phase1StartAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['phase1StartAt'],
+            ),
+      phase1EndAt: jsonSerialization['phase1EndAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['phase1EndAt'],
+            ),
+      phase2StartAt: jsonSerialization['phase2StartAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['phase2StartAt'],
+            ),
+      phase2EndAt: jsonSerialization['phase2EndAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['phase2EndAt'],
+            ),
+      registrationStartAt: jsonSerialization['registrationStartAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['registrationStartAt'],
+            ),
+      registrationEndAt: jsonSerialization['registrationEndAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['registrationEndAt'],
+            ),
+      adjustmentStartAt: jsonSerialization['adjustmentStartAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['adjustmentStartAt'],
+            ),
+      adjustmentEndAt: jsonSerialization['adjustmentEndAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['adjustmentEndAt'],
+            ),
     );
   }
 
@@ -65,6 +121,22 @@ abstract class AcademicTerm implements _i1.SerializableModel {
 
   DateTime endAt;
 
+  DateTime? phase1StartAt;
+
+  DateTime? phase1EndAt;
+
+  DateTime? phase2StartAt;
+
+  DateTime? phase2EndAt;
+
+  DateTime? registrationStartAt;
+
+  DateTime? registrationEndAt;
+
+  DateTime? adjustmentStartAt;
+
+  DateTime? adjustmentEndAt;
+
   /// Returns a shallow copy of this [AcademicTerm]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -76,6 +148,14 @@ abstract class AcademicTerm implements _i1.SerializableModel {
     double? maxCreditsPerTerm,
     DateTime? startAt,
     DateTime? endAt,
+    DateTime? phase1StartAt,
+    DateTime? phase1EndAt,
+    DateTime? phase2StartAt,
+    DateTime? phase2EndAt,
+    DateTime? registrationStartAt,
+    DateTime? registrationEndAt,
+    DateTime? adjustmentStartAt,
+    DateTime? adjustmentEndAt,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -88,6 +168,17 @@ abstract class AcademicTerm implements _i1.SerializableModel {
       'maxCreditsPerTerm': maxCreditsPerTerm,
       'startAt': startAt.toJson(),
       'endAt': endAt.toJson(),
+      if (phase1StartAt != null) 'phase1StartAt': phase1StartAt?.toJson(),
+      if (phase1EndAt != null) 'phase1EndAt': phase1EndAt?.toJson(),
+      if (phase2StartAt != null) 'phase2StartAt': phase2StartAt?.toJson(),
+      if (phase2EndAt != null) 'phase2EndAt': phase2EndAt?.toJson(),
+      if (registrationStartAt != null)
+        'registrationStartAt': registrationStartAt?.toJson(),
+      if (registrationEndAt != null)
+        'registrationEndAt': registrationEndAt?.toJson(),
+      if (adjustmentStartAt != null)
+        'adjustmentStartAt': adjustmentStartAt?.toJson(),
+      if (adjustmentEndAt != null) 'adjustmentEndAt': adjustmentEndAt?.toJson(),
     };
   }
 
@@ -108,6 +199,14 @@ class _AcademicTermImpl extends AcademicTerm {
     required double maxCreditsPerTerm,
     required DateTime startAt,
     required DateTime endAt,
+    DateTime? phase1StartAt,
+    DateTime? phase1EndAt,
+    DateTime? phase2StartAt,
+    DateTime? phase2EndAt,
+    DateTime? registrationStartAt,
+    DateTime? registrationEndAt,
+    DateTime? adjustmentStartAt,
+    DateTime? adjustmentEndAt,
   }) : super._(
          id: id,
          academicYear: academicYear,
@@ -116,6 +215,14 @@ class _AcademicTermImpl extends AcademicTerm {
          maxCreditsPerTerm: maxCreditsPerTerm,
          startAt: startAt,
          endAt: endAt,
+         phase1StartAt: phase1StartAt,
+         phase1EndAt: phase1EndAt,
+         phase2StartAt: phase2StartAt,
+         phase2EndAt: phase2EndAt,
+         registrationStartAt: registrationStartAt,
+         registrationEndAt: registrationEndAt,
+         adjustmentStartAt: adjustmentStartAt,
+         adjustmentEndAt: adjustmentEndAt,
        );
 
   /// Returns a shallow copy of this [AcademicTerm]
@@ -130,6 +237,14 @@ class _AcademicTermImpl extends AcademicTerm {
     double? maxCreditsPerTerm,
     DateTime? startAt,
     DateTime? endAt,
+    Object? phase1StartAt = _Undefined,
+    Object? phase1EndAt = _Undefined,
+    Object? phase2StartAt = _Undefined,
+    Object? phase2EndAt = _Undefined,
+    Object? registrationStartAt = _Undefined,
+    Object? registrationEndAt = _Undefined,
+    Object? adjustmentStartAt = _Undefined,
+    Object? adjustmentEndAt = _Undefined,
   }) {
     return AcademicTerm(
       id: id is int? ? id : this.id,
@@ -139,6 +254,26 @@ class _AcademicTermImpl extends AcademicTerm {
       maxCreditsPerTerm: maxCreditsPerTerm ?? this.maxCreditsPerTerm,
       startAt: startAt ?? this.startAt,
       endAt: endAt ?? this.endAt,
+      phase1StartAt: phase1StartAt is DateTime?
+          ? phase1StartAt
+          : this.phase1StartAt,
+      phase1EndAt: phase1EndAt is DateTime? ? phase1EndAt : this.phase1EndAt,
+      phase2StartAt: phase2StartAt is DateTime?
+          ? phase2StartAt
+          : this.phase2StartAt,
+      phase2EndAt: phase2EndAt is DateTime? ? phase2EndAt : this.phase2EndAt,
+      registrationStartAt: registrationStartAt is DateTime?
+          ? registrationStartAt
+          : this.registrationStartAt,
+      registrationEndAt: registrationEndAt is DateTime?
+          ? registrationEndAt
+          : this.registrationEndAt,
+      adjustmentStartAt: adjustmentStartAt is DateTime?
+          ? adjustmentStartAt
+          : this.adjustmentStartAt,
+      adjustmentEndAt: adjustmentEndAt is DateTime?
+          ? adjustmentEndAt
+          : this.adjustmentEndAt,
     );
   }
 }

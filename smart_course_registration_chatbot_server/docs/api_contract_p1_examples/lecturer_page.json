@@ -1,0 +1,17 @@
+{
+  "__className__": "LecturerPageDto",
+  "items": [
+    {
+      "__className__": "LecturerDto",
+      "lecturerId": 57,
+      "lecturerCode": "GV-CS-01",
+      "fullName": "Nguyễn An",
+      "email": "lecturer-course-section@example.edu.vn",
+      "isActive": true
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "totalItems": 1,
+  "hasMore": false
+}

@@ -1,0 +1,7 @@
+### F35 - Một trang nhật ký quản trị
+class: AuditLogPageDto
+fields:
+  items: List<AuditLogDto>
+  total: int
+  page: int
+  pageSize: int

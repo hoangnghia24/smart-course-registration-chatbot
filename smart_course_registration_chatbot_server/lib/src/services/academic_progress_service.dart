@@ -1,6 +1,8 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'curriculum/curriculum_rules.dart';
+import 'enrollment_rules.dart';
 
 class AcademicProgressService {
   static Future<AcademicProgressDto?> getProgress(
@@ -9,7 +11,7 @@ class AcademicProgressService {
   ) async {
     final versionId = student.curriculumVersionId;
 
-    // 1. Kiem tra phien ban CTDT
+    // 1. tìm phiên bản CTDT của sinh viên
     final version = await CurriculumVersion.db.findById(
       session,
       versionId,
@@ -17,13 +19,13 @@ class AcademicProgressService {
 
     if (version == null) return null;
 
-    // 2. Lay cac hoc phan trong CTDT
-    final items = await CurriculumItem.db.find(
+    // 2. lấy các học phần trong CTDT
+    final allItems = await CurriculumItem.db.find(
       session,
       where: (t) => t.curriculumVersionId.equals(versionId),
     );
 
-    // 3. Lay thong tin nhom kien thuc (F04)
+    // 3. lấy thông tin nhóm môn học trong CTDT
     final groups = await CurriculumGroup.db.find(
       session,
       where: (t) => t.curriculumVersionId.equals(versionId),
@@ -34,7 +36,29 @@ class AcademicProgressService {
         if (group.id != null) group.id!: group,
     };
 
-    // 4. Lay Course theo lo
+    // 3b. chỉ giữ học phần chung và học phần của chuyên ngành sinh viên đã
+    // chọn; sinh viên chưa chọn chuyên ngành (năm 1-2) không thấy môn
+    // riêng của từng chuyên ngành.
+    final memberships = allItems.isEmpty
+        ? <CurriculumItemMembership>[]
+        : await CurriculumItemMembership.db.find(
+            session,
+            where: (t) => t.curriculumItemId.inSet(
+              allItems.map((e) => e.id!).toSet(),
+            ),
+          );
+    final items = allItems
+        .where(
+          (item) => belongsToSpecialization(
+            item,
+            memberships,
+            groupsById,
+            student.specializationId,
+          ),
+        )
+        .toList();
+
+    // 4. lọc các course trùng nhau
     final courseIds = items.map((e) => e.courseId).toSet();
 
     final courses = courseIds.isEmpty
@@ -49,52 +73,43 @@ class AcademicProgressService {
         if (course.id != null) course.id!: course,
     };
 
-    // 5. Lay lich su hoc tap cua Student
-    final enrollments = student.id == null
-        ? <Enrollment>[]
-        : await Enrollment.db.find(
+    // 5-6. lấy lịch sử học tập của sinh viên và các lớp học phần liên quan
+    final (:enrollments, sections: sectionsById) = student.id == null
+        ? (enrollments: <Enrollment>[], sections: <int, CourseSection>{})
+        : await loadStudentEnrollments(session, student.id!);
+    final termIds = sectionsById.values
+        .map((section) => section.termId)
+        .toSet();
+    final terms = termIds.isEmpty
+        ? <AcademicTerm>[]
+        : await AcademicTerm.db.find(
             session,
-            where: (t) => t.studentId.equals(student.id!),
+            where: (t) => t.id.inSet(termIds),
           );
-
-    // 6. Lay cac lop hoc phan lien quan
-    final sectionIds = enrollments.map((e) => e.sectionId).toSet();
-
-    final sections = sectionIds.isEmpty
-        ? <CourseSection>[]
-        : await CourseSection.db.find(
-            session,
-            where: (t) => t.id.inSet(sectionIds),
-          );
-
-    final sectionsById = <int, CourseSection>{
-      for (final section in sections)
-        if (section.id != null) section.id!: section,
+    final termsById = <int, AcademicTerm>{
+      for (final term in terms) term.id!: term,
     };
 
-    // 7. Nhom cac lan hoc theo courseId
+    // 7. lịch sử các lần học của từng học phần, bỏ qua các lần học bị hủy
     final historyByCourse = <int, List<Enrollment>>{};
 
     for (final enrollment in enrollments) {
-      // Khong tinh dang ky da huy
-      if (enrollment.status == 'CANCELLED' ||
-          enrollment.status == 'SECTION_CANCELLED') {
-        continue;
-      }
-
       final section = sectionsById[enrollment.sectionId];
-
-      if (section == null || section.status == 'CANCELLED') {
+      // Bỏ qua các lần học bị hủy
+      if (section == null || !countsInAcademicHistory(enrollment, section)) {
         continue;
       }
 
-      historyByCourse
-          .putIfAbsent(section.courseId, () => <Enrollment>[])
-          .add(enrollment);
+      if (!historyByCourse.containsKey(section.courseId)) {
+        historyByCourse[section.courseId] = [];
+      }
+      historyByCourse[section.courseId]!.add(enrollment);
     }
 
-    // 8. Tong hop trang thai tung hoc phan
+    // 8. tiến độ học tập của từng học phần trong CTDT
     final progressCourses = <AcademicCourseProgressDto>[];
+    // Điểm cao nhất đã công bố của từng môn, dùng để tính GPA.
+    final gpaCourses = <int, GpaCourse>{};
 
     for (final item in items) {
       final course = coursesById[item.courseId];
@@ -115,31 +130,42 @@ class AcademicProgressService {
 
       final history = historyByCourse[item.courseId] ?? <Enrollment>[];
 
-      // Chi su dung ket qua da cong bo
-      final official = history.where((enrollment) {
-        return enrollment.gradeStatus == 'PUBLISHED' &&
-            enrollment.publishedAt != null &&
-            (enrollment.resultStatus == 'PASSED' ||
-                enrollment.resultStatus == 'FAILED');
-      }).toList();
+      // Duyệt từng lần học để xác định kết quả và trạng thái hiện tại.
+      final official = <Enrollment>[];
+      var hasPassed = false;
+      var hasFailed = false;
+      var isInProgress = false;
+      var waitingForGrade = false;
+      for (final enrollment in history) {
+        final isOfficial = isOfficialResult(enrollment);
+        if (isOfficial) {
+          official.add(enrollment);
+          if (isOfficiallyPassed(enrollment)) hasPassed = true;
+          if (enrollment.resultStatus == 'FAILED') hasFailed = true;
+        }
+        if (enrollment.status == 'ENROLLED' ||
+            (enrollment.status == 'COMPLETED' && !isOfficial)) {
+          isInProgress = true;
+        }
+        if (enrollment.status == 'COMPLETED' &&
+            enrollment.gradeStatus != 'PUBLISHED') {
+          waitingForGrade = true;
+        }
+      }
 
-      final hasPassed = official.any(
-        (e) => e.resultStatus == 'PASSED',
-      );
-
-      final hasFailed = official.any(
-        (e) => e.resultStatus == 'FAILED',
-      );
-
-      // Dang hoc hoac da xong nhung chua co ket qua chinh thuc
-      final isInProgress = history.any((e) {
-        if (e.status == 'ENROLLED') return true;
-
-        return e.status == 'COMPLETED' &&
-            !(e.gradeStatus == 'PUBLISHED' &&
-                e.publishedAt != null &&
-                (e.resultStatus == 'PASSED' || e.resultStatus == 'FAILED'));
-      });
+      if (item.countsTowardDegree) {
+        double? best;
+        for (final enrollment in official) {
+          final s = enrollment.score;
+          if (s != null && (best == null || s > best)) best = s;
+        }
+        if (best != null) {
+          gpaCourses[item.courseId] = (
+            score: best,
+            credits: item.credits ?? course.credits,
+          );
+        }
+      }
 
       String status;
       String? statusDetail;
@@ -149,10 +175,6 @@ class AcademicProgressService {
       } else if (isInProgress) {
         status = 'IN_PROGRESS';
 
-        final waitingForGrade = history.any(
-          (e) => e.status == 'COMPLETED' && e.gradeStatus != 'PUBLISHED',
-        );
-
         statusDetail = waitingForGrade ? 'PENDING_GRADE' : 'CURRENTLY_ENROLLED';
       } else if (hasFailed) {
         status = 'FAILED';
@@ -160,32 +182,67 @@ class AcademicProgressService {
         status = 'NOT_STARTED';
       }
 
-      // Khong tu chon diem khi co nhieu luot hoc chinh thuc
-      double? score;
-      String scoreStatus;
-
-      if (official.length > 1) {
-        scoreStatus = 'POLICY_PENDING';
-      } else if (official.length == 1 && official.first.score != null) {
-        score = official.first.score;
-        scoreStatus = 'AVAILABLE';
-      } else if (official.length == 1) {
-        scoreStatus = 'NO_DATA';
-      } else if (history.isNotEmpty) {
-        scoreStatus = 'NOT_PUBLISHED';
-      } else {
-        scoreStatus = 'NO_DATA';
+      // Cho xem FINALIZED sau khi giang vien nop. Moi lan hoc giu mot bo diem;
+      // diem tong hop lay hoc ky thuc te moi nhat, GPA van theo chinh sach cu.
+      final visibleGrades = history
+          .where(
+            (enrollment) =>
+                (enrollment.gradeStatus == 'FINALIZED' &&
+                    enrollment.submittedAt != null) ||
+                isOfficialResult(enrollment),
+          )
+          .toList();
+      visibleGrades.sort((a, b) {
+        final aTerm = termsById[sectionsById[a.sectionId]?.termId];
+        final bTerm = termsById[sectionsById[b.sectionId]?.termId];
+        final termOrder = (bTerm?.startAt ?? b.registeredAt).compareTo(
+          aTerm?.startAt ?? a.registeredAt,
+        );
+        if (termOrder != 0) return termOrder;
+        // Trong cung hoc ky, chon lan nop diem gan nhat.
+        final aTime = a.submittedAt ?? a.publishedAt ?? a.registeredAt;
+        final bTime = b.submittedAt ?? b.publishedAt ?? b.registeredAt;
+        final time = bTime.compareTo(aTime);
+        return time != 0 ? time : (b.id ?? 0).compareTo(a.id ?? 0);
+      });
+      final grade = visibleGrades.firstOrNull;
+      final scoreStatus = grade?.score != null
+          ? 'AVAILABLE'
+          : grade != null
+          ? 'NO_DATA'
+          : history.isNotEmpty
+          ? 'NOT_PUBLISHED'
+          : 'NO_DATA';
+      final attempts = <AcademicCourseAttemptDto>[];
+      for (final enrollment in visibleGrades) {
+        final section = sectionsById[enrollment.sectionId];
+        final term = termsById[section?.termId];
+        if (section == null || term == null) continue;
+        attempts.add(
+          AcademicCourseAttemptDto(
+            enrollmentId: enrollment.id!,
+            sectionId: section.id!,
+            sectionCode: section.sectionCode,
+            termId: term.id!,
+            academicYear: term.academicYear,
+            termName: term.termName,
+            termStartAt: term.startAt,
+            processScore: enrollment.processScore,
+            finalExamScore: enrollment.finalExamScore,
+            totalScore: enrollment.score,
+            gradeStatus: enrollment.gradeStatus,
+            resultStatus: isOfficialResult(enrollment)
+                ? enrollment.resultStatus
+                : 'PENDING',
+            submittedAt: enrollment.submittedAt,
+          ),
+        );
       }
 
       progressCourses.add(
         AcademicCourseProgressDto(
           courseId: item.courseId,
-          course: CourseItemDto(
-            code: course.code,
-            name: course.name,
-            credits: course.credits,
-            description: course.description,
-          ),
+          course: courseItemDto(item, course),
           semester: item.semester,
           isRequired: item.isRequired,
           groupCode: group?.groupCode,
@@ -194,8 +251,14 @@ class AcademicProgressService {
           itemOrder: item.itemOrder,
           status: status,
           statusDetail: statusDetail,
-          score: score,
+          score: grade?.score,
           scoreStatus: scoreStatus,
+          processScore: grade?.processScore,
+          finalExamScore: grade?.finalExamScore,
+          totalScore: grade?.score,
+          gradeStatus: grade?.gradeStatus,
+          submittedAt: grade?.submittedAt,
+          attempts: attempts,
         ),
       );
     }
@@ -214,10 +277,37 @@ class AcademicProgressService {
       return a.course.code.compareTo(b.course.code);
     });
 
-    // 10. Tinh tin chi khi CTDT du quy tac
-    //
-    // Chua co chi tieu nhom tu chon:
-    // Khong tu suy ra tong tin chi neu co mon tu chon.
+    final gpa = calculateGpa(gpaCourses.values);
+    final gpaStatus = gpa == null ? 'NO_DATA' : 'AVAILABLE';
+
+    // 10. Tinh tin chi.
+    // CTDT theo PDF co tong tin chi tot nghiep va so tin chi tung khoi tu
+    // chon: tinh theo quy tac do. Neu thieu, chi tinh khi moi mon bat buoc.
+    final total = version.totalCreditsRequired;
+    if (total != null && groups.any((g) => g.requiredCredits != null)) {
+      final earned = earnedDegreeCredits(
+        items: items,
+        memberships: memberships,
+        groupsById: groupsById,
+        passedCourseIds: {
+          for (final p in progressCourses)
+            if (p.status == 'PASSED') p.courseId,
+        },
+        creditsOf: (item) =>
+            item.credits ?? coursesById[item.courseId]!.credits,
+      );
+      final remaining = total - earned;
+      return AcademicProgressDto(
+        curriculumVersionId: versionId,
+        totalCredits: total.toDouble(),
+        earnedCredits: earned.toDouble(),
+        remainingCredits: remaining < 0 ? 0 : remaining.toDouble(),
+        creditStatus: 'CONFIRMED',
+        gpa: gpa,
+        gpaStatus: gpaStatus,
+        courses: progressCourses,
+      );
+    }
     final canCalculateCredits =
         items.isNotEmpty && items.every((e) => e.isRequired);
 
@@ -231,35 +321,30 @@ class AcademicProgressService {
 
       for (final item in items) {
         final course = coursesById[item.courseId]!;
-        uniqueCredits[item.courseId] = course.credits.toDouble();
+        // F07: tin chi snapshot trong phien ban, khong doi theo Course
+        uniqueCredits[item.courseId] = (item.credits ?? course.credits)
+            .toDouble();
       }
 
-      totalCredits = uniqueCredits.values.fold<double>(
-        0.0,
-        (sum, value) => sum + value,
-      );
+      var total = 0.0;
+      for (final credits in uniqueCredits.values) {
+        total += credits;
+      }
 
-      final passedIds = progressCourses
-          .where((e) => e.status == 'PASSED')
-          .map((e) => e.courseId)
-          .toSet();
+      var earned = 0.0;
+      final countedCourseIds = <int>{};
+      for (final progress in progressCourses) {
+        if (progress.status != 'PASSED') continue;
+        if (countedCourseIds.contains(progress.courseId)) continue;
+        countedCourseIds.add(progress.courseId);
+        earned += uniqueCredits[progress.courseId] ?? 0.0;
+      }
 
-      earnedCredits = passedIds.fold<double>(
-        0.0,
-        (sum, id) => sum + (uniqueCredits[id] ?? 0.0),
-      );
-
-      final difference = totalCredits - earnedCredits;
+      totalCredits = total;
+      earnedCredits = earned;
+      final difference = total - earned;
       remainingCredits = difference < 0.0 ? 0.0 : difference;
     }
-
-    // 11. GPA: chua tu tinh khi chua co quy che
-    final hasOfficialResults = progressCourses.any(
-      (e) =>
-          e.status == 'PASSED' ||
-          e.status == 'FAILED' ||
-          e.scoreStatus == 'POLICY_PENDING',
-    );
 
     return AcademicProgressDto(
       curriculumVersionId: versionId,
@@ -267,9 +352,125 @@ class AcademicProgressService {
       earnedCredits: earnedCredits,
       remainingCredits: remainingCredits,
       creditStatus: canCalculateCredits ? 'CONFIRMED' : 'POLICY_PENDING',
-      gpa: null,
-      gpaStatus: hasOfficialResults ? 'POLICY_PENDING' : 'NO_DATA',
+      gpa: gpa,
+      gpaStatus: gpaStatus,
       courses: progressCourses,
     );
   }
+}
+
+// 11. GPA tích lũy, thang 10 (cùng thang với điểm từng môn):
+// - Chỉ dùng điểm tổng kết đã công bố chính thức.
+// - Môn học nhiều lần (học lại, cải thiện) lấy điểm cao nhất.
+// - Bỏ môn không tính vào tốt nghiệp (GDTC, GDQP...): countsTowardDegree=false.
+// - Trung bình có trọng số tín chỉ; môn rớt vẫn tính cho tới khi học lại đạt.
+
+typedef GpaCourse = ({double score, int credits});
+
+/// GPA thang 10 làm tròn 2 chữ số; null khi chưa có môn nào có điểm.
+double? calculateGpa(Iterable<GpaCourse> courses) {
+  var credits = 0;
+  var points = 0.0;
+  for (final course in courses) {
+    if (course.credits <= 0) continue;
+    credits += course.credits;
+    points += course.score * course.credits;
+  }
+  if (credits == 0) return null;
+  return (points / credits * 100).round() / 100;
+}
+
+/// Groups an item belongs to: its primary group plus every membership.
+Set<int> itemGroupIds(
+  CurriculumItem item,
+  List<CurriculumItemMembership> memberships,
+) => {
+  if (item.groupId != null) item.groupId!,
+  for (final m in memberships)
+    if (m.curriculumItemId == item.id) m.groupId,
+};
+
+/// Specialization of a group or of its nearest ancestor that has one.
+int? groupSpecialization(int groupId, Map<int, CurriculumGroup> groupsById) {
+  int? id = groupId;
+  final seen = <int>{};
+  while (id != null && seen.add(id)) {
+    final group = groupsById[id];
+    if (group == null) return null;
+    if (group.specializationId != null) return group.specializationId;
+    id = group.parentGroupId;
+  }
+  return null;
+}
+
+/// True when the item is common to every student, or belongs to
+/// [specializationId] (a course can sit in several specializations).
+bool belongsToSpecialization(
+  CurriculumItem item,
+  List<CurriculumItemMembership> memberships,
+  Map<int, CurriculumGroup> groupsById,
+  int? specializationId,
+) {
+  final groupIds = itemGroupIds(item, memberships);
+  if (groupIds.isEmpty) return true;
+  for (final groupId in groupIds) {
+    final spec = groupSpecialization(groupId, groupsById);
+    if (spec == null || spec == specializationId) return true;
+  }
+  return false;
+}
+
+/// Credits counted toward graduation: required courses in full, elective
+/// blocks capped at the block's requiredCredits (e.g. "chọn 3" = 9 credits),
+/// courses outside the degree (GDTC, GDQP, chuyên đề bổ trợ) not at all.
+int earnedDegreeCredits({
+  required List<CurriculumItem> items,
+  required List<CurriculumItemMembership> memberships,
+  required Map<int, CurriculumGroup> groupsById,
+  required Set<int> passedCourseIds,
+  required int Function(CurriculumItem item) creditsOf,
+}) {
+  var earned = 0;
+  final electiveEarned = <int, int>{};
+  final counted = <int>{};
+  for (final item in items) {
+    if (!item.countsTowardDegree) continue;
+    if (!passedCourseIds.contains(item.courseId)) continue;
+    if (!counted.add(item.courseId)) continue;
+    final credits = creditsOf(item);
+    final cap = _electiveRoot(item, memberships, groupsById);
+    if (cap == null) {
+      earned += credits;
+      continue;
+    }
+    electiveEarned[cap.id!] = (electiveEarned[cap.id!] ?? 0) + credits;
+  }
+  electiveEarned.forEach((groupId, credits) {
+    final limit = groupsById[groupId]!.requiredCredits;
+    earned += limit == null || credits < limit ? credits : limit;
+  });
+  return earned;
+}
+
+/// Outermost elective block with a choice rule containing the item.
+CurriculumGroup? _electiveRoot(
+  CurriculumItem item,
+  List<CurriculumItemMembership> memberships,
+  Map<int, CurriculumGroup> groupsById,
+) {
+  CurriculumGroup? found;
+  final groupId = item.groupId ?? itemGroupIds(item, memberships).firstOrNull;
+  int? id = groupId;
+  final seen = <int>{};
+  while (id != null && seen.add(id)) {
+    final group = groupsById[id];
+    if (group == null) break;
+    // Only blocks with a choice rule cap credits ("chọn 3"); pure
+    // containers such as "Phần tự chọn" do not.
+    if (group.groupType == 'ELECTIVE' && group.minCourses != null) {
+      found = group;
+    }
+    id = group.parentGroupId;
+  }
+  return found;
 }

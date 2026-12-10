@@ -1,11 +1,20 @@
 academic:
   - getMyProgress:
+academicTerm:
+  - createTerm:
+  - updateTerm:
+  - getTermCourses:
+  - saveTermCourses:
+  - getTerms:
+  - getTermDetails:
 account:
   - me:
   - logoutAll:
 adminAccount:
   - checkAccess:
   - setActive:
+auditLog:
+  - getLogs:
 chatbot:
   - sendMessage:
 course:
@@ -15,21 +24,52 @@ course:
   - deleteCourse:
   - searchCourses:
   - getCourseById:
+courseSection:
+  - setGradeEntryWindow:
+  - requestGradeExtension:
+  - decideGradeReopen:
+  - getGradeWindowStatus:
+  - getGradeHistory:
+  - downloadGradeTemplate:
+  - validateGradeFile:
+  - uploadGrades:
+  - getRegisteredStudents:
+  - createSection:
+  - updateSection:
+  - getSections:
+  - getSectionDetails:
+  - openSection:
+  - closeSection:
+  - cancelSection:
+  - previewAutoAssignment:
+  - confirmAutoAssignment:
+  - getMyTeachingSections:
+  - getAvailableSections:
+curriculumAdmin:
+  - listCurriculums:
+  - getVersion:
+  - previewVersionForAdmission:
+  - getStudentAssignment:
 emailIdp:
-  - login:
   - startRegistration:
   - verifyRegistrationCode:
   - finishRegistration:
   - startPasswordReset:
   - verifyPasswordResetCode:
   - finishPasswordReset:
-  - hasAccount:
-googleIdp:
   - login:
   - hasAccount:
-jwtRefresh:
-  - refreshAccessToken:
+lecturer:
+  - getLecturersPage:
 student:
+  - getRegistrationContext:
+  - registerSection:
+  - getRegistrationPlan:
+  - checkRegistrationEligibility:
+  - cancelRegistration:
+  - switchSection:
+  - getMyRegistrations:
+  - getMyTimetable:
+  - getRegistrationRecommendations:
+  - getRegistrationAdvisory:
   - getMyCurriculum:
-greeting:
-  - hello:

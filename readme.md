@@ -159,11 +159,42 @@ Không sửa tay các file dưới `lib/src/generated/`. Chỉ chạy `serverpod
 dart run bin/main.dart --mode development --role maintenance --apply-migrations
 ```
 
-Sau đó chạy backend:
+Dữ liệu chương trình đào tạo của Khoa CNTT lấy từ 7 PDF: CNTT, ATTT, KTDL bản
+2023 và 2026, cùng CNTT chất lượng cao tiếng Nhật 2026. Dữ liệu này nằm sẵn
+trong `smart_course_registration_chatbot_server/data/curricula.json`, nên máy mới
+không cần PDF hay Python. Ở mode development, seed tự chạy sau migrations, trừ
+khi đặt `SEED_DATA=false`. Ở staging/production, chỉ chạy khi `SEED_DATA=true`.
+Cần ba mật khẩu role dài ít nhất 16 ký tự trong `.env`: `SEED_ADMIN_PASSWORD`,
+`SEED_LECTURER_PASSWORD`, `SEED_STUDENT_PASSWORD`. Không commit các mật khẩu này
+vào Git.
 
 ```powershell
-dart run bin/main.dart --mode development
+. .\scripts\load-env.ps1
+dart run bin/main.dart --mode development --apply-migrations
 ```
+
+Seed tạo:
+
+- 7 phiên bản `PUBLISHED`. Khóa 2023–2025 dùng bản 2023, khóa 2026 dùng bản
+  2026. Ba chuyên ngành CNPM/HTTT/TTNT của CNTT bắt đầu từ học kỳ 5.
+- Khối kiến thức, nhóm tự chọn, kế hoạch giảng dạy và môn học trước theo PDF.
+- 3 admin, 10 giảng viên và 35 sinh viên mẫu, kèm lịch sử điểm, lớp học phần,
+  lịch học và lượt đăng ký. Email đăng nhập là `<mã>@hcmute.edu.vn`:
+  - Sinh viên: MSSV gồm 2 số cuối năm nhập học + mã ngành (CNTT 110, ATTT 111,
+    KTDL 112) + số thứ tự 3 chữ số, ví dụ `23110001@hcmute.edu.vn`.
+  - Giảng viên: `GV` + mã khoa `11` + số thứ tự, ví dụ `gv11001@hcmute.edu.vn`.
+  - Admin: `QT` + số thứ tự, ví dụ `qt001@hcmute.edu.vn`.
+  - Seed không gửi email nào. Không bật gửi mail thật cho các tài khoản mẫu này,
+    vì địa chỉ có thể trùng với người thật.
+
+Chạy lại server không tạo bản ghi trùng. Kiểm tra sau khi nạp:
+
+```powershell
+Get-Content .\scripts\check_curricula.sql -Raw | docker compose exec -T postgres psql -U postgres -d smart-course-registration-chatbot -v ON_ERROR_STOP=1
+```
+
+Thiết kế database và cách ánh xạ từ PDF nằm trong
+`docs/pdf_curriculum_database.md`.
 
 Giữ Terminal này mở. Nếu hiện `database ... does not exist`, hãy đối chiếu lại **đúng tên có dấu `-`** giữa PostgreSQL và `config/development.yaml`.
 

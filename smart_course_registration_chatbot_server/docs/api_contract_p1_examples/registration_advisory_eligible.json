@@ -1,0 +1,269 @@
+{
+  "__className__": "RegistrationAdvisoryDto",
+  "termId": 106,
+  "items": [
+    {
+      "__className__": "RegistrationRecommendationDto",
+      "courseId": 99,
+      "courseCode": "reg-1796922337166660",
+      "courseName": "reg-1796922337166660",
+      "credits": 3,
+      "curriculumSemester": 1,
+      "isRequired": true,
+      "reasonCode": "REQUIRED_CURRICULUM",
+      "reason": "Môn bắt buộc trong chương trình đào tạo.",
+      "sections": [
+        {
+          "__className__": "CourseSectionDto",
+          "id": 125,
+          "sectionCode": "reg-1796922337166660-TARGET",
+          "courseId": 99,
+          "courseCode": "reg-1796922337166660",
+          "courseName": "reg-1796922337166660",
+          "credits": 3,
+          "termId": 106,
+          "academicYear": "reg-1796922337166660-year",
+          "termName": "HK1",
+          "teachingPhase": 1,
+          "lecturerId": 82,
+          "lecturerCode": "reg-1796922337166660",
+          "lecturerName": "reg-1796922337166660-other@test.edu.vn",
+          "capacity": 1,
+          "minimumEnrollment": 0,
+          "reservedSeats": 0,
+          "currentEnrollment": 0,
+          "availableSeats": 1,
+          "autoAssignmentCapacity": 1,
+          "status": "OPEN",
+          "timetable": [
+            {
+              "__className__": "TimetableSlotDto",
+              "id": 117,
+              "dayOfWeek": 2,
+              "startPeriod": 1,
+              "endPeriod": 3,
+              "room": "A"
+            }
+          ]
+        }
+      ],
+      "eligible": true,
+      "eligibilityStatus": "ELIGIBLE",
+      "isPriority": true,
+      "priorityRank": 1,
+      "checks": [
+        {
+          "__className__": "RegistrationConditionDto",
+          "code": "REGISTRATION_PERIOD",
+          "title": "Thời hạn đăng ký",
+          "status": "PASSED",
+          "isBlocking": true,
+          "message": "Đủ điều kiện."
+        },
+        {
+          "__className__": "RegistrationConditionDto",
+          "code": "STUDENT_STATUS",
+          "title": "Trạng thái học vụ",
+          "status": "PASSED",
+          "isBlocking": true,
+          "message": "Đủ điều kiện."
+        },
+        {
+          "__className__": "RegistrationConditionDto",
+          "code": "CURRICULUM_MEMBERSHIP",
+          "title": "Thuộc CTĐT",
+          "status": "PASSED",
+          "isBlocking": true,
+          "message": "Đủ điều kiện."
+        },
+        {
+          "__className__": "RegistrationConditionDto",
+          "code": "COURSE_STATUS",
+          "title": "Trạng thái môn học",
+          "status": "PASSED",
+          "isBlocking": true,
+          "message": "Đủ điều kiện."
+        },
+        {
+          "__className__": "RegistrationConditionDto",
+          "code": "SECTION_STATUS",
+          "title": "Trạng thái lớp",
+          "status": "PASSED",
+          "isBlocking": true,
+          "message": "Đủ điều kiện."
+        },
+        {
+          "__className__": "RegistrationConditionDto",
+          "code": "ACADEMIC_RESULT",
+          "title": "Kết quả học tập",
+          "status": "PASSED",
+          "isBlocking": true,
+          "message": "Đủ điều kiện."
+        },
+        {
+          "__className__": "RegistrationConditionDto",
+          "code": "PREREQUISITE",
+          "title": "Môn tiên quyết",
+          "status": "PASSED",
+          "isBlocking": true,
+          "message": "Đủ điều kiện."
+        },
+        {
+          "__className__": "RegistrationConditionDto",
+          "code": "DUPLICATE_ENROLLMENT",
+          "title": "Đăng ký trùng",
+          "status": "PASSED",
+          "isBlocking": true,
+          "message": "Đủ điều kiện."
+        },
+        {
+          "__className__": "RegistrationConditionDto",
+          "code": "CREDIT_LIMIT",
+          "title": "Giới hạn tín chỉ",
+          "status": "PASSED",
+          "isBlocking": true,
+          "message": "Đủ điều kiện."
+        },
+        {
+          "__className__": "RegistrationConditionDto",
+          "code": "TIMETABLE_CONFLICT",
+          "title": "Thời khóa biểu",
+          "status": "PASSED",
+          "isBlocking": true,
+          "message": "Đủ điều kiện."
+        },
+        {
+          "__className__": "RegistrationConditionDto",
+          "code": "SECTION_CAPACITY",
+          "title": "Sĩ số lớp",
+          "status": "PASSED",
+          "isBlocking": true,
+          "message": "Đủ điều kiện."
+        }
+      ],
+      "evidence": [
+        {
+          "__className__": "RegistrationEvidenceDto",
+          "code": "CURRICULUM_REQUIREMENT",
+          "value": "REQUIRED"
+        },
+        {
+          "__className__": "RegistrationEvidenceDto",
+          "code": "ACADEMIC_STATUS",
+          "value": "NOT_STARTED"
+        },
+        {
+          "__className__": "RegistrationEvidenceDto",
+          "code": "CREDIT_LIMIT",
+          "value": "0.0 + 3.0 / 28.0",
+          "sectionId": 125
+        }
+      ],
+      "sectionChecks": [
+        {
+          "__className__": "RegistrationSectionCheckDto",
+          "sectionId": 125,
+          "eligibilityStatus": "ELIGIBLE",
+          "result": {
+            "__className__": "RegistrationEligibilityDto",
+            "eligible": true,
+            "registeredCredits": 0.0,
+            "requestedCredits": 3.0,
+            "projectedCredits": 3.0,
+            "maxAllowedCredits": 28.0,
+            "checks": [
+              {
+                "__className__": "RegistrationConditionDto",
+                "code": "REGISTRATION_PERIOD",
+                "title": "Thời hạn đăng ký",
+                "status": "PASSED",
+                "isBlocking": true,
+                "message": "Đủ điều kiện."
+              },
+              {
+                "__className__": "RegistrationConditionDto",
+                "code": "STUDENT_STATUS",
+                "title": "Trạng thái học vụ",
+                "status": "PASSED",
+                "isBlocking": true,
+                "message": "Đủ điều kiện."
+              },
+              {
+                "__className__": "RegistrationConditionDto",
+                "code": "CURRICULUM_MEMBERSHIP",
+                "title": "Thuộc CTĐT",
+                "status": "PASSED",
+                "isBlocking": true,
+                "message": "Đủ điều kiện."
+              },
+              {
+                "__className__": "RegistrationConditionDto",
+                "code": "COURSE_STATUS",
+                "title": "Trạng thái môn học",
+                "status": "PASSED",
+                "isBlocking": true,
+                "message": "Đủ điều kiện."
+              },
+              {
+                "__className__": "RegistrationConditionDto",
+                "code": "SECTION_STATUS",
+                "title": "Trạng thái lớp",
+                "status": "PASSED",
+                "isBlocking": true,
+                "message": "Đủ điều kiện."
+              },
+              {
+                "__className__": "RegistrationConditionDto",
+                "code": "ACADEMIC_RESULT",
+                "title": "Kết quả học tập",
+                "status": "PASSED",
+                "isBlocking": true,
+                "message": "Đủ điều kiện."
+              },
+              {
+                "__className__": "RegistrationConditionDto",
+                "code": "PREREQUISITE",
+                "title": "Môn tiên quyết",
+                "status": "PASSED",
+                "isBlocking": true,
+                "message": "Đủ điều kiện."
+              },
+              {
+                "__className__": "RegistrationConditionDto",
+                "code": "DUPLICATE_ENROLLMENT",
+                "title": "Đăng ký trùng",
+                "status": "PASSED",
+                "isBlocking": true,
+                "message": "Đủ điều kiện."
+              },
+              {
+                "__className__": "RegistrationConditionDto",
+                "code": "CREDIT_LIMIT",
+                "title": "Giới hạn tín chỉ",
+                "status": "PASSED",
+                "isBlocking": true,
+                "message": "Đủ điều kiện."
+              },
+              {
+                "__className__": "RegistrationConditionDto",
+                "code": "TIMETABLE_CONFLICT",
+                "title": "Thời khóa biểu",
+                "status": "PASSED",
+                "isBlocking": true,
+                "message": "Đủ điều kiện."
+              },
+              {
+                "__className__": "RegistrationConditionDto",
+                "code": "SECTION_CAPACITY",
+                "title": "Sĩ số lớp",
+                "status": "PASSED",
+                "isBlocking": true,
+                "message": "Đủ điều kiện."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

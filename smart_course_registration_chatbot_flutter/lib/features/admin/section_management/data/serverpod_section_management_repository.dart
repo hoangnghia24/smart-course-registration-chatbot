@@ -1,0 +1,302 @@
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
+
+import '../domain/admin_course_section.dart';
+import 'section_management_repository.dart';
+
+class ServerpodSectionManagementRepository
+    implements SectionManagementRepository {
+  ServerpodSectionManagementRepository(Client client)
+    : this.fromRpc(
+        getSections: client.courseSection.getSections,
+        getSectionDetails: client.courseSection.getSectionDetails,
+        createSection: client.courseSection.createSection,
+        updateSection: client.courseSection.updateSection,
+        openSection: client.courseSection.openSection,
+        closeSection: client.courseSection.closeSection,
+        cancelSection: client.courseSection.cancelSection,
+        getTerms: client.academicTerm.getTerms,
+        getTermCourses: client.academicTerm.getTermCourses,
+        getCoursesPage: client.course.getCoursesPage,
+        searchCourses: client.course.searchCourses,
+      );
+
+  ServerpodSectionManagementRepository.fromRpc({
+    required Future<CourseSectionPageDto> Function({
+      int? termId,
+      int? teachingPhase,
+      int? courseId,
+      int? lecturerId,
+      String? status,
+      required int page,
+      required int pageSize,
+    })
+    getSections,
+    required Future<CourseSectionDto> Function(int sectionId) getSectionDetails,
+    required Future<CourseSectionDto> Function(CourseSectionInput input)
+    createSection,
+    required Future<CourseSectionDto> Function(CourseSectionInput input)
+    updateSection,
+    required Future<CourseSectionDto> Function(int sectionId) openSection,
+    required Future<CourseSectionDto> Function(int sectionId) closeSection,
+    required Future<CourseSectionDto> Function(int sectionId) cancelSection,
+    required Future<List<AcademicTerm>> Function() getTerms,
+    Future<List<AcademicTermCourseDto>> Function(int termId)? getTermCourses,
+    required Future<List<CourseDto>> Function(int page, int pageSize)
+    getCoursesPage,
+    required Future<List<CourseDto>> Function(
+      String query,
+      int page,
+      int pageSize,
+    )
+    searchCourses,
+  }) : _getSections = getSections,
+       _getSectionDetails = getSectionDetails,
+       _createSection = createSection,
+       _updateSection = updateSection,
+       _openSection = openSection,
+       _closeSection = closeSection,
+       _cancelSection = cancelSection,
+       _getTerms = getTerms,
+       _getTermCourses = getTermCourses,
+       _getCoursesPage = getCoursesPage,
+       _searchCourses = searchCourses;
+
+  final Future<CourseSectionPageDto> Function({
+    int? termId,
+    int? teachingPhase,
+    int? courseId,
+    int? lecturerId,
+    String? status,
+    required int page,
+    required int pageSize,
+  })
+  _getSections;
+  final Future<CourseSectionDto> Function(int sectionId) _getSectionDetails;
+  final Future<CourseSectionDto> Function(CourseSectionInput input)
+  _createSection;
+  final Future<CourseSectionDto> Function(CourseSectionInput input)
+  _updateSection;
+  final Future<CourseSectionDto> Function(int sectionId) _openSection;
+  final Future<CourseSectionDto> Function(int sectionId) _closeSection;
+  final Future<CourseSectionDto> Function(int sectionId) _cancelSection;
+  final Future<List<AcademicTerm>> Function() _getTerms;
+  final Future<List<AcademicTermCourseDto>> Function(int termId)?
+  _getTermCourses;
+  final Future<List<CourseDto>> Function(int page, int pageSize)
+  _getCoursesPage;
+  final Future<List<CourseDto>> Function(String query, int page, int pageSize)
+  _searchCourses;
+
+  @override
+  bool get supportsLecturerCatalog => false;
+
+  @override
+  bool get supportsAdminStudentList => false;
+
+  static AdminCourseSection mapFromRpc(CourseSectionDto dto) =>
+      AdminCourseSection(
+        id: dto.id,
+        sectionCode: dto.sectionCode,
+        courseId: dto.courseId,
+        courseCode: dto.courseCode,
+        courseName: dto.courseName,
+        credits: dto.credits,
+        termId: dto.termId,
+        academicYear: dto.academicYear,
+        termName: dto.termName,
+        teachingPhase: dto.teachingPhase,
+        lecturerId: dto.lecturerId,
+        lecturerCode: dto.lecturerCode,
+        lecturerName: dto.lecturerName,
+        capacity: dto.capacity,
+        minimumEnrollment: dto.minimumEnrollment,
+        reservedSeats: dto.reservedSeats,
+        currentEnrollment: dto.currentEnrollment,
+        availableSeats: dto.availableSeats,
+        autoAssignmentCapacity: dto.autoAssignmentCapacity,
+        status: dto.status,
+        timetable: dto.timetable
+            .map(
+              (slot) => AdminTimetableSlot(
+                id: slot.id,
+                dayOfWeek: slot.dayOfWeek,
+                startPeriod: slot.startPeriod,
+                endPeriod: slot.endPeriod,
+                room: slot.room,
+              ),
+            )
+            .toList(growable: false),
+      );
+
+  static CourseSectionInput toInput(
+    AdminCourseSection section, {
+    required bool create,
+  }) {
+    if (!create && (section.id == null || section.id! <= 0)) {
+      throw ArgumentError.value(
+        section.id,
+        'sectionId',
+        'Cập nhật lớp học phần cần ID hợp lệ.',
+      );
+    }
+    if (section.courseId <= 0 ||
+        section.termId <= 0 ||
+        section.lecturerId <= 0) {
+      throw ArgumentError('Cần chọn đầy đủ môn học, học kỳ và giảng viên.');
+    }
+    return CourseSectionInput(
+      id: create ? null : section.id,
+      courseId: section.courseId,
+      termId: section.termId,
+      teachingPhase: section.teachingPhase,
+      lecturerId: section.lecturerId,
+      sectionCode: section.sectionCode.trim().toUpperCase(),
+      capacity: section.capacity,
+      minimumEnrollment: section.minimumEnrollment,
+      reservedSeats: section.reservedSeats,
+      status: section.status.trim().toUpperCase(),
+      timetable: section.timetable
+          .map(
+            (slot) => TimetableSlotDto(
+              id: slot.id,
+              dayOfWeek: slot.dayOfWeek,
+              startPeriod: slot.startPeriod,
+              endPeriod: slot.endPeriod,
+              room: slot.room.trim(),
+            ),
+          )
+          .toList(growable: false),
+    );
+  }
+
+  static AdminSectionTermOption mapTerm(AcademicTerm term) =>
+      AdminSectionTermOption(
+        id: term.id!,
+        academicYear: term.academicYear,
+        termName: term.termName,
+        status: term.status,
+      );
+
+  static AdminSectionCourseOption mapCourse(CourseDto course) =>
+      AdminSectionCourseOption(
+        id: course.id!,
+        code: course.code,
+        name: course.name,
+        credits: course.credits,
+        isActive: course.isActive,
+      );
+
+  static AdminSectionCourseOption mapTermCourse(AcademicTermCourseDto dto) =>
+      AdminSectionCourseOption(
+        id: dto.courseId,
+        code: dto.code,
+        name: dto.name,
+        credits: dto.credits,
+        isActive: dto.isActive,
+        hasSections: dto.hasSections,
+      );
+
+  @override
+  Future<AdminSectionPage> getSections({
+    int? termId,
+    int? teachingPhase,
+    int? courseId,
+    int? lecturerId,
+    String? status,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    if (page < 1 || pageSize < 1 || pageSize > 100) {
+      throw ArgumentError('Phân trang không hợp lệ.');
+    }
+    final dto = await _getSections(
+      termId: termId,
+      teachingPhase: teachingPhase,
+      courseId: courseId,
+      lecturerId: lecturerId,
+      status: status == null || status.trim().isEmpty
+          ? null
+          : status.trim().toUpperCase(),
+      page: page,
+      pageSize: pageSize,
+    );
+    return AdminSectionPage(
+      items: dto.items.map(mapFromRpc).toList(growable: false),
+      total: dto.total,
+      page: dto.page,
+      pageSize: dto.pageSize,
+    );
+  }
+
+  @override
+  Future<AdminCourseSection> getSectionDetails(int sectionId) async {
+    if (sectionId <= 0) throw ArgumentError.value(sectionId, 'sectionId');
+    return mapFromRpc(await _getSectionDetails(sectionId));
+  }
+
+  @override
+  Future<AdminCourseSection> createSection(AdminCourseSection section) async =>
+      mapFromRpc(await _createSection(toInput(section, create: true)));
+
+  @override
+  Future<AdminCourseSection> updateSection(AdminCourseSection section) async {
+    if (section.id == null || section.id! <= 0) {
+      throw ArgumentError.value(section.id, 'sectionId');
+    }
+    return mapFromRpc(await _updateSection(toInput(section, create: false)));
+  }
+
+  @override
+  Future<AdminCourseSection> openSection(int sectionId) async {
+    if (sectionId <= 0) throw ArgumentError.value(sectionId, 'sectionId');
+    return mapFromRpc(await _openSection(sectionId));
+  }
+
+  @override
+  Future<AdminCourseSection> closeSection(int sectionId) async {
+    if (sectionId <= 0) throw ArgumentError.value(sectionId, 'sectionId');
+    return mapFromRpc(await _closeSection(sectionId));
+  }
+
+  @override
+  Future<AdminCourseSection> cancelSection(int sectionId) async {
+    if (sectionId <= 0) throw ArgumentError.value(sectionId, 'sectionId');
+    return mapFromRpc(await _cancelSection(sectionId));
+  }
+
+  @override
+  Future<List<AdminSectionTermOption>> getTerms() async => (await _getTerms())
+      .where((term) => term.id != null)
+      .map(mapTerm)
+      .toList(growable: false);
+
+  @override
+  Future<List<AdminSectionCourseOption>> getTermCourses(int termId) async {
+    if (termId <= 0) throw ArgumentError.value(termId, 'termId');
+    final rpc = _getTermCourses;
+    if (rpc == null) return const [];
+    return (await rpc(termId)).map(mapTermCourse).toList(growable: false);
+  }
+
+  @override
+  Future<List<AdminSectionCourseOption>> getCoursesPage({
+    int page = 1,
+    int pageSize = 50,
+  }) async => (await _getCoursesPage(page, pageSize))
+      .where((course) => course.id != null)
+      .map(mapCourse)
+      .toList(growable: false);
+
+  @override
+  Future<List<AdminSectionCourseOption>> searchCourses({
+    required String query,
+    int page = 1,
+    int pageSize = 50,
+  }) async => (await _searchCourses(query.trim(), page, pageSize))
+      .where((course) => course.id != null)
+      .map(mapCourse)
+      .toList(growable: false);
+
+  @override
+  Future<List<AdminSectionLecturerOption>> getLecturers() async => const [];
+}

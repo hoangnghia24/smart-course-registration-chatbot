@@ -19,12 +19,16 @@ abstract class Prerequisite
     this.id,
     required this.courseId,
     required this.prerequisiteCourseId,
-  });
+    this.curriculumVersionId,
+    String? relationType,
+  }) : relationType = relationType ?? 'PREREQUISITE';
 
   factory Prerequisite({
     int? id,
     required int courseId,
     required int prerequisiteCourseId,
+    int? curriculumVersionId,
+    String? relationType,
   }) = _PrerequisiteImpl;
 
   factory Prerequisite.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -32,6 +36,8 @@ abstract class Prerequisite
       id: jsonSerialization['id'] as int?,
       courseId: jsonSerialization['courseId'] as int,
       prerequisiteCourseId: jsonSerialization['prerequisiteCourseId'] as int,
+      curriculumVersionId: jsonSerialization['curriculumVersionId'] as int?,
+      relationType: jsonSerialization['relationType'] as String?,
     );
   }
 
@@ -48,6 +54,12 @@ abstract class Prerequisite
   /// môn học tiên quyết
   int prerequisiteCourseId;
 
+  /// Phiên bản CTĐT áp dụng; null = áp dụng cho mọi phiên bản
+  int? curriculumVersionId;
+
+  /// PREREQUISITE (học trước / tiên quyết) hoặc COREQUISITE (song hành)
+  String relationType;
+
   @override
   _i1.Table<int?> get table => t;
 
@@ -58,6 +70,8 @@ abstract class Prerequisite
     int? id,
     int? courseId,
     int? prerequisiteCourseId,
+    int? curriculumVersionId,
+    String? relationType,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -66,6 +80,9 @@ abstract class Prerequisite
       if (id != null) 'id': id,
       'courseId': courseId,
       'prerequisiteCourseId': prerequisiteCourseId,
+      if (curriculumVersionId != null)
+        'curriculumVersionId': curriculumVersionId,
+      'relationType': relationType,
     };
   }
 
@@ -111,10 +128,14 @@ class _PrerequisiteImpl extends Prerequisite {
     int? id,
     required int courseId,
     required int prerequisiteCourseId,
+    int? curriculumVersionId,
+    String? relationType,
   }) : super._(
          id: id,
          courseId: courseId,
          prerequisiteCourseId: prerequisiteCourseId,
+         curriculumVersionId: curriculumVersionId,
+         relationType: relationType,
        );
 
   /// Returns a shallow copy of this [Prerequisite]
@@ -125,11 +146,17 @@ class _PrerequisiteImpl extends Prerequisite {
     Object? id = _Undefined,
     int? courseId,
     int? prerequisiteCourseId,
+    Object? curriculumVersionId = _Undefined,
+    String? relationType,
   }) {
     return Prerequisite(
       id: id is int? ? id : this.id,
       courseId: courseId ?? this.courseId,
       prerequisiteCourseId: prerequisiteCourseId ?? this.prerequisiteCourseId,
+      curriculumVersionId: curriculumVersionId is int?
+          ? curriculumVersionId
+          : this.curriculumVersionId,
+      relationType: relationType ?? this.relationType,
     );
   }
 }
@@ -146,6 +173,16 @@ class PrerequisiteUpdateTable extends _i1.UpdateTable<PrerequisiteTable> {
     table.prerequisiteCourseId,
     value,
   );
+
+  _i1.ColumnValue<int, int> curriculumVersionId(int? value) => _i1.ColumnValue(
+    table.curriculumVersionId,
+    value,
+  );
+
+  _i1.ColumnValue<String, String> relationType(String value) => _i1.ColumnValue(
+    table.relationType,
+    value,
+  );
 }
 
 class PrerequisiteTable extends _i1.Table<int?> {
@@ -160,6 +197,15 @@ class PrerequisiteTable extends _i1.Table<int?> {
       'prerequisiteCourseId',
       this,
     );
+    curriculumVersionId = _i1.ColumnInt(
+      'curriculumVersionId',
+      this,
+    );
+    relationType = _i1.ColumnString(
+      'relationType',
+      this,
+      hasDefault: true,
+    );
   }
 
   late final PrerequisiteUpdateTable updateTable;
@@ -170,11 +216,19 @@ class PrerequisiteTable extends _i1.Table<int?> {
   /// môn học tiên quyết
   late final _i1.ColumnInt prerequisiteCourseId;
 
+  /// Phiên bản CTĐT áp dụng; null = áp dụng cho mọi phiên bản
+  late final _i1.ColumnInt curriculumVersionId;
+
+  /// PREREQUISITE (học trước / tiên quyết) hoặc COREQUISITE (song hành)
+  late final _i1.ColumnString relationType;
+
   @override
   List<_i1.Column> get columns => [
     id,
     courseId,
     prerequisiteCourseId,
+    curriculumVersionId,
+    relationType,
   ];
 }
 

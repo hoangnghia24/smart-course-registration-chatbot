@@ -1,13 +1,50 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 import '../core/theme/app_theme.dart';
 import '../data/mock/mock_auth.dart';
+import '../features/academic_progress/academic_progress_repository_scope.dart';
+import '../features/academic_progress/data/academic_progress_repository.dart';
+import '../features/academic_progress/data/academic_progress_session_repository.dart';
 import '../features/admin/admin_dashboard.dart';
+import '../features/admin/course_management/data/course_management_repository.dart';
+import '../features/admin/course_management/data/course_management_repository_scope.dart';
+import '../features/admin/course_management/domain/admin_course.dart';
+import '../features/admin/curriculum_management/data/curriculum_management_repository.dart';
+import '../features/admin/curriculum_management/data/curriculum_management_repository_scope.dart';
+import '../features/admin/curriculum_management/domain/managed_curriculum.dart';
+import '../features/admin/section_management/data/section_management_repository.dart';
+import '../features/admin/section_management/data/section_management_repository_scope.dart';
+import '../features/admin/section_management/domain/admin_course_section.dart';
+import '../features/admin/term_management/data/term_management_repository.dart';
+import '../features/admin/term_management/data/term_management_repository_scope.dart';
+import '../features/admin/term_management/domain/admin_academic_term.dart';
+import '../features/admin/term_management/domain/admin_term_course.dart';
 import '../features/auth/data/f01_auth_gateway.dart';
 import '../features/auth/f01_auth_controller.dart';
+import '../features/auth/f01_auth_scope.dart';
 import '../features/auth/login_demo_screen.dart';
+import '../features/chat/chatbot_repository_scope.dart';
+import '../features/chat/chatbot_session_scope.dart';
+import '../features/chat/data/chatbot_repository.dart';
+import '../features/chat/domain/chatbot_response.dart';
+import '../features/course_lookup/course_lookup_repository_scope.dart';
+import '../features/course_lookup/data/course_lookup_repository.dart';
+import '../features/curriculum_lookup/curriculum_lookup_repository_scope.dart';
+import '../features/curriculum_lookup/data/curriculum_lookup_repository.dart';
 import '../features/lecturer/lecturer_dashboard.dart';
+import '../features/lecturer_timetable/data/lecturer_timetable_repository.dart';
+import '../features/lecturer_timetable/lecturer_timetable_repository_scope.dart';
+import '../features/recommendation/data/recommendation_repository.dart';
+import '../features/recommendation/data/serverpod_recommendation_repository.dart';
+import '../features/recommendation/recommendation_repository_scope.dart';
 import '../features/student/student_dashboard.dart';
+import '../features/student_registration/data/student_registration_repository.dart';
+import '../features/student_registration/student_registration_repository_scope.dart';
+import '../features/student_timetable/data/student_timetable_repository.dart';
+import '../features/student_timetable/student_timetable_repository_scope.dart';
 
 /// Ứng dụng thống nhất, giữ nguyên 3 Dashboard và điều hướng đã có.
 ///
@@ -22,23 +59,406 @@ class SmartCourseApp extends StatefulWidget {
   State<SmartCourseApp> createState() => _SmartCourseAppState();
 }
 
-class _SmartCourseAppState extends State<SmartCourseApp> {
+class _SmartCourseAppState extends State<SmartCourseApp>
+    with WidgetsBindingObserver {
   DemoAuthController? _demoController;
   F01AuthController? _realController;
+  int _authSessionEpoch = 0;
+  String? _lastPrincipalKey;
+  String _activeNavigationKey = 'guest';
+  GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+  CourseLookupRepository? _rawCourseLookupRepo;
+  CourseLookupRepository? _wrappedCourseLookupRepo;
+  int _wrappedCourseLookupEpoch = -1;
+  CurriculumLookupRepository? _rawCurriculumLookupRepo;
+  CurriculumLookupRepository? _wrappedCurriculumLookupRepo;
+  AcademicProgressRepository? _rawAcademicProgressRepo;
+  AcademicProgressSessionRepository? _wrappedAcademicProgressRepo;
+  int _wrappedAcademicProgressEpoch = -1;
+  CourseManagementRepository? _rawCourseManagementRepo;
+  CourseManagementRepository? _wrappedCourseManagementRepo;
+  SectionManagementRepository? _rawSectionManagementRepo;
+  SectionManagementRepository? _wrappedSectionManagementRepo;
+  int _wrappedSectionManagementEpoch = -1;
+  TermManagementRepository? _rawTermManagementRepo;
+  TermManagementRepository? _wrappedTermManagementRepo;
+  int _wrappedTermManagementEpoch = -1;
+  CurriculumManagementRepository? _rawCurriculumManagementRepo;
+  CurriculumManagementRepository? _wrappedCurriculumManagementRepo;
+  RecommendationRepository? _rawRecommendationRepo;
+  RecommendationRepository? _wrappedRecommendationRepo;
+  AcademicProgressSessionRepository? _recommendationProgressRepo;
+  int _wrappedRecommendationEpoch = -1;
+  ChatbotRepository? _rawChatbotRepo;
+  ChatbotRepository? _wrappedChatbotRepo;
+  StudentRegistrationRepository? _rawRegistrationRepo;
+  StudentRegistrationRepository? _wrappedRegistrationRepo;
+  int? _wrappedRegistrationEpoch;
+  StudentTimetableRepository? _rawTimetableRepo;
+  StudentTimetableRepository? _wrappedTimetableRepo;
+  int? _wrappedTimetableEpoch;
+  LecturerTimetableRepository? _rawLecturerTimetableRepo;
+  LecturerTimetableRepository? _wrappedLecturerTimetableRepo;
+  int? _wrappedLecturerTimetableEpoch;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.f01Gateway == null) {
-      _demoController = DemoAuthController();
+      _demoController = DemoAuthController()..addListener(_onAuthStateChanged);
     } else {
-      _realController = F01AuthController(widget.f01Gateway!);
+      _realController = F01AuthController(widget.f01Gateway!)
+        ..addListener(_onAuthStateChanged);
       _realController!.restoreSession();
     }
+    _syncSessionState();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      final controller = _realController;
+      if (controller != null) {
+        unawaited(controller.revalidateSession());
+      }
+    }
+  }
+
+  void _onAuthStateChanged() {
+    _syncSessionState();
+  }
+
+  String? _currentPrincipalKey() {
+    if (_realController != null) {
+      final user = _realController!.user;
+      if (user == null) return null;
+      return 'real-${user.accountId}-${user.role.name}';
+    }
+    final demoUser = _demoController?.currentUser;
+    if (demoUser == null) return null;
+    return 'demo-${demoUser.username}-${demoUser.role.name}';
+  }
+
+  void _syncSessionState() {
+    final principalKey = _currentPrincipalKey();
+    if (principalKey != _lastPrincipalKey) {
+      _wrappedAcademicProgressRepo?.clear();
+    }
+    if (principalKey != null && principalKey != _lastPrincipalKey) {
+      _authSessionEpoch += 1;
+    }
+    _lastPrincipalKey = principalKey;
+
+    final nextNavKey = principalKey == null
+        ? 'guest-$_authSessionEpoch'
+        : '$principalKey-$_authSessionEpoch';
+    if (nextNavKey != _activeNavigationKey) {
+      _activeNavigationKey = nextNavKey;
+      // Tạo NavigatorState mới khi đăng nhập, đăng xuất, hết phiên hoặc đổi
+      // tài khoản/vai trò để đóng toàn bộ route con của phiên cũ và xóa lịch sử Back.
+      _navigatorKey = GlobalKey<NavigatorState>();
+    }
+  }
+
+  String? _currentChatbotSessionKey() {
+    if (_realController != null) {
+      final user = _realController!.user;
+      if (user == null) return null;
+      return 'real-${user.accountId}-$_authSessionEpoch';
+    }
+    final demoUser = _demoController?.currentUser;
+    if (demoUser == null) return null;
+    return 'demo-${demoUser.username}-$_authSessionEpoch';
+  }
+
+  F01Role? _currentEffectiveRole() {
+    if (_realController != null) {
+      return _realController!.user?.role;
+    }
+    final demoRole = _demoController?.currentUser?.role;
+    if (demoRole == null) return null;
+    return switch (demoRole) {
+      DemoRole.student => F01Role.student,
+      DemoRole.lecturer => F01Role.lecturer,
+      DemoRole.admin => F01Role.admin,
+    };
+  }
+
+  Widget _wrapWithAuthObservingScopes(BuildContext context, Widget child) {
+    final auth = _realController;
+    if (auth == null) {
+      return child;
+    }
+
+    var current = child;
+
+    final outerLecturerTimetable = LecturerTimetableRepositoryScope.maybeOf(
+      context,
+    );
+    if (outerLecturerTimetable != null) {
+      if (!identical(_rawLecturerTimetableRepo, outerLecturerTimetable) ||
+          _wrappedLecturerTimetableEpoch != _authSessionEpoch) {
+        _rawLecturerTimetableRepo = outerLecturerTimetable;
+        final sessionEpoch = _authSessionEpoch;
+        _wrappedLecturerTimetableEpoch = sessionEpoch;
+        _wrappedLecturerTimetableRepo =
+            _AuthObservingLecturerTimetableRepository(
+              outerLecturerTimetable,
+              auth,
+              () => _authSessionEpoch == sessionEpoch,
+            );
+      }
+      current = LecturerTimetableRepositoryScope(
+        repository: _wrappedLecturerTimetableRepo!,
+        child: current,
+      );
+    }
+
+    final outerTimetable = StudentTimetableRepositoryScope.maybeOf(context);
+    if (outerTimetable != null) {
+      if (!identical(_rawTimetableRepo, outerTimetable) ||
+          _wrappedTimetableEpoch != _authSessionEpoch) {
+        _rawTimetableRepo = outerTimetable;
+        final sessionEpoch = _authSessionEpoch;
+        _wrappedTimetableEpoch = sessionEpoch;
+        _wrappedTimetableRepo = _AuthObservingStudentTimetableRepository(
+          outerTimetable,
+          auth,
+          () => _authSessionEpoch == sessionEpoch,
+        );
+      }
+      current = StudentTimetableRepositoryScope(
+        repository: _wrappedTimetableRepo!,
+        child: current,
+      );
+    }
+
+    final outerRegistration = StudentRegistrationRepositoryScope.maybeOf(
+      context,
+    );
+    if (outerRegistration != null) {
+      if (!identical(_rawRegistrationRepo, outerRegistration) ||
+          _wrappedRegistrationEpoch != _authSessionEpoch) {
+        _rawRegistrationRepo = outerRegistration;
+        final sessionEpoch = _authSessionEpoch;
+        _wrappedRegistrationEpoch = sessionEpoch;
+        _wrappedRegistrationRepo = _AuthObservingStudentRegistrationRepository(
+          outerRegistration,
+          auth,
+          () => _authSessionEpoch == sessionEpoch,
+        );
+      }
+      current = StudentRegistrationRepositoryScope(
+        repository: _wrappedRegistrationRepo!,
+        child: current,
+      );
+    }
+
+    final outerChatbot = ChatbotRepositoryScope.maybeOf(context);
+    if (outerChatbot != null) {
+      if (!identical(_rawChatbotRepo, outerChatbot)) {
+        _rawChatbotRepo = outerChatbot;
+        _wrappedChatbotRepo = _AuthObservingChatbotRepository(
+          outerChatbot,
+          auth,
+        );
+      }
+      current = ChatbotRepositoryScope(
+        repository: _wrappedChatbotRepo!,
+        child: current,
+      );
+    }
+
+    final outerCourseManagement = CourseManagementRepositoryScope.maybeOf(
+      context,
+    );
+    if (outerCourseManagement != null) {
+      if (!identical(_rawCourseManagementRepo, outerCourseManagement)) {
+        _rawCourseManagementRepo = outerCourseManagement;
+        _wrappedCourseManagementRepo = _AuthObservingCourseManagementRepository(
+          outerCourseManagement,
+          auth,
+        );
+      }
+      current = CourseManagementRepositoryScope(
+        repository: _wrappedCourseManagementRepo!,
+        child: current,
+      );
+    }
+
+    final outerTermManagement = TermManagementRepositoryScope.maybeOf(context);
+    if (outerTermManagement != null) {
+      if (!identical(_rawTermManagementRepo, outerTermManagement) ||
+          _wrappedTermManagementEpoch != _authSessionEpoch) {
+        final sessionEpoch = _authSessionEpoch;
+        _rawTermManagementRepo = outerTermManagement;
+        _wrappedTermManagementEpoch = sessionEpoch;
+        _wrappedTermManagementRepo = _AuthObservingTermManagementRepository(
+          outerTermManagement,
+          auth,
+          () => _authSessionEpoch == sessionEpoch,
+        );
+      }
+      current = TermManagementRepositoryScope(
+        repository: _wrappedTermManagementRepo!,
+        child: current,
+      );
+    }
+
+    final outerSectionManagement = SectionManagementRepositoryScope.maybeOf(
+      context,
+    );
+    if (outerSectionManagement != null) {
+      if (!identical(_rawSectionManagementRepo, outerSectionManagement) ||
+          _wrappedSectionManagementEpoch != _authSessionEpoch) {
+        final sessionEpoch = _authSessionEpoch;
+        _rawSectionManagementRepo = outerSectionManagement;
+        _wrappedSectionManagementEpoch = sessionEpoch;
+        _wrappedSectionManagementRepo =
+            _AuthObservingSectionManagementRepository(
+              outerSectionManagement,
+              auth,
+              () => _authSessionEpoch == sessionEpoch,
+            );
+      }
+      current = SectionManagementRepositoryScope(
+        repository: _wrappedSectionManagementRepo!,
+        child: current,
+      );
+    }
+
+    final outerCurriculumManagement =
+        CurriculumManagementRepositoryScope.maybeOf(context);
+    if (outerCurriculumManagement != null) {
+      if (!identical(_rawCurriculumManagementRepo, outerCurriculumManagement)) {
+        _rawCurriculumManagementRepo = outerCurriculumManagement;
+        _wrappedCurriculumManagementRepo =
+            _AuthObservingCurriculumManagementRepository(
+              outerCurriculumManagement,
+              auth,
+            );
+      }
+      current = CurriculumManagementRepositoryScope(
+        repository: _wrappedCurriculumManagementRepo!,
+        child: current,
+      );
+    }
+
+    final outerAcademicProgress = AcademicProgressRepositoryScope.maybeOf(
+      context,
+    );
+    if (outerAcademicProgress != null) {
+      if (!identical(_rawAcademicProgressRepo, outerAcademicProgress) ||
+          _wrappedAcademicProgressEpoch != _authSessionEpoch) {
+        _rawAcademicProgressRepo = outerAcademicProgress;
+        final sessionEpoch = _authSessionEpoch;
+        _wrappedAcademicProgressEpoch = sessionEpoch;
+        _wrappedAcademicProgressRepo = AcademicProgressSessionRepository(
+          _AuthObservingAcademicProgressRepository(
+            outerAcademicProgress,
+            auth,
+            () => _authSessionEpoch == sessionEpoch,
+          ),
+        );
+      }
+      current = AcademicProgressRepositoryScope(
+        repository: _wrappedAcademicProgressRepo!,
+        child: current,
+      );
+    }
+
+    final outerRecommendation = RecommendationRepositoryScope.maybeOf(context);
+    if (outerRecommendation != null) {
+      if (!identical(_rawRecommendationRepo, outerRecommendation) ||
+          _wrappedRecommendationEpoch != _authSessionEpoch ||
+          !identical(
+            _recommendationProgressRepo,
+            _wrappedAcademicProgressRepo,
+          )) {
+        _rawRecommendationRepo = outerRecommendation;
+        _recommendationProgressRepo = _wrappedAcademicProgressRepo;
+        final sessionEpoch = _authSessionEpoch;
+        _wrappedRecommendationEpoch = sessionEpoch;
+        final delegate =
+            outerRecommendation is ServerpodRecommendationRepository &&
+                _wrappedAcademicProgressRepo != null
+            ? ServerpodRecommendationRepository.fromRepositories(
+                curriculum: outerRecommendation.curriculum,
+                progress: _wrappedAcademicProgressRepo!,
+                registration: outerRecommendation.registration,
+              )
+            : outerRecommendation;
+        _wrappedRecommendationRepo = _AuthObservingRecommendationRepository(
+          delegate,
+          auth,
+          () => _authSessionEpoch == sessionEpoch,
+        );
+      }
+      current = RecommendationRepositoryScope(
+        repository: _wrappedRecommendationRepo!,
+        child: current,
+      );
+    }
+
+    final outerCurriculumLookup = CurriculumLookupRepositoryScope.maybeOf(
+      context,
+    );
+    if (outerCurriculumLookup != null) {
+      if (!identical(_rawCurriculumLookupRepo, outerCurriculumLookup)) {
+        _rawCurriculumLookupRepo = outerCurriculumLookup;
+        _wrappedCurriculumLookupRepo = _AuthObservingCurriculumLookupRepository(
+          outerCurriculumLookup,
+          auth,
+        );
+      }
+      current = CurriculumLookupRepositoryScope(
+        repository: _wrappedCurriculumLookupRepo!,
+        child: current,
+      );
+    }
+
+    final outerCourseLookup = CourseLookupRepositoryScope.maybeOf(context);
+    if (outerCourseLookup != null) {
+      if (!identical(_rawCourseLookupRepo, outerCourseLookup) ||
+          _wrappedCourseLookupEpoch != _authSessionEpoch) {
+        _rawCourseLookupRepo = outerCourseLookup;
+        final sessionEpoch = _authSessionEpoch;
+        _wrappedCourseLookupEpoch = sessionEpoch;
+        bool isCurrentSession() => _authSessionEpoch == sessionEpoch;
+        _wrappedCourseLookupRepo =
+            outerCourseLookup is CourseDetailsRepository &&
+                outerCourseLookup is CourseSectionLookupRepository
+            ? _AuthObservingCourseLookupWithSectionsRepository(
+                outerCourseLookup,
+                outerCourseLookup as CourseDetailsRepository,
+                outerCourseLookup as CourseSectionLookupRepository,
+                auth,
+                isCurrentSession,
+              )
+            : outerCourseLookup is CourseDetailsRepository
+            ? _AuthObservingCourseLookupWithDetailsRepository(
+                outerCourseLookup,
+                outerCourseLookup as CourseDetailsRepository,
+                auth,
+              )
+            : _AuthObservingCourseLookupRepository(outerCourseLookup, auth);
+      }
+      current = CourseLookupRepositoryScope(
+        repository: _wrappedCourseLookupRepo!,
+        child: current,
+      );
+    }
+
+    return current;
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _demoController?.removeListener(_onAuthStateChanged);
+    _realController?.removeListener(_onAuthStateChanged);
     _demoController?.dispose();
     _realController?.dispose();
     super.dispose();
@@ -50,14 +470,29 @@ class _SmartCourseAppState extends State<SmartCourseApp> {
     return AnimatedBuilder(
       animation: listenable,
       builder: (context, _) {
-        return MaterialApp(
-          title: 'Đăng ký học phần thông minh',
-          debugShowCheckedModeBanner: false,
-          theme: buildAppTheme(),
-          home: _realController != null
-              ? _buildRealHome(_realController!)
-              : _buildDemoHome(_demoController!),
+        final appTree = F01AuthScope(
+          currentRole: _currentEffectiveRole(),
+          authenticatedUser: _realController?.user,
+          isServerMode: _realController != null,
+          authController: _realController,
+          onSignOut: _realController != null
+              ? () => _realController!.signOut()
+              : _demoController?.signOut,
+          child: ChatbotSessionScope(
+            sessionKey: _currentChatbotSessionKey(),
+            isSimulatedSource: _realController == null,
+            child: MaterialApp(
+              navigatorKey: _navigatorKey,
+              title: 'Đăng ký học phần thông minh',
+              debugShowCheckedModeBanner: false,
+              theme: buildAppTheme(),
+              home: _realController != null
+                  ? _buildRealHome(_realController!)
+                  : _buildDemoHome(_demoController!),
+            ),
+          ),
         );
+        return _wrapWithAuthObservingScopes(context, appTree);
       },
     );
   }
@@ -71,6 +506,8 @@ class _SmartCourseAppState extends State<SmartCourseApp> {
     final user = auth.user;
     if (user == null) {
       return LoginDemoScreen(
+        externalError: auth.error,
+        externalBusy: auth.isBusy,
         onServerSignIn: (email, password) =>
             auth.signIn(email: email, password: password),
       );
@@ -108,13 +545,24 @@ class _VerifiedRoleDashboard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final page = switch (user.role) {
-      F01Role.student => StudentDashboard(onSignOut: onSignOut),
-      F01Role.lecturer => LecturerDashboard(onSignOut: onSignOut),
-      F01Role.admin => AdminDashboard(onSignOut: onSignOut),
+      F01Role.student => StudentDashboard(
+        onSignOut: onSignOut,
+        authenticatedUser: user,
+      ),
+      F01Role.lecturer => LecturerDashboard(
+        onSignOut: onSignOut,
+        authenticatedUser: user,
+      ),
+      F01Role.admin => AdminDashboard(
+        onSignOut: onSignOut,
+        authenticatedUser: user,
+      ),
     };
 
-    // F01 chứng minh role đã được xác thực nhưng các Dashboard hiện vẫn dùng
-    // mock_dashboard_data.dart. Dán nhãn để tránh nhầm là dữ liệu học tập thật.
+    final dashboardNotice = user.role == F01Role.student
+        ? 'Tiến độ tín chỉ lấy từ dữ liệu học vụ'
+        : 'Thông tin thống kê trên Dashboard chưa kết nối API';
+
     return Column(
       children: [
         Material(
@@ -129,8 +577,7 @@ class _VerifiedRoleDashboard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Đã xác thực tài khoản #${user.accountId} • '
-                      'Thông tin Dashboard hiện là dữ liệu mẫu',
+                      'Đã xác thực tài khoản #${user.accountId} • $dashboardNotice',
                       style: const TextStyle(fontSize: 11),
                     ),
                   ),
@@ -141,6 +588,817 @@ class _VerifiedRoleDashboard extends StatelessWidget {
         ),
         Expanded(child: page),
       ],
+    );
+  }
+}
+
+Future<T> _runGuardedRepositoryCall<T>(
+  F01AuthController auth,
+  Set<F01Role> allowedRoles,
+  Future<T> Function() action, {
+  bool Function()? isCurrentSession,
+}) async {
+  if (isCurrentSession != null && !isCurrentSession()) {
+    throw AppException(
+      code: 'AUTH_REQUIRED',
+      message: 'Phiên đăng nhập đã thay đổi.',
+    );
+  }
+  final user = auth.user;
+  if (user == null) {
+    if (isCurrentSession == null || isCurrentSession()) {
+      await auth.handleSessionError(const F01NotSignedInException());
+    }
+    throw AppException(
+      code: 'AUTH_REQUIRED',
+      message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+    );
+  }
+  if (!allowedRoles.contains(user.role)) {
+    throw AppException(
+      code: 'FORBIDDEN',
+      message: 'Bạn không có quyền truy cập.',
+    );
+  }
+  try {
+    final result = await action();
+    final currentUser = auth.user;
+    if ((isCurrentSession != null && !isCurrentSession()) ||
+        (currentUser != null && currentUser.accountId != user.accountId)) {
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã thay đổi.',
+      );
+    }
+    return result;
+  } catch (error) {
+    if ((isCurrentSession == null || isCurrentSession()) &&
+        auth.user?.accountId == user.accountId) {
+      await auth.handleSessionError(error);
+    }
+    rethrow;
+  }
+}
+
+class _AuthObservingStudentTimetableRepository
+    implements StudentTimetableRepository {
+  const _AuthObservingStudentTimetableRepository(
+    this._delegate,
+    this._auth,
+    this._isCurrentSession,
+  );
+
+  final StudentTimetableRepository _delegate;
+  final F01AuthController _auth;
+  final bool Function() _isCurrentSession;
+
+  Future<T> _run<T>(Future<T> Function() action) async {
+    if (!_isCurrentSession()) {
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã thay đổi.',
+      );
+    }
+    final user = _auth.user;
+    if (user == null) {
+      await _auth.handleSessionError(const F01NotSignedInException());
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã hết hạn.',
+      );
+    }
+    if (user.role != F01Role.student) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Bạn không có quyền truy cập.',
+      );
+    }
+    try {
+      final result = await action();
+      if (!_isCurrentSession() || _auth.user?.accountId != user.accountId) {
+        throw AppException(
+          code: 'AUTH_REQUIRED',
+          message: 'Phiên đăng nhập đã thay đổi.',
+        );
+      }
+      return result;
+    } catch (error) {
+      if (_isCurrentSession()) await _auth.handleSessionError(error);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<AcademicTerm>> getTerms() => _run(_delegate.getTerms);
+
+  @override
+  Future<List<StudentEnrollmentDto>> getMyTimetable(int termId) =>
+      _run(() => _delegate.getMyTimetable(termId));
+}
+
+class _AuthObservingLecturerTimetableRepository
+    implements LecturerTimetableRepository {
+  const _AuthObservingLecturerTimetableRepository(
+    this._delegate,
+    this._auth,
+    this._isCurrentSession,
+  );
+  final LecturerTimetableRepository _delegate;
+  final F01AuthController _auth;
+  final bool Function() _isCurrentSession;
+
+  Future<T> _run<T>(Future<T> Function() action) async {
+    if (!_isCurrentSession()) {
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã thay đổi.',
+      );
+    }
+    final user = _auth.user;
+    if (user == null) {
+      await _auth.handleSessionError(const F01NotSignedInException());
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã hết hạn.',
+      );
+    }
+    if (user.role != F01Role.lecturer) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Bạn không có quyền xem lịch giảng dạy.',
+      );
+    }
+    try {
+      final result = await action();
+      if (!_isCurrentSession() || _auth.user?.accountId != user.accountId) {
+        throw AppException(
+          code: 'AUTH_REQUIRED',
+          message: 'Phiên đăng nhập đã thay đổi.',
+        );
+      }
+      return result;
+    } catch (error) {
+      if (_isCurrentSession()) await _auth.handleSessionError(error);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<AcademicTerm>> getTerms() => _run(_delegate.getTerms);
+
+  @override
+  Future<List<CourseSectionDto>> getMyTeachingSections() =>
+      _run(_delegate.getMyTeachingSections);
+}
+
+class _AuthObservingStudentRegistrationRepository
+    implements StudentRegistrationRepository {
+  const _AuthObservingStudentRegistrationRepository(
+    this._delegate,
+    this._auth,
+    this._isCurrentSession,
+  );
+
+  final StudentRegistrationRepository _delegate;
+  final F01AuthController _auth;
+  final bool Function() _isCurrentSession;
+
+  Future<T> _run<T>(Future<T> Function() action) async {
+    if (!_isCurrentSession()) {
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã thay đổi.',
+      );
+    }
+    final user = _auth.user;
+    if (user == null) {
+      await _auth.handleSessionError(const F01NotSignedInException());
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      );
+    }
+    if (user.role != F01Role.student) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Bạn không có quyền truy cập.',
+      );
+    }
+    try {
+      return await action();
+    } catch (error) {
+      if (_isCurrentSession()) {
+        await _auth.handleSessionError(error);
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<RegistrationContextDto> getRegistrationContext() =>
+      _run(_delegate.getRegistrationContext);
+
+  @override
+  Future<RegistrationEligibilityDto> checkRegistrationEligibility(
+    int sectionId, {
+    String? enrollmentType,
+  }) => _run(
+    () => _delegate.checkRegistrationEligibility(
+      sectionId,
+      enrollmentType: enrollmentType,
+    ),
+  );
+
+  @override
+  Future<StudentEnrollmentDto> registerSection(
+    int sectionId, {
+    String? enrollmentType,
+  }) => _run(
+    () => _delegate.registerSection(
+      sectionId,
+      enrollmentType: enrollmentType,
+    ),
+  );
+
+  @override
+  Future<List<StudentEnrollmentDto>> getMyRegistrations(int termId) =>
+      _run(() => _delegate.getMyRegistrations(termId));
+
+  @override
+  Future<List<CourseSectionDto>> getAvailableSections(int termId) =>
+      _run(() => _delegate.getAvailableSections(termId));
+
+  @override
+  Future<StudentEnrollmentDto> switchSection(
+    int enrollmentId,
+    int targetSectionId,
+  ) => _run(() => _delegate.switchSection(enrollmentId, targetSectionId));
+
+  @override
+  Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId) =>
+      _run(() => _delegate.cancelRegistration(enrollmentId));
+}
+
+class _AuthObservingCourseLookupRepository implements CourseLookupRepository {
+  const _AuthObservingCourseLookupRepository(this._delegate, this._auth);
+
+  final CourseLookupRepository _delegate;
+  final F01AuthController _auth;
+
+  @override
+  Future<List<CourseInfo>> lookup({
+    required String query,
+    required CourseLookupFilter filter,
+  }) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student, F01Role.lecturer, F01Role.admin},
+      () => _delegate.lookup(query: query, filter: filter),
+    );
+  }
+}
+
+class _AuthObservingCourseLookupWithDetailsRepository
+    extends _AuthObservingCourseLookupRepository
+    implements CourseDetailsRepository {
+  const _AuthObservingCourseLookupWithDetailsRepository(
+    super.delegate,
+    this._detailsDelegate,
+    super.auth,
+  );
+
+  final CourseDetailsRepository _detailsDelegate;
+
+  @override
+  Future<CourseInfo> getCourseById(int courseId) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student, F01Role.lecturer, F01Role.admin},
+      () => _detailsDelegate.getCourseById(courseId),
+    );
+  }
+}
+
+class _AuthObservingCourseLookupWithSectionsRepository
+    extends _AuthObservingCourseLookupWithDetailsRepository
+    implements CourseSectionLookupRepository {
+  const _AuthObservingCourseLookupWithSectionsRepository(
+    super.delegate,
+    super.detailsDelegate,
+    this._sectionsDelegate,
+    super.auth,
+    this._isCurrentSession,
+  );
+
+  final CourseSectionLookupRepository _sectionsDelegate;
+  final bool Function() _isCurrentSession;
+
+  Future<T> _runStudentSectionCall<T>(Future<T> Function() action) async {
+    if (!_isCurrentSession()) {
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã thay đổi.',
+      );
+    }
+    final user = _auth.user;
+    if (user == null) {
+      await _auth.handleSessionError(const F01NotSignedInException());
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      );
+    }
+    if (user.role != F01Role.student) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Bạn không có quyền truy cập.',
+      );
+    }
+    try {
+      return await action();
+    } catch (error) {
+      if (_isCurrentSession()) {
+        await _auth.handleSessionError(error);
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<RegistrationContextDto> getRegistrationContext() =>
+      _runStudentSectionCall(_sectionsDelegate.getRegistrationContext);
+
+  @override
+  Future<List<CourseSectionDto>> getAvailableSections(int termId) =>
+      _runStudentSectionCall(
+        () => _sectionsDelegate.getAvailableSections(termId),
+      );
+
+  @override
+  Future<CourseSectionDto> getSectionDetails(int sectionId) =>
+      _runStudentSectionCall(
+        () => _sectionsDelegate.getSectionDetails(sectionId),
+      );
+}
+
+class _AuthObservingCurriculumLookupRepository
+    implements CurriculumLookupRepository {
+  const _AuthObservingCurriculumLookupRepository(this._delegate, this._auth);
+
+  final CurriculumLookupRepository _delegate;
+  final F01AuthController _auth;
+
+  @override
+  Future<CurriculumDetails?> getMyCurriculum() {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student},
+      _delegate.getMyCurriculum,
+    );
+  }
+}
+
+class _AuthObservingAcademicProgressRepository
+    implements AcademicProgressRepository {
+  const _AuthObservingAcademicProgressRepository(
+    this._delegate,
+    this._auth,
+    this._isCurrentSession,
+  );
+
+  final AcademicProgressRepository _delegate;
+  final F01AuthController _auth;
+  final bool Function() _isCurrentSession;
+
+  @override
+  Future<AcademicProgressDetails?> getMyProgress() async {
+    if (!_isCurrentSession()) {
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã thay đổi.',
+      );
+    }
+    final user = _auth.user;
+    if (user == null) {
+      await _auth.handleSessionError(const F01NotSignedInException());
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã hết hạn.',
+      );
+    }
+    if (user.role != F01Role.student) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Bạn không có quyền truy cập.',
+      );
+    }
+    try {
+      final result = await _delegate.getMyProgress();
+      if (!_isCurrentSession() || _auth.user?.accountId != user.accountId) {
+        throw AppException(
+          code: 'AUTH_REQUIRED',
+          message: 'Phiên đăng nhập đã thay đổi.',
+        );
+      }
+      return result;
+    } catch (error) {
+      if (_isCurrentSession()) await _auth.handleSessionError(error);
+      rethrow;
+    }
+  }
+}
+
+class _AuthObservingRecommendationRepository
+    implements RecommendationRepository, RefreshableRecommendationRepository {
+  const _AuthObservingRecommendationRepository(
+    this._delegate,
+    this._auth,
+    this._isCurrentSession,
+  );
+
+  final RecommendationRepository _delegate;
+  final F01AuthController _auth;
+  final bool Function() _isCurrentSession;
+
+  Future<RecommendationOverview?> _run(
+    Future<RecommendationOverview?> Function() action,
+  ) async {
+    if (!_isCurrentSession()) {
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã thay đổi.',
+      );
+    }
+    final user = _auth.user;
+    if (user == null) {
+      await _auth.handleSessionError(const F01NotSignedInException());
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã hết hạn.',
+      );
+    }
+    if (user.role != F01Role.student) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Bạn không có quyền truy cập.',
+      );
+    }
+    try {
+      final result = await action();
+      if (!_isCurrentSession() || _auth.user?.accountId != user.accountId) {
+        throw AppException(
+          code: 'AUTH_REQUIRED',
+          message: 'Phiên đăng nhập đã thay đổi.',
+        );
+      }
+      return result;
+    } catch (error) {
+      if (_isCurrentSession()) await _auth.handleSessionError(error);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<RecommendationOverview?> getOverview() => _run(_delegate.getOverview);
+
+  @override
+  Future<RecommendationOverview?> refreshOverview() => _run(() {
+    final delegate = _delegate;
+    return delegate is RefreshableRecommendationRepository
+        ? (delegate as RefreshableRecommendationRepository).refreshOverview()
+        : delegate.getOverview();
+  });
+}
+
+class _AuthObservingTermManagementRepository
+    implements TermManagementRepository {
+  const _AuthObservingTermManagementRepository(
+    this._delegate,
+    this._auth, [
+    this._isCurrentSession,
+  ]);
+  final TermManagementRepository _delegate;
+  final F01AuthController _auth;
+  final bool Function()? _isCurrentSession;
+
+  Future<T> _run<T>(Future<T> Function() action) => _runGuardedRepositoryCall(
+    _auth,
+    const {F01Role.admin},
+    action,
+    isCurrentSession: _isCurrentSession,
+  );
+
+  @override
+  bool get supportsTermCoursePersistence =>
+      _delegate.supportsTermCoursePersistence;
+
+  @override
+  Future<List<AdminAcademicTerm>> getTerms() => _run(_delegate.getTerms);
+
+  @override
+  Future<AdminAcademicTerm> getTermDetails(int termId) =>
+      _run(() => _delegate.getTermDetails(termId));
+
+  @override
+  Future<AdminAcademicTerm> createTerm(AdminAcademicTerm term) =>
+      _run(() => _delegate.createTerm(term));
+
+  @override
+  Future<AdminAcademicTerm> updateTerm(AdminAcademicTerm term) =>
+      _run(() => _delegate.updateTerm(term));
+
+  @override
+  Future<List<AdminTermCourse>> getTermCourses(int termId) =>
+      _run(() => _delegate.getTermCourses(termId));
+
+  @override
+  Future<List<AdminTermCourse>> saveTermCourses(
+    int termId,
+    List<int> courseIds,
+  ) => _run(() => _delegate.saveTermCourses(termId, courseIds));
+
+  @override
+  Future<List<AdminTermCourse>> searchTermCourseCatalog({
+    String query = '',
+    int page = 1,
+    int pageSize = 20,
+  }) => _run(
+    () => _delegate.searchTermCourseCatalog(
+      query: query,
+      page: page,
+      pageSize: pageSize,
+    ),
+  );
+}
+
+class _AuthObservingCourseManagementRepository
+    implements CourseManagementRepository {
+  const _AuthObservingCourseManagementRepository(this._delegate, this._auth);
+
+  final CourseManagementRepository _delegate;
+  final F01AuthController _auth;
+
+  @override
+  Future<List<AdminCourse>> getPage({
+    required int page,
+    int pageSize = 20,
+  }) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.getPage(page: page, pageSize: pageSize),
+    );
+  }
+
+  @override
+  Future<List<AdminCourse>> search({
+    required String query,
+    int page = 1,
+    int pageSize = 20,
+  }) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.search(query: query, page: page, pageSize: pageSize),
+    );
+  }
+
+  @override
+  Future<AdminCourse> getById(int courseId) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.getById(courseId),
+    );
+  }
+
+  @override
+  Future<AdminCourse> create(AdminCourse course) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.create(course),
+    );
+  }
+
+  @override
+  Future<AdminCourse> update(AdminCourse course) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.update(course),
+    );
+  }
+
+  @override
+  Future<bool> deactivate(int courseId) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.deactivate(courseId),
+    );
+  }
+}
+
+class _AuthObservingSectionManagementRepository
+    implements SectionManagementRepository {
+  const _AuthObservingSectionManagementRepository(
+    this._delegate,
+    this._auth, [
+    this._isCurrentSession,
+  ]);
+
+  final SectionManagementRepository _delegate;
+  final F01AuthController _auth;
+  final bool Function()? _isCurrentSession;
+
+  Future<T> _run<T>(Future<T> Function() action) => _runGuardedRepositoryCall(
+    _auth,
+    const {F01Role.admin},
+    action,
+    isCurrentSession: _isCurrentSession,
+  );
+
+  @override
+  bool get supportsLecturerCatalog => _delegate.supportsLecturerCatalog;
+
+  @override
+  bool get supportsAdminStudentList => _delegate.supportsAdminStudentList;
+
+  @override
+  Future<AdminSectionPage> getSections({
+    int? termId,
+    int? teachingPhase,
+    int? courseId,
+    int? lecturerId,
+    String? status,
+    int page = 1,
+    int pageSize = 20,
+  }) => _run(
+    () => _delegate.getSections(
+      termId: termId,
+      teachingPhase: teachingPhase,
+      courseId: courseId,
+      lecturerId: lecturerId,
+      status: status,
+      page: page,
+      pageSize: pageSize,
+    ),
+  );
+
+  @override
+  Future<AdminCourseSection> getSectionDetails(int sectionId) =>
+      _run(() => _delegate.getSectionDetails(sectionId));
+
+  @override
+  Future<AdminCourseSection> createSection(AdminCourseSection section) =>
+      _run(() => _delegate.createSection(section));
+
+  @override
+  Future<AdminCourseSection> updateSection(AdminCourseSection section) =>
+      _run(() => _delegate.updateSection(section));
+
+  @override
+  Future<AdminCourseSection> openSection(int sectionId) =>
+      _run(() => _delegate.openSection(sectionId));
+
+  @override
+  Future<AdminCourseSection> closeSection(int sectionId) =>
+      _run(() => _delegate.closeSection(sectionId));
+
+  @override
+  Future<AdminCourseSection> cancelSection(int sectionId) =>
+      _run(() => _delegate.cancelSection(sectionId));
+
+  @override
+  Future<List<AdminSectionTermOption>> getTerms() => _run(_delegate.getTerms);
+
+  @override
+  Future<List<AdminSectionCourseOption>> getTermCourses(int termId) =>
+      _run(() => _delegate.getTermCourses(termId));
+
+  @override
+  Future<List<AdminSectionCourseOption>> getCoursesPage({
+    int page = 1,
+    int pageSize = 50,
+  }) => _run(() => _delegate.getCoursesPage(page: page, pageSize: pageSize));
+
+  @override
+  Future<List<AdminSectionCourseOption>> searchCourses({
+    required String query,
+    int page = 1,
+    int pageSize = 50,
+  }) => _run(
+    () => _delegate.searchCourses(query: query, page: page, pageSize: pageSize),
+  );
+
+  @override
+  Future<List<AdminSectionLecturerOption>> getLecturers() =>
+      _run(_delegate.getLecturers);
+}
+
+class _AuthObservingCurriculumManagementRepository
+    implements CurriculumManagementRepository {
+  const _AuthObservingCurriculumManagementRepository(
+    this._delegate,
+    this._auth,
+  );
+
+  final CurriculumManagementRepository _delegate;
+  final F01AuthController _auth;
+
+  @override
+  Future<List<ManagedCurriculum>> listCurriculums({String query = ''}) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.listCurriculums(query: query),
+    );
+  }
+
+  @override
+  Future<ManagedCurriculumVersionDetail> getVersionById(int versionId) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.getVersionById(versionId),
+    );
+  }
+
+  @override
+  Future<ManagedCurriculumVersionDetail> saveDraftVersion(
+    ManagedCurriculumVersionDetail version, {
+    required int expectedRevision,
+  }) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.admin},
+      () => _delegate.saveDraftVersion(
+        version,
+        expectedRevision: expectedRevision,
+      ),
+    );
+  }
+}
+
+class _AuthObservingChatbotRepository implements ChatbotRepository {
+  const _AuthObservingChatbotRepository(this._delegate, this._auth);
+
+  final ChatbotRepository _delegate;
+  final F01AuthController _auth;
+
+  @override
+  Future<ChatbotSendMessageResult> sendMessage({
+    required String message,
+    String? conversationId,
+    String? clientRequestId,
+  }) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student},
+      () => _delegate.sendMessage(
+        message: message,
+        conversationId: conversationId,
+        clientRequestId: clientRequestId,
+      ),
+    );
+  }
+
+  @override
+  Future<ChatbotConversationPage> getConversations({
+    int page = 1,
+    int pageSize = 20,
+  }) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student},
+      () => _delegate.getConversations(page: page, pageSize: pageSize),
+    );
+  }
+
+  @override
+  Future<ChatbotMessagePage> getMessages({
+    required String conversationId,
+    String? cursor,
+    int limit = 30,
+  }) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student},
+      () => _delegate.getMessages(
+        conversationId: conversationId,
+        cursor: cursor,
+        limit: limit,
+      ),
+    );
+  }
+
+  @override
+  Future<void> deleteConversation({required String conversationId}) {
+    return _runGuardedRepositoryCall(
+      _auth,
+      const {F01Role.student},
+      () => _delegate.deleteConversation(conversationId: conversationId),
     );
   }
 }

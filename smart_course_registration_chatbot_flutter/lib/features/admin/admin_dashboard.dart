@@ -3,21 +3,45 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/dashboard_widgets.dart';
 import '../../data/mock/mock_dashboard_data.dart';
+import '../auth/data/f01_auth_gateway.dart';
 import 'course_management/course_management_quick_access.dart';
+import 'section_management/section_management_quick_access.dart';
+import 'term_management/term_management_quick_access.dart';
+import '../grade_entry/data/grade_entry_repository_scope.dart';
+import '../grade_entry/presentation/admin_grade_screens.dart';
+import '../auth/f01_auth_scope.dart';
 
 class AdminDashboard extends StatelessWidget {
-  const AdminDashboard({super.key, this.onSignOut});
+  const AdminDashboard({
+    super.key,
+    this.onSignOut,
+    this.authenticatedUser,
+  });
 
   final VoidCallback? onSignOut;
+  final F01User? authenticatedUser;
 
   @override
   Widget build(BuildContext context) {
     final data = adminMockData;
+    final user = authenticatedUser;
+    final isRealSession = user != null;
+
+    final displayName = isRealSession
+        ? 'Quản trị viên #${user.accountId}'
+        : data.name;
+    final displayId = isRealSession
+        ? 'Mã tài khoản: #${user.accountId}'
+        : data.accountId;
+    final displaySubtitle = isRealSession
+        ? 'Tài khoản #${user.accountId} • Đã xác thực'
+        : data.organization;
+
     return DashboardScaffold(
       header: DashboardHeader(
         role: 'Quản trị viên',
-        name: data.name,
-        subtitle: data.organization,
+        name: displayName,
+        subtitle: displaySubtitle,
         avatarIcon: Icons.admin_panel_settings_outlined,
         onSignOut: onSignOut,
       ),
@@ -27,9 +51,9 @@ class AdminDashboard extends StatelessWidget {
           const InfoPill(label: 'Trung tâm quản trị', icon: Icons.tune_rounded),
           const SizedBox(height: 10),
           ProfileCard(
-            name: data.name,
-            id: data.accountId,
-            program: data.organization,
+            name: displayName,
+            id: displayId,
+            program: displaySubtitle,
             avatarIcon: Icons.admin_panel_settings_outlined,
             badge: 'Đang hoạt động',
           ),
@@ -147,12 +171,55 @@ class AdminDashboard extends StatelessWidget {
             iconBackground: AppColors.blueSoft,
           ),
           const SizedBox(height: 8),
-          const FeatureCard(
+          FeatureCard(
+            title: 'Quản lý học kỳ',
+            subtitle: 'Danh sách, kế hoạch và các mốc thời gian học kỳ',
+            icon: Icons.calendar_month_outlined,
+            iconColor: AppColors.primary,
+            iconBackground: AppColors.blueSoft,
+            onTap: () => TermManagementQuickAccess.open(context),
+          ),
+          const SizedBox(height: 8),
+          FeatureCard(
+            title: 'Quản lý hạn nhập điểm',
+            subtitle: 'Thiết lập thời hạn và quyết định mở lại',
+            icon: Icons.assignment_turned_in_outlined,
+            iconColor: AppColors.primary,
+            iconBackground: AppColors.blueSoft,
+            onTap: () {
+              if (!F01AuthScope.ensureRole(
+                context,
+                allowedRoles: const {F01Role.admin},
+              )) {
+                return;
+              }
+              final repository = GradeEntryRepositoryScope.maybeOf(context);
+              if (repository == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Chưa kết nối quản lý nhập điểm.'),
+                  ),
+                );
+                return;
+              }
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => F01RoleGuard(
+                    allowedRoles: const {F01Role.admin},
+                    child: AdminGradeSectionsScreen(repository: repository),
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 8),
+          FeatureCard(
             title: 'Quản lý lớp học phần',
             subtitle: 'Mở lớp và theo dõi trạng thái duyệt',
             icon: Icons.bar_chart_rounded,
             iconColor: AppColors.green,
             iconBackground: AppColors.greenSoft,
+            onTap: () => SectionManagementQuickAccess.open(context),
           ),
           const SizedBox(height: 8),
           const FeatureCard(

@@ -1,0 +1,13 @@
+class: CourseSectionInput
+fields:
+  id: int?
+  courseId: int
+  termId: int
+  teachingPhase: int
+  lecturerId: int
+  sectionCode: String
+  capacity: int
+  minimumEnrollment: int
+  reservedSeats: int, default=0
+  status: String, default='DRAFT'
+  timetable: List<TimetableSlotDto>

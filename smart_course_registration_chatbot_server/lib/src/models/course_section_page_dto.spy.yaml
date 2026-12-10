@@ -1,0 +1,6 @@
+class: CourseSectionPageDto
+fields:
+  items: List<CourseSectionDto>
+  total: int
+  page: int
+  pageSize: int

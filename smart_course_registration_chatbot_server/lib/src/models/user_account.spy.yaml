@@ -5,6 +5,8 @@ serverOnly: true
 fields:
   authUserId: String
   schoolEmail: String
+  name: String?
+  adminCode: String?
   role: AccountRole
   status: AccountStatus
   createdAt: DateTime
@@ -18,4 +20,8 @@ indexes:
 
   app_user_account_email_unique:
     fields: schoolEmail
+    unique: true
+
+  app_user_account_admin_code_unique:
+    fields: adminCode
     unique: true

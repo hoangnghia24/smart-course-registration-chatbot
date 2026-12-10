@@ -1,0 +1,9 @@
+### Ket qua kiem tra file diem truoc khi tai len
+class: GradePreviewDto
+fields:
+  totalStudents: int
+  validRows: int
+  errorRows: int
+  isValid: bool
+  rows: List<GradePreviewRowDto>
+  errors: List<GradeValidationErrorDto>

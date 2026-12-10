@@ -1,0 +1,138 @@
+import 'package:flutter/material.dart';
+
+import 'section_ui.dart';
+
+enum SectionStatusAction { open, close, cancel }
+
+Future<bool> showSectionStatusConfirmDialog(
+  BuildContext context, {
+  required SectionStatusAction action,
+  required String sectionCode,
+  int currentEnrollment = 0,
+}) async {
+  final (icon, iconFg, iconBg, title, lines, confirmText, confirmBg) =
+      switch (action) {
+        SectionStatusAction.open => (
+          Icons.check_rounded,
+          SectionUi.green,
+          SectionUi.greenSoft,
+          'Xác nhận mở lớp',
+          const [
+            'Lớp sẽ được mở theo điều kiện Backend.',
+            'Kiểm tra lịch học trước khi xác nhận.',
+          ],
+          'Mở lớp',
+          SectionUi.green,
+        ),
+        SectionStatusAction.close => (
+          Icons.priority_high_rounded,
+          SectionUi.amber,
+          SectionUi.amberSoft,
+          'Xác nhận đóng lớp',
+          const [
+            'Lớp sẽ được đóng theo quy định hiện hành.',
+            'Bạn có chắc muốn tiếp tục?',
+          ],
+          'Đóng lớp',
+          SectionUi.navy,
+        ),
+        SectionStatusAction.cancel => (
+          Icons.priority_high_rounded,
+          SectionUi.red,
+          SectionUi.redSoft,
+          'Xác nhận hủy lớp',
+          [
+            if (currentEnrollment > 0)
+              'Hiện có $currentEnrollment sinh viên đã đăng ký sẽ bị ảnh hưởng.'
+            else
+              'Sinh viên đã đăng ký sẽ bị ảnh hưởng.',
+            'Backend chuyển đăng ký sang trạng thái hủy lớp.',
+            'Chỉ xác nhận khi đã kiểm tra kỹ.',
+          ],
+          'Hủy lớp',
+          SectionUi.red,
+        ),
+      };
+
+  final confirmed = await showDialog<bool>(
+    context: context,
+    barrierDismissible: true,
+    builder: (dialogContext) => AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      contentPadding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
+            child: Icon(icon, color: iconFg, size: 24),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: SectionUi.ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            sectionCode,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: SectionUi.navy,
+            ),
+          ),
+          const SizedBox(height: 10),
+          for (final line in lines)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                line,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: SectionUi.secondary,
+                ),
+              ),
+            ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton(
+                  key: const ValueKey('f11-confirm-cancel'),
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: SectionUi.blueSoft,
+                    foregroundColor: SectionUi.navy,
+                  ),
+                  child: const Text('Quay lại'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  key: const ValueKey('f11-confirm-accept'),
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: confirmBg,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: Text(confirmText),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+  return confirmed == true;
+}

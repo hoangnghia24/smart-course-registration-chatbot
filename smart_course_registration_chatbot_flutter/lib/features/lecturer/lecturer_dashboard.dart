@@ -3,20 +3,48 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/dashboard_widgets.dart';
 import '../../data/mock/mock_dashboard_data.dart';
+import '../auth/data/f01_auth_gateway.dart';
+import '../auth/f01_auth_scope.dart';
+import '../lecturer_timetable/lecturer_timetable_repository_scope.dart';
+import '../lecturer_timetable/presentation/lecturer_timetable_screen.dart';
+import '../grade_entry/data/grade_entry_repository_scope.dart';
+import '../grade_entry/presentation/lecturer_grade_screens.dart';
 
 class LecturerDashboard extends StatelessWidget {
-  const LecturerDashboard({super.key, this.onSignOut});
+  const LecturerDashboard({
+    super.key,
+    this.onSignOut,
+    this.authenticatedUser,
+  });
 
   final VoidCallback? onSignOut;
+  final F01User? authenticatedUser;
 
   @override
   Widget build(BuildContext context) {
     final data = lecturerMockData;
+    final user = authenticatedUser;
+    final isRealSession = user != null;
+    final realCode = user?.lecturerCode?.trim();
+    final hasRealCode = realCode != null && realCode.isNotEmpty;
+
+    final displayName = isRealSession
+        ? (hasRealCode
+              ? 'Giảng viên $realCode'
+              : 'Giảng viên #${user.accountId}')
+        : data.name;
+    final displayId = isRealSession
+        ? (hasRealCode ? 'MSGV: $realCode' : 'Mã tài khoản: #${user.accountId}')
+        : data.staffId;
+    final displaySubtitle = isRealSession
+        ? 'Tài khoản #${user.accountId} • Đã xác thực'
+        : data.department;
+
     return DashboardScaffold(
       header: DashboardHeader(
         role: 'Giảng viên',
-        name: data.name,
-        subtitle: data.department,
+        name: displayName,
+        subtitle: displaySubtitle,
         avatarIcon: Icons.co_present_outlined,
         onSignOut: onSignOut,
       ),
@@ -29,9 +57,9 @@ class LecturerDashboard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           ProfileCard(
-            name: data.name,
-            id: data.staffId,
-            program: data.department,
+            name: displayName,
+            id: displayId,
+            program: displaySubtitle,
             avatarIcon: Icons.co_present_outlined,
             badge: 'Đang công tác',
           ),
@@ -62,7 +90,14 @@ class LecturerDashboard extends StatelessWidget {
             },
           ),
           const SizedBox(height: 16),
-          const SectionTitle(title: 'Lịch giảng dạy', trailing: 'Xem tất cả'),
+          InkWell(
+            key: const ValueKey('f18-lecturer-open'),
+            onTap: () => _openTimetable(context),
+            child: const SectionTitle(
+              title: 'Lịch giảng dạy',
+              trailing: 'Xem tất cả',
+            ),
+          ),
           const SizedBox(height: 10),
           Card(
             shape: RoundedRectangleBorder(
@@ -73,6 +108,7 @@ class LecturerDashboard extends StatelessWidget {
                 for (var index = 0; index < data.schedule.length; index++) ...[
                   ListTile(
                     dense: true,
+                    onTap: () => _openTimetable(context),
                     leading: CircleAvatar(
                       radius: 17,
                       backgroundColor: AppColors.blueSoft,
@@ -146,14 +182,63 @@ class LecturerDashboard extends StatelessWidget {
           const SizedBox(height: 16),
           const SectionTitle(title: 'Chức năng nhanh'),
           const SizedBox(height: 10),
-          const FeatureCard(
+          FeatureCard(
             title: 'Quản lý lớp học phần',
             subtitle: 'Theo dõi lớp và danh sách sinh viên',
             icon: Icons.class_outlined,
             iconColor: AppColors.purple,
             iconBackground: AppColors.purpleSoft,
+            onTap: () => _openGrades(context),
           ),
         ],
+      ),
+    );
+  }
+
+  void _openTimetable(BuildContext context) {
+    if (!F01AuthScope.ensureRole(
+      context,
+      allowedRoles: const {F01Role.lecturer},
+    )) {
+      return;
+    }
+    final repository = LecturerTimetableRepositoryScope.maybeOf(context);
+    if (repository == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Lịch giảng dạy chưa kết nối Serverpod.')),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => F01RoleGuard(
+          allowedRoles: const {F01Role.lecturer},
+          child: LecturerTimetableScreen(repository: repository),
+        ),
+      ),
+    );
+  }
+
+  void _openGrades(BuildContext context) {
+    if (!F01AuthScope.ensureRole(
+      context,
+      allowedRoles: const {F01Role.lecturer},
+    )) {
+      return;
+    }
+    final repository = GradeEntryRepositoryScope.maybeOf(context);
+    if (repository == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Chưa kết nối chức năng nhập điểm.')),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => F01RoleGuard(
+          allowedRoles: const {F01Role.lecturer},
+          child: LecturerGradeSectionsScreen(repository: repository),
+        ),
       ),
     );
   }

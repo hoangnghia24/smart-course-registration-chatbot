@@ -1,0 +1,7 @@
+class: LecturerPageDto
+fields:
+  items: List<LecturerDto>
+  page: int
+  pageSize: int
+  totalItems: int
+  hasMore: bool

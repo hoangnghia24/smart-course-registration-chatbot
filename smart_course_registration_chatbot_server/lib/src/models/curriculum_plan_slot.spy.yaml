@@ -1,0 +1,21 @@
+### Ô môn tự chọn trong kế hoạch giảng dạy (ví dụ "Môn ngành tự chọn 1 – chọn
+### 1 môn trong II.2.2", học kỳ 5, đợt 2). Môn bắt buộc nằm ở CurriculumItem.
+class: CurriculumPlanSlot
+table: app_curriculum_plan_slot
+serverOnly: true
+
+fields:
+  curriculumVersionId: int, relation(parent=app_curriculum_version, onDelete=Cascade)
+  semester: int
+  ### Đợt 1/2 trong học kỳ; null nếu PDF không ghi
+  teachingPhase: int?
+  label: String
+  credits: int
+  ### Nhóm tự chọn mà sinh viên chọn môn cho ô này
+  groupId: int?, relation(parent=app_curriculum_group, onDelete=SetNull)
+  specializationId: int?, relation(parent=app_specialization, onDelete=SetNull)
+  slotOrder: int
+
+indexes:
+  app_curriculum_plan_slot_version_idx:
+    fields: curriculumVersionId, semester
