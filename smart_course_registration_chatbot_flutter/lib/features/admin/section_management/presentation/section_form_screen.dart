@@ -56,6 +56,8 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
   List<AdminSectionLecturerOption> _lecturers = const [];
 
   AdminSectionCourseOption? _selectedCourse;
+  AdminSectionCourseOption? _initialCourse;
+  int? _initialTermId;
   int? _termId;
   int _teachingPhase = 1;
   int? _lecturerId;
@@ -66,13 +68,34 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
   bool _loading = true;
   bool _saving = false;
   bool _loadedOnce = false;
+  bool _termCoursesLoading = false;
   String? _error;
+  String? _termCoursesError;
   int _request = 0;
+  int _saveRequest = 0;
+  int _termCoursesRequest = 0;
 
   bool get _editing => widget.sectionId != null;
 
   bool get _createBlockedByLecturerApi =>
       !_editing && !widget.repository.supportsLecturerCatalog;
+
+  bool get _isUnchangedHistoricalOffering =>
+      _editing &&
+      _termId == _initialTermId &&
+      _selectedCourse != null &&
+      _selectedCourse!.id == _initialCourse?.id;
+
+  List<AdminSectionCourseOption> get _selectableCourses {
+    final active = _courses.where((c) => c.isActive).toList();
+    if (_editing &&
+        _termId == _initialTermId &&
+        _initialCourse != null &&
+        !active.any((c) => c.id == _initialCourse!.id)) {
+      return [_initialCourse!, ...active];
+    }
+    return active;
+  }
 
   @override
   void initState() {
@@ -81,8 +104,32 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant SectionFormScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, widget.repository) ||
+        oldWidget.sectionId != widget.sectionId) {
+      _request++;
+      _saveRequest++;
+      _termCoursesRequest++;
+      _saving = false;
+      _loadedOnce = false;
+      _selectedCourse = null;
+      _initialCourse = null;
+      _initialTermId = null;
+      _courses = const [];
+      _terms = const [];
+      _lecturers = const [];
+      _error = null;
+      _termCoursesError = null;
+      _load();
+    }
+  }
+
+  @override
   void dispose() {
     _request++;
+    _saveRequest++;
+    _termCoursesRequest++;
     _code.dispose();
     _capacity.dispose();
     _minEnrollment.dispose();
@@ -102,16 +149,15 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
 
   Future<void> _load() async {
     final request = ++_request;
+    final courseReq = ++_termCoursesRequest;
     setState(() {
       _loading = true;
       _error = null;
+      _termCoursesError = null;
+      _termCoursesLoading = false;
     });
     try {
       final termsFuture = widget.repository.getTerms();
-      final coursesFuture = widget.repository.getCoursesPage(
-        page: 1,
-        pageSize: 50,
-      );
       final lecturersFuture = widget.repository.supportsLecturerCatalog
           ? widget.repository.getLecturers()
           : Future<List<AdminSectionLecturerOption>>.value(const []);
@@ -120,11 +166,30 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
           : Future<AdminCourseSection?>.value(null);
 
       final terms = await termsFuture;
-      final courses = await coursesFuture;
       final lecturers = await lecturersFuture;
       final existing = await detailFuture;
 
       if (!mounted || request != _request) return;
+
+      final targetTermId = existing != null
+          ? existing.termId
+          : (terms.isNotEmpty ? terms.first.id : null);
+
+      List<AdminSectionCourseOption> loadedTermCourses = const [];
+      String? termCoursesError;
+      if (targetTermId != null) {
+        try {
+          loadedTermCourses = await widget.repository.getTermCourses(
+            targetTermId,
+          );
+        } catch (courseError) {
+          termCoursesError = sectionErrorMessage(courseError);
+        }
+      }
+
+      if (!mounted || request != _request || courseReq != _termCoursesRequest) {
+        return;
+      }
 
       _clearSlots();
       if (existing != null) {
@@ -133,21 +198,26 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
         _minEnrollment.text = '${existing.minimumEnrollment}';
         _reserved.text = '${existing.reservedSeats}';
         _termId = existing.termId;
+        _initialTermId = existing.termId;
         _teachingPhase = existing.teachingPhase;
         _lecturerId = existing.lecturerId;
         _lecturerCode = existing.lecturerCode;
         _lecturerName = existing.lecturerName;
         _status = existing.status.toUpperCase();
-        _selectedCourse = courses.firstWhere(
-          (c) => c.id == existing.courseId,
-          orElse: () => AdminSectionCourseOption(
-            id: existing.courseId,
-            code: existing.courseCode,
-            name: existing.courseName,
-            credits: existing.credits,
-            isActive: true,
-          ),
-        );
+        final matched = loadedTermCourses
+            .where((c) => c.id == existing.courseId)
+            .cast<AdminSectionCourseOption?>()
+            .firstOrNull;
+        _initialCourse =
+            matched ??
+            AdminSectionCourseOption(
+              id: existing.courseId,
+              code: existing.courseCode,
+              name: existing.courseName,
+              credits: existing.credits,
+              isActive: true,
+            );
+        _selectedCourse = _initialCourse;
         for (final slot in existing.timetable) {
           _slots.add(
             _EditableSlot(
@@ -160,7 +230,10 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
           );
         }
       } else {
-        _termId = terms.isNotEmpty ? terms.first.id : null;
+        _termId = targetTermId;
+        _initialTermId = null;
+        _initialCourse = null;
+        _selectedCourse = null;
         _teachingPhase = 1;
         _status = 'DRAFT';
         _slots.add(_EditableSlot());
@@ -168,7 +241,9 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
 
       setState(() {
         _terms = terms;
-        _courses = courses;
+        _courses = loadedTermCourses;
+        _termCoursesError = termCoursesError;
+        _termCoursesLoading = false;
         _lecturers = lecturers;
         _loadedOnce = true;
         _loading = false;
@@ -182,7 +257,91 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
     }
   }
 
+  Future<void> _onTermChanged(int? nextTermId) async {
+    if (nextTermId == _termId) return;
+    final courseReq = ++_termCoursesRequest;
+    setState(() {
+      _termId = nextTermId;
+      _courses = const [];
+      _termCoursesError = null;
+      _termCoursesLoading = nextTermId != null;
+      _error = null;
+      if (_editing &&
+          nextTermId != null &&
+          nextTermId == _initialTermId &&
+          _initialCourse != null) {
+        _selectedCourse = _initialCourse;
+      } else {
+        _selectedCourse = null;
+      }
+    });
+    if (nextTermId == null) return;
+    await _fetchTermCourses(nextTermId, courseReq);
+  }
+
+  Future<void> _retryTermCourses() async {
+    final currentTermId = _termId;
+    if (currentTermId == null || _termCoursesLoading) return;
+    final courseReq = ++_termCoursesRequest;
+    setState(() {
+      _termCoursesLoading = true;
+      _termCoursesError = null;
+      _error = null;
+    });
+    await _fetchTermCourses(currentTermId, courseReq);
+  }
+
+  Future<void> _fetchTermCourses(int targetTermId, int courseReq) async {
+    try {
+      final loaded = await widget.repository.getTermCourses(targetTermId);
+      if (!mounted || courseReq != _termCoursesRequest) return;
+      AdminSectionCourseOption? nextSelected = _selectedCourse;
+      if (nextSelected != null) {
+        final selectedId = nextSelected.id;
+        if (_editing &&
+            targetTermId == _initialTermId &&
+            selectedId == _initialCourse?.id) {
+          final matched = loaded
+              .where((c) => c.id == selectedId)
+              .cast<AdminSectionCourseOption?>()
+              .firstOrNull;
+          if (matched != null) {
+            _initialCourse = matched;
+            nextSelected = matched;
+          }
+        } else {
+          nextSelected = loaded
+              .where((c) => c.id == selectedId && c.isActive)
+              .cast<AdminSectionCourseOption?>()
+              .firstOrNull;
+        }
+      }
+      setState(() {
+        _courses = loaded;
+        _selectedCourse = nextSelected;
+        _termCoursesLoading = false;
+        _termCoursesError = null;
+      });
+    } catch (error) {
+      if (!mounted || courseReq != _termCoursesRequest) return;
+      final keepHistorical =
+          _editing &&
+          targetTermId == _initialTermId &&
+          _selectedCourse != null &&
+          _selectedCourse!.id == _initialCourse?.id;
+      setState(() {
+        _courses = const [];
+        if (!keepHistorical) {
+          _selectedCourse = null;
+        }
+        _termCoursesLoading = false;
+        _termCoursesError = sectionErrorMessage(error);
+      });
+    }
+  }
+
   Future<void> _pickCourse() async {
+    if (_termId == null || _termCoursesLoading) return;
     final chosen = await showModalBottomSheet<AdminSectionCourseOption>(
       context: context,
       isScrollControlled: true,
@@ -190,8 +349,10 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (_) => _CoursePickerSheet(
-        repository: widget.repository,
-        initialCourses: _courses,
+        courses: _selectableCourses,
+        initialHistoricalCourseId: (_editing && _termId == _initialTermId)
+            ? _initialCourse?.id
+            : null,
       ),
     );
     if (chosen != null && mounted) {
@@ -277,6 +438,18 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
 
   Future<void> _save() async {
     if (_saving || _loading || _createBlockedByLecturerApi) return;
+    if (!_isUnchangedHistoricalOffering) {
+      if (_termCoursesLoading) {
+        setState(() {
+          _error = 'Đang tải danh sách môn mở của học kỳ. Vui lòng chờ.';
+        });
+        return;
+      }
+      if (_termCoursesError != null) {
+        setState(() => _error = _termCoursesError);
+        return;
+      }
+    }
     final candidate = _buildCandidate();
     if (candidate == null) {
       setState(() {});
@@ -287,7 +460,28 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
       setState(() => _error = validation);
       return;
     }
+    if (!_isUnchangedHistoricalOffering) {
+      final offered = _courses
+          .where((c) => c.id == candidate.courseId)
+          .cast<AdminSectionCourseOption?>()
+          .firstOrNull;
+      if (offered == null) {
+        setState(() {
+          _error =
+              'Môn học chưa được cấu hình mở trong học kỳ này. Vui lòng cập nhật học kỳ tại Quản lý học kỳ (F10).';
+        });
+        return;
+      }
+      if (!offered.isActive) {
+        setState(() {
+          _error =
+              'Môn học đã ngừng hoạt động, không thể tạo lớp mới hoặc đổi sang môn này.';
+        });
+        return;
+      }
+    }
 
+    final saveReq = ++_saveRequest;
     setState(() {
       _saving = true;
       _error = null;
@@ -298,24 +492,30 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
       } else {
         await widget.repository.createSection(candidate);
       }
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _editing ? 'Đã lưu thay đổi lớp học phần.' : 'Đã tạo lớp học phần.',
+      if (!mounted || saveReq != _saveRequest) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              _editing
+                  ? 'Đã lưu thay đổi lớp học phần.'
+                  : 'Đã tạo lớp học phần.',
+            ),
           ),
-        ),
-      );
+        );
       Navigator.of(context).pop(true);
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || saveReq != _saveRequest) return;
       final message = sectionErrorMessage(error);
       setState(() => _error = message);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted && saveReq == _saveRequest) {
+        setState(() => _saving = false);
+      }
     }
   }
 
@@ -455,7 +655,12 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
                     Expanded(
                       child: FilledButton(
                         key: const ValueKey('f11-form-save'),
-                        onPressed: (_saving || _createBlockedByLecturerApi)
+                        onPressed:
+                            (_saving ||
+                                _createBlockedByLecturerApi ||
+                                (!_isUnchangedHistoricalOffering &&
+                                    (_termCoursesLoading ||
+                                        _termCoursesError != null)))
                             ? null
                             : _save,
                         style: FilledButton.styleFrom(
@@ -504,7 +709,13 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
           _label('Môn học *'),
           OutlinedButton(
             key: const ValueKey('f11-pick-course'),
-            onPressed: _saving ? null : _pickCourse,
+            onPressed:
+                (_saving ||
+                    _termId == null ||
+                    _termCoursesLoading ||
+                    _termCoursesError != null)
+                ? null
+                : _pickCourse,
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
               alignment: Alignment.centerLeft,
@@ -533,7 +744,8 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
                       ),
                       if (_selectedCourse != null)
                         Text(
-                          '${_selectedCourse!.code} · ${_selectedCourse!.credits} tín chỉ',
+                          '${_selectedCourse!.code} · ${_selectedCourse!.credits} tín chỉ'
+                          '${_selectedCourse!.isActive ? '' : ' · Ngừng hoạt động'}',
                           style: const TextStyle(
                             fontSize: 10,
                             color: SectionUi.secondary,
@@ -550,6 +762,87 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
               ],
             ),
           ),
+          if (_termCoursesLoading)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                key: const ValueKey('f11-term-courses-loading'),
+                children: const [
+                  SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Đang tải danh sách môn mở của học kỳ...',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: SectionUi.secondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (_termCoursesError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Container(
+                key: const ValueKey('f11-term-courses-error'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF1F1),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFF3B7B7)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _termCoursesError!,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: SectionUi.red,
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      key: const ValueKey('f11-term-courses-retry'),
+                      onPressed: _saving ? null : _retryTermCourses,
+                      icon: const Icon(Icons.refresh_rounded, size: 15),
+                      label: const Text('Thử lại'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (_termId != null && _courses.where((c) => c.isActive).isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Container(
+                key: const ValueKey('f11-term-courses-empty'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: SectionUi.amberSoft,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: SectionUi.amber.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: const Text(
+                  'Học kỳ này chưa có môn học đang hoạt động được cấu hình mở. Vui lòng cập nhật danh sách môn học tại Quản lý học kỳ (F10).',
+                  style: TextStyle(fontSize: 11, color: SectionUi.ink),
+                ),
+              ),
+            ),
           const SizedBox(height: 10),
           _pair(
             Column(
@@ -573,9 +866,7 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
                         ),
                       )
                       .toList(),
-                  onChanged: _saving
-                      ? null
-                      : (v) => setState(() => _termId = v),
+                  onChanged: _saving ? null : _onTermChanged,
                 ),
               ],
             ),
@@ -897,24 +1188,25 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
               : 'DRAFT',
           isExpanded: true,
           decoration: _decoration('Chọn trạng thái'),
-          items: const [
-            'DRAFT',
-            'OPEN',
-            'CLOSED',
-            'IN_PROGRESS',
-            'COMPLETED',
-            'CANCELLED',
-          ]
-              .map(
-                (v) => DropdownMenuItem(
-                  value: v,
-                  child: Text(
-                    SectionUi.statusLabel(v),
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              )
-              .toList(),
+          items:
+              const [
+                    'DRAFT',
+                    'OPEN',
+                    'CLOSED',
+                    'IN_PROGRESS',
+                    'COMPLETED',
+                    'CANCELLED',
+                  ]
+                  .map(
+                    (v) => DropdownMenuItem(
+                      value: v,
+                      child: Text(
+                        SectionUi.statusLabel(v),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  )
+                  .toList(),
           onChanged: _saving
               ? null
               : (v) => setState(() => _status = v ?? 'DRAFT'),
@@ -1007,12 +1299,12 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
 
 class _CoursePickerSheet extends StatefulWidget {
   const _CoursePickerSheet({
-    required this.repository,
-    required this.initialCourses,
+    required this.courses,
+    this.initialHistoricalCourseId,
   });
 
-  final SectionManagementRepository repository;
-  final List<AdminSectionCourseOption> initialCourses;
+  final List<AdminSectionCourseOption> courses;
+  final int? initialHistoricalCourseId;
 
   @override
   State<_CoursePickerSheet> createState() => _CoursePickerSheetState();
@@ -1021,49 +1313,34 @@ class _CoursePickerSheet extends StatefulWidget {
 class _CoursePickerSheetState extends State<_CoursePickerSheet> {
   final _search = TextEditingController();
   late List<AdminSectionCourseOption> _items;
-  bool _loading = false;
-  String? _error;
-  int _req = 0;
 
   @override
   void initState() {
     super.initState();
-    _items = widget.initialCourses.where((c) => c.isActive).toList();
+    _items = List<AdminSectionCourseOption>.from(widget.courses);
   }
 
   @override
   void dispose() {
-    _req++;
     _search.dispose();
     super.dispose();
   }
 
-  Future<void> _runSearch(String query) async {
-    final req = ++_req;
+  void _runSearch(String query) {
+    final keyword = query.trim().toLowerCase();
     setState(() {
-      _loading = true;
-      _error = null;
+      if (keyword.isEmpty) {
+        _items = List<AdminSectionCourseOption>.from(widget.courses);
+      } else {
+        _items = widget.courses
+            .where(
+              (c) =>
+                  c.code.toLowerCase().contains(keyword) ||
+                  c.name.toLowerCase().contains(keyword),
+            )
+            .toList();
+      }
     });
-    try {
-      final result = query.trim().isEmpty
-          ? await widget.repository.getCoursesPage(page: 1, pageSize: 50)
-          : await widget.repository.searchCourses(
-              query: query.trim(),
-              page: 1,
-              pageSize: 50,
-            );
-      if (!mounted || req != _req) return;
-      setState(() {
-        _items = result.where((c) => c.isActive).toList();
-        _loading = false;
-      });
-    } catch (error) {
-      if (!mounted || req != _req) return;
-      setState(() {
-        _error = sectionErrorMessage(error);
-        _loading = false;
-      });
-    }
   }
 
   @override
@@ -1082,7 +1359,7 @@ class _CoursePickerSheetState extends State<_CoursePickerSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Chọn môn học',
+                'Chọn môn học mở trong học kỳ',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
@@ -1093,6 +1370,7 @@ class _CoursePickerSheetState extends State<_CoursePickerSheet> {
               TextField(
                 key: const ValueKey('f11-course-picker-search'),
                 controller: _search,
+                onChanged: _runSearch,
                 onSubmitted: _runSearch,
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search),
@@ -1108,19 +1386,31 @@ class _CoursePickerSheetState extends State<_CoursePickerSheet> {
               ),
               const SizedBox(height: 10),
               Expanded(
-                child: _loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : _error != null
-                    ? Center(child: Text(_error!, textAlign: TextAlign.center))
+                child: widget.courses.isEmpty
+                    ? const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Text(
+                            'Học kỳ này chưa được cấu hình môn học mở. Vui lòng cập nhật học kỳ tại Quản lý học kỳ (F10).',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      )
                     : _items.isEmpty
                     ? const Center(
-                        child: Text('Không tìm thấy môn học đang hoạt động.'),
+                        child: Text(
+                          'Không tìm thấy môn học phù hợp trong danh sách môn mở của học kỳ.',
+                          textAlign: TextAlign.center,
+                        ),
                       )
                     : ListView.separated(
                         itemCount: _items.length,
                         separatorBuilder: (_, _) => const Divider(height: 1),
                         itemBuilder: (_, index) {
                           final course = _items[index];
+                          final isHistorical =
+                              !course.isActive &&
+                              course.id == widget.initialHistoricalCourseId;
                           return ListTile(
                             dense: true,
                             title: Text(
@@ -1131,7 +1421,8 @@ class _CoursePickerSheetState extends State<_CoursePickerSheet> {
                               ),
                             ),
                             subtitle: Text(
-                              '${course.code} · ${course.credits} tín chỉ',
+                              '${course.code} · ${course.credits} tín chỉ'
+                              '${isHistorical ? ' · Môn hiện tại (ngừng hoạt động)' : ''}',
                               style: const TextStyle(fontSize: 11),
                             ),
                             onTap: () => Navigator.of(context).pop(course),

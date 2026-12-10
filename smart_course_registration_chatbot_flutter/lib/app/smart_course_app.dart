@@ -80,8 +80,10 @@ class _SmartCourseAppState extends State<SmartCourseApp>
   CourseManagementRepository? _wrappedCourseManagementRepo;
   SectionManagementRepository? _rawSectionManagementRepo;
   SectionManagementRepository? _wrappedSectionManagementRepo;
+  int _wrappedSectionManagementEpoch = -1;
   TermManagementRepository? _rawTermManagementRepo;
   TermManagementRepository? _wrappedTermManagementRepo;
+  int _wrappedTermManagementEpoch = -1;
   CurriculumManagementRepository? _rawCurriculumManagementRepo;
   CurriculumManagementRepository? _wrappedCurriculumManagementRepo;
   RecommendationRepository? _rawRecommendationRepo;
@@ -288,11 +290,15 @@ class _SmartCourseAppState extends State<SmartCourseApp>
 
     final outerTermManagement = TermManagementRepositoryScope.maybeOf(context);
     if (outerTermManagement != null) {
-      if (!identical(_rawTermManagementRepo, outerTermManagement)) {
+      if (!identical(_rawTermManagementRepo, outerTermManagement) ||
+          _wrappedTermManagementEpoch != _authSessionEpoch) {
+        final sessionEpoch = _authSessionEpoch;
         _rawTermManagementRepo = outerTermManagement;
+        _wrappedTermManagementEpoch = sessionEpoch;
         _wrappedTermManagementRepo = _AuthObservingTermManagementRepository(
           outerTermManagement,
           auth,
+          () => _authSessionEpoch == sessionEpoch,
         );
       }
       current = TermManagementRepositoryScope(
@@ -305,12 +311,16 @@ class _SmartCourseAppState extends State<SmartCourseApp>
       context,
     );
     if (outerSectionManagement != null) {
-      if (!identical(_rawSectionManagementRepo, outerSectionManagement)) {
+      if (!identical(_rawSectionManagementRepo, outerSectionManagement) ||
+          _wrappedSectionManagementEpoch != _authSessionEpoch) {
+        final sessionEpoch = _authSessionEpoch;
         _rawSectionManagementRepo = outerSectionManagement;
+        _wrappedSectionManagementEpoch = sessionEpoch;
         _wrappedSectionManagementRepo =
             _AuthObservingSectionManagementRepository(
               outerSectionManagement,
               auth,
+              () => _authSessionEpoch == sessionEpoch,
             );
       }
       current = SectionManagementRepositoryScope(
@@ -585,11 +595,20 @@ class _VerifiedRoleDashboard extends StatelessWidget {
 Future<T> _runGuardedRepositoryCall<T>(
   F01AuthController auth,
   Set<F01Role> allowedRoles,
-  Future<T> Function() action,
-) async {
+  Future<T> Function() action, {
+  bool Function()? isCurrentSession,
+}) async {
+  if (isCurrentSession != null && !isCurrentSession()) {
+    throw AppException(
+      code: 'AUTH_REQUIRED',
+      message: 'Phiên đăng nhập đã thay đổi.',
+    );
+  }
   final user = auth.user;
   if (user == null) {
-    await auth.handleSessionError(const F01NotSignedInException());
+    if (isCurrentSession == null || isCurrentSession()) {
+      await auth.handleSessionError(const F01NotSignedInException());
+    }
     throw AppException(
       code: 'AUTH_REQUIRED',
       message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
@@ -602,9 +621,21 @@ Future<T> _runGuardedRepositoryCall<T>(
     );
   }
   try {
-    return await action();
+    final result = await action();
+    final currentUser = auth.user;
+    if ((isCurrentSession != null && !isCurrentSession()) ||
+        (currentUser != null && currentUser.accountId != user.accountId)) {
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã thay đổi.',
+      );
+    }
+    return result;
   } catch (error) {
-    await auth.handleSessionError(error);
+    if ((isCurrentSession == null || isCurrentSession()) &&
+        auth.user?.accountId == user.accountId) {
+      await auth.handleSessionError(error);
+    }
     rethrow;
   }
 }
@@ -771,25 +802,23 @@ class _AuthObservingStudentRegistrationRepository
   Future<RegistrationEligibilityDto> checkRegistrationEligibility(
     int sectionId, {
     String? enrollmentType,
-  }) =>
-      _run(
-        () => _delegate.checkRegistrationEligibility(
-          sectionId,
-          enrollmentType: enrollmentType,
-        ),
-      );
+  }) => _run(
+    () => _delegate.checkRegistrationEligibility(
+      sectionId,
+      enrollmentType: enrollmentType,
+    ),
+  );
 
   @override
   Future<StudentEnrollmentDto> registerSection(
     int sectionId, {
     String? enrollmentType,
-  }) =>
-      _run(
-        () => _delegate.registerSection(
-          sectionId,
-          enrollmentType: enrollmentType,
-        ),
-      );
+  }) => _run(
+    () => _delegate.registerSection(
+      sectionId,
+      enrollmentType: enrollmentType,
+    ),
+  );
 
   @override
   Future<List<StudentEnrollmentDto>> getMyRegistrations(int termId) =>
@@ -1043,53 +1072,57 @@ class _AuthObservingRecommendationRepository
 
 class _AuthObservingTermManagementRepository
     implements TermManagementRepository {
-  const _AuthObservingTermManagementRepository(this._delegate, this._auth);
+  const _AuthObservingTermManagementRepository(
+    this._delegate,
+    this._auth, [
+    this._isCurrentSession,
+  ]);
   final TermManagementRepository _delegate;
   final F01AuthController _auth;
+  final bool Function()? _isCurrentSession;
+
+  Future<T> _run<T>(Future<T> Function() action) => _runGuardedRepositoryCall(
+    _auth,
+    const {F01Role.admin},
+    action,
+    isCurrentSession: _isCurrentSession,
+  );
 
   @override
   bool get supportsTermCoursePersistence =>
       _delegate.supportsTermCoursePersistence;
 
   @override
-  Future<List<AdminAcademicTerm>> getTerms() => _runGuardedRepositoryCall(
-    _auth,
-    const {F01Role.admin},
-    _delegate.getTerms,
-  );
+  Future<List<AdminAcademicTerm>> getTerms() => _run(_delegate.getTerms);
 
   @override
   Future<AdminAcademicTerm> getTermDetails(int termId) =>
-      _runGuardedRepositoryCall(_auth, const {
-        F01Role.admin,
-      }, () => _delegate.getTermDetails(termId));
+      _run(() => _delegate.getTermDetails(termId));
 
   @override
   Future<AdminAcademicTerm> createTerm(AdminAcademicTerm term) =>
-      _runGuardedRepositoryCall(_auth, const {
-        F01Role.admin,
-      }, () => _delegate.createTerm(term));
+      _run(() => _delegate.createTerm(term));
 
   @override
   Future<AdminAcademicTerm> updateTerm(AdminAcademicTerm term) =>
-      _runGuardedRepositoryCall(_auth, const {
-        F01Role.admin,
-      }, () => _delegate.updateTerm(term));
+      _run(() => _delegate.updateTerm(term));
 
   @override
   Future<List<AdminTermCourse>> getTermCourses(int termId) =>
-      _runGuardedRepositoryCall(_auth, const {
-        F01Role.admin,
-      }, () => _delegate.getTermCourses(termId));
+      _run(() => _delegate.getTermCourses(termId));
+
+  @override
+  Future<List<AdminTermCourse>> saveTermCourses(
+    int termId,
+    List<int> courseIds,
+  ) => _run(() => _delegate.saveTermCourses(termId, courseIds));
 
   @override
   Future<List<AdminTermCourse>> searchTermCourseCatalog({
     String query = '',
     int page = 1,
     int pageSize = 20,
-  }) => _runGuardedRepositoryCall(
-    _auth,
-    const {F01Role.admin},
+  }) => _run(
     () => _delegate.searchTermCourseCatalog(
       query: query,
       page: page,
@@ -1169,10 +1202,22 @@ class _AuthObservingCourseManagementRepository
 
 class _AuthObservingSectionManagementRepository
     implements SectionManagementRepository {
-  const _AuthObservingSectionManagementRepository(this._delegate, this._auth);
+  const _AuthObservingSectionManagementRepository(
+    this._delegate,
+    this._auth, [
+    this._isCurrentSession,
+  ]);
 
   final SectionManagementRepository _delegate;
   final F01AuthController _auth;
+  final bool Function()? _isCurrentSession;
+
+  Future<T> _run<T>(Future<T> Function() action) => _runGuardedRepositoryCall(
+    _auth,
+    const {F01Role.admin},
+    action,
+    isCurrentSession: _isCurrentSession,
+  );
 
   @override
   bool get supportsLecturerCatalog => _delegate.supportsLecturerCatalog;
@@ -1189,9 +1234,7 @@ class _AuthObservingSectionManagementRepository
     String? status,
     int page = 1,
     int pageSize = 20,
-  }) => _runGuardedRepositoryCall(
-    _auth,
-    const {F01Role.admin},
+  }) => _run(
     () => _delegate.getSections(
       termId: termId,
       teachingPhase: teachingPhase,
@@ -1205,87 +1248,53 @@ class _AuthObservingSectionManagementRepository
 
   @override
   Future<AdminCourseSection> getSectionDetails(int sectionId) =>
-      _runGuardedRepositoryCall(
-        _auth,
-        const {F01Role.admin},
-        () => _delegate.getSectionDetails(sectionId),
-      );
+      _run(() => _delegate.getSectionDetails(sectionId));
 
   @override
   Future<AdminCourseSection> createSection(AdminCourseSection section) =>
-      _runGuardedRepositoryCall(
-        _auth,
-        const {F01Role.admin},
-        () => _delegate.createSection(section),
-      );
+      _run(() => _delegate.createSection(section));
 
   @override
   Future<AdminCourseSection> updateSection(AdminCourseSection section) =>
-      _runGuardedRepositoryCall(
-        _auth,
-        const {F01Role.admin},
-        () => _delegate.updateSection(section),
-      );
+      _run(() => _delegate.updateSection(section));
 
   @override
   Future<AdminCourseSection> openSection(int sectionId) =>
-      _runGuardedRepositoryCall(
-        _auth,
-        const {F01Role.admin},
-        () => _delegate.openSection(sectionId),
-      );
+      _run(() => _delegate.openSection(sectionId));
 
   @override
   Future<AdminCourseSection> closeSection(int sectionId) =>
-      _runGuardedRepositoryCall(
-        _auth,
-        const {F01Role.admin},
-        () => _delegate.closeSection(sectionId),
-      );
+      _run(() => _delegate.closeSection(sectionId));
 
   @override
   Future<AdminCourseSection> cancelSection(int sectionId) =>
-      _runGuardedRepositoryCall(
-        _auth,
-        const {F01Role.admin},
-        () => _delegate.cancelSection(sectionId),
-      );
+      _run(() => _delegate.cancelSection(sectionId));
 
   @override
-  Future<List<AdminSectionTermOption>> getTerms() => _runGuardedRepositoryCall(
-    _auth,
-    const {F01Role.admin},
-    _delegate.getTerms,
-  );
+  Future<List<AdminSectionTermOption>> getTerms() => _run(_delegate.getTerms);
+
+  @override
+  Future<List<AdminSectionCourseOption>> getTermCourses(int termId) =>
+      _run(() => _delegate.getTermCourses(termId));
 
   @override
   Future<List<AdminSectionCourseOption>> getCoursesPage({
     int page = 1,
     int pageSize = 50,
-  }) => _runGuardedRepositoryCall(
-    _auth,
-    const {F01Role.admin},
-    () => _delegate.getCoursesPage(page: page, pageSize: pageSize),
-  );
+  }) => _run(() => _delegate.getCoursesPage(page: page, pageSize: pageSize));
 
   @override
   Future<List<AdminSectionCourseOption>> searchCourses({
     required String query,
     int page = 1,
     int pageSize = 50,
-  }) => _runGuardedRepositoryCall(
-    _auth,
-    const {F01Role.admin},
+  }) => _run(
     () => _delegate.searchCourses(query: query, page: page, pageSize: pageSize),
   );
 
   @override
   Future<List<AdminSectionLecturerOption>> getLecturers() =>
-      _runGuardedRepositoryCall(
-        _auth,
-        const {F01Role.admin},
-        _delegate.getLecturers,
-      );
+      _run(_delegate.getLecturers);
 }
 
 class _AuthObservingCurriculumManagementRepository

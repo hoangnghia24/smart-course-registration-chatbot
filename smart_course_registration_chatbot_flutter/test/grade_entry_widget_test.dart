@@ -109,6 +109,90 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('grades already entered disable the extension action', (
+    tester,
+  ) async {
+    final repo = _FakeGradeRepository()
+      ..windowState = 'expired'
+      ..gradesEntered = true;
+    final controller = GradeEntryController(repo, section());
+    await controller.refreshWindow();
+    await tester.pumpWidget(
+      MaterialApp(home: GradeUploadScreen(controller: controller)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(controller.canRequestExtension, isFalse);
+    expect(find.text('Gia hạn tự động 3 ngày'), findsNothing);
+    await controller.extend();
+    expect(repo.extensions, 0);
+    controller.dispose();
+  });
+
+  test('backend grade rejection refreshes status and does not retry', () async {
+    final repo = _FakeGradeRepository()..windowState = 'expired';
+    final controller = GradeEntryController(repo, section());
+    addTearDown(controller.dispose);
+    await controller.refreshWindow();
+    expect(controller.canRequestExtension, isTrue);
+
+    repo.gradesEntered = true;
+    await controller.extend();
+
+    expect(repo.extensions, 1);
+    expect(repo.statusCalls, 2);
+    expect(controller.extensionActivatedLocally, isFalse);
+    expect(controller.window?.canExtend, isFalse);
+    expect(controller.canRequestExtension, isFalse);
+    expect(controller.error, contains('không thể gia hạn'));
+    await controller.extend();
+    expect(repo.extensions, 1);
+  });
+
+  test(
+    'unknown extension result requires successful status verification',
+    () async {
+      final repo = _FakeGradeRepository()
+        ..windowState = 'expired'
+        ..extensionError = StateError('connection lost');
+      final controller = GradeEntryController(repo, section());
+      addTearDown(controller.dispose);
+      await controller.refreshWindow();
+
+      repo.failStatus = true;
+      await controller.extend();
+      expect(repo.extensions, 1);
+      expect(controller.extensionActivatedLocally, isFalse);
+      expect(controller.canRequestExtension, isFalse);
+      await controller.extend();
+      expect(repo.extensions, 1);
+
+      repo.failStatus = false;
+      await controller.refreshWindow();
+      expect(controller.canRequestExtension, isTrue);
+    },
+  );
+
+  test('concurrent extension submissions send one request', () async {
+    final pending = Completer<void>();
+    final repo = _FakeGradeRepository()
+      ..windowState = 'expired'
+      ..pendingExtension = pending;
+    final controller = GradeEntryController(repo, section());
+    addTearDown(controller.dispose);
+    await controller.refreshWindow();
+
+    final first = controller.extend();
+    final second = controller.extend();
+    expect(repo.extensions, 1);
+    expect(controller.extensionActivatedLocally, isFalse);
+    pending.complete();
+    await Future.wait([first, second]);
+    expect(repo.extensions, 1);
+    expect(controller.extensionActivatedLocally, isTrue);
+    expect(controller.canRequestExtension, isFalse);
+  });
+
   testWidgets('admin sees backend state and opens deadline form', (
     tester,
   ) async {
@@ -194,7 +278,9 @@ void main() {
   );
 
   test('ServerpodGradeEntryRepository maps F19 DTOs and enables F19 API', () {
-    final repo = ServerpodGradeEntryRepository(Client('http://localhost:8080/'));
+    final repo = ServerpodGradeEntryRepository(
+      Client('http://localhost:8080/'),
+    );
     expect(repo.supportsF19Api, isTrue);
 
     final status = ServerpodGradeEntryRepository.mapWindowStatus(
@@ -351,7 +437,10 @@ void main() {
       await tester.ensureVisible(find.text('Xác nhận cập nhật điểm'));
       await tester.tap(find.text('Xác nhận cập nhật điểm'));
       await tester.pump();
-      await tester.tap(find.text('Xác nhận cập nhật điểm'), warnIfMissed: false);
+      await tester.tap(
+        find.text('Xác nhận cập nhật điểm'),
+        warnIfMissed: false,
+      );
       await tester.pump();
       expect(repo.uploads, 1);
 
@@ -372,6 +461,10 @@ class _FakeGradeRepository implements GradeEntryRepository {
   int extensions = 0;
   int statusCalls = 0;
   bool failStatusAfterFirst = false;
+  bool failStatus = false;
+  bool gradesEntered = false;
+  Object? extensionError;
+  Completer<void>? pendingExtension;
   String windowState = 'open';
   DateTime endAt = DateTime.utc(2026, 12, 20);
   List<CourseSectionDto> sections = [];
@@ -411,7 +504,7 @@ class _FakeGradeRepository implements GradeEntryRepository {
   @override
   Future<GradeWindowStatus> status(int sectionId) async {
     statusCalls++;
-    if (failStatusAfterFirst && statusCalls > 1) {
+    if (failStatus || (failStatusAfterFirst && statusCalls > 1)) {
       throw StateError('status connection lost');
     }
     return GradeWindowStatus(
@@ -419,7 +512,7 @@ class _FakeGradeRepository implements GradeEntryRepository {
       state: windowState,
       serverNow: DateTime.utc(2026, 12, 4),
       canUpload: windowState == 'open' || windowState == 'extension',
-      canExtend: windowState == 'expired',
+      canExtend: windowState == 'expired' && !gradesEntered,
       startAt: DateTime.utc(2026, 12, 1),
       endAt: endAt,
       extensionEndAt: windowState == 'extension'
@@ -433,6 +526,14 @@ class _FakeGradeRepository implements GradeEntryRepository {
   @override
   Future<void> extend(int sectionId) async {
     extensions++;
+    if (pendingExtension != null) await pendingExtension!.future;
+    if (gradesEntered) {
+      throw AppException(
+        code: 'GRADES_ALREADY_ENTERED',
+        message: 'Grades already entered',
+      );
+    }
+    if (extensionError case final failure?) throw failure;
     windowState = 'extension';
   }
 

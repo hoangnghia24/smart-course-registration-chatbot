@@ -19,7 +19,15 @@ class GradeEntryController extends ChangeNotifier {
   String? error;
   int? updatedCount;
   bool extensionActivatedLocally = false;
+  bool _extensionNeedsStatusRefresh = false;
+  bool _extensionBlockedForGrades = false;
   bool get supportsF19Api => repository.supportsF19Api;
+  bool get canRequestExtension =>
+      window?.canExtend == true &&
+      !extensionActivatedLocally &&
+      !_extensionNeedsStatusRefresh &&
+      !_extensionBlockedForGrades &&
+      busy == null;
   final Stopwatch _elapsed = Stopwatch();
   Timer? _ticker;
   bool _disposed = false;
@@ -48,6 +56,7 @@ class GradeEntryController extends ChangeNotifier {
   void _setWindow(GradeWindowStatus value) {
     if (_disposed) return;
     window = value;
+    _extensionNeedsStatusRefresh = false;
     _elapsed
       ..reset()
       ..start();
@@ -111,16 +120,40 @@ class GradeEntryController extends ChangeNotifier {
     updatedCount = await repository.upload(section.id, file.bytes);
   });
 
-  Future<void> extend() async => _run('Đang kích hoạt gia hạn...', () async {
-    await repository.extend(section.id);
-    extensionActivatedLocally = true;
+  Future<void> extend() async {
+    if (_disposed || !canRequestExtension) return;
+    busy = 'Đang kích hoạt gia hạn...';
+    error = null;
+    // A lost response can mean the write committed. Require a fresh server
+    // status before permitting another request.
+    _extensionNeedsStatusRefresh = true;
+    notifyListeners();
     try {
-      _setWindow(await repository.status(section.id));
-    } catch (_) {
-      // Activation has already succeeded. Keep the extension button disabled
-      // and let the lecturer retry the status read without repeating the RPC.
+      await repository.extend(section.id);
+      extensionActivatedLocally = true;
+      try {
+        _setWindow(await repository.status(section.id));
+      } catch (_) {
+        // The write succeeded. Keep the button locked until status reloads.
+      }
+    } catch (e) {
+      if (e is AppException && e.code == 'GRADES_ALREADY_ENTERED') {
+        _extensionBlockedForGrades = true;
+        error =
+            'Lớp đã có điểm được nhập, không thể gia hạn. Tải lại trạng thái lớp.';
+      } else {
+        error = e is AppException ? e.message : e.toString();
+      }
+      try {
+        _setWindow(await repository.status(section.id));
+      } catch (_) {
+        // Preserve the lock when transaction outcome cannot be verified.
+      }
+    } finally {
+      busy = null;
+      if (!_disposed) notifyListeners();
     }
-  });
+  }
 
   Future<void> _run(String label, Future<void> Function() action) async {
     if (_disposed || busy != null) return;

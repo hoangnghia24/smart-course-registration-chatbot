@@ -10,9 +10,15 @@ import 'term_form_validator.dart';
 import 'term_ui.dart';
 
 class TermFormScreen extends StatefulWidget {
-  const TermFormScreen({super.key, required this.repository, this.termId});
+  const TermFormScreen({
+    super.key,
+    required this.repository,
+    this.termId,
+    this.saveTimeout = const Duration(seconds: 20),
+  });
   final TermManagementRepository repository;
   final int? termId;
+  final Duration saveTimeout;
   @override
   State<TermFormScreen> createState() => _TermFormScreenState();
 }
@@ -25,14 +31,24 @@ class _TermFormScreenState extends State<TermFormScreen> {
   final _courseSearch = TextEditingController();
   final Map<String, DateTime?> _dates = {};
   final Map<int, AdminTermCourse> _selectedCourses = {};
+  Set<int> _initialCourseIds = const {};
 
   List<AdminTermCourse> _catalogCourses = const [];
   String _status = 'PLANNED';
   bool _loading = false, _saving = false, _scheduleChanged = false;
-  bool _catalogLoading = true, _loadingMoreCatalog = false, _hasMoreCatalog = false;
+  bool _verifyingUncertainSave = false;
+  bool _termCoursesLoading = false;
+  bool _termCoursesLoaded = false;
+  bool _saveUncertain = false;
+  AdminAcademicTerm? _uncertainCandidate;
+  bool _catalogLoading = true,
+      _loadingMoreCatalog = false,
+      _hasMoreCatalog = false;
   bool _dirty = false;
-  String? _error, _catalogError, _courseWarning;
+  String? _error, _catalogError, _termCoursesError, _courseWarning;
   int _request = 0;
+  int _saveRequest = 0;
+  int _termCoursesRequest = 0;
   int _catalogRequest = 0;
   int _catalogPage = 1;
   Timer? _searchDebounce;
@@ -62,7 +78,10 @@ class _TermFormScreenState extends State<TermFormScreen> {
         _loadCatalog(reset: true);
       });
     } else {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _loadCatalog(reset: true));
+      _termCoursesLoaded = true;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _loadCatalog(reset: true),
+      );
     }
   }
 
@@ -73,8 +92,48 @@ class _TermFormScreenState extends State<TermFormScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant TermFormScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, widget.repository) ||
+        oldWidget.termId != widget.termId) {
+      _request++;
+      _saveRequest++;
+      _termCoursesRequest++;
+      _catalogRequest++;
+      _searchDebounce?.cancel();
+      _saving = false;
+      _verifyingUncertainSave = false;
+      _saveUncertain = false;
+      _uncertainCandidate = null;
+      _dates.clear();
+      _selectedCourses.clear();
+      _initialCourseIds = const {};
+      _catalogCourses = const [];
+      _error = null;
+      _termCoursesError = null;
+      _catalogError = null;
+      _courseWarning = null;
+      _dirty = false;
+      if (widget.termId != null) {
+        _load();
+      } else {
+        _year.clear();
+        _name.clear();
+        _credits.text = '28';
+        _status = 'PLANNED';
+        _termCoursesLoaded = true;
+        _termCoursesLoading = false;
+        _loading = false;
+      }
+      _loadCatalog(reset: true);
+    }
+  }
+
+  @override
   void dispose() {
     _request++;
+    _saveRequest++;
+    _termCoursesRequest++;
     _catalogRequest++;
     _searchDebounce?.cancel();
     _year.dispose();
@@ -86,16 +145,44 @@ class _TermFormScreenState extends State<TermFormScreen> {
 
   Future<void> _load() async {
     final request = ++_request;
+    final courseReq = ++_termCoursesRequest;
+    final verifyingSave = _saveUncertain;
     setState(() {
       _loading = true;
       _error = null;
+      _termCoursesLoading = true;
+      _termCoursesError = null;
+      _termCoursesLoaded = false;
     });
     try {
       final termFuture = widget.repository.getTermDetails(widget.termId!);
-      final coursesFuture = widget.repository.getTermCourses(widget.termId!);
+      List<AdminTermCourse>? loadedCourses;
+      Object? coursesError;
+      final coursesFuture = widget.repository
+          .getTermCourses(widget.termId!)
+          .then<void>(
+            (value) => loadedCourses = value,
+            onError: (Object error, StackTrace _) => coursesError = error,
+          );
       final term = await termFuture;
-      final termCourses = await coursesFuture;
+      await coursesFuture;
       if (!mounted || request != _request) return;
+      if (verifyingSave) {
+        final expected = _uncertainCandidate;
+        if (loadedCourses == null ||
+            expected == null ||
+            !_matchesUncertainSave(term, loadedCourses!, expected)) {
+          setState(() {
+            _loading = false;
+            _termCoursesLoading = false;
+            _termCoursesLoaded = loadedCourses != null;
+            _error = loadedCourses == null
+                ? 'Không thể xác minh danh sách môn đã lưu. Vui lòng thử tải lại.'
+                : 'Dữ liệu đã lưu chưa khớp với giao dịch vừa gửi. Chưa thể xác định giao dịch đã hoàn tất; vui lòng kiểm tra lại sau.';
+          });
+          return;
+        }
+      }
       _year.text = term.academicYear;
       _name.text = term.termName;
       _credits.text = TermUi.credits(term.maxCreditsPerTerm);
@@ -111,22 +198,98 @@ class _TermFormScreenState extends State<TermFormScreen> {
         'adjustmentStartAt': term.adjustmentStartAt,
         'adjustmentEndAt': term.adjustmentEndAt,
       });
-      _selectedCourses
-        ..clear()
-        ..addEntries(
-          termCourses.map((course) => MapEntry(course.courseId, course)),
-        );
+      if (courseReq == _termCoursesRequest) {
+        if (loadedCourses != null) {
+          _selectedCourses.clear();
+          _selectedCourses.addEntries(
+            loadedCourses!.map((course) => MapEntry(course.courseId, course)),
+          );
+          _initialCourseIds = _selectedCourses.keys.toSet();
+          _termCoursesLoaded = true;
+          _termCoursesError = null;
+        } else {
+          _termCoursesLoaded = false;
+          _termCoursesError = termErrorMessage(coursesError!);
+        }
+        _termCoursesLoading = false;
+      }
       setState(() {
         _status = term.status;
         _loading = false;
         _dirty = false;
         _courseWarning = null;
+        _saveUncertain = false;
+        _uncertainCandidate = null;
       });
     } catch (error) {
       if (!mounted || request != _request) return;
       setState(() {
         _error = termErrorMessage(error);
         _loading = false;
+        _termCoursesLoading = false;
+      });
+    }
+  }
+
+  bool _matchesUncertainSave(
+    AdminAcademicTerm saved,
+    List<AdminTermCourse> savedCourses,
+    AdminAcademicTerm expected,
+  ) {
+    bool sameInstant(DateTime? a, DateTime? b) =>
+        a == null ? b == null : b != null && a.isAtSameMomentAs(b);
+    final courseIds = expected.courseIds;
+    return saved.academicYear.trim() == expected.academicYear.trim() &&
+        saved.termName.trim() == expected.termName.trim() &&
+        saved.status == expected.status &&
+        saved.maxCreditsPerTerm == expected.maxCreditsPerTerm &&
+        sameInstant(saved.startAt, expected.startAt) &&
+        sameInstant(saved.endAt, expected.endAt) &&
+        sameInstant(saved.phase1StartAt, expected.phase1StartAt) &&
+        sameInstant(saved.phase1EndAt, expected.phase1EndAt) &&
+        sameInstant(saved.phase2StartAt, expected.phase2StartAt) &&
+        sameInstant(saved.phase2EndAt, expected.phase2EndAt) &&
+        sameInstant(saved.registrationStartAt, expected.registrationStartAt) &&
+        sameInstant(saved.registrationEndAt, expected.registrationEndAt) &&
+        sameInstant(saved.adjustmentStartAt, expected.adjustmentStartAt) &&
+        sameInstant(saved.adjustmentEndAt, expected.adjustmentEndAt) &&
+        (courseIds == null ||
+            (savedCourses.map((course) => course.courseId).toSet().length ==
+                    courseIds.toSet().length &&
+                savedCourses
+                    .map((course) => course.courseId)
+                    .toSet()
+                    .containsAll(courseIds)));
+  }
+
+  Future<void> _retryTermCourses() async {
+    if (widget.termId == null || _termCoursesLoading) return;
+    final courseReq = ++_termCoursesRequest;
+    setState(() {
+      _termCoursesLoading = true;
+      _termCoursesError = null;
+    });
+    try {
+      final loaded = await widget.repository.getTermCourses(widget.termId!);
+      if (!mounted || courseReq != _termCoursesRequest) return;
+      setState(() {
+        _selectedCourses
+          ..clear()
+          ..addEntries(
+            loaded.map((course) => MapEntry(course.courseId, course)),
+          );
+        _initialCourseIds = _selectedCourses.keys.toSet();
+        _termCoursesLoaded = true;
+        _termCoursesLoading = false;
+        _termCoursesError = null;
+        _courseWarning = null;
+      });
+    } catch (error) {
+      if (!mounted || courseReq != _termCoursesRequest) return;
+      setState(() {
+        _termCoursesLoaded = false;
+        _termCoursesLoading = false;
+        _termCoursesError = termErrorMessage(error);
       });
     }
   }
@@ -295,6 +458,19 @@ class _TermFormScreenState extends State<TermFormScreen> {
     });
   }
 
+  List<int>? _resolveCourseIdsForSave() {
+    if (widget.termId == null) {
+      return _selectedCourses.keys.toList(growable: false);
+    }
+    if (!_termCoursesLoaded) return null;
+    final currentIds = _selectedCourses.keys.toSet();
+    final unchanged =
+        currentIds.length == _initialCourseIds.length &&
+        currentIds.containsAll(_initialCourseIds);
+    if (unchanged) return null;
+    return currentIds.toList(growable: false);
+  }
+
   AdminAcademicTerm? _candidate() {
     if (_dates['startAt'] == null || _dates['endAt'] == null) {
       _error = 'Vui lòng chọn ngày bắt đầu và kết thúc học kỳ.';
@@ -317,12 +493,18 @@ class _TermFormScreenState extends State<TermFormScreen> {
       registrationEndAt: _dates['registrationEndAt'],
       adjustmentStartAt: _dates['adjustmentStartAt'],
       adjustmentEndAt: _dates['adjustmentEndAt'],
-      courseIds: _selectedCourses.keys.toList(growable: false),
+      courseIds: _resolveCourseIdsForSave(),
     );
   }
 
   Future<void> _save() async {
-    if (_saving || _loading) return;
+    if (_saving ||
+        _loading ||
+        _termCoursesLoading ||
+        _saveUncertain ||
+        _verifyingUncertainSave) {
+      return;
+    }
     final candidate = _candidate();
     if (candidate == null) {
       setState(() {});
@@ -333,39 +515,125 @@ class _TermFormScreenState extends State<TermFormScreen> {
       setState(() => _error = validation);
       return;
     }
+    final saveReq = ++_saveRequest;
     setState(() {
       _saving = true;
       _error = null;
+      _saveUncertain = false;
+      _uncertainCandidate = null;
     });
     try {
       if (widget.termId == null) {
-        await widget.repository.createTerm(candidate);
+        await widget.repository
+            .createTerm(candidate)
+            .timeout(widget.saveTimeout);
       } else {
-        await widget.repository.updateTerm(candidate);
+        await widget.repository
+            .updateTerm(candidate)
+            .timeout(widget.saveTimeout);
       }
-      if (!mounted) return;
+      if (!mounted || saveReq != _saveRequest) return;
       _dirty = false;
-      final baseMsg = widget.termId == null
+      final notice = widget.termId == null
           ? 'Đã thêm học kỳ.'
           : 'Đã lưu thay đổi.';
-      final notice =
-          !widget.repository.supportsTermCoursePersistence &&
-                  _selectedCourses.isNotEmpty
-              ? 'Đã lưu thông tin học kỳ (danh sách môn chọn tạm thời chưa được lưu lên máy chủ do chưa có API).'
-              : baseMsg;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(notice)),
-      );
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(notice)));
       Navigator.of(context).pop(true);
+    } on TimeoutException {
+      if (!mounted || saveReq != _saveRequest) return;
+      final message = widget.termId == null
+          ? 'Máy chủ phản hồi quá thời gian chờ, chưa xác định học kỳ đã được tạo hay chưa. Vui lòng kiểm tra danh sách học kỳ đã lưu trước khi gửi lại.'
+          : 'Máy chủ phản hồi quá thời gian chờ, chưa xác định giao dịch đã lưu thành công hay chưa. Vui lòng tải lại dữ liệu học kỳ trước khi lưu lại.';
+      setState(() {
+        _saveUncertain = true;
+        _uncertainCandidate = candidate;
+        _error = message;
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
     } catch (error) {
-      if (!mounted) return;
-      final message = termErrorMessage(error);
-      setState(() => _error = message);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      if (!mounted || saveReq != _saveRequest) return;
+      final base = termErrorMessage(error);
+      final isUncertainTransport =
+          error is! ArgumentError &&
+          error.runtimeType.toString() != 'AppException' &&
+          error.runtimeType.toString() != '_AppExceptionImpl';
+      final message = isUncertainTransport
+          ? (widget.termId == null
+                ? '$base Giao dịch có thể đã được ghi nhận trên máy chủ; vui lòng kiểm tra danh sách học kỳ đã lưu trước khi gửi lại.'
+                : '$base Giao dịch có thể đã được ghi nhận trên máy chủ; vui lòng tải lại dữ liệu đã lưu trước khi gửi lại.')
+          : base;
+      setState(() {
+        _saveUncertain = isUncertainTransport;
+        _uncertainCandidate = isUncertainTransport ? candidate : null;
+        _error = message;
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted && saveReq == _saveRequest) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  Future<void> _verifyCreatedTermInList() async {
+    if (_verifyingUncertainSave || _saving || widget.termId != null) return;
+    final saveReq = ++_saveRequest;
+    setState(() => _verifyingUncertainSave = true);
+    try {
+      final terms = await widget.repository.getTerms();
+      if (!mounted || saveReq != _saveRequest) return;
+      final targetYear = _year.text.trim();
+      final targetName = _name.text.trim();
+      final matches = terms
+          .where(
+            (t) =>
+                t.academicYear.trim() == targetYear &&
+                t.termName.trim() == targetName,
+          )
+          .toList();
+      var committed = false;
+      if (matches.length == 1 && matches.single.id != null) {
+        final termId = matches.single.id!;
+        final details = await widget.repository.getTermDetails(termId);
+        final courses = await widget.repository.getTermCourses(termId);
+        if (!mounted || saveReq != _saveRequest) return;
+        final expected = _uncertainCandidate;
+        committed =
+            expected != null &&
+            _matchesUncertainSave(details, courses, expected);
+      }
+      if (committed) {
+        _dirty = false;
+        _saveUncertain = false;
+        _uncertainCandidate = null;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Học kỳ đã được ghi nhận trong danh sách đã lưu.'),
+            ),
+          );
+        Navigator.of(context).pop(true);
+        return;
+      }
+      setState(() {
+        _verifyingUncertainSave = false;
+        _error =
+            'Chưa ghi nhận học kỳ trong danh sách đã lưu. Giao dịch vẫn chưa xác định; vui lòng kiểm tra lại sau.';
+      });
+    } catch (error) {
+      if (!mounted || saveReq != _saveRequest) return;
+      setState(() {
+        _verifyingUncertainSave = false;
+        _error =
+            '${termErrorMessage(error)} Chưa thể xác minh danh sách học kỳ đã lưu; chưa mở khóa gửi lại.';
+      });
     }
   }
 
@@ -384,249 +652,331 @@ class _TermFormScreenState extends State<TermFormScreen> {
         }
       },
       child: Scaffold(
-      backgroundColor: TermUi.background,
-      resizeToAvoidBottomInset: true,
-      body: SafeArea(
-        child: Column(
-          children: [
-            TermUi.header(
-              context,
-              editing ? 'Chỉnh sửa học kỳ' : 'Thêm học kỳ mới',
-              onBack: () async {
-                final navigator = Navigator.of(context);
-                if (await _confirmDiscard() && mounted) {
-                  _dirty = false;
-                  navigator.pop();
-                }
-              },
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-                children: [
-                  Text(
-                    editing ? 'Chỉnh sửa học kỳ' : 'Thêm học kỳ',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: TermUi.ink,
-                    ),
-                  ),
-                  const Text(
-                    'Thiết lập thông tin và các mốc thời gian đào tạo',
-                    style: TextStyle(fontSize: 11, color: TermUi.secondary),
-                  ),
-                  const SizedBox(height: 10),
-                  if (_loading)
-                    const Center(child: CircularProgressIndicator())
-                  else if (_error != null && editing && _dates.isEmpty)
-                    Center(
-                      child: Column(
-                        children: [
-                          Text(_error!),
-                          TextButton(
-                            onPressed: _load,
-                            child: const Text('Thử lại'),
-                          ),
-                        ],
+        backgroundColor: TermUi.background,
+        resizeToAvoidBottomInset: true,
+        body: SafeArea(
+          child: Column(
+            children: [
+              TermUi.header(
+                context,
+                editing ? 'Chỉnh sửa học kỳ' : 'Thêm học kỳ mới',
+                onBack: () async {
+                  final navigator = Navigator.of(context);
+                  if (await _confirmDiscard() && mounted) {
+                    _dirty = false;
+                    navigator.pop();
+                  }
+                },
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+                  children: [
+                    Text(
+                      editing ? 'Chỉnh sửa học kỳ' : 'Thêm học kỳ',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: TermUi.ink,
                       ),
-                    )
-                  else ...[
-                    TermUi.card(
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _title('Thông tin chung'),
-                          _pair(
-                            _textField('Năm học *', _year, 'Ví dụ: 2027–2028'),
-                            _textField(
-                              'Tên học kỳ *',
-                              _name,
-                              'Ví dụ: Học kỳ 1',
+                    ),
+                    const Text(
+                      'Thiết lập thông tin và các mốc thời gian đào tạo',
+                      style: TextStyle(fontSize: 11, color: TermUi.secondary),
+                    ),
+                    const SizedBox(height: 10),
+                    if (_loading)
+                      const Center(child: CircularProgressIndicator())
+                    else if (_error != null && editing && _dates.isEmpty)
+                      Center(
+                        child: Column(
+                          children: [
+                            Text(_error!),
+                            TextButton(
+                              onPressed: _load,
+                              child: const Text('Thử lại'),
                             ),
-                          ),
-                          _pair(
-                            _statusField(),
-                            _textField(
-                              'Tín chỉ tối đa (cố định)',
-                              _credits,
-                              '28',
-                              numeric: true,
-                              readOnly: true,
+                          ],
+                        ),
+                      )
+                    else ...[
+                      TermUi.card(
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _title('Thông tin chung'),
+                            _pair(
+                              _textField(
+                                'Năm học *',
+                                _year,
+                                'Ví dụ: 2027–2028',
+                              ),
+                              _textField(
+                                'Tên học kỳ *',
+                                _name,
+                                'Ví dụ: Học kỳ 1',
+                              ),
                             ),
-                          ),
-                          _pair(_dateField('startAt'), _dateField('endAt')),
-                          const Padding(
-                            padding: EdgeInsets.only(top: 7),
-                            child: Text(
-                              'Giới hạn tín chỉ tối đa cố định 28 tín chỉ theo quy chế. Khi chọn ngày: bắt đầu 00:00, kết thúc 23:59:59.999 (giờ Việt Nam).',
+                            _pair(
+                              _statusField(),
+                              _textField(
+                                'Tín chỉ tối đa (cố định)',
+                                _credits,
+                                '28',
+                                numeric: true,
+                                readOnly: true,
+                              ),
+                            ),
+                            _pair(_dateField('startAt'), _dateField('endAt')),
+                            const Padding(
+                              padding: EdgeInsets.only(top: 7),
+                              child: Text(
+                                'Giới hạn tín chỉ tối đa cố định 28 tín chỉ theo quy chế. Khi chọn ngày: bắt đầu 00:00, kết thúc 23:59:59.999 (giờ Việt Nam).',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: TermUi.secondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 11),
+                      TermCourseSelectionCard(
+                        searchController: _courseSearch,
+                        onSearchChanged: _onCourseSearchChanged,
+                        onClearSearch: _clearCourseSearch,
+                        selectedCourses: _selectedCourses.values.toList(
+                          growable: false,
+                        )..sort((a, b) => a.code.compareTo(b.code)),
+                        catalogCourses: _catalogCourses,
+                        catalogLoading: _catalogLoading,
+                        loadingMore: _loadingMoreCatalog,
+                        hasMore: _hasMoreCatalog,
+                        catalogError: _catalogError,
+                        courseWarning: _courseWarning,
+                        onRetryCatalog: () => _loadCatalog(reset: true),
+                        onLoadMore: () => _loadCatalog(reset: false),
+                        onToggleCourse: _toggleCourse,
+                        termCoursesLoading: _termCoursesLoading,
+                        termCoursesError: _termCoursesError,
+                        onRetryTermCourses: editing ? _retryTermCourses : null,
+                        supportsPersistence:
+                            widget.repository.supportsTermCoursePersistence,
+                        disabled: _saving,
+                      ),
+                      const SizedBox(height: 11),
+                      TermUi.card(
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _title('Hai đợt giảng dạy'),
+                            _pair(
+                              _dateField('phase1StartAt'),
+                              _dateField('phase1EndAt'),
+                            ),
+                            _pair(
+                              _dateField('phase2StartAt'),
+                              _dateField('phase2EndAt'),
+                            ),
+                            const Text(
+                              'Ngày của từng đợt nằm trong khoảng học kỳ.',
                               style: TextStyle(
                                 fontSize: 10,
                                 color: TermUi.secondary,
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 11),
-                    TermCourseSelectionCard(
-                      searchController: _courseSearch,
-                      onSearchChanged: _onCourseSearchChanged,
-                      onClearSearch: _clearCourseSearch,
-                      selectedCourses: _selectedCourses.values.toList(
-                        growable: false,
-                      )..sort((a, b) => a.code.compareTo(b.code)),
-                      catalogCourses: _catalogCourses,
-                      catalogLoading: _catalogLoading,
-                      loadingMore: _loadingMoreCatalog,
-                      hasMore: _hasMoreCatalog,
-                      catalogError: _catalogError,
-                      courseWarning: _courseWarning,
-                      onRetryCatalog: () => _loadCatalog(reset: true),
-                      onLoadMore: () => _loadCatalog(reset: false),
-                      onToggleCourse: _toggleCourse,
-                      supportsPersistence:
-                          widget.repository.supportsTermCoursePersistence,
-                      disabled: _saving,
-                    ),
-                    const SizedBox(height: 11),
-                    TermUi.card(
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _title('Hai đợt giảng dạy'),
-                          _pair(
-                            _dateField('phase1StartAt'),
-                            _dateField('phase1EndAt'),
-                          ),
-                          _pair(
-                            _dateField('phase2StartAt'),
-                            _dateField('phase2EndAt'),
-                          ),
-                          const Text(
-                            'Ngày của từng đợt nằm trong khoảng học kỳ.',
+                      const SizedBox(height: 11),
+                      TermUi.card(
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _title('Các mốc đăng ký học phần'),
+                            _pair(
+                              _dateField('registrationStartAt'),
+                              _dateField('registrationEndAt'),
+                            ),
+                            _pair(
+                              _dateField('adjustmentStartAt'),
+                              _dateField('adjustmentEndAt'),
+                            ),
+                            const Text(
+                              'Các mốc này cần cả ngày và giờ.',
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: TermUi.secondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 9),
+                      const Text(
+                        '* Thông tin bắt buộc. Tất cả mốc thời gian cần được cấu hình trước khi lưu.',
+                        style: TextStyle(fontSize: 10, color: TermUi.secondary),
+                      ),
+                      if (_scheduleChanged)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text(
+                            'Thay đổi thời gian học kỳ hoặc đợt giảng dạy có thể ảnh hưởng lịch các lớp học phần đã tạo.',
                             style: TextStyle(
-                              fontSize: 10,
-                              color: TermUi.secondary,
+                              color: Color(0xFFA46711),
+                              fontSize: 11,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 11),
-                    TermUi.card(
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _title('Các mốc đăng ký học phần'),
-                          _pair(
-                            _dateField('registrationStartAt'),
-                            _dateField('registrationEndAt'),
-                          ),
-                          _pair(
-                            _dateField('adjustmentStartAt'),
-                            _dateField('adjustmentEndAt'),
-                          ),
-                          const Text(
-                            'Các mốc này cần cả ngày và giờ.',
+                        ),
+                      if (TermFormValidator.windowsOverlapDates(
+                        _dates['registrationStartAt'],
+                        _dates['registrationEndAt'],
+                        _dates['adjustmentStartAt'],
+                        _dates['adjustmentEndAt'],
+                      ))
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text(
+                            'Thời gian đăng ký và điều chỉnh đang chồng lấn. Vui lòng kiểm tra.',
                             style: TextStyle(
-                              fontSize: 10,
-                              color: TermUi.secondary,
+                              color: Color(0xFFA46711),
+                              fontSize: 11,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 9),
-                    const Text(
-                      '* Thông tin bắt buộc. Tất cả mốc thời gian cần được cấu hình trước khi lưu.',
-                      style: TextStyle(fontSize: 10, color: TermUi.secondary),
-                    ),
-                    if (_scheduleChanged)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 8),
-                        child: Text(
-                          'Thay đổi thời gian học kỳ hoặc đợt giảng dạy có thể ảnh hưởng lịch các lớp học phần đã tạo.',
-                          style: TextStyle(
-                            color: Color(0xFFA46711),
-                            fontSize: 11,
+                        ),
+                      if (_saveUncertain)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Container(
+                            key: const ValueKey('f10-save-uncertain'),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFF0D8),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: const Color(0xFFF3C677),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _error ??
+                                      'Chưa xác định giao dịch đã lưu thành công hay chưa.',
+                                  style: const TextStyle(
+                                    color: Color(0xFF7A4B0A),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (editing)
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton.icon(
+                                      key: const ValueKey('f10-verify-saved'),
+                                      onPressed: _saving ? null : _load,
+                                      icon: const Icon(
+                                        Icons.refresh_rounded,
+                                        size: 15,
+                                      ),
+                                      label: const Text(
+                                        'Tải lại dữ liệu đã lưu',
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton.icon(
+                                      key: const ValueKey(
+                                        'f10-check-term-list',
+                                      ),
+                                      onPressed:
+                                          (_saving || _verifyingUncertainSave)
+                                          ? null
+                                          : _verifyCreatedTermInList,
+                                      icon: const Icon(
+                                        Icons.fact_check_outlined,
+                                        size: 15,
+                                      ),
+                                      label: Text(
+                                        _verifyingUncertainSave
+                                            ? 'Đang kiểm tra...'
+                                            : 'Kiểm tra danh sách học kỳ',
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        )
+                      else if (_error != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            _error!,
+                            style: const TextStyle(
+                              color: Colors.red,
+                              fontSize: 12,
+                            ),
                           ),
                         ),
-                      ),
-                    if (TermFormValidator.windowsOverlapDates(
-                      _dates['registrationStartAt'],
-                      _dates['registrationEndAt'],
-                      _dates['adjustmentStartAt'],
-                      _dates['adjustmentEndAt'],
-                    ))
-                      const Padding(
-                        padding: EdgeInsets.only(top: 8),
-                        child: Text(
-                          'Thời gian đăng ký và điều chỉnh đang chồng lấn. Vui lòng kiểm tra.',
-                          style: TextStyle(
-                            color: Color(0xFFA46711),
-                            fontSize: 11,
-                          ),
-                        ),
-                      ),
-                    if (_error != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          _error!,
-                          style: const TextStyle(
-                            color: Colors.red,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                  ],
-                ],
-              ),
-            ),
-            if (!_loading && (!editing || _dates.isNotEmpty))
-              Container(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  border: Border(top: BorderSide(color: TermUi.outline)),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: _saving
-                            ? null
-                            : () => Navigator.of(context).maybePop(),
-                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE6EFFD), foregroundColor: TermUi.navy),
-                        child: const Text('Hủy'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        key: const ValueKey('f10-save'),
-                        onPressed: _saving ? null : _save,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: TermUi.navy,
-                        ),
-                        child: Text(
-                          _saving
-                              ? 'Đang lưu...'
-                              : editing
-                              ? 'Lưu thay đổi'
-                              : 'Lưu học kỳ',
-                        ),
-                      ),
-                    ),
+                    ],
                   ],
                 ),
               ),
-          ],
+              if (!_loading && (!editing || _dates.isNotEmpty))
+                Container(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    border: Border(top: BorderSide(color: TermUi.outline)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: _saving
+                              ? null
+                              : () => Navigator.of(context).maybePop(),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFE6EFFD),
+                            foregroundColor: TermUi.navy,
+                          ),
+                          child: const Text('Hủy'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          key: const ValueKey('f10-save'),
+                          onPressed:
+                              (_saving ||
+                                  _termCoursesLoading ||
+                                  _saveUncertain ||
+                                  _verifyingUncertainSave)
+                              ? null
+                              : _save,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: TermUi.navy,
+                          ),
+                          child: Text(
+                            _saving
+                                ? 'Đang lưu...'
+                                : editing
+                                ? 'Lưu thay đổi'
+                                : 'Lưu học kỳ',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
-    ),
     );
   }
 
@@ -643,19 +993,49 @@ class _TermFormScreenState extends State<TermFormScreen> {
   );
   Widget _pair(Widget left, Widget right) => Padding(
     padding: const EdgeInsets.only(top: 6),
-    child: LayoutBuilder(builder: (context, constraints) => constraints.maxWidth < 300
-        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [left, const SizedBox(height: 7), right])
-        : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: left), const SizedBox(width: 10), Expanded(child: right)])),
+    child: LayoutBuilder(
+      builder: (context, constraints) => constraints.maxWidth < 300
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [left, const SizedBox(height: 7), right],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: left),
+                const SizedBox(width: 10),
+                Expanded(child: right),
+              ],
+            ),
+    ),
   );
   Widget _label(String label) => Padding(
     padding: const EdgeInsets.only(bottom: 4),
-    child: Row(children: [
-      Container(width: 2.5, height: 11, decoration: BoxDecoration(color: TermUi.navy, borderRadius: BorderRadius.circular(2))),
-      const SizedBox(width: 6),
-      Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: TermUi.ink))),
-    ]),
+    child: Row(
+      children: [
+        Container(
+          width: 2.5,
+          height: 11,
+          decoration: BoxDecoration(
+            color: TermUi.navy,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: TermUi.ink,
+            ),
+          ),
+        ),
+      ],
+    ),
   );
   Widget _textField(
     String label,

@@ -34,6 +34,8 @@ abstract class SectionManagementRepository {
 
   Future<List<AdminSectionTermOption>> getTerms();
 
+  Future<List<AdminSectionCourseOption>> getTermCourses(int termId);
+
   Future<List<AdminSectionCourseOption>> getCoursesPage({
     int page = 1,
     int pageSize = 50,

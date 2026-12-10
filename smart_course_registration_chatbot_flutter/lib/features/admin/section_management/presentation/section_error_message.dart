@@ -11,7 +11,8 @@ String sectionErrorMessage(Object error) {
       'INVALID_CAPACITY' =>
         'Cấu hình sĩ số tối đa, tối thiểu hoặc chỗ dự phòng không hợp lệ.',
       'INVALID_SECTION_STATUS' => 'Trạng thái lớp học phần không hợp lệ.',
-      'SECTION_INCOMPLETE' => 'Lớp học phần phải có ít nhất một lịch học trước khi mở.',
+      'SECTION_INCOMPLETE' =>
+        'Lớp học phần phải có ít nhất một lịch học trước khi mở.',
       'INVALID_TIMETABLE' => 'Thứ hoặc tiết học không hợp lệ.',
       'INVALID_ROOM' => 'Phòng học là bắt buộc cho từng buổi học.',
       'SECTION_TIMETABLE_CONFLICT' =>
@@ -22,7 +23,11 @@ String sectionErrorMessage(Object error) {
             : 'Giảng viên phụ trách bị trùng lịch với lớp học phần khác.',
       'SECTION_CODE_EXISTS' => 'Mã lớp học phần đã tồn tại trong học kỳ này.',
       'SECTION_NOT_FOUND' => 'Không tìm thấy lớp học phần.',
-      'COURSE_NOT_FOUND' => 'Môn học không tồn tại hoặc đã ngừng hoạt động.',
+      'COURSE_NOT_FOUND' => 'Môn học không tồn tại.',
+      'COURSE_INACTIVE' =>
+        'Môn học đã ngừng hoạt động, không thể tạo lớp mới hoặc đổi sang môn này.',
+      'COURSE_NOT_OFFERED_IN_TERM' =>
+        'Môn học chưa được cấu hình mở trong học kỳ này. Vui lòng cập nhật học kỳ tại Quản lý học kỳ (F10).',
       'TERM_NOT_FOUND' => 'Không tìm thấy học kỳ đã chọn.',
       'LECTURER_NOT_AVAILABLE' =>
         'Giảng viên không tồn tại hoặc không ở trạng thái giảng dạy.',

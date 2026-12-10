@@ -29,7 +29,7 @@ class FakeTermRepository implements TermManagementRepository {
   AdminAcademicTerm? lastUpdated;
 
   @override
-  bool get supportsTermCoursePersistence => false;
+  bool get supportsTermCoursePersistence => true;
 
   @override
   Future<List<AdminAcademicTerm>> getTerms() async {
@@ -41,6 +41,12 @@ class FakeTermRepository implements TermManagementRepository {
 
   @override
   Future<List<AdminTermCourse>> getTermCourses(int termId) async => const [];
+
+  @override
+  Future<List<AdminTermCourse>> saveTermCourses(
+    int termId,
+    List<int> courseIds,
+  ) async => const [];
 
   @override
   Future<List<AdminTermCourse>> searchTermCourseCatalog({

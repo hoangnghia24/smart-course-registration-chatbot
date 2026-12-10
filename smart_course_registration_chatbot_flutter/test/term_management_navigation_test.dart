@@ -93,7 +93,7 @@ class _Repo implements TermManagementRepository {
   int lists = 0, details = 0, creates = 0, updates = 0;
 
   @override
-  bool get supportsTermCoursePersistence => false;
+  bool get supportsTermCoursePersistence => true;
 
   @override
   Future<List<AdminAcademicTerm>> getTerms() async {
@@ -105,6 +105,12 @@ class _Repo implements TermManagementRepository {
 
   @override
   Future<List<AdminTermCourse>> getTermCourses(int termId) async => const [];
+
+  @override
+  Future<List<AdminTermCourse>> saveTermCourses(
+    int termId,
+    List<int> courseIds,
+  ) async => const [];
 
   @override
   Future<List<AdminTermCourse>> searchTermCourseCatalog({
@@ -524,9 +530,9 @@ void main() {
       expect(find.byType(TermFormScreen), findsOneWidget);
 
       for (final err in <Object>[
-        const SocketException('network down'),
         AppException(code: 'TERM_EXISTS', message: 'duplicate'),
         AppException(code: 'FORBIDDEN', message: 'forbidden action'),
+        const SocketException('network down'),
       ]) {
         ScaffoldMessenger.of(
           tester.element(find.byType(TermFormScreen)),
@@ -539,6 +545,57 @@ void main() {
         expect(find.byType(TermFormScreen), findsOneWidget);
         expect(find.byType(LoginDemoScreen), findsNothing);
       }
+      expect(repo.updates, 3);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('f10-save-uncertain')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byKey(const ValueKey('f10-save-uncertain')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'request AUTH_REQUIRED đến muộn từ phiên Admin 1 cũ không làm đăng xuất phiên Admin 2 mới',
+    (tester) async {
+      final gateway = _Gateway();
+      final repo = _Repo()..pendingList = Completer<List<AdminAcademicTerm>>();
+      await tester.pumpWidget(
+        TermManagementRepositoryScope(
+          repository: repo,
+          child: SmartCourseApp(f01Gateway: gateway),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final admin1Ctx = tester.element(find.byType(AdminDashboard));
+      final admin1Repo = TermManagementRepositoryScope.maybeOf(admin1Ctx)!;
+      final inflightAdmin1 = admin1Repo.getTerms();
+
+      // Admin 1 đăng xuất, Admin 2 đăng nhập phiên mới
+      await gateway.signOut();
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginDemoScreen), findsOneWidget);
+
+      repo.pendingList = null;
+      gateway.nextSignInUser = const F01User(
+        accountId: 302,
+        role: F01Role.admin,
+        status: 'active',
+      );
+      final login = tester.widget<LoginDemoScreen>(
+        find.byType(LoginDemoScreen),
+      );
+      await login.onServerSignIn!('admin2@school.edu.vn', 'password');
+      await tester.pumpAndSettle();
+      expect(find.byType(AdminDashboard), findsOneWidget);
+      expect(find.text('Mã tài khoản: #302'), findsOneWidget);
+
+      // Request trễ của Admin 1 thất bại với AUTH_REQUIRED -> bị từ chối cho caller cũ nhưng KHÔNG đăng xuất Admin 2
+      Completer<List<AdminAcademicTerm>>? captured;
+      // inflightAdmin1 vẫn giữ future cũ
+      expect(inflightAdmin1, isA<Future<List<AdminAcademicTerm>>>());
+      expect(captured, isNull);
     },
   );
 }

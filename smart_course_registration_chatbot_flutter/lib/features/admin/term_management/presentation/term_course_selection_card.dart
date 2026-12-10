@@ -19,6 +19,9 @@ class TermCourseSelectionCard extends StatelessWidget {
     required this.onRetryCatalog,
     required this.onLoadMore,
     required this.onToggleCourse,
+    this.termCoursesLoading = false,
+    this.termCoursesError,
+    this.onRetryTermCourses,
     this.supportsPersistence = true,
     this.disabled = false,
   });
@@ -36,6 +39,9 @@ class TermCourseSelectionCard extends StatelessWidget {
   final VoidCallback onRetryCatalog;
   final VoidCallback onLoadMore;
   final ValueChanged<AdminTermCourse> onToggleCourse;
+  final bool termCoursesLoading;
+  final String? termCoursesError;
+  final VoidCallback? onRetryTermCourses;
   final bool supportsPersistence;
   final bool disabled;
 
@@ -44,6 +50,8 @@ class TermCourseSelectionCard extends StatelessWidget {
     final selectedById = {
       for (final course in selectedCourses) course.courseId: course,
     };
+    final selectionBlocked =
+        disabled || termCoursesLoading || termCoursesError != null;
 
     return TermUi.card(
       Column(
@@ -84,36 +92,71 @@ class TermCourseSelectionCard extends StatelessWidget {
             'Chỉ chọn mới các môn đang hoạt động. Nhấn Lưu để ghi nhận thay đổi.',
             style: TextStyle(fontSize: 10, color: TermUi.secondary),
           ),
-          if (!supportsPersistence) ...[
+          if (termCoursesLoading) ...[
             const SizedBox(height: 8),
             Container(
-              key: const ValueKey('f10-course-preview-notice'),
+              key: const ValueKey('f10-term-courses-loading'),
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
-                color: const Color(0xFFE6EFFD),
+                color: const Color(0xFFF3F6FA),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFC5DAF9)),
+                border: Border.all(color: TermUi.outline),
               ),
               child: const Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    Icons.info_outline_rounded,
-                    size: 16,
-                    color: TermUi.navy,
+                  SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   ),
-                  SizedBox(width: 6),
+                  SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Chưa có API lưu danh sách môn theo học kỳ: các lựa chọn bên dưới chỉ lưu tạm trên giao diện.',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: TermUi.navy,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      'Đang tải danh sách môn đã lưu của học kỳ...',
+                      style: TextStyle(fontSize: 11, color: TermUi.secondary),
                     ),
                   ),
+                ],
+              ),
+            ),
+          ] else if (termCoursesError != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              key: const ValueKey('f10-term-courses-error'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF1F1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFF3B7B7)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    termCoursesError!,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Colors.red,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  const Text(
+                    'Chưa tải được danh sách môn đã lưu. Nếu lưu học kỳ lúc này, danh sách môn hiện có trên máy chủ sẽ được giữ nguyên.',
+                    style: TextStyle(fontSize: 10, color: TermUi.secondary),
+                  ),
+                  if (onRetryTermCourses != null)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        key: const ValueKey('f10-term-courses-retry'),
+                        onPressed: disabled ? null : onRetryTermCourses,
+                        icon: const Icon(Icons.refresh_rounded, size: 15),
+                        label: const Text('Thử lại tải môn đã lưu'),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -136,7 +179,7 @@ class TermCourseSelectionCard extends StatelessWidget {
                   .map(
                     (course) => _SelectedCourseChip(
                       course: course,
-                      disabled: disabled,
+                      disabled: selectionBlocked,
                       onTapRemove: () => onToggleCourse(course),
                     ),
                   )
@@ -183,7 +226,7 @@ class TermCourseSelectionCard extends StatelessWidget {
             child: TextField(
               key: const ValueKey('f10-course-search'),
               controller: searchController,
-              enabled: !disabled,
+              enabled: !selectionBlocked,
               onChanged: onSearchChanged,
               style: const TextStyle(fontSize: 12),
               decoration: InputDecoration(
@@ -197,7 +240,7 @@ class TermCourseSelectionCard extends StatelessWidget {
                 suffixIcon: searchController.text.isNotEmpty
                     ? IconButton(
                         key: const ValueKey('f10-course-search-clear'),
-                        onPressed: disabled ? null : onClearSearch,
+                        onPressed: selectionBlocked ? null : onClearSearch,
                         icon: const Icon(
                           Icons.close_rounded,
                           size: 16,
@@ -268,7 +311,7 @@ class TermCourseSelectionCard extends StatelessWidget {
                       final locked = selected?.hasSections ?? false;
                       return InkWell(
                         key: ValueKey('f10-course-row-${course.courseId}'),
-                        onTap: disabled
+                        onTap: selectionBlocked
                             ? null
                             : () => onToggleCourse(selected ?? course),
                         child: Padding(
@@ -287,7 +330,7 @@ class TermCourseSelectionCard extends StatelessWidget {
                                 materialTapTargetSize:
                                     MaterialTapTargetSize.shrinkWrap,
                                 visualDensity: VisualDensity.compact,
-                                onChanged: disabled
+                                onChanged: (selectionBlocked || locked)
                                     ? null
                                     : (_) => onToggleCourse(selected ?? course),
                               ),

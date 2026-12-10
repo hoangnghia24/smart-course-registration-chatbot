@@ -300,4 +300,73 @@ void main() {
     expect(courses.single.code, 'OOSE330679');
     expect(searched.single.credits, 3);
   });
+
+  test(
+    'getTermCourses truyền đúng termId, ánh xạ AcademicTermCourseDto và chặn ID <= 0',
+    () async {
+      int? requestedTermId;
+      final withTermCourses = ServerpodSectionManagementRepository.fromRpc(
+        getSections:
+            ({
+              int? termId,
+              int? teachingPhase,
+              int? courseId,
+              int? lecturerId,
+              String? status,
+              required int page,
+              required int pageSize,
+            }) async => CourseSectionPageDto(
+              items: const [],
+              total: 0,
+              page: page,
+              pageSize: pageSize,
+            ),
+        getSectionDetails: (id) async => rpcSection(id: id),
+        createSection: (input) async => rpcSection(),
+        updateSection: (input) async => rpcSection(),
+        openSection: (id) async => rpcSection(id: id),
+        closeSection: (id) async => rpcSection(id: id),
+        cancelSection: (id) async => rpcSection(id: id),
+        getTerms: () async => const [],
+        getTermCourses: (termId) async {
+          requestedTermId = termId;
+          return [
+            AcademicTermCourseDto(
+              courseId: 101,
+              code: 'OOSE330679',
+              name: 'Công nghệ Phần mềm HĐT',
+              credits: 3,
+              isActive: true,
+              hasSections: true,
+            ),
+            AcademicTermCourseDto(
+              courseId: 199,
+              code: 'HIST199',
+              name: 'Môn lịch sử ngừng mở',
+              credits: 2,
+              isActive: false,
+              hasSections: true,
+            ),
+          ];
+        },
+        getCoursesPage: (_, _) async => const [],
+        searchCourses: (_, _, _) async => const [],
+      );
+
+      await expectLater(
+        () => withTermCourses.getTermCourses(0),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(requestedTermId, isNull);
+
+      final mapped = await withTermCourses.getTermCourses(2);
+      expect(requestedTermId, 2);
+      expect(mapped, hasLength(2));
+      expect(mapped.first.id, 101);
+      expect(mapped.first.isActive, isTrue);
+      expect(mapped.first.hasSections, isTrue);
+      expect(mapped.last.id, 199);
+      expect(mapped.last.isActive, isFalse);
+    },
+  );
 }

@@ -479,4 +479,163 @@ void main() {
       );
     },
   );
+
+  test(
+    'getTermCourses, saveTermCourses và toInput xử lý đúng courseIds (null, [], danh sách loại trùng)',
+    () async {
+      int? loadedTermId;
+      int? savedTermId;
+      List<int>? savedCourseIds;
+      AcademicTermInput? createdInput;
+      AcademicTermInput? updatedInput;
+
+      final f10Repo = ServerpodTermManagementRepository.fromRpc(
+        getTerms: () async => [rpc()],
+        getTermDetails: (_) async => rpc(),
+        createTerm: (input) async {
+          createdInput = input;
+          return rpc();
+        },
+        updateTerm: (input) async {
+          updatedInput = input;
+          return rpc();
+        },
+        getTermCourses: (termId) async {
+          loadedTermId = termId;
+          return [
+            AcademicTermCourseDto(
+              courseId: 11,
+              code: 'CS101',
+              name: 'Nhập môn lập trình',
+              credits: 3,
+              isActive: true,
+              hasSections: true,
+            ),
+            AcademicTermCourseDto(
+              courseId: 99,
+              code: 'OLD999',
+              name: 'Môn lịch sử ngừng mở',
+              credits: 2,
+              isActive: false,
+              hasSections: false,
+            ),
+          ];
+        },
+        saveTermCourses: (termId, courseIds) async {
+          savedTermId = termId;
+          savedCourseIds = courseIds;
+          return [
+            AcademicTermCourseDto(
+              courseId: 11,
+              code: 'CS101',
+              name: 'Nhập môn lập trình',
+              credits: 3,
+              isActive: true,
+              hasSections: true,
+            ),
+          ];
+        },
+      );
+
+      expect(f10Repo.supportsTermCoursePersistence, isTrue);
+
+      await expectLater(
+        () => f10Repo.getTermCourses(0),
+        throwsA(isA<ArgumentError>()),
+      );
+      await expectLater(
+        () => f10Repo.saveTermCourses(0, const [11]),
+        throwsA(isA<ArgumentError>()),
+      );
+      await expectLater(
+        () => f10Repo.saveTermCourses(9, const [11, 0]),
+        throwsA(isA<ArgumentError>()),
+      );
+
+      final courses = await f10Repo.getTermCourses(9);
+      expect(loadedTermId, 9);
+      expect(courses, hasLength(2));
+      expect(courses.first.hasSections, isTrue);
+      expect(courses.last.isActive, isFalse);
+
+      final saved = await f10Repo.saveTermCourses(9, const [11, 11]);
+      expect(savedTermId, 9);
+      expect(savedCourseIds, [11]);
+      expect(saved.single.courseId, 11);
+
+      final base = ServerpodTermManagementRepository.mapFromRpc(rpc());
+      // 1) courseIds == null -> không ghi đè danh sách môn hiện có
+      await f10Repo.updateTerm(base);
+      expect(updatedInput!.courseIds, isNull);
+
+      // 2) courseIds == [] -> gửi mảng rỗng để xóa toàn bộ danh sách môn hợp lệ
+      await f10Repo.updateTerm(
+        AdminAcademicTerm(
+          id: base.id,
+          academicYear: base.academicYear,
+          termName: base.termName,
+          status: base.status,
+          maxCreditsPerTerm: base.maxCreditsPerTerm,
+          startAt: base.startAt,
+          endAt: base.endAt,
+          phase1StartAt: base.phase1StartAt,
+          phase1EndAt: base.phase1EndAt,
+          phase2StartAt: base.phase2StartAt,
+          phase2EndAt: base.phase2EndAt,
+          registrationStartAt: base.registrationStartAt,
+          registrationEndAt: base.registrationEndAt,
+          adjustmentStartAt: base.adjustmentStartAt,
+          adjustmentEndAt: base.adjustmentEndAt,
+          courseIds: const [],
+        ),
+      );
+      expect(updatedInput!.courseIds, isEmpty);
+
+      // 3) createTerm có nhiều môn (loại trùng) và chặn ID <= 0
+      await f10Repo.createTerm(
+        AdminAcademicTerm(
+          academicYear: base.academicYear,
+          termName: base.termName,
+          status: base.status,
+          maxCreditsPerTerm: base.maxCreditsPerTerm,
+          startAt: base.startAt,
+          endAt: base.endAt,
+          phase1StartAt: base.phase1StartAt,
+          phase1EndAt: base.phase1EndAt,
+          phase2StartAt: base.phase2StartAt,
+          phase2EndAt: base.phase2EndAt,
+          registrationStartAt: base.registrationStartAt,
+          registrationEndAt: base.registrationEndAt,
+          adjustmentStartAt: base.adjustmentStartAt,
+          adjustmentEndAt: base.adjustmentEndAt,
+          courseIds: const [11, 12, 11],
+        ),
+      );
+      expect(createdInput!.courseIds, [11, 12]);
+
+      expect(
+        () => ServerpodTermManagementRepository.toInput(
+          AdminAcademicTerm(
+            academicYear: base.academicYear,
+            termName: base.termName,
+            status: base.status,
+            maxCreditsPerTerm: base.maxCreditsPerTerm,
+            startAt: base.startAt,
+            endAt: base.endAt,
+            phase1StartAt: base.phase1StartAt,
+            phase1EndAt: base.phase1EndAt,
+            phase2StartAt: base.phase2StartAt,
+            phase2EndAt: base.phase2EndAt,
+            registrationStartAt: base.registrationStartAt,
+            registrationEndAt: base.registrationEndAt,
+            adjustmentStartAt: base.adjustmentStartAt,
+            adjustmentEndAt: base.adjustmentEndAt,
+            courseIds: const [-1],
+          ),
+          create: true,
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+    },
+  );
 }
