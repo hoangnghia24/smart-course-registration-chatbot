@@ -312,7 +312,7 @@ void main() {
         expect(item.gradeStatus, 'FINALIZED');
         expect(item.submittedAt, submittedAt);
         await saveContractExample('academic_progress_finalized_zero', progress);
-        expect(item.score, isNull);
+        expect(item.score, 0);
         expect(item.status, 'IN_PROGRESS');
         expect(progress.gpa, isNull);
         expect(progress.earnedCredits, 0);
@@ -345,8 +345,131 @@ void main() {
       }
     });
 
+    test('retake keeps both terms and uses the newer term score', () async {
+      final firstTerm = await AcademicTerm.db.updateRow(
+        session,
+        f.pastTerm.copyWith(
+          academicYear: '2025-2026',
+          termName: 'HK1',
+          startAt: DateTime.utc(2025, 9),
+          endAt: DateTime.utc(2026, 1),
+        ),
+      );
+      final secondTerm = await AcademicTerm.db.updateRow(
+        session,
+        f.term.copyWith(
+          academicYear: '2026-2027',
+          termName: 'HK2',
+          startAt: DateTime.utc(2026, 2),
+          endAt: DateTime.utc(2026, 6),
+        ),
+      );
+      final failed = await f.result(session, 'FAILED');
+      await Enrollment.db.updateRow(
+        session,
+        failed.copyWith(
+          processScore: 4,
+          finalExamScore: 2,
+          score: 3,
+          submittedAt: DateTime.utc(2026, 1, 10),
+        ),
+      );
+      final endpoint = AcademicEndpoint();
+      var progress = (await endpoint.getMyProgress(studentSession))!;
+      var course = progress.courses.single;
+      expect(course.attempts!.single.termId, firstTerm.id);
+      expect(course.attempts!.single.termName, 'HK1');
+      expect(course.attempts!.single.totalScore, 3);
+      expect(course.score, 3);
+
+      final retake = await Enrollment.db.insertRow(
+        session,
+        _enrollment(f.student.id!, f.section.id!, 'ENROLLED'),
+      );
+      progress = (await endpoint.getMyProgress(studentSession))!;
+      course = progress.courses.single;
+      expect(course.attempts!.single.totalScore, 3);
+      expect(course.score, 3);
+
+      final submitted = DateTime.utc(2026, 6, 10);
+      await Enrollment.db.updateRow(
+        session,
+        retake.copyWith(
+          status: 'COMPLETED',
+          gradeStatus: 'FINALIZED',
+          processScore: 6,
+          finalExamScore: 8,
+          score: 7,
+          submittedAt: submitted,
+        ),
+      );
+      progress = (await endpoint.getMyProgress(studentSession))!;
+      course = progress.courses.single;
+      expect(course.attempts!.map((a) => a.termId), [
+        secondTerm.id,
+        firstTerm.id,
+      ]);
+      expect(course.attempts!.map((a) => a.totalScore), [7, 3]);
+      expect(course.attempts!.first.processScore, 6);
+      expect(course.attempts!.first.finalExamScore, 8);
+      expect(course.attempts!.first.resultStatus, 'PENDING');
+      expect(course.attempts!.last.resultStatus, 'FAILED');
+      expect(course.score, 7);
+      expect(course.scoreStatus, 'AVAILABLE');
+      expect(progress.gpa, 3); // GPA chi dung ket qua PUBLISHED.
+      expect(progress.earnedCredits, 0);
+
+      await Enrollment.db.updateRow(
+        session,
+        retake.copyWith(
+          status: 'COMPLETED',
+          gradeStatus: 'PUBLISHED',
+          processScore: 6,
+          finalExamScore: 8,
+          score: 7,
+          submittedAt: submitted,
+          publishedAt: submitted,
+          resultStatus: 'PASSED',
+        ),
+      );
+      progress = (await endpoint.getMyProgress(studentSession))!;
+      course = progress.courses.single;
+      expect(course.attempts!.map((a) => a.totalScore), [7, 3]);
+      expect(course.attempts!.map((a) => a.resultStatus), ['PASSED', 'FAILED']);
+      expect(course.score, 7);
+      expect(progress.gpa, 7);
+      expect(progress.earnedCredits, 3);
+      await saveContractExample('academic_progress_retake_two_terms', progress);
+
+      // Sua diem cua ky cu sau ky moi khong doi thu tu hoc ky.
+      await Enrollment.db.updateRow(
+        session,
+        failed.copyWith(
+          processScore: 4,
+          finalExamScore: 2,
+          score: 3,
+          submittedAt: DateTime.utc(2027, 1),
+        ),
+      );
+      course = (await endpoint.getMyProgress(studentSession))!.courses.single;
+      expect(course.score, 7);
+      expect(course.attempts!.map((a) => a.termId), [
+        secondTerm.id,
+        firstTerm.id,
+      ]);
+
+      // Huy luot hoc moi chi xoa luot do khoi lich su xem diem.
+      await Enrollment.db.updateRow(
+        session,
+        retake.copyWith(status: 'CANCELLED'),
+      );
+      course = (await endpoint.getMyProgress(studentSession))!.courses.single;
+      expect(course.attempts!.single.totalScore, 3);
+      expect(course.score, 3);
+    });
+
     test(
-      'latest submitted components stay together; GPA and score policy are unchanged',
+      'latest submitted components stay together; GPA keeps official policy',
       () async {
         final now = DateTime.now().toUtc();
         final old = await f.result(session, 'PASSED');
@@ -387,8 +510,8 @@ void main() {
         expect(item.finalExamScore, isNull); // Khong lay 9 cua luot truoc.
         expect(item.totalScore, 2);
         expect(item.gradeStatus, 'PUBLISHED');
-        expect(item.score, isNull);
-        expect(item.scoreStatus, 'POLICY_PENDING');
+        expect(item.score, 2);
+        expect(item.scoreStatus, 'AVAILABLE');
         expect(progress.gpa, 8);
         expect(progress.earnedCredits, 3);
         await Enrollment.db.updateRow(
@@ -409,6 +532,7 @@ void main() {
           [1, 2, 1.5],
         );
         expect(item.gradeStatus, 'FINALIZED');
+        expect(item.score, 1.5);
         expect(progress.gpa, 8);
         expect(progress.earnedCredits, 3);
         await Enrollment.db.updateRow(
@@ -446,6 +570,7 @@ void main() {
       final own = (await AcademicEndpoint().getMyProgress(other))!;
       expect(own.courses.single.totalScore, isNull);
       expect(own.courses.single.score, isNull);
+      expect(own.courses.single.attempts, isEmpty);
       expect(
         (await StudentEndpoint().getRegistrationAdvisory(
           other,
@@ -1053,12 +1178,12 @@ void main() {
         progress = await AcademicProgressService.getProgress(s, f.student);
         expect(progress!.earnedCredits, 3);
         expect(progress.courses.single.status, 'PASSED');
-        expect(progress.courses.single.scoreStatus, 'POLICY_PENDING');
+        expect(progress.courses.single.scoreStatus, 'AVAILABLE');
         await f.result(s, 'FAILED');
         progress = await AcademicProgressService.getProgress(s, f.student);
         expect(progress!.earnedCredits, 3);
         expect(progress.courses.single.status, 'PASSED');
-        expect(progress.courses.single.scoreStatus, 'POLICY_PENDING');
+        expect(progress.courses.single.scoreStatus, 'AVAILABLE');
         expect(
           (await Enrollment.db.findById(s, original.id!))!.toJson(),
           original.toJson(),

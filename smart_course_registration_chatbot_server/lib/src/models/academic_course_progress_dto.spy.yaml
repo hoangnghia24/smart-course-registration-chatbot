@@ -27,10 +27,10 @@ fields:
   ### Chi tiet trang thai, vi du PENDING_GRADE
   statusDetail: String?
 
-  ### Diem chinh thuc neu xac dinh duoc
+  ### Diem lan hoc moi nhat duoc phep xem; GPA van theo diem PUBLISHED cao nhat.
   score: double?
 
-  ### AVAILABLE, NOT_PUBLISHED, NO_DATA, POLICY_PENDING
+  ### AVAILABLE, NOT_PUBLISHED, NO_DATA
   scoreStatus: String
 
   ### Cung luot nop diem gan nhat duoc phep xem; null khi chua co diem hop le.
@@ -42,3 +42,5 @@ fields:
   gradeStatus: String?
   ### Thoi diem nop/cap nhat diem tren luot hoc duoc chon (UTC).
   submittedAt: DateTime?
+  ### Cac lan hoc co diem duoc phep xem, sap xep theo hoc ky thuc te moi nhat.
+  attempts: List<AcademicCourseAttemptDto>?

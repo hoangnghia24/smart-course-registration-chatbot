@@ -1,0 +1,66 @@
+{
+  "__className__": "AcademicProgressDto",
+  "curriculumVersionId": 8,
+  "totalCredits": 3.0,
+  "earnedCredits": 3.0,
+  "remainingCredits": 0.0,
+  "creditStatus": "CONFIRMED",
+  "gpa": 7.0,
+  "gpaStatus": "AVAILABLE",
+  "courses": [
+    {
+      "__className__": "AcademicCourseProgressDto",
+      "courseId": 12,
+      "course": {
+        "__className__": "CourseItemDto",
+        "code": "reg-1796922860218458",
+        "name": "reg-1796922860218458",
+        "credits": 3
+      },
+      "semester": 1,
+      "isRequired": true,
+      "status": "PASSED",
+      "score": 7.0,
+      "scoreStatus": "AVAILABLE",
+      "processScore": 6.0,
+      "finalExamScore": 8.0,
+      "totalScore": 7.0,
+      "gradeStatus": "PUBLISHED",
+      "submittedAt": "2026-06-10T00:00:00.000Z",
+      "attempts": [
+        {
+          "__className__": "AcademicCourseAttemptDto",
+          "enrollmentId": 7,
+          "sectionId": 16,
+          "sectionCode": "reg-1796922860218458-TARGET",
+          "termId": 15,
+          "academicYear": "2026-2027",
+          "termName": "HK2",
+          "termStartAt": "2026-02-01T00:00:00.000Z",
+          "processScore": 6.0,
+          "finalExamScore": 8.0,
+          "totalScore": 7.0,
+          "gradeStatus": "PUBLISHED",
+          "resultStatus": "PASSED",
+          "submittedAt": "2026-06-10T00:00:00.000Z"
+        },
+        {
+          "__className__": "AcademicCourseAttemptDto",
+          "enrollmentId": 6,
+          "sectionId": 17,
+          "sectionCode": "reg-1796922860218458-FAILED-1796922860298879",
+          "termId": 16,
+          "academicYear": "2025-2026",
+          "termName": "HK1",
+          "termStartAt": "2025-09-01T00:00:00.000Z",
+          "processScore": 4.0,
+          "finalExamScore": 2.0,
+          "totalScore": 3.0,
+          "gradeStatus": "PUBLISHED",
+          "resultStatus": "FAILED",
+          "submittedAt": "2026-01-10T00:00:00.000Z"
+        }
+      ]
+    }
+  ]
+}

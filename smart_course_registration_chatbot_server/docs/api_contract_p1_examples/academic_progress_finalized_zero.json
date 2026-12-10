@@ -1,6 +1,6 @@
 {
   "__className__": "AcademicProgressDto",
-  "curriculumVersionId": 66,
+  "curriculumVersionId": 6,
   "totalCredits": 3.0,
   "earnedCredits": 0.0,
   "remainingCredits": 3.0,
@@ -9,23 +9,42 @@
   "courses": [
     {
       "__className__": "AcademicCourseProgressDto",
-      "courseId": 108,
+      "courseId": 10,
       "course": {
         "__className__": "CourseItemDto",
-        "code": "reg-1796922340249556",
-        "name": "reg-1796922340249556",
+        "code": "reg-1796922859735716",
+        "name": "reg-1796922859735716",
         "credits": 3
       },
       "semester": 1,
       "isRequired": true,
       "status": "IN_PROGRESS",
       "statusDetail": "PENDING_GRADE",
-      "scoreStatus": "NOT_PUBLISHED",
+      "score": 0.0,
+      "scoreStatus": "AVAILABLE",
       "processScore": 0.0,
       "finalExamScore": 0.0,
       "totalScore": 0.0,
       "gradeStatus": "FINALIZED",
-      "submittedAt": "2026-12-10T17:05:40.390429Z"
+      "submittedAt": "2026-12-10T17:14:19.852438Z",
+      "attempts": [
+        {
+          "__className__": "AcademicCourseAttemptDto",
+          "enrollmentId": 4,
+          "sectionId": 13,
+          "sectionCode": "reg-1796922859735716-FAILED-1796922859838579",
+          "termId": 12,
+          "academicYear": "reg-1796922859735716-year",
+          "termName": "reg-1796922859735716-past",
+          "termStartAt": "2026-12-10T17:14:19.735716Z",
+          "processScore": 0.0,
+          "finalExamScore": 0.0,
+          "totalScore": 0.0,
+          "gradeStatus": "FINALIZED",
+          "resultStatus": "PENDING",
+          "submittedAt": "2026-12-10T17:14:19.852438Z"
+        }
+      ]
     }
   ]
 }

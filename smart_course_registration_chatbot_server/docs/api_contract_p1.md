@@ -62,11 +62,13 @@ Thêm năm field nullable vào `AcademicCourseProgressDto`:
 - `PUBLISHED`: dùng điều kiện chính thức hiện hành (`publishedAt != null`, `resultStatus` là `PASSED`/`FAILED`). Dữ liệu cũ có thể không có `submittedAt`.
 - Bỏ các enrollment đã hủy và enrollment thuộc lớp bị hủy. `DRAFT`, `NOT_ENTERED`, bản ghi FINALIZED chưa nộp hoặc PUBLISHED chưa đủ điều kiện không được trả điểm.
 
-**Quy tắc nhiều lần học đã được người dùng xác nhận:** chọn lần nộp gần nhất trong các bản ghi được phép xem. Xếp giảm dần theo `submittedAt`; với dữ liệu PUBLISHED cũ chưa có thời điểm nộp, dùng `publishedAt` (sau đó `registeredAt` nếu cần). Nếu trùng thời điểm, chọn enrollment ID lớn hơn. Cả năm field lấy từ duy nhất bản ghi này, không bù thành phần null bằng điểm của lần học khác. `submittedAt` trả đúng giá trị đã lưu, không thay bằng thời điểm fallback.
+**Quy tắc nhiều lần học cập nhật ngày 11/12/2026:** `attempts` giữ tất cả lần học có điểm được phép xem, mỗi lần gắn với học kỳ thực tế. Sắp xếp theo `AcademicTerm.startAt` mới nhất; trong cùng học kỳ chọn lần nộp mới nhất bằng `submittedAt`, nếu thiếu thì `publishedAt`, rồi `registeredAt`; cuối cùng dùng enrollment ID. Năm field điểm của môn và `score` lấy cùng bản ghi đầu tiên. Không bù thành phần null bằng điểm của lần học khác. `submittedAt` trả đúng giá trị đã lưu, không thay bằng thời điểm fallback.
 
 Điểm **0** là giá trị hợp lệ. Không có bản ghi đủ điều kiện thì cả năm field null. Serverpod có thể bỏ field null khỏi JSON; Generated Client giải mã field thiếu thành null.
 
-Không đổi `score`, `scoreStatus`, GPA, tín chỉ hoặc trạng thái tiến độ cũ. Vì vậy `totalScore` mới có thể khác `score`: nó phản ánh lần nộp gần nhất, còn `score` tiếp tục theo chính sách công nhận cũ (`POLICY_PENDING` khi nhiều kết quả chính thức). GPA vẫn dùng điểm chính thức cao nhất mỗi môn. FINALIZED tự nó không cấp tín chỉ hay xác nhận PASSED/FAILED.
+`AcademicCourseProgressDto.attempts` là `List<AcademicCourseAttemptDto>?` mới, luôn được BE mới trả về (có thể rỗng). Mỗi mục có `enrollmentId`, `sectionId`, `sectionCode`, `termId`, `academicYear`, `termName`, `termStartAt`, `processScore?`, `finalExamScore?`, `totalScore?`, `gradeStatus`, `resultStatus`, `submittedAt?`. `resultStatus` là `PENDING` cho FINALIZED, chỉ là `PASSED`/`FAILED` khi đã công bố chính thức. Kỳ mới chưa có điểm không xóa điểm kỳ cũ. Điểm nháp và lượt học đã hủy không xuất hiện trong `attempts`.
+
+`score` và `scoreStatus` của môn hiện lấy lần học có điểm được phép xem mới nhất (`AVAILABLE` khi có điểm), nên có thể hiển thị FINALIZED. GPA vẫn dùng điểm **PUBLISHED cao nhất** của mỗi môn theo chính sách cũ; tín chỉ và trạng thái đạt/chưa đạt chỉ tính từ kết quả chính thức, không thay đổi theo FINALIZED. FE cần đọc `attempts` để trình bày từng kỳ; mã Flutter hiện tại chỉ đọc `score` của môn và chưa có màn hình lịch sử theo học kỳ thực tế.
 
 Phân quyền/lỗi giữ nguyên: `FORBIDDEN`, `ACCOUNT_INACTIVE`, `ACCOUNT_NOT_PROVISIONED`, cơ chế chưa xác thực của Serverpod. RPC vẫn trả null khi chưa có hồ sơ sinh viên/phiên bản CTĐT như trước.
 
@@ -148,11 +150,13 @@ Postman CLI trên máy là 1.76.0, chưa đăng nhập và không có lệnh `st
 
 Kết quả ngày 11/12/2026 (giờ Việt Nam):
 
-- `dart test --concurrency=1 --reporter=expanded`: **141/141 passed**, exit 0; gồm các suite đăng ký, F10, chatbot, học vụ, phân quyền và cạnh tranh giao dịch hiện có.
+- `dart test --concurrency=1`: **142/142 passed**, exit 0; gồm các suite đăng ký, F10, chatbot, học vụ, phân quyền và cạnh tranh giao dịch hiện có.
 - `dart analyze` server: không có error/warning; còn một lint `info` có sẵn `prefer_function_declarations_over_variables` ở `test/services/grade_window_status_test.dart:90`, không sửa ngoài phạm vi.
 - `dart analyze` Generated Client: **No issues found**.
 - `git diff --check`: đạt. Thư mục Flutter không thay đổi.
 - Không triển khai production hoặc kiểm thử qua HTTP với tài khoản production. Response mẫu được ghi từ RPC test như mô tả ở trên.
+
+Sau điều chỉnh lịch sử học lại ngày 11/12/2026, kiểm thử mới dùng hai học kỳ thực tế: kỳ 1 trượt 3 điểm, kỳ 2 học lại 7 điểm. Kiểm tra danh sách `attempts` giữ cả hai kết quả, khi kỳ 2 chưa có điểm thì kỳ 1 vẫn hiện, khi điểm kỳ 2 `FINALIZED` thì `score` là 7 nhưng GPA vẫn là 3, sau khi PUBLISHED GPA là 7. Kiểm tra cả sửa điểm kỳ cũ muộn, hủy enrollment kỳ mới và quyền sinh viên khác.
 
 ## Phương án P2/P3 — chưa triển khai
 

@@ -77,6 +77,18 @@ class AcademicProgressService {
     final (:enrollments, sections: sectionsById) = student.id == null
         ? (enrollments: <Enrollment>[], sections: <int, CourseSection>{})
         : await loadStudentEnrollments(session, student.id!);
+    final termIds = sectionsById.values
+        .map((section) => section.termId)
+        .toSet();
+    final terms = termIds.isEmpty
+        ? <AcademicTerm>[]
+        : await AcademicTerm.db.find(
+            session,
+            where: (t) => t.id.inSet(termIds),
+          );
+    final termsById = <int, AcademicTerm>{
+      for (final term in terms) term.id!: term,
+    };
 
     // 7. lịch sử các lần học của từng học phần, bỏ qua các lần học bị hủy
     final historyByCourse = <int, List<Enrollment>>{};
@@ -170,25 +182,8 @@ class AcademicProgressService {
         status = 'NOT_STARTED';
       }
 
-      // Khong tu chon diem khi co nhieu luot hoc chinh thuc
-      double? score;
-      String scoreStatus;
-
-      if (official.length > 1) {
-        scoreStatus = 'POLICY_PENDING';
-      } else if (official.length == 1 && official.first.score != null) {
-        score = official.first.score;
-        scoreStatus = 'AVAILABLE';
-      } else if (official.length == 1) {
-        scoreStatus = 'NO_DATA';
-      } else if (history.isNotEmpty) {
-        scoreStatus = 'NOT_PUBLISHED';
-      } else {
-        scoreStatus = 'NO_DATA';
-      }
-
-      // Cho xem FINALIZED sau khi giang vien nop, nhung khong doi ket qua
-      // chinh thuc/GPA/tin chi o tren. Ca ba thanh phan lay tu lan nop gan nhat.
+      // Cho xem FINALIZED sau khi giang vien nop. Moi lan hoc giu mot bo diem;
+      // diem tong hop lay hoc ky thuc te moi nhat, GPA van theo chinh sach cu.
       final visibleGrades = history
           .where(
             (enrollment) =>
@@ -198,13 +193,51 @@ class AcademicProgressService {
           )
           .toList();
       visibleGrades.sort((a, b) {
-        // Du lieu PUBLISHED cu co the chua luu submittedAt.
+        final aTerm = termsById[sectionsById[a.sectionId]?.termId];
+        final bTerm = termsById[sectionsById[b.sectionId]?.termId];
+        final termOrder = (bTerm?.startAt ?? b.registeredAt).compareTo(
+          aTerm?.startAt ?? a.registeredAt,
+        );
+        if (termOrder != 0) return termOrder;
+        // Trong cung hoc ky, chon lan nop diem gan nhat.
         final aTime = a.submittedAt ?? a.publishedAt ?? a.registeredAt;
         final bTime = b.submittedAt ?? b.publishedAt ?? b.registeredAt;
         final time = bTime.compareTo(aTime);
         return time != 0 ? time : (b.id ?? 0).compareTo(a.id ?? 0);
       });
       final grade = visibleGrades.firstOrNull;
+      final scoreStatus = grade?.score != null
+          ? 'AVAILABLE'
+          : grade != null
+          ? 'NO_DATA'
+          : history.isNotEmpty
+          ? 'NOT_PUBLISHED'
+          : 'NO_DATA';
+      final attempts = <AcademicCourseAttemptDto>[];
+      for (final enrollment in visibleGrades) {
+        final section = sectionsById[enrollment.sectionId];
+        final term = termsById[section?.termId];
+        if (section == null || term == null) continue;
+        attempts.add(
+          AcademicCourseAttemptDto(
+            enrollmentId: enrollment.id!,
+            sectionId: section.id!,
+            sectionCode: section.sectionCode,
+            termId: term.id!,
+            academicYear: term.academicYear,
+            termName: term.termName,
+            termStartAt: term.startAt,
+            processScore: enrollment.processScore,
+            finalExamScore: enrollment.finalExamScore,
+            totalScore: enrollment.score,
+            gradeStatus: enrollment.gradeStatus,
+            resultStatus: isOfficialResult(enrollment)
+                ? enrollment.resultStatus
+                : 'PENDING',
+            submittedAt: enrollment.submittedAt,
+          ),
+        );
+      }
 
       progressCourses.add(
         AcademicCourseProgressDto(
@@ -218,13 +251,14 @@ class AcademicProgressService {
           itemOrder: item.itemOrder,
           status: status,
           statusDetail: statusDetail,
-          score: score,
+          score: grade?.score,
           scoreStatus: scoreStatus,
           processScore: grade?.processScore,
           finalExamScore: grade?.finalExamScore,
           totalScore: grade?.score,
           gradeStatus: grade?.gradeStatus,
           submittedAt: grade?.submittedAt,
+          attempts: attempts,
         ),
       );
     }

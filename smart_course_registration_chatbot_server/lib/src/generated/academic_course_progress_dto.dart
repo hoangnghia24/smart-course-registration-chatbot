@@ -13,8 +13,9 @@
 
 import 'package:serverpod/serverpod.dart' as _i1;
 import 'course_item_dto.dart' as _i2;
+import 'academic_course_attempt_dto.dart' as _i3;
 import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart'
-    as _i3;
+    as _i4;
 
 /// F23 - Tien do tung hoc phan
 abstract class AcademicCourseProgressDto
@@ -37,6 +38,7 @@ abstract class AcademicCourseProgressDto
     this.totalScore,
     this.gradeStatus,
     this.submittedAt,
+    this.attempts,
   });
 
   factory AcademicCourseProgressDto({
@@ -57,6 +59,7 @@ abstract class AcademicCourseProgressDto
     double? totalScore,
     String? gradeStatus,
     DateTime? submittedAt,
+    List<_i3.AcademicCourseAttemptDto>? attempts,
   }) = _AcademicCourseProgressDtoImpl;
 
   factory AcademicCourseProgressDto.fromJson(
@@ -64,7 +67,7 @@ abstract class AcademicCourseProgressDto
   ) {
     return AcademicCourseProgressDto(
       courseId: jsonSerialization['courseId'] as int,
-      course: _i3.Protocol().deserialize<_i2.CourseItemDto>(
+      course: _i4.Protocol().deserialize<_i2.CourseItemDto>(
         jsonSerialization['course'],
       ),
       semester: jsonSerialization['semester'] as int,
@@ -87,6 +90,11 @@ abstract class AcademicCourseProgressDto
           ? null
           : _i1.DateTimeJsonExtension.fromJson(
               jsonSerialization['submittedAt'],
+            ),
+      attempts: jsonSerialization['attempts'] == null
+          ? null
+          : _i4.Protocol().deserialize<List<_i3.AcademicCourseAttemptDto>>(
+              jsonSerialization['attempts'],
             ),
     );
   }
@@ -118,10 +126,10 @@ abstract class AcademicCourseProgressDto
   /// Chi tiet trang thai, vi du PENDING_GRADE
   String? statusDetail;
 
-  /// Diem chinh thuc neu xac dinh duoc
+  /// Diem lan hoc moi nhat duoc phep xem; GPA van theo diem PUBLISHED cao nhat.
   double? score;
 
-  /// AVAILABLE, NOT_PUBLISHED, NO_DATA, POLICY_PENDING
+  /// AVAILABLE, NOT_PUBLISHED, NO_DATA
   String scoreStatus;
 
   /// Cung luot nop diem gan nhat duoc phep xem; null khi chua co diem hop le.
@@ -137,6 +145,9 @@ abstract class AcademicCourseProgressDto
 
   /// Thoi diem nop/cap nhat diem tren luot hoc duoc chon (UTC).
   DateTime? submittedAt;
+
+  /// Cac lan hoc co diem duoc phep xem, sap xep theo hoc ky thuc te moi nhat.
+  List<_i3.AcademicCourseAttemptDto>? attempts;
 
   /// Returns a shallow copy of this [AcademicCourseProgressDto]
   /// with some or all fields replaced by the given arguments.
@@ -159,6 +170,7 @@ abstract class AcademicCourseProgressDto
     double? totalScore,
     String? gradeStatus,
     DateTime? submittedAt,
+    List<_i3.AcademicCourseAttemptDto>? attempts,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -181,6 +193,8 @@ abstract class AcademicCourseProgressDto
       if (totalScore != null) 'totalScore': totalScore,
       if (gradeStatus != null) 'gradeStatus': gradeStatus,
       if (submittedAt != null) 'submittedAt': submittedAt?.toJson(),
+      if (attempts != null)
+        'attempts': attempts?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -205,6 +219,8 @@ abstract class AcademicCourseProgressDto
       if (totalScore != null) 'totalScore': totalScore,
       if (gradeStatus != null) 'gradeStatus': gradeStatus,
       if (submittedAt != null) 'submittedAt': submittedAt?.toJson(),
+      if (attempts != null)
+        'attempts': attempts?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -235,6 +251,7 @@ class _AcademicCourseProgressDtoImpl extends AcademicCourseProgressDto {
     double? totalScore,
     String? gradeStatus,
     DateTime? submittedAt,
+    List<_i3.AcademicCourseAttemptDto>? attempts,
   }) : super._(
          courseId: courseId,
          course: course,
@@ -253,6 +270,7 @@ class _AcademicCourseProgressDtoImpl extends AcademicCourseProgressDto {
          totalScore: totalScore,
          gradeStatus: gradeStatus,
          submittedAt: submittedAt,
+         attempts: attempts,
        );
 
   /// Returns a shallow copy of this [AcademicCourseProgressDto]
@@ -277,6 +295,7 @@ class _AcademicCourseProgressDtoImpl extends AcademicCourseProgressDto {
     Object? totalScore = _Undefined,
     Object? gradeStatus = _Undefined,
     Object? submittedAt = _Undefined,
+    Object? attempts = _Undefined,
   }) {
     return AcademicCourseProgressDto(
       courseId: courseId ?? this.courseId,
@@ -298,6 +317,9 @@ class _AcademicCourseProgressDtoImpl extends AcademicCourseProgressDto {
       totalScore: totalScore is double? ? totalScore : this.totalScore,
       gradeStatus: gradeStatus is String? ? gradeStatus : this.gradeStatus,
       submittedAt: submittedAt is DateTime? ? submittedAt : this.submittedAt,
+      attempts: attempts is List<_i3.AcademicCourseAttemptDto>?
+          ? attempts
+          : this.attempts?.map((e0) => e0.copyWith()).toList(),
     );
   }
 }

@@ -1,0 +1,18 @@
+### Mot lan hoc cua mon trong mot hoc ky thuc te.
+class: AcademicCourseAttemptDto
+fields:
+  enrollmentId: int
+  sectionId: int
+  sectionCode: String
+  termId: int
+  academicYear: String
+  termName: String
+  termStartAt: DateTime
+  processScore: double?
+  finalExamScore: double?
+  totalScore: double?
+  ### FINALIZED hoac PUBLISHED khi duoc phep xem diem.
+  gradeStatus: String
+  ### PASSED/FAILED chi khi ket qua da cong bo; con lai PENDING.
+  resultStatus: String
+  submittedAt: DateTime?

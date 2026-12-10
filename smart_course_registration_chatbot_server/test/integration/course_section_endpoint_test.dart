@@ -1178,8 +1178,8 @@ void main() {
           fixture.student,
         ))!;
         expect(progress.courses.single.status, 'PASSED');
-        expect(progress.courses.single.score, isNull);
-        expect(progress.courses.single.scoreStatus, 'POLICY_PENDING');
+        expect(progress.courses.single.score, 4);
+        expect(progress.courses.single.scoreStatus, 'AVAILABLE');
         expect(progress.earnedCredits, 3);
 
         await Enrollment.db.updateRow(
@@ -1562,7 +1562,7 @@ void main() {
         expect(result.totalScore, 8.5);
         expect(result.gradeStatus, 'FINALIZED');
         expect(result.submittedAt, saved.submittedAt);
-        expect(result.score, isNull);
+        expect(result.score, 8.5);
         expect(result.status, 'IN_PROGRESS');
         expect(progress.gpa, isNull);
         expect(progress.earnedCredits, 0);
