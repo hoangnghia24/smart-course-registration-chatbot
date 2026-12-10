@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/presentation/term_error_message.dart';
@@ -15,6 +17,11 @@ void main() {
       'PHASE_OUTSIDE_TERM',
       'TERM_EXISTS',
       'TERM_NOT_FOUND',
+      'INVALID_COURSE_ID',
+      'INVALID_COURSE_IDS',
+      'COURSE_NOT_FOUND',
+      'INVALID_PAGINATION',
+      'INVALID_SEARCH_QUERY',
       'ADMIN_NOT_FOUND',
       'FORBIDDEN',
       'AUTH_REQUIRED',
@@ -27,6 +34,24 @@ void main() {
       expect(message, isNotEmpty);
       expect(message, isNot(contains('secret')));
     }
+    expect(
+      termErrorMessage(TimeoutException('timed out')),
+      contains('quá thời gian chờ'),
+    );
+    expect(
+      termErrorMessage(
+        AppException(
+          code: 'COURSE_HAS_SECTIONS',
+          message:
+              'Không thể bỏ chọn môn đã có lớp học phần trong học kỳ: CS101.',
+        ),
+      ),
+      contains('CS101'),
+    );
+    expect(
+      termErrorMessage(AppException(code: 'COURSE_INACTIVE', message: '')),
+      'Chỉ được chọn mới môn học đang hoạt động.',
+    );
   });
 
   test(

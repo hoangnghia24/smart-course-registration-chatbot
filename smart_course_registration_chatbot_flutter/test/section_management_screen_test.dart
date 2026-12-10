@@ -49,6 +49,9 @@ class _FakeSectionRepo implements SectionManagementRepository {
       isActive: true,
     ),
   ];
+  Map<int, List<AdminSectionCourseOption>>? coursesByTerm;
+  Map<int, Completer<List<AdminSectionCourseOption>>> pendingTermCourses = {};
+  bool failTermCourses = false;
   List<AdminSectionLecturerOption> lecturers = const [
     AdminSectionLecturerOption(id: 7, code: 'GV11001', name: 'Nguyễn Minh Đạo'),
   ];
@@ -64,7 +67,9 @@ class _FakeSectionRepo implements SectionManagementRepository {
       updateCalls = 0,
       openCalls = 0,
       closeCalls = 0,
-      cancelCalls = 0;
+      cancelCalls = 0,
+      termCoursesCalls = 0,
+      globalCourseCatalogCalls = 0;
   int? lastTermId;
   int? lastPhase;
   String? lastStatus;
@@ -214,23 +219,42 @@ class _FakeSectionRepo implements SectionManagementRepository {
   Future<List<AdminSectionTermOption>> getTerms() async => terms;
 
   @override
+  Future<List<AdminSectionCourseOption>> getTermCourses(int termId) async {
+    termCoursesCalls++;
+    final pending = pendingTermCourses[termId];
+    if (pending != null) return pending.future;
+    if (failTermCourses) throw StateError('offline term courses');
+    final map = coursesByTerm;
+    if (map != null) {
+      return List<AdminSectionCourseOption>.from(map[termId] ?? const []);
+    }
+    return List<AdminSectionCourseOption>.from(courses);
+  }
+
+  @override
   Future<List<AdminSectionCourseOption>> getCoursesPage({
     int page = 1,
     int pageSize = 50,
-  }) async => courses;
+  }) async {
+    globalCourseCatalogCalls++;
+    return courses;
+  }
 
   @override
   Future<List<AdminSectionCourseOption>> searchCourses({
     required String query,
     int page = 1,
     int pageSize = 50,
-  }) async => courses
-      .where(
-        (c) =>
-            c.code.toLowerCase().contains(query.toLowerCase()) ||
-            c.name.toLowerCase().contains(query.toLowerCase()),
-      )
-      .toList();
+  }) async {
+    globalCourseCatalogCalls++;
+    return courses
+        .where(
+          (c) =>
+              c.code.toLowerCase().contains(query.toLowerCase()) ||
+              c.name.toLowerCase().contains(query.toLowerCase()),
+        )
+        .toList();
+  }
 
   @override
   Future<List<AdminSectionLecturerOption>> getLecturers() async =>
@@ -317,7 +341,10 @@ void main() {
         ];
 
       await tester.pumpWidget(
-        _adminWrap(SectionManagementScreen(repository: repo, pageSize: 2), repo),
+        _adminWrap(
+          SectionManagementScreen(repository: repo, pageSize: 2),
+          repo,
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Thử lại'), findsOneWidget);
@@ -500,7 +527,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        tester.widget<Text>(find.byKey(const ValueKey('f11-credits-readonly'))).data,
+        tester
+            .widget<Text>(find.byKey(const ValueKey('f11-credits-readonly')))
+            .data,
         '3',
       );
       await tester.enterText(
@@ -550,7 +579,9 @@ void main() {
       await tester.tap(find.text('Hệ quản trị CSDL'));
       await tester.pumpAndSettle();
       expect(
-        tester.widget<Text>(find.byKey(const ValueKey('f11-credits-readonly'))).data,
+        tester
+            .widget<Text>(find.byKey(const ValueKey('f11-credits-readonly')))
+            .data,
         '4',
       );
 
@@ -662,6 +693,280 @@ void main() {
         expect(find.byType(SectionManagementScreen), findsNothing);
       }
       expect(blockedRepo.listCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'F11 bộ chọn môn theo học kỳ: chỉ dùng getTermCourses, đổi học kỳ xóa môn ngoài phạm vi, báo hướng dẫn F10 khi rỗng, lỗi + retry và bỏ qua response đến muộn',
+    (tester) async {
+      _setPhoneViewport(tester);
+      final repo = _FakeSectionRepo(lecturerCatalogEnabled: true)
+        ..terms = const [
+          AdminSectionTermOption(
+            id: 2,
+            academicYear: '2026-2027',
+            termName: 'DEV-HK1',
+            status: 'ACTIVE',
+          ),
+          AdminSectionTermOption(
+            id: 9,
+            academicYear: '2026-2027',
+            termName: 'DEV-HK2',
+            status: 'PLANNED',
+          ),
+          AdminSectionTermOption(
+            id: 12,
+            academicYear: '2027-2028',
+            termName: 'DEV-HK3',
+            status: 'PLANNED',
+          ),
+        ]
+        ..coursesByTerm = {
+          2: const [
+            AdminSectionCourseOption(
+              id: 101,
+              code: 'OOSE330679',
+              name: 'Công nghệ Phần mềm HĐT',
+              credits: 3,
+              isActive: true,
+            ),
+            AdminSectionCourseOption(
+              id: 199,
+              code: 'OLD199',
+              name: 'Môn ngừng hoạt động',
+              credits: 2,
+              isActive: false,
+            ),
+          ],
+          9: const [],
+          12: const [
+            AdminSectionCourseOption(
+              id: 102,
+              code: 'DBMS330284',
+              name: 'Hệ quản trị CSDL',
+              credits: 4,
+              isActive: true,
+            ),
+          ],
+        }
+        ..failTermCourses = true;
+
+      await tester.pumpWidget(
+        _adminWrap(SectionFormScreen(repository: repo), repo),
+      );
+      await tester.pumpAndSettle();
+
+      // 1) Không gọi danh mục môn toàn cục; lỗi tải môn học kỳ hiển thị + retry
+      expect(repo.globalCourseCatalogCalls, 0);
+      expect(
+        find.byKey(const ValueKey('f11-term-courses-error')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.byKey(const ValueKey('f11-pick-course')),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      repo.failTermCourses = false;
+      await tester.tap(find.byKey(const ValueKey('f11-term-courses-retry')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('f11-term-courses-error')),
+        findsNothing,
+      );
+
+      // 2) Mở picker học kỳ 2: chỉ hiển thị môn active trong kỳ 2 (OOSE330679), không có OLD199 hay DBMS330284
+      await tester.tap(find.byKey(const ValueKey('f11-pick-course')));
+      await tester.pumpAndSettle();
+      expect(find.text('Công nghệ Phần mềm HĐT'), findsOneWidget);
+      expect(find.text('Môn ngừng hoạt động'), findsNothing);
+      expect(find.text('Hệ quản trị CSDL'), findsNothing);
+      await tester.tap(find.text('Công nghệ Phần mềm HĐT'));
+      await tester.pumpAndSettle();
+      expect(find.text('Công nghệ Phần mềm HĐT'), findsOneWidget);
+
+      // 3) Đổi sang học kỳ 9 (chưa có môn nào) với request trễ, sau đó đổi tiếp sang học kỳ 12 -> request học kỳ 9 đến muộn không ghi đè học kỳ 12
+      final slowTerm9 = Completer<List<AdminSectionCourseOption>>();
+      repo.pendingTermCourses[9] = slowTerm9;
+
+      await tester.tap(find.byKey(const ValueKey('f11-term-dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DEV-HK2 · 2026-2027').last);
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('f11-term-courses-loading')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('f11-term-dropdown')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('DEV-HK3 · 2027-2028').last);
+      await tester.pumpAndSettle();
+
+      // Môn OOSE330679 của kỳ 2 không thuộc kỳ 12 nên bị xóa khỏi lựa chọn
+      expect(find.text('Chọn môn học'), findsOneWidget);
+
+      // Hoàn tất request trễ của kỳ 9 -> không được phép ghi đè kỳ 12
+      slowTerm9.complete(const []);
+      repo.pendingTermCourses.remove(9);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('f11-term-courses-empty')),
+        findsNothing,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('f11-pick-course')));
+      await tester.pumpAndSettle();
+      expect(find.text('Hệ quản trị CSDL'), findsOneWidget);
+      await tester.tap(find.text('Hệ quản trị CSDL'));
+      await tester.pumpAndSettle();
+
+      // 4) Đổi sang học kỳ 9 (chưa có môn mở) -> hiện hướng dẫn cập nhật F10 và xóa môn không thuộc kỳ 9
+      await tester.tap(find.byKey(const ValueKey('f11-term-dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DEV-HK2 · 2026-2027').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Chọn môn học'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('f11-term-courses-empty')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Quản lý học kỳ (F10)'), findsOneWidget);
+      expect(repo.globalCourseCatalogCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'F11 chỉnh sửa lớp lịch sử có môn ngừng hoạt động và ánh xạ lỗi COURSE_NOT_OFFERED_IN_TERM, COURSE_INACTIVE',
+    (tester) async {
+      _setPhoneViewport(tester);
+      final historicalSection = AdminCourseSection(
+        id: 55,
+        sectionCode: 'HIST_01',
+        courseId: 199,
+        courseCode: 'HIST199',
+        courseName: 'Môn lịch sử ngừng mở',
+        credits: 2,
+        termId: 2,
+        academicYear: '2026-2027',
+        termName: 'DEV-HK1',
+        teachingPhase: 1,
+        lecturerId: 7,
+        lecturerCode: 'GV11001',
+        lecturerName: 'Nguyễn Minh Đạo',
+        capacity: 40,
+        minimumEnrollment: 20,
+        reservedSeats: 0,
+        status: 'DRAFT',
+        timetable: const [
+          AdminTimetableSlot(
+            id: 1,
+            dayOfWeek: 2,
+            startPeriod: 1,
+            endPeriod: 3,
+            room: 'B1-101',
+          ),
+        ],
+      );
+
+      final repo = _FakeSectionRepo(lecturerCatalogEnabled: false)
+        ..rows = [historicalSection]
+        ..coursesByTerm = {
+          2: const [
+            AdminSectionCourseOption(
+              id: 199,
+              code: 'HIST199',
+              name: 'Môn lịch sử ngừng mở',
+              credits: 2,
+              isActive: false,
+              hasSections: true,
+            ),
+            AdminSectionCourseOption(
+              id: 101,
+              code: 'OOSE330679',
+              name: 'Công nghệ Phần mềm HĐT',
+              credits: 3,
+              isActive: true,
+            ),
+          ],
+          9: const [
+            AdminSectionCourseOption(
+              id: 101,
+              code: 'OOSE330679',
+              name: 'Công nghệ Phần mềm HĐT',
+              credits: 3,
+              isActive: true,
+            ),
+          ],
+        };
+
+      await tester.pumpWidget(
+        _adminWrap(SectionFormScreen(repository: repo, sectionId: 55), repo),
+      );
+      await tester.pumpAndSettle();
+
+      // 1) Môn lịch sử không bị tự xóa, hiện nhãn Ngừng hoạt động và cho phép sửa sĩ số mà không bị chặn
+      expect(find.text('Môn lịch sử ngừng mở'), findsOneWidget);
+      expect(find.textContaining('Ngừng hoạt động'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('f11-capacity-field')),
+        '48',
+      );
+      await tester.tap(find.byKey(const ValueKey('f11-form-save')));
+      await tester.pumpAndSettle();
+      expect(repo.updateCalls, 1);
+      expect(repo.lastUpdated!.courseId, 199);
+      expect(repo.lastUpdated!.capacity, 48);
+
+      // 2) Mở lại form sửa, đổi sang học kỳ 9 (môn lịch sử ngừng mở không được chuyển sang kỳ mới) + kiểm tra COURSE_NOT_OFFERED_IN_TERM & COURSE_INACTIVE từ Backend
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        _adminWrap(SectionFormScreen(repository: repo, sectionId: 55), repo),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('f11-term-dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DEV-HK2 · 2026-2027').last);
+      await tester.pumpAndSettle();
+      // Đổi kỳ làm môn lịch sử bị xóa khỏi lựa chọn, buộc chọn môn active của kỳ mới
+      expect(find.text('Chọn môn học'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('f11-pick-course')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Công nghệ Phần mềm HĐT'));
+      await tester.pumpAndSettle();
+
+      // Mô phỏng xung đột đồng thời: Backend trả COURSE_NOT_OFFERED_IN_TERM rồi COURSE_INACTIVE
+      repo.saveError = AppException(
+        code: 'COURSE_NOT_OFFERED_IN_TERM',
+        message: 'Removed concurrently',
+      );
+      await tester.tap(find.byKey(const ValueKey('f11-form-save')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Môn học chưa được cấu hình mở trong học kỳ này'),
+        findsWidgets,
+      );
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      repo.saveError = AppException(
+        code: 'COURSE_INACTIVE',
+        message: 'Deactivated concurrently',
+      );
+      await tester.tap(find.byKey(const ValueKey('f11-form-save')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Môn học đã ngừng hoạt động'),
+        findsWidgets,
+      );
     },
   );
 }

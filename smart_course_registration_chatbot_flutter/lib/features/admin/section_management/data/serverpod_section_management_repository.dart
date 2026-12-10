@@ -15,6 +15,7 @@ class ServerpodSectionManagementRepository
         closeSection: client.courseSection.closeSection,
         cancelSection: client.courseSection.cancelSection,
         getTerms: client.academicTerm.getTerms,
+        getTermCourses: client.academicTerm.getTermCourses,
         getCoursesPage: client.course.getCoursesPage,
         searchCourses: client.course.searchCourses,
       );
@@ -39,6 +40,7 @@ class ServerpodSectionManagementRepository
     required Future<CourseSectionDto> Function(int sectionId) closeSection,
     required Future<CourseSectionDto> Function(int sectionId) cancelSection,
     required Future<List<AcademicTerm>> Function() getTerms,
+    Future<List<AcademicTermCourseDto>> Function(int termId)? getTermCourses,
     required Future<List<CourseDto>> Function(int page, int pageSize)
     getCoursesPage,
     required Future<List<CourseDto>> Function(
@@ -55,6 +57,7 @@ class ServerpodSectionManagementRepository
        _closeSection = closeSection,
        _cancelSection = cancelSection,
        _getTerms = getTerms,
+       _getTermCourses = getTermCourses,
        _getCoursesPage = getCoursesPage,
        _searchCourses = searchCourses;
 
@@ -77,6 +80,8 @@ class ServerpodSectionManagementRepository
   final Future<CourseSectionDto> Function(int sectionId) _closeSection;
   final Future<CourseSectionDto> Function(int sectionId) _cancelSection;
   final Future<List<AcademicTerm>> Function() _getTerms;
+  final Future<List<AcademicTermCourseDto>> Function(int termId)?
+  _getTermCourses;
   final Future<List<CourseDto>> Function(int page, int pageSize)
   _getCoursesPage;
   final Future<List<CourseDto>> Function(String query, int page, int pageSize)
@@ -181,6 +186,16 @@ class ServerpodSectionManagementRepository
         isActive: course.isActive,
       );
 
+  static AdminSectionCourseOption mapTermCourse(AcademicTermCourseDto dto) =>
+      AdminSectionCourseOption(
+        id: dto.courseId,
+        code: dto.code,
+        name: dto.name,
+        credits: dto.credits,
+        isActive: dto.isActive,
+        hasSections: dto.hasSections,
+      );
+
   @override
   Future<AdminSectionPage> getSections({
     int? termId,
@@ -254,6 +269,14 @@ class ServerpodSectionManagementRepository
       .where((term) => term.id != null)
       .map(mapTerm)
       .toList(growable: false);
+
+  @override
+  Future<List<AdminSectionCourseOption>> getTermCourses(int termId) async {
+    if (termId <= 0) throw ArgumentError.value(termId, 'termId');
+    final rpc = _getTermCourses;
+    if (rpc == null) return const [];
+    return (await rpc(termId)).map(mapTermCourse).toList(growable: false);
+  }
 
   @override
   Future<List<AdminSectionCourseOption>> getCoursesPage({

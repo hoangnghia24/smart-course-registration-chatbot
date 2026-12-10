@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 String termErrorMessage(Object error) {
+  if (error is TimeoutException) {
+    return 'Máy chủ phản hồi quá thời gian chờ. Vui lòng kiểm tra lại dữ liệu trước khi thử lại.';
+  }
   if (error is AppException) {
     return switch (error.code) {
       'INVALID_ID' ||
@@ -16,7 +21,8 @@ String termErrorMessage(Object error) {
       'PHASE_OUTSIDE_TERM' =>
         'Hai đợt giảng dạy phải nằm trong phạm vi học kỳ.',
       'TERM_EXISTS' => 'Học kỳ đã tồn tại trong năm học này.',
-      'INVALID_COURSE_ID' => 'ID môn học không hợp lệ.',
+      'INVALID_COURSE_ID' || 'INVALID_COURSE_IDS' =>
+        'Danh sách ID môn học không hợp lệ hoặc vượt quá giới hạn cho phép.',
       'COURSE_NOT_FOUND' => 'Một hoặc nhiều môn học không tồn tại.',
       'COURSE_INACTIVE' =>
         error.message.trim().isNotEmpty

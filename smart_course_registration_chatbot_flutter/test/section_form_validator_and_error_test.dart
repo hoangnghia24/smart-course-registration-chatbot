@@ -52,26 +52,32 @@ void main() {
     );
   });
 
-  test('chặn thiếu môn học, học kỳ, đợt, giảng viên và mã lớp không hợp lệ', () {
-    expect(SectionFormValidator.validate(buildSection(courseId: 0)), isNotNull);
-    expect(SectionFormValidator.validate(buildSection(termId: 0)), isNotNull);
-    expect(
-      SectionFormValidator.validate(buildSection(teachingPhase: 3)),
-      isNotNull,
-    );
-    expect(
-      SectionFormValidator.validate(buildSection(lecturerId: 0)),
-      isNotNull,
-    );
-    expect(
-      SectionFormValidator.validate(buildSection(sectionCode: '   ')),
-      isNotNull,
-    );
-    expect(
-      SectionFormValidator.validate(buildSection(sectionCode: 'A' * 51)),
-      isNotNull,
-    );
-  });
+  test(
+    'chặn thiếu môn học, học kỳ, đợt, giảng viên và mã lớp không hợp lệ',
+    () {
+      expect(
+        SectionFormValidator.validate(buildSection(courseId: 0)),
+        isNotNull,
+      );
+      expect(SectionFormValidator.validate(buildSection(termId: 0)), isNotNull);
+      expect(
+        SectionFormValidator.validate(buildSection(teachingPhase: 3)),
+        isNotNull,
+      );
+      expect(
+        SectionFormValidator.validate(buildSection(lecturerId: 0)),
+        isNotNull,
+      );
+      expect(
+        SectionFormValidator.validate(buildSection(sectionCode: '   ')),
+        isNotNull,
+      );
+      expect(
+        SectionFormValidator.validate(buildSection(sectionCode: 'A' * 51)),
+        isNotNull,
+      );
+    },
+  );
 
   test('chặn sĩ số tối đa/tối thiểu/dự phòng không hợp lệ', () {
     expect(SectionFormValidator.validate(buildSection(capacity: 0)), isNotNull);
@@ -190,6 +196,8 @@ void main() {
       'SECTION_CODE_EXISTS',
       'SECTION_NOT_FOUND',
       'COURSE_NOT_FOUND',
+      'COURSE_INACTIVE',
+      'COURSE_NOT_OFFERED_IN_TERM',
       'TERM_NOT_FOUND',
       'LECTURER_NOT_AVAILABLE',
       'TEACHING_PHASE_NOT_CONFIGURED',

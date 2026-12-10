@@ -100,8 +100,7 @@ class AdminSectionPage {
   final int page;
   final int pageSize;
 
-  int get totalPages =>
-      total <= 0 ? 1 : ((total + pageSize - 1) ~/ pageSize);
+  int get totalPages => total <= 0 ? 1 : ((total + pageSize - 1) ~/ pageSize);
 }
 
 class AdminSectionTermOption {
@@ -127,6 +126,7 @@ class AdminSectionCourseOption {
     required this.name,
     required this.credits,
     required this.isActive,
+    this.hasSections = false,
   });
 
   final int id;
@@ -134,6 +134,7 @@ class AdminSectionCourseOption {
   final String name;
   final int credits;
   final bool isActive;
+  final bool hasSections;
 }
 
 class AdminSectionLecturerOption {

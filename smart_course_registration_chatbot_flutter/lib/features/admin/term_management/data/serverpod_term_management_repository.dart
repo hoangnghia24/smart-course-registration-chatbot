@@ -10,6 +10,8 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
         getTermDetails: client.academicTerm.getTermDetails,
         createTerm: client.academicTerm.createTerm,
         updateTerm: client.academicTerm.updateTerm,
+        getTermCourses: client.academicTerm.getTermCourses,
+        saveTermCourses: client.academicTerm.saveTermCourses,
         getCoursesPage: client.course.getCoursesPage,
         searchCourses: client.course.searchCourses,
       );
@@ -19,12 +21,17 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
     required Future<AcademicTerm> Function(int) getTermDetails,
     required Future<AcademicTerm> Function(AcademicTermInput) createTerm,
     required Future<AcademicTerm> Function(AcademicTermInput) updateTerm,
+    Future<List<AcademicTermCourseDto>> Function(int)? getTermCourses,
+    Future<List<AcademicTermCourseDto>> Function(int, List<int>)?
+    saveTermCourses,
     Future<List<CourseDto>> Function(int, int)? getCoursesPage,
     Future<List<CourseDto>> Function(String, int, int)? searchCourses,
   }) : _getTerms = getTerms,
        _getTermDetails = getTermDetails,
        _createTerm = createTerm,
        _updateTerm = updateTerm,
+       _getTermCourses = getTermCourses,
+       _saveTermCourses = saveTermCourses,
        _getCoursesPage = getCoursesPage,
        _searchCourses = searchCourses;
 
@@ -32,11 +39,14 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
   final Future<AcademicTerm> Function(int) _getTermDetails;
   final Future<AcademicTerm> Function(AcademicTermInput) _createTerm;
   final Future<AcademicTerm> Function(AcademicTermInput) _updateTerm;
+  final Future<List<AcademicTermCourseDto>> Function(int)? _getTermCourses;
+  final Future<List<AcademicTermCourseDto>> Function(int, List<int>)?
+  _saveTermCourses;
   final Future<List<CourseDto>> Function(int, int)? _getCoursesPage;
   final Future<List<CourseDto>> Function(String, int, int)? _searchCourses;
 
   @override
-  bool get supportsTermCoursePersistence => false;
+  bool get supportsTermCoursePersistence => true;
 
   static AdminAcademicTerm mapFromRpc(AcademicTerm term) => AdminAcademicTerm(
     id: term.id,
@@ -56,15 +66,32 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
     adjustmentEndAt: term.adjustmentEndAt,
   );
 
-  static AcademicTermInput toInput(AdminAcademicTerm term, {required bool create}) {
+  static AcademicTermInput toInput(
+    AdminAcademicTerm term, {
+    required bool create,
+  }) {
     if (!create && (term.id == null || term.id! <= 0)) {
       throw ArgumentError.value(term.id, 'termId', 'Cập nhật cần ID hợp lệ');
     }
-    if (term.phase1StartAt == null || term.phase1EndAt == null ||
-        term.phase2StartAt == null || term.phase2EndAt == null ||
-        term.registrationStartAt == null || term.registrationEndAt == null ||
-        term.adjustmentStartAt == null || term.adjustmentEndAt == null) {
-      throw ArgumentError('Học kỳ cần đủ hai đợt giảng dạy và mốc đăng ký, điều chỉnh.');
+    if (term.phase1StartAt == null ||
+        term.phase1EndAt == null ||
+        term.phase2StartAt == null ||
+        term.phase2EndAt == null ||
+        term.registrationStartAt == null ||
+        term.registrationEndAt == null ||
+        term.adjustmentStartAt == null ||
+        term.adjustmentEndAt == null) {
+      throw ArgumentError(
+        'Học kỳ cần đủ hai đợt giảng dạy và mốc đăng ký, điều chỉnh.',
+      );
+    }
+    List<int>? normalizedCourseIds;
+    if (term.courseIds != null) {
+      final ids = term.courseIds!;
+      if (ids.any((id) => id <= 0)) {
+        throw ArgumentError.value(ids, 'courseIds', 'ID môn học không hợp lệ');
+      }
+      normalizedCourseIds = ids.toSet().toList(growable: false);
     }
     return AcademicTermInput(
       id: create ? null : term.id,
@@ -82,8 +109,19 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
       registrationEndAt: term.registrationEndAt!,
       adjustmentStartAt: term.adjustmentStartAt!,
       adjustmentEndAt: term.adjustmentEndAt!,
+      courseIds: normalizedCourseIds,
     );
   }
+
+  static AdminTermCourse mapTermCourseFromRpc(AcademicTermCourseDto dto) =>
+      AdminTermCourse(
+        courseId: dto.courseId,
+        code: dto.code,
+        name: dto.name,
+        credits: dto.credits,
+        isActive: dto.isActive,
+        hasSections: dto.hasSections,
+      );
 
   static AdminTermCourse mapCatalogCourseFromRpc(CourseDto dto) =>
       AdminTermCourse(
@@ -96,9 +134,8 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
       );
 
   @override
-  Future<List<AdminAcademicTerm>> getTerms() async => (await _getTerms())
-      .map(mapFromRpc)
-      .toList(growable: false);
+  Future<List<AdminAcademicTerm>> getTerms() async =>
+      (await _getTerms()).map(mapFromRpc).toList(growable: false);
 
   @override
   Future<AdminAcademicTerm> getTermDetails(int termId) async {
@@ -118,11 +155,34 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
     return mapFromRpc(await _updateTerm(toInput(term, create: false)));
   }
 
-  /// Backend hiện chưa hỗ trợ API lưu/tải danh sách môn học theo học kỳ.
   @override
   Future<List<AdminTermCourse>> getTermCourses(int termId) async {
     if (termId <= 0) throw ArgumentError.value(termId, 'termId');
-    return const [];
+    final rpc = _getTermCourses;
+    if (rpc == null) return const [];
+    return (await rpc(
+      termId,
+    )).map(mapTermCourseFromRpc).toList(growable: false);
+  }
+
+  @override
+  Future<List<AdminTermCourse>> saveTermCourses(
+    int termId,
+    List<int> courseIds,
+  ) async {
+    if (termId <= 0) throw ArgumentError.value(termId, 'termId');
+    if (courseIds.any((id) => id <= 0)) {
+      throw ArgumentError.value(courseIds, 'courseIds');
+    }
+    final rpc = _saveTermCourses;
+    if (rpc == null) {
+      throw UnsupportedError('saveTermCourses RPC chưa được cấu hình.');
+    }
+    final uniqueIds = courseIds.toSet().toList(growable: false);
+    return (await rpc(
+      termId,
+      uniqueIds,
+    )).map(mapTermCourseFromRpc).toList(growable: false);
   }
 
   @override
