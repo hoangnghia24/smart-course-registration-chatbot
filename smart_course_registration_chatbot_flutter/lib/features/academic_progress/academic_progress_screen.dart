@@ -317,7 +317,8 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
           const SizedBox(height: 10),
           const Text(
             'Thông tin dựa trên kết quả học vụ được backend cung cấp. '
-            'GPA, điểm và tín chỉ chưa đủ điều kiện sẽ không được tự tính hoặc giả lập.',
+            'GPA, điểm và tín chỉ chưa đủ điều kiện sẽ không được tự tính hoặc giả lập. '
+            'Nếu phát hiện sai sót về điểm, sinh viên liên hệ giảng viên phụ trách học phần.',
             style: TextStyle(
               color: _ThemeColors.muted,
               fontSize: 11,
@@ -435,8 +436,11 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
     final (label, foreground, background, statusIcon) = _statusStyle(
       course.status,
     );
-    final scoreVisible =
+    final officialScoreVisible =
         course.scoreStatus == 'AVAILABLE' && course.score != null;
+    final displayScore = officialScoreVisible ? course.score : null;
+    final scoreVisible = displayScore != null;
+    final showComponentGrades = course.hasComponentGrades;
     final groupName = (course.groupName ?? course.groupCode ?? '').trim();
     return Container(
       key: ValueKey('f23-course-${course.code}'),
@@ -535,6 +539,57 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
                               ),
                             ),
                           ),
+                      if (showComponentGrades)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Container(
+                            key: ValueKey(
+                              'f21-grade-components-${course.code}',
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF6F9FF),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: _ThemeColors.border),
+                            ),
+                            child: Wrap(
+                              spacing: 10,
+                              runSpacing: 4,
+                              children: [
+                                if (course.processScore != null)
+                                  Text(
+                                    'Quá trình: ${_formatComponentScore(course.processScore!)}',
+                                    style: const TextStyle(
+                                      color: _ThemeColors.ink,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                if (course.finalExamScore != null)
+                                  Text(
+                                    'Cuối kỳ: ${_formatComponentScore(course.finalExamScore!)}',
+                                    style: const TextStyle(
+                                      color: _ThemeColors.ink,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                if (course.totalScore != null)
+                                  Text(
+                                    'Tổng kết: ${_formatComponentScore(course.totalScore!)}',
+                                    style: const TextStyle(
+                                      color: _ThemeColors.primary,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -543,7 +598,7 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      scoreVisible ? _formatScore(course.score!) : '—',
+                      scoreVisible ? _formatScore(displayScore) : '—',
                       key: ValueKey('f23-score-${course.code}'),
                       style: TextStyle(
                         fontSize: 15,
@@ -633,6 +688,11 @@ String _formatScore(double value) => value
     .toStringAsFixed(2)
     .replaceFirst(RegExp(r'0+$'), '')
     .replaceFirst(RegExp(r'\.$'), '');
+
+String _formatComponentScore(double value) {
+  final fixed = value.toStringAsFixed(2);
+  return fixed.endsWith('0') ? fixed.substring(0, fixed.length - 1) : fixed;
+}
 
 String _gpaExplanation(String status) => switch (status) {
   'POLICY_PENDING' => 'Chờ quy chế tính GPA',

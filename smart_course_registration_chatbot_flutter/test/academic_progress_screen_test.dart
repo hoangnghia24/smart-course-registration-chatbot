@@ -359,4 +359,154 @@ void main() {
     await _scrollTo(tester, failed);
     expect(tester.widget<ColoredBox>(failed).color, const Color(0xFFD93448));
   });
+
+  testWidgets(
+    'F21/F23 hiển thị 3 thành phần điểm cho FINALIZED, không hiện Điểm tạm thời và không đổi GPA/tín chỉ',
+    (tester) async {
+      final data = AcademicProgressDetails(
+        curriculumVersionId: 1,
+        totalCredits: 150,
+        earnedCredits: 106,
+        remainingCredits: 44,
+        creditStatus: 'CONFIRMED',
+        gpa: null,
+        gpaStatus: 'POLICY_PENDING',
+        courses: [
+          AcademicCourseProgress(
+            code: 'ITIN421085',
+            name: 'Thực tập Tốt Nghiệp',
+            credits: 2,
+            semester: 7,
+            isRequired: true,
+            status: 'IN_PROGRESS',
+            statusDetail: 'CURRENTLY_ENROLLED',
+            score: null,
+            scoreStatus: 'NOT_PUBLISHED',
+            processScore: 8.0,
+            finalExamScore: 9.0,
+            totalScore: 8.7,
+            gradeStatus: 'FINALIZED',
+            submittedAt: DateTime.utc(2026, 12, 6, 11, 10),
+          ),
+          const AcademicCourseProgress(
+            code: 'DRAFT01',
+            name: 'Môn đang nháp điểm',
+            credits: 3,
+            semester: 7,
+            isRequired: true,
+            status: 'IN_PROGRESS',
+            statusDetail: 'CURRENTLY_ENROLLED',
+            score: null,
+            scoreStatus: 'NOT_PUBLISHED',
+            gradeStatus: 'DRAFT',
+          ),
+          const AcademicCourseProgress(
+            code: 'NONE01',
+            name: 'Môn chưa nhập điểm',
+            credits: 3,
+            semester: 7,
+            isRequired: true,
+            status: 'IN_PROGRESS',
+            statusDetail: 'CURRENTLY_ENROLLED',
+            score: null,
+            scoreStatus: 'NOT_PUBLISHED',
+            gradeStatus: 'NOT_ENTERED',
+          ),
+        ],
+      );
+
+      await _show(tester, _FakeRepository(() async => data));
+
+      // GPA và tín chỉ tích lũy không bị thay đổi.
+      expect(find.text('106'), findsOneWidget);
+      expect(find.text('Chờ quy chế tính GPA'), findsOneWidget);
+      expect(find.textContaining('Điểm tạm thời'), findsNothing);
+
+      final itin = find.byKey(
+        const ValueKey('f21-grade-components-ITIN421085'),
+      );
+      await _scrollTo(tester, itin);
+      expect(itin, findsOneWidget);
+      expect(find.text('Quá trình: 8.0'), findsOneWidget);
+      expect(find.text('Cuối kỳ: 9.0'), findsOneWidget);
+      expect(find.text('Tổng kết: 8.7'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('f23-score-ITIN421085')))
+            .data,
+        '—',
+      );
+
+      // DRAFT và NOT_ENTERED không hiển thị bảng điểm thành phần và vẫn hiện dấu gạch ngang.
+      expect(
+        find.byKey(const ValueKey('f21-grade-components-DRAFT01')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('f21-grade-components-NONE01')),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('f23-score-DRAFT01')))
+            .data,
+        '—',
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('f23-score-NONE01')))
+            .data,
+        '—',
+      );
+    },
+  );
+
+  testWidgets('F21 chỉ hiện thành phần do API cấp và giữ điểm 0 hợp lệ', (
+    tester,
+  ) async {
+    const data = AcademicProgressDetails(
+      creditStatus: 'NO_DATA',
+      gpaStatus: 'POLICY_PENDING',
+      courses: [
+        AcademicCourseProgress(
+          code: 'ZERO',
+          name: 'Môn có điểm không',
+          credits: 3,
+          isRequired: true,
+          status: 'FAILED',
+          score: 0,
+          scoreStatus: 'AVAILABLE',
+        ),
+        AcademicCourseProgress(
+          code: 'HIDDEN',
+          name: 'Môn chưa công bố',
+          credits: 3,
+          isRequired: true,
+          status: 'IN_PROGRESS',
+          score: 7,
+          scoreStatus: 'NOT_PUBLISHED',
+        ),
+      ],
+    );
+    await _show(tester, _FakeRepository(() async => data));
+
+    await _scrollTo(tester, find.byKey(const ValueKey('f23-course-ZERO')));
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('f23-score-ZERO'))).data,
+      '0',
+    );
+    expect(
+      find.byKey(const ValueKey('f21-grade-components-ZERO')),
+      findsNothing,
+    );
+    await _scrollTo(tester, find.byKey(const ValueKey('f23-course-HIDDEN')));
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('f23-score-HIDDEN'))).data,
+      '—',
+    );
+    expect(
+      find.byKey(const ValueKey('f21-grade-components-HIDDEN')),
+      findsNothing,
+    );
+  });
 }

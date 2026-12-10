@@ -583,7 +583,7 @@ class _WindowPanel extends StatelessWidget {
             _Action(
               'Gia hạn tự động 3 ngày',
               Icons.schedule,
-              controller.busy == null ? controller.extend : null,
+              controller.canRequestExtension ? controller.extend : null,
             ),
           ],
           if (!window.canUpload &&
