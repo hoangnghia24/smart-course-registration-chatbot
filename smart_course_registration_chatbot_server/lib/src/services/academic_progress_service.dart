@@ -187,6 +187,25 @@ class AcademicProgressService {
         scoreStatus = 'NO_DATA';
       }
 
+      // Cho xem FINALIZED sau khi giang vien nop, nhung khong doi ket qua
+      // chinh thuc/GPA/tin chi o tren. Ca ba thanh phan lay tu lan nop gan nhat.
+      final visibleGrades = history
+          .where(
+            (enrollment) =>
+                (enrollment.gradeStatus == 'FINALIZED' &&
+                    enrollment.submittedAt != null) ||
+                isOfficialResult(enrollment),
+          )
+          .toList();
+      visibleGrades.sort((a, b) {
+        // Du lieu PUBLISHED cu co the chua luu submittedAt.
+        final aTime = a.submittedAt ?? a.publishedAt ?? a.registeredAt;
+        final bTime = b.submittedAt ?? b.publishedAt ?? b.registeredAt;
+        final time = bTime.compareTo(aTime);
+        return time != 0 ? time : (b.id ?? 0).compareTo(a.id ?? 0);
+      });
+      final grade = visibleGrades.firstOrNull;
+
       progressCourses.add(
         AcademicCourseProgressDto(
           courseId: item.courseId,
@@ -201,6 +220,11 @@ class AcademicProgressService {
           statusDetail: statusDetail,
           score: score,
           scoreStatus: scoreStatus,
+          processScore: grade?.processScore,
+          finalExamScore: grade?.finalExamScore,
+          totalScore: grade?.score,
+          gradeStatus: grade?.gradeStatus,
+          submittedAt: grade?.submittedAt,
         ),
       );
     }

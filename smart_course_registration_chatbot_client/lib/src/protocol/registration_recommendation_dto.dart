@@ -13,8 +13,11 @@
 
 import 'package:serverpod_client/serverpod_client.dart' as _i1;
 import 'course_section_dto.dart' as _i2;
+import 'registration_condition_dto.dart' as _i3;
+import 'registration_evidence_dto.dart' as _i4;
+import 'registration_section_check_dto.dart' as _i5;
 import 'package:smart_course_registration_chatbot_client/src/protocol/protocol.dart'
-    as _i3;
+    as _i6;
 
 abstract class RegistrationRecommendationDto implements _i1.SerializableModel {
   RegistrationRecommendationDto._({
@@ -27,6 +30,13 @@ abstract class RegistrationRecommendationDto implements _i1.SerializableModel {
     required this.reasonCode,
     required this.reason,
     required this.sections,
+    this.eligible,
+    this.eligibilityStatus,
+    this.isPriority,
+    this.priorityRank,
+    this.checks,
+    this.evidence,
+    this.sectionChecks,
   });
 
   factory RegistrationRecommendationDto({
@@ -39,6 +49,13 @@ abstract class RegistrationRecommendationDto implements _i1.SerializableModel {
     required String reasonCode,
     required String reason,
     required List<_i2.CourseSectionDto> sections,
+    bool? eligible,
+    String? eligibilityStatus,
+    bool? isPriority,
+    int? priorityRank,
+    List<_i3.RegistrationConditionDto>? checks,
+    List<_i4.RegistrationEvidenceDto>? evidence,
+    List<_i5.RegistrationSectionCheckDto>? sectionChecks,
   }) = _RegistrationRecommendationDtoImpl;
 
   factory RegistrationRecommendationDto.fromJson(
@@ -55,9 +72,32 @@ abstract class RegistrationRecommendationDto implements _i1.SerializableModel {
       ),
       reasonCode: jsonSerialization['reasonCode'] as String,
       reason: jsonSerialization['reason'] as String,
-      sections: _i3.Protocol().deserialize<List<_i2.CourseSectionDto>>(
+      sections: _i6.Protocol().deserialize<List<_i2.CourseSectionDto>>(
         jsonSerialization['sections'],
       ),
+      eligible: jsonSerialization['eligible'] == null
+          ? null
+          : _i1.BoolJsonExtension.fromJson(jsonSerialization['eligible']),
+      eligibilityStatus: jsonSerialization['eligibilityStatus'] as String?,
+      isPriority: jsonSerialization['isPriority'] == null
+          ? null
+          : _i1.BoolJsonExtension.fromJson(jsonSerialization['isPriority']),
+      priorityRank: jsonSerialization['priorityRank'] as int?,
+      checks: jsonSerialization['checks'] == null
+          ? null
+          : _i6.Protocol().deserialize<List<_i3.RegistrationConditionDto>>(
+              jsonSerialization['checks'],
+            ),
+      evidence: jsonSerialization['evidence'] == null
+          ? null
+          : _i6.Protocol().deserialize<List<_i4.RegistrationEvidenceDto>>(
+              jsonSerialization['evidence'],
+            ),
+      sectionChecks: jsonSerialization['sectionChecks'] == null
+          ? null
+          : _i6.Protocol().deserialize<List<_i5.RegistrationSectionCheckDto>>(
+              jsonSerialization['sectionChecks'],
+            ),
     );
   }
 
@@ -79,6 +119,26 @@ abstract class RegistrationRecommendationDto implements _i1.SerializableModel {
 
   List<_i2.CourseSectionDto> sections;
 
+  /// Ket luan cap mon: co it nhat mot lop du dieu kien REGULAR; null khi UNKNOWN.
+  bool? eligible;
+
+  /// ELIGIBLE, INELIGIBLE, UNKNOWN. Nullable de tuong thich response cu.
+  String? eligibilityStatus;
+
+  /// Uu tien mon bat buoc chua dat/chua hoc, doc lap voi eligible.
+  bool? isPriority;
+
+  /// Thu tu tu 1 trong nhom uu tien cua response; null neu khong uu tien.
+  int? priorityRank;
+
+  /// Kiem tra cua lop du dieu kien dau tien, hoac lop chua ro/dau tien khi bi chan.
+  List<_i3.RegistrationConditionDto>? checks;
+
+  List<_i4.RegistrationEvidenceDto>? evidence;
+
+  /// Chi tiet tung lop de khong ghep cac dieu kien cua nhieu lop.
+  List<_i5.RegistrationSectionCheckDto>? sectionChecks;
+
   /// Returns a shallow copy of this [RegistrationRecommendationDto]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -92,6 +152,13 @@ abstract class RegistrationRecommendationDto implements _i1.SerializableModel {
     String? reasonCode,
     String? reason,
     List<_i2.CourseSectionDto>? sections,
+    bool? eligible,
+    String? eligibilityStatus,
+    bool? isPriority,
+    int? priorityRank,
+    List<_i3.RegistrationConditionDto>? checks,
+    List<_i4.RegistrationEvidenceDto>? evidence,
+    List<_i5.RegistrationSectionCheckDto>? sectionChecks,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -106,6 +173,16 @@ abstract class RegistrationRecommendationDto implements _i1.SerializableModel {
       'reasonCode': reasonCode,
       'reason': reason,
       'sections': sections.toJson(valueToJson: (v) => v.toJson()),
+      if (eligible != null) 'eligible': eligible,
+      if (eligibilityStatus != null) 'eligibilityStatus': eligibilityStatus,
+      if (isPriority != null) 'isPriority': isPriority,
+      if (priorityRank != null) 'priorityRank': priorityRank,
+      if (checks != null)
+        'checks': checks?.toJson(valueToJson: (v) => v.toJson()),
+      if (evidence != null)
+        'evidence': evidence?.toJson(valueToJson: (v) => v.toJson()),
+      if (sectionChecks != null)
+        'sectionChecks': sectionChecks?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -114,6 +191,8 @@ abstract class RegistrationRecommendationDto implements _i1.SerializableModel {
     return _i1.SerializationManager.encode(this);
   }
 }
+
+class _Undefined {}
 
 class _RegistrationRecommendationDtoImpl extends RegistrationRecommendationDto {
   _RegistrationRecommendationDtoImpl({
@@ -126,6 +205,13 @@ class _RegistrationRecommendationDtoImpl extends RegistrationRecommendationDto {
     required String reasonCode,
     required String reason,
     required List<_i2.CourseSectionDto> sections,
+    bool? eligible,
+    String? eligibilityStatus,
+    bool? isPriority,
+    int? priorityRank,
+    List<_i3.RegistrationConditionDto>? checks,
+    List<_i4.RegistrationEvidenceDto>? evidence,
+    List<_i5.RegistrationSectionCheckDto>? sectionChecks,
   }) : super._(
          courseId: courseId,
          courseCode: courseCode,
@@ -136,6 +222,13 @@ class _RegistrationRecommendationDtoImpl extends RegistrationRecommendationDto {
          reasonCode: reasonCode,
          reason: reason,
          sections: sections,
+         eligible: eligible,
+         eligibilityStatus: eligibilityStatus,
+         isPriority: isPriority,
+         priorityRank: priorityRank,
+         checks: checks,
+         evidence: evidence,
+         sectionChecks: sectionChecks,
        );
 
   /// Returns a shallow copy of this [RegistrationRecommendationDto]
@@ -152,6 +245,13 @@ class _RegistrationRecommendationDtoImpl extends RegistrationRecommendationDto {
     String? reasonCode,
     String? reason,
     List<_i2.CourseSectionDto>? sections,
+    Object? eligible = _Undefined,
+    Object? eligibilityStatus = _Undefined,
+    Object? isPriority = _Undefined,
+    Object? priorityRank = _Undefined,
+    Object? checks = _Undefined,
+    Object? evidence = _Undefined,
+    Object? sectionChecks = _Undefined,
   }) {
     return RegistrationRecommendationDto(
       courseId: courseId ?? this.courseId,
@@ -163,6 +263,21 @@ class _RegistrationRecommendationDtoImpl extends RegistrationRecommendationDto {
       reasonCode: reasonCode ?? this.reasonCode,
       reason: reason ?? this.reason,
       sections: sections ?? this.sections.map((e0) => e0.copyWith()).toList(),
+      eligible: eligible is bool? ? eligible : this.eligible,
+      eligibilityStatus: eligibilityStatus is String?
+          ? eligibilityStatus
+          : this.eligibilityStatus,
+      isPriority: isPriority is bool? ? isPriority : this.isPriority,
+      priorityRank: priorityRank is int? ? priorityRank : this.priorityRank,
+      checks: checks is List<_i3.RegistrationConditionDto>?
+          ? checks
+          : this.checks?.map((e0) => e0.copyWith()).toList(),
+      evidence: evidence is List<_i4.RegistrationEvidenceDto>?
+          ? evidence
+          : this.evidence?.map((e0) => e0.copyWith()).toList(),
+      sectionChecks: sectionChecks is List<_i5.RegistrationSectionCheckDto>?
+          ? sectionChecks
+          : this.sectionChecks?.map((e0) => e0.copyWith()).toList(),
     );
   }
 }

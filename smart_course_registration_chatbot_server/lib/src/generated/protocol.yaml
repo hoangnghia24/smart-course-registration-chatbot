@@ -59,6 +59,8 @@ emailIdp:
   - finishPasswordReset:
   - login:
   - hasAccount:
+lecturer:
+  - getLecturersPage:
 student:
   - getRegistrationContext:
   - registerSection:
@@ -69,4 +71,5 @@ student:
   - getMyRegistrations:
   - getMyTimetable:
   - getRegistrationRecommendations:
+  - getRegistrationAdvisory:
   - getMyCurriculum:

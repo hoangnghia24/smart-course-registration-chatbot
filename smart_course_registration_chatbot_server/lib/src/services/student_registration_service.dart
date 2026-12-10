@@ -602,13 +602,37 @@ class StudentRegistrationService {
     Session session,
     int studentId,
     int termId,
-  ) async {
+  ) =>
+      _registrationAdvice(session, studentId, termId, includeIneligible: false);
+
+  static Future<RegistrationAdvisoryDto> getRegistrationAdvisory(
+    Session session,
+    int studentId,
+    int termId,
+  ) async => RegistrationAdvisoryDto(
+    termId: termId,
+    items: await _registrationAdvice(
+      session,
+      studentId,
+      termId,
+      includeIneligible: true,
+    ),
+  );
+
+  static Future<List<RegistrationRecommendationDto>> _registrationAdvice(
+    Session session,
+    int studentId,
+    int termId, {
+    required bool includeIneligible,
+  }) async {
     final student = requireStudyingStudent(
       await Student.db.findById(session, studentId),
     );
     final term = await _term(session, null, termId);
-    await _requireCurrentTerm(session, null, term);
-    _registrationOrigin(term, DateTime.now().toUtc());
+    if (!includeIneligible) {
+      await _requireCurrentTerm(session, null, term);
+      _registrationOrigin(term, DateTime.now().toUtc());
+    }
     final version = await CurriculumVersion.db.findById(
       session,
       student.curriculumVersionId,
@@ -623,7 +647,9 @@ class StudentRegistrationService {
     if (progress == null) return [];
     final candidates = progress.courses
         .where(
-          (item) => item.status != 'PASSED' && item.status != 'IN_PROGRESS',
+          (item) =>
+              includeIneligible ||
+              (item.status != 'PASSED' && item.status != 'IN_PROGRESS'),
         )
         .toList();
     if (candidates.isEmpty) return [];
@@ -636,7 +662,6 @@ class StudentRegistrationService {
           t.status.equals('OPEN'),
       orderBy: (t) => t.sectionCode,
     );
-    if (openSections.isEmpty) return [];
     final byCourse = <int, List<CourseSection>>{};
     for (final section in openSections) {
       if (!byCourse.containsKey(section.courseId)) {
@@ -646,21 +671,37 @@ class StudentRegistrationService {
     }
     final result = <RegistrationRecommendationDto>[];
     for (final item in candidates) {
-      final sections = byCourse[item.courseId];
-      if (sections == null) continue;
+      final sections = byCourse[item.courseId] ?? <CourseSection>[];
       final valid = <CourseSectionDto>[];
+      final evaluations = <RegistrationSectionCheckDto>[];
       for (final section in sections) {
         try {
-          _requireEligible(
-            await _evaluate(session, null, studentId, section, term),
+          final evaluation = await _evaluate(
+            session,
+            null,
+            studentId,
+            section,
+            term,
           );
-          valid.add(await CourseSectionService.toDto(session, section));
+          evaluations.add(
+            RegistrationSectionCheckDto(
+              sectionId: section.id!,
+              eligibilityStatus: _advisoryStatus(evaluation),
+              result: evaluation,
+            ),
+          );
+          if (evaluation.eligible) {
+            valid.add(await CourseSectionService.toDto(session, section));
+          }
         } on AppException {
-          // An ineligible section is not presented as a registration option.
+          // Giu cach F24 bo qua lop khong kha dung; F27 khong giau loi du lieu.
+          if (includeIneligible) rethrow;
         }
       }
-      if (valid.isEmpty) continue;
-      result.add(_toRecommendation(item, valid));
+      if (valid.isEmpty && !includeIneligible) continue;
+      final recommendation = _toRecommendation(item, valid);
+      _addAdvisoryDetails(recommendation, item, evaluations);
+      result.add(recommendation);
     }
     result.sort((a, b) {
       final priority = _recommendationPriority(a).compareTo(
@@ -671,7 +712,83 @@ class StudentRegistrationService {
       if (semester != 0) return semester;
       return a.courseCode.compareTo(b.courseCode);
     });
+    var rank = 0;
+    for (final item in result) {
+      if (item.isPriority == true) item.priorityRank = ++rank;
+    }
     return result;
+  }
+
+  /// Khong the xac nhan lich hoc khi thieu du lieu. Loi nghiep vu da ro
+  /// (tien quyet, het cho...) van la INELIGIBLE du co mot kiem tra chua ro.
+  static String _advisoryStatus(RegistrationEligibilityDto result) {
+    if (result.eligible) return 'ELIGIBLE';
+    const missingData = {'SECTION_INCOMPLETE', 'TERM_PHASE_NOT_CONFIGURED'};
+    final failed = result.checks.where(
+      (c) => c.isBlocking && c.status == 'FAILED',
+    );
+    return failed.any((c) => !missingData.contains(c.errorCode))
+        ? 'INELIGIBLE'
+        : 'UNKNOWN';
+  }
+
+  static void _addAdvisoryDetails(
+    RegistrationRecommendationDto recommendation,
+    AcademicCourseProgressDto course,
+    List<RegistrationSectionCheckDto> evaluations,
+  ) {
+    // Chi lay bo checks cua mot lop; khong ghep cac dieu kien da dat cua
+    // nhieu lop thanh mot ket luan du dieu kien khong co that.
+    final representative =
+        evaluations
+            .where((e) => e.eligibilityStatus == 'ELIGIBLE')
+            .firstOrNull ??
+        evaluations
+            .where((e) => e.eligibilityStatus == 'UNKNOWN')
+            .firstOrNull ??
+        evaluations.firstOrNull;
+    final status = representative?.eligibilityStatus ?? 'INELIGIBLE';
+    recommendation.eligibilityStatus = status;
+    recommendation.eligible = status == 'UNKNOWN' ? null : status == 'ELIGIBLE';
+    recommendation.isPriority =
+        course.isRequired &&
+        course.status != 'PASSED' &&
+        course.status != 'IN_PROGRESS';
+    recommendation.sectionChecks = evaluations;
+    recommendation.checks =
+        representative?.result.checks ??
+        [
+          RegistrationConditionDto(
+            code: 'SECTION_STATUS',
+            title: 'Lớp học phần',
+            status: 'FAILED',
+            isBlocking: true,
+            message: 'Chưa có lớp mở cho môn học trong học kỳ này.',
+            errorCode: 'NO_OPEN_SECTIONS',
+          ),
+        ];
+    recommendation.evidence = [
+      RegistrationEvidenceDto(
+        code: 'CURRICULUM_REQUIREMENT',
+        value: course.isRequired ? 'REQUIRED' : 'ELECTIVE',
+      ),
+      RegistrationEvidenceDto(code: 'ACADEMIC_STATUS', value: course.status),
+      for (final evaluation in evaluations)
+        RegistrationEvidenceDto(
+          code: 'CREDIT_LIMIT',
+          sectionId: evaluation.sectionId,
+          value:
+              '${evaluation.result.registeredCredits} + '
+              '${evaluation.result.requestedCredits} / ${evaluation.result.maxAllowedCredits}',
+        ),
+    ];
+    if (status != 'ELIGIBLE') {
+      final blocked = recommendation.checks!
+          .where((c) => c.status == 'FAILED')
+          .map((c) => c.message)
+          .join(' ');
+      recommendation.reason = '${recommendation.reason} $blocked'.trim();
+    }
   }
 
   static RegistrationRecommendationDto _toRecommendation(
@@ -695,9 +812,9 @@ class StudentRegistrationService {
     }
     return RegistrationRecommendationDto(
       courseId: item.courseId,
-      courseCode: sections.first.courseCode,
-      courseName: sections.first.courseName,
-      credits: sections.first.credits,
+      courseCode: sections.firstOrNull?.courseCode ?? item.course.code,
+      courseName: sections.firstOrNull?.courseName ?? item.course.name,
+      credits: sections.firstOrNull?.credits ?? item.course.credits,
       curriculumSemester: item.semester,
       isRequired: item.isRequired,
       reasonCode: reasonCode,

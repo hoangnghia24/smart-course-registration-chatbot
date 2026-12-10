@@ -11,6 +11,7 @@ import 'package:smart_course_registration_chatbot_server/src/endpoints/academic_
 import 'package:test/test.dart';
 
 import 'test_tools/serverpod_test_tools.dart';
+import 'test_tools/contract_examples.dart';
 
 void main() {
   withServerpod('Registration plan and eligibility', (builder, endpoints) {
@@ -29,6 +30,452 @@ void main() {
           )
           .build();
     });
+    test('F27 reuses section checks and keeps F24 eligible-only', () async {
+      final before = await Enrollment.db.count(session);
+      final advisory = await endpoints.student.getRegistrationAdvisory(
+        builder.copyWith(
+          authentication: AuthenticationOverride.authenticationInfo(
+            f.authId,
+            <Scope>{},
+          ),
+        ),
+        f.term.id!,
+      );
+      expect(advisory.termId, f.term.id);
+      await saveContractExample('registration_advisory_eligible', advisory);
+      final item = advisory.items.single;
+      expect(item.eligible, isTrue);
+      expect(item.eligibilityStatus, 'ELIGIBLE');
+      expect(item.isPriority, isTrue);
+      expect(item.priorityRank, 1);
+      expect(item.reasonCode, 'REQUIRED_CURRICULUM');
+      expect(item.sections.single.id, f.section.id);
+      final direct = await StudentEndpoint().checkRegistrationEligibility(
+        studentSession,
+        f.section.id!,
+      );
+      expect(item.sectionChecks!.single.result.toJson(), direct.toJson());
+      expect(
+        item.checks!.map((c) => c.toJson()),
+        direct.checks.map((c) => c.toJson()),
+      );
+      expect(
+        item.evidence!.map((e) => e.code),
+        containsAll([
+          'CURRICULUM_REQUIREMENT',
+          'ACADEMIC_STATUS',
+          'CREDIT_LIMIT',
+        ]),
+      );
+      final f24 = await StudentEndpoint().getRegistrationRecommendations(
+        studentSession,
+        f.term.id!,
+      );
+      expect(f24.single.toJson(), item.toJson());
+      expect(await Enrollment.db.count(session), before);
+    });
+
+    test(
+      'F27 explains unmet prerequisite without treating priority as eligibility',
+      () async {
+        final prerequisite = await f.addCourse(session, 'PREREQUISITE', 1);
+        await Prerequisite.db.insertRow(
+          session,
+          Prerequisite(
+            courseId: f.course.id!,
+            prerequisiteCourseId: prerequisite.id!,
+            curriculumVersionId: f.version.id,
+          ),
+        );
+        final endpoint = StudentEndpoint();
+        var advice = await endpoint.getRegistrationAdvisory(
+          studentSession,
+          f.term.id!,
+        );
+        var item = advice.items.firstWhere((c) => c.courseId == f.course.id);
+        await saveContractExample('registration_advisory_blocked', advice);
+        expect(item.eligible, isFalse);
+        expect(item.eligibilityStatus, 'INELIGIBLE');
+        expect(item.isPriority, isTrue);
+        expect(
+          item.checks!.firstWhere((c) => c.code == 'PREREQUISITE').errorCode,
+          'PREREQUISITE_NOT_MET',
+        );
+        expect(item.sections, isEmpty);
+        expect(
+          await endpoint.getRegistrationRecommendations(
+            studentSession,
+            f.term.id!,
+          ),
+          isEmpty,
+        );
+        await f.result(session, 'PASSED', course: prerequisite);
+        advice = await endpoint.getRegistrationAdvisory(
+          studentSession,
+          f.term.id!,
+        );
+        item = advice.items.firstWhere((c) => c.courseId == f.course.id);
+        expect(item.eligible, isTrue);
+        expect(
+          item.checks!.firstWhere((c) => c.code == 'PREREQUISITE').status,
+          'PASSED',
+        );
+        expect(
+          (await endpoint.getRegistrationRecommendations(
+            studentSession,
+            f.term.id!,
+          )).single.courseId,
+          f.course.id,
+        );
+      },
+    );
+
+    test(
+      'F27 separates required/elective retakes and excludes other curricula',
+      () async {
+        await f.result(session, 'FAILED');
+        final elective = await f.addCourse(session, 'ELECTIVE', 1);
+        final curriculumItem = (await CurriculumItem.db.findFirstRow(
+          session,
+          where: (t) =>
+              t.curriculumVersionId.equals(f.version.id!) &
+              t.courseId.equals(elective.id!),
+        ))!;
+        await CurriculumItem.db.updateRow(
+          session,
+          curriculumItem.copyWith(isRequired: false),
+        );
+        await f.result(session, 'FAILED', course: elective);
+        await f.addSection(session, 'ELECTIVE', course: elective);
+        final noSection = await f.addCourse(session, 'NO-SECTION', 2);
+        final outside = await Course.db.insertRow(
+          session,
+          Course(
+            code: '${f.authId}-OUTSIDE',
+            name: 'Outside',
+            credits: 3,
+            isActive: true,
+          ),
+        );
+        await f.addSection(session, 'OUTSIDE', course: outside);
+        final advice = await StudentEndpoint().getRegistrationAdvisory(
+          studentSession,
+          f.term.id!,
+        );
+        final required = advice.items.firstWhere(
+          (c) => c.courseId == f.course.id,
+        );
+        final optional = advice.items.firstWhere(
+          (c) => c.courseId == elective.id,
+        );
+        final unopened = advice.items.firstWhere(
+          (c) => c.courseId == noSection.id,
+        );
+        expect(required.reasonCode, 'RETAKE_REQUIRED');
+        expect(required.priorityRank, 1);
+        expect(optional.reasonCode, 'ELECTIVE_RETAKE_OPTION');
+        expect(optional.eligible, isTrue);
+        expect(optional.isPriority, isFalse);
+        expect(optional.priorityRank, isNull);
+        expect(unopened.eligible, isFalse);
+        expect(unopened.checks!.single.errorCode, 'NO_OPEN_SECTIONS');
+        expect(
+          advice.items.map((c) => c.courseId),
+          isNot(contains(outside.id)),
+        );
+      },
+    );
+
+    test(
+      'F27 reports missing schedule as UNKNOWN and aggregates whole sections',
+      () async {
+        await TimetableSlot.db.deleteWhere(
+          session,
+          where: (t) => t.courseSectionId.equals(f.section.id!),
+        );
+        final endpoint = StudentEndpoint();
+        var item = (await endpoint.getRegistrationAdvisory(
+          studentSession,
+          f.term.id!,
+        )).items.single;
+        expect(item.eligible, isNull);
+        expect(item.eligibilityStatus, 'UNKNOWN');
+        expect(
+          item.checks!
+              .firstWhere((c) => c.code == 'TIMETABLE_CONFLICT')
+              .errorCode,
+          'SECTION_INCOMPLETE',
+        );
+        expect(
+          await endpoint.getRegistrationRecommendations(
+            studentSession,
+            f.term.id!,
+          ),
+          isEmpty,
+        );
+        await CourseSection.db.updateRow(
+          session,
+          f.section.copyWith(capacity: 0),
+        );
+        item = (await endpoint.getRegistrationAdvisory(
+          studentSession,
+          f.term.id!,
+        )).items.single;
+        expect(item.eligible, isFalse);
+        expect(item.eligibilityStatus, 'INELIGIBLE');
+        final valid = await f.addSection(session, 'VALID-ALTERNATIVE');
+        item = (await endpoint.getRegistrationAdvisory(
+          studentSession,
+          f.term.id!,
+        )).items.single;
+        expect(item.eligible, isTrue);
+        expect(item.sections.single.id, valid.id);
+        expect(item.sectionChecks!.length, 2);
+        expect(item.checks!.every((c) => c.status == 'PASSED'), isTrue);
+        await CourseSection.db.updateRow(session, valid.copyWith(capacity: 0));
+        await expectLater(
+          endpoint.registerSection(studentSession, valid.id!),
+          throwsA(
+            isA<AppException>().having((e) => e.code, 'code', 'SECTION_FULL'),
+          ),
+        );
+      },
+    );
+
+    test(
+      'F27 explains closed registration without changing F24 errors',
+      () async {
+        await AcademicTerm.db.updateRow(
+          session,
+          f.term.copyWith(
+            registrationEndAt: DateTime.now().toUtc().subtract(
+              const Duration(minutes: 1),
+            ),
+          ),
+        );
+        final endpoint = StudentEndpoint();
+        final item = (await endpoint.getRegistrationAdvisory(
+          studentSession,
+          f.term.id!,
+        )).items.single;
+        expect(item.eligible, isFalse);
+        expect(item.checks!.first.errorCode, 'REGISTRATION_CLOSED');
+        await expectLater(
+          endpoint.getRegistrationRecommendations(studentSession, f.term.id!),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'REGISTRATION_CLOSED',
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'progress exposes zero FINALIZED components without changing official results',
+      () async {
+        final academic = AcademicEndpoint();
+        expect(
+          (await academic.getMyProgress(
+            studentSession,
+          ))!.courses.single.totalScore,
+          isNull,
+        );
+        final grade = await f.result(session, 'FAILED');
+        final submittedAt = DateTime.now().toUtc();
+        await Enrollment.db.updateRow(
+          session,
+          grade.copyWith(
+            gradeStatus: 'FINALIZED',
+            resultStatus: 'PENDING',
+            publishedAt: null,
+            processScore: 0,
+            finalExamScore: 0,
+            score: 0,
+            submittedAt: submittedAt,
+          ),
+        );
+        final progress = (await endpoints.academic.getMyProgress(
+          builder.copyWith(
+            authentication: AuthenticationOverride.authenticationInfo(
+              f.authId,
+              <Scope>{},
+            ),
+          ),
+        ))!;
+        final item = progress.courses.single;
+        expect(item.processScore, 0);
+        expect(item.finalExamScore, 0);
+        expect(item.totalScore, 0);
+        expect(item.gradeStatus, 'FINALIZED');
+        expect(item.submittedAt, submittedAt);
+        await saveContractExample('academic_progress_finalized_zero', progress);
+        expect(item.score, isNull);
+        expect(item.status, 'IN_PROGRESS');
+        expect(progress.gpa, isNull);
+        expect(progress.earnedCredits, 0);
+      },
+    );
+
+    test('progress hides draft, unsubmitted and unpublished grades', () async {
+      final grade = await f.result(session, 'PASSED');
+      for (final status in ['NOT_ENTERED', 'DRAFT', 'FINALIZED', 'PUBLISHED']) {
+        await Enrollment.db.updateRow(
+          session,
+          grade.copyWith(
+            gradeStatus: status,
+            publishedAt: null,
+            submittedAt: null,
+            processScore: 9,
+            finalExamScore: 9,
+          ),
+        );
+        final item = (await AcademicEndpoint().getMyProgress(
+          studentSession,
+        ))!.courses.single;
+        expect([
+          item.processScore,
+          item.finalExamScore,
+          item.totalScore,
+          item.gradeStatus,
+          item.submittedAt,
+        ], everyElement(isNull));
+      }
+    });
+
+    test(
+      'latest submitted components stay together; GPA and score policy are unchanged',
+      () async {
+        final now = DateTime.now().toUtc();
+        final old = await f.result(session, 'PASSED');
+        await Enrollment.db.updateRow(
+          session,
+          old.copyWith(
+            processScore: 7,
+            finalExamScore: 9,
+            submittedAt: now.subtract(const Duration(days: 2)),
+          ),
+        );
+        final latest = await f.result(session, 'FAILED');
+        await Enrollment.db.updateRow(
+          session,
+          latest.copyWith(
+            processScore: 0,
+            finalExamScore: null,
+            score: 2,
+            submittedAt: now.subtract(const Duration(days: 1)),
+          ),
+        );
+        final draft = await f.result(session, 'PASSED');
+        await Enrollment.db.updateRow(
+          session,
+          draft.copyWith(
+            gradeStatus: 'DRAFT',
+            publishedAt: null,
+            processScore: 10,
+            finalExamScore: 10,
+            submittedAt: now,
+          ),
+        );
+        var progress = (await AcademicEndpoint().getMyProgress(
+          studentSession,
+        ))!;
+        var item = progress.courses.single;
+        expect(item.processScore, 0);
+        expect(item.finalExamScore, isNull); // Khong lay 9 cua luot truoc.
+        expect(item.totalScore, 2);
+        expect(item.gradeStatus, 'PUBLISHED');
+        expect(item.score, isNull);
+        expect(item.scoreStatus, 'POLICY_PENDING');
+        expect(progress.gpa, 8);
+        expect(progress.earnedCredits, 3);
+        await Enrollment.db.updateRow(
+          session,
+          draft.copyWith(
+            gradeStatus: 'FINALIZED',
+            publishedAt: null,
+            processScore: 1,
+            finalExamScore: 2,
+            score: 1.5,
+            submittedAt: now,
+          ),
+        );
+        progress = (await AcademicEndpoint().getMyProgress(studentSession))!;
+        item = progress.courses.single;
+        expect(
+          [item.processScore, item.finalExamScore, item.totalScore],
+          [1, 2, 1.5],
+        );
+        expect(item.gradeStatus, 'FINALIZED');
+        expect(progress.gpa, 8);
+        expect(progress.earnedCredits, 3);
+        await Enrollment.db.updateRow(
+          session,
+          draft.copyWith(status: 'CANCELLED'),
+        );
+        expect(
+          (await AcademicEndpoint().getMyProgress(
+            studentSession,
+          ))!.courses.single.totalScore,
+          2,
+        );
+      },
+    );
+
+    test('P1 student APIs enforce ownership and reject other roles', () async {
+      await f.result(session, 'PASSED');
+      await Student.db.insertRow(
+        session,
+        Student(
+          userAccountId: f.otherAccount.id!,
+          studentCode: '${f.authId}-other',
+          curriculumVersionId: f.version.id!,
+          academicStatus: 'STUDYING',
+        ),
+      );
+      final other = builder
+          .copyWith(
+            authentication: AuthenticationOverride.authenticationInfo(
+              f.otherAccount.authUserId,
+              <Scope>{},
+            ),
+          )
+          .build();
+      final own = (await AcademicEndpoint().getMyProgress(other))!;
+      expect(own.courses.single.totalScore, isNull);
+      expect(own.courses.single.score, isNull);
+      expect(
+        (await StudentEndpoint().getRegistrationAdvisory(
+          other,
+          f.term.id!,
+        )).items.single.eligible,
+        isTrue,
+      );
+      for (final role in [AccountRole.admin, AccountRole.lecturer]) {
+        await UserAccount.db.updateRow(session, f.account.copyWith(role: role));
+        await expectLater(
+          AcademicEndpoint().getMyProgress(studentSession),
+          throwsA(
+            isA<AppException>().having((e) => e.code, 'code', 'FORBIDDEN'),
+          ),
+        );
+        await expectLater(
+          StudentEndpoint().getRegistrationAdvisory(studentSession, f.term.id!),
+          throwsA(
+            isA<AppException>().having((e) => e.code, 'code', 'FORBIDDEN'),
+          ),
+        );
+      }
+      await expectLater(
+        StudentEndpoint().getRegistrationAdvisory(session, f.term.id!),
+        throwsA(
+          isA<AppException>().having((e) => e.code, 'code', 'AUTH_REQUIRED'),
+        ),
+      );
+    });
+
     test('F14 returns all checks, credits, and performs no write', () async {
       final before = await Enrollment.db.count(session);
       final result = await endpoints.student.checkRegistrationEligibility(

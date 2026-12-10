@@ -31,6 +31,11 @@ abstract class AcademicCourseProgressDto implements _i1.SerializableModel {
     this.statusDetail,
     this.score,
     required this.scoreStatus,
+    this.processScore,
+    this.finalExamScore,
+    this.totalScore,
+    this.gradeStatus,
+    this.submittedAt,
   });
 
   factory AcademicCourseProgressDto({
@@ -46,6 +51,11 @@ abstract class AcademicCourseProgressDto implements _i1.SerializableModel {
     String? statusDetail,
     double? score,
     required String scoreStatus,
+    double? processScore,
+    double? finalExamScore,
+    double? totalScore,
+    String? gradeStatus,
+    DateTime? submittedAt,
   }) = _AcademicCourseProgressDtoImpl;
 
   factory AcademicCourseProgressDto.fromJson(
@@ -68,6 +78,15 @@ abstract class AcademicCourseProgressDto implements _i1.SerializableModel {
       statusDetail: jsonSerialization['statusDetail'] as String?,
       score: (jsonSerialization['score'] as num?)?.toDouble(),
       scoreStatus: jsonSerialization['scoreStatus'] as String,
+      processScore: (jsonSerialization['processScore'] as num?)?.toDouble(),
+      finalExamScore: (jsonSerialization['finalExamScore'] as num?)?.toDouble(),
+      totalScore: (jsonSerialization['totalScore'] as num?)?.toDouble(),
+      gradeStatus: jsonSerialization['gradeStatus'] as String?,
+      submittedAt: jsonSerialization['submittedAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['submittedAt'],
+            ),
     );
   }
 
@@ -104,6 +123,20 @@ abstract class AcademicCourseProgressDto implements _i1.SerializableModel {
   /// AVAILABLE, NOT_PUBLISHED, NO_DATA, POLICY_PENDING
   String scoreStatus;
 
+  /// Cung luot nop diem gan nhat duoc phep xem; null khi chua co diem hop le.
+  double? processScore;
+
+  double? finalExamScore;
+
+  /// Diem tong ket do giang vien nhap, khong tinh lai tu hai thanh phan.
+  double? totalScore;
+
+  /// FINALIZED hoac PUBLISHED; doc lap voi scoreStatus va ket qua tich luy.
+  String? gradeStatus;
+
+  /// Thoi diem nop/cap nhat diem tren luot hoc duoc chon (UTC).
+  DateTime? submittedAt;
+
   /// Returns a shallow copy of this [AcademicCourseProgressDto]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -120,6 +153,11 @@ abstract class AcademicCourseProgressDto implements _i1.SerializableModel {
     String? statusDetail,
     double? score,
     String? scoreStatus,
+    double? processScore,
+    double? finalExamScore,
+    double? totalScore,
+    String? gradeStatus,
+    DateTime? submittedAt,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -137,6 +175,11 @@ abstract class AcademicCourseProgressDto implements _i1.SerializableModel {
       if (statusDetail != null) 'statusDetail': statusDetail,
       if (score != null) 'score': score,
       'scoreStatus': scoreStatus,
+      if (processScore != null) 'processScore': processScore,
+      if (finalExamScore != null) 'finalExamScore': finalExamScore,
+      if (totalScore != null) 'totalScore': totalScore,
+      if (gradeStatus != null) 'gradeStatus': gradeStatus,
+      if (submittedAt != null) 'submittedAt': submittedAt?.toJson(),
     };
   }
 
@@ -162,6 +205,11 @@ class _AcademicCourseProgressDtoImpl extends AcademicCourseProgressDto {
     String? statusDetail,
     double? score,
     required String scoreStatus,
+    double? processScore,
+    double? finalExamScore,
+    double? totalScore,
+    String? gradeStatus,
+    DateTime? submittedAt,
   }) : super._(
          courseId: courseId,
          course: course,
@@ -175,6 +223,11 @@ class _AcademicCourseProgressDtoImpl extends AcademicCourseProgressDto {
          statusDetail: statusDetail,
          score: score,
          scoreStatus: scoreStatus,
+         processScore: processScore,
+         finalExamScore: finalExamScore,
+         totalScore: totalScore,
+         gradeStatus: gradeStatus,
+         submittedAt: submittedAt,
        );
 
   /// Returns a shallow copy of this [AcademicCourseProgressDto]
@@ -194,6 +247,11 @@ class _AcademicCourseProgressDtoImpl extends AcademicCourseProgressDto {
     Object? statusDetail = _Undefined,
     Object? score = _Undefined,
     String? scoreStatus,
+    Object? processScore = _Undefined,
+    Object? finalExamScore = _Undefined,
+    Object? totalScore = _Undefined,
+    Object? gradeStatus = _Undefined,
+    Object? submittedAt = _Undefined,
   }) {
     return AcademicCourseProgressDto(
       courseId: courseId ?? this.courseId,
@@ -208,6 +266,13 @@ class _AcademicCourseProgressDtoImpl extends AcademicCourseProgressDto {
       statusDetail: statusDetail is String? ? statusDetail : this.statusDetail,
       score: score is double? ? score : this.score,
       scoreStatus: scoreStatus ?? this.scoreStatus,
+      processScore: processScore is double? ? processScore : this.processScore,
+      finalExamScore: finalExamScore is double?
+          ? finalExamScore
+          : this.finalExamScore,
+      totalScore: totalScore is double? ? totalScore : this.totalScore,
+      gradeStatus: gradeStatus is String? ? gradeStatus : this.gradeStatus,
+      submittedAt: submittedAt is DateTime? ? submittedAt : this.submittedAt,
     );
   }
 }

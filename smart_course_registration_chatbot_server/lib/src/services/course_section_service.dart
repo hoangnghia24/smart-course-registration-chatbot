@@ -92,8 +92,17 @@ class CourseSectionService {
           transaction: tx,
         );
       }
+      final lecturerAccount = lecturer == null
+          ? null
+          : await UserAccount.db.findById(
+              session,
+              lecturer.userAccountId,
+              transaction: tx,
+            );
       if (lecturer == null ||
-          lecturer.teachingStatus != LecturerStatus.active) {
+          lecturer.teachingStatus != LecturerStatus.active ||
+          lecturerAccount?.role != AccountRole.lecturer ||
+          lecturerAccount?.status != AccountStatus.active) {
         throw AppException(
           code: 'LECTURER_NOT_AVAILABLE',
           message: 'Giảng viên không tồn tại hoặc không hoạt động.',

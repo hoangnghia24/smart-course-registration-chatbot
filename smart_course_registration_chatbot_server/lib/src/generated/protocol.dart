@@ -73,41 +73,46 @@ import 'grade_validation_error_dto.dart' as _i57;
 import 'grade_window_status_dto.dart' as _i58;
 import 'greetings/greeting.dart' as _i59;
 import 'lecturer.dart' as _i60;
-import 'lecturer_status.dart' as _i61;
-import 'prerequisite.dart' as _i62;
-import 'registered_student_dto.dart' as _i63;
-import 'registration_condition_dto.dart' as _i64;
-import 'registration_context_dto.dart' as _i65;
-import 'registration_eligibility_dto.dart' as _i66;
-import 'registration_origin.dart' as _i67;
-import 'registration_plan_course_dto.dart' as _i68;
-import 'registration_recommendation_dto.dart' as _i69;
-import 'specialization.dart' as _i70;
-import 'student.dart' as _i71;
-import 'student_curriculum_assignment_dto.dart' as _i72;
-import 'student_enrollment_dto.dart' as _i73;
-import 'student_registration_plan_dto.dart' as _i74;
-import 'timetable_slot.dart' as _i75;
-import 'timetable_slot_dto.dart' as _i76;
-import 'user_account.dart' as _i77;
+import 'lecturer_dto.dart' as _i61;
+import 'lecturer_page_dto.dart' as _i62;
+import 'lecturer_status.dart' as _i63;
+import 'prerequisite.dart' as _i64;
+import 'registered_student_dto.dart' as _i65;
+import 'registration_advisory_dto.dart' as _i66;
+import 'registration_condition_dto.dart' as _i67;
+import 'registration_context_dto.dart' as _i68;
+import 'registration_eligibility_dto.dart' as _i69;
+import 'registration_evidence_dto.dart' as _i70;
+import 'registration_origin.dart' as _i71;
+import 'registration_plan_course_dto.dart' as _i72;
+import 'registration_recommendation_dto.dart' as _i73;
+import 'registration_section_check_dto.dart' as _i74;
+import 'specialization.dart' as _i75;
+import 'student.dart' as _i76;
+import 'student_curriculum_assignment_dto.dart' as _i77;
+import 'student_enrollment_dto.dart' as _i78;
+import 'student_registration_plan_dto.dart' as _i79;
+import 'timetable_slot.dart' as _i80;
+import 'timetable_slot_dto.dart' as _i81;
+import 'user_account.dart' as _i82;
 import 'package:smart_course_registration_chatbot_server/src/generated/academic_term_course_dto.dart'
-    as _i78;
-import 'package:smart_course_registration_chatbot_server/src/generated/academic_term.dart'
-    as _i79;
-import 'package:smart_course_registration_chatbot_server/src/generated/course_dto.dart'
-    as _i80;
-import 'package:smart_course_registration_chatbot_server/src/generated/grade_history_dto.dart'
-    as _i81;
-import 'package:smart_course_registration_chatbot_server/src/generated/registered_student_dto.dart'
-    as _i82;
-import 'package:smart_course_registration_chatbot_server/src/generated/course_section_dto.dart'
     as _i83;
-import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/academic_term.dart'
     as _i84;
-import 'package:smart_course_registration_chatbot_server/src/generated/student_enrollment_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/course_dto.dart'
     as _i85;
-import 'package:smart_course_registration_chatbot_server/src/generated/registration_recommendation_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/grade_history_dto.dart'
     as _i86;
+import 'package:smart_course_registration_chatbot_server/src/generated/registered_student_dto.dart'
+    as _i87;
+import 'package:smart_course_registration_chatbot_server/src/generated/course_section_dto.dart'
+    as _i88;
+import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_dto.dart'
+    as _i89;
+import 'package:smart_course_registration_chatbot_server/src/generated/student_enrollment_dto.dart'
+    as _i90;
+import 'package:smart_course_registration_chatbot_server/src/generated/registration_recommendation_dto.dart'
+    as _i91;
 export 'academic_course_progress_dto.dart';
 export 'academic_progress_dto.dart';
 export 'academic_term.dart';
@@ -164,15 +169,20 @@ export 'grade_validation_error_dto.dart';
 export 'grade_window_status_dto.dart';
 export 'greetings/greeting.dart';
 export 'lecturer.dart';
+export 'lecturer_dto.dart';
+export 'lecturer_page_dto.dart';
 export 'lecturer_status.dart';
 export 'prerequisite.dart';
 export 'registered_student_dto.dart';
+export 'registration_advisory_dto.dart';
 export 'registration_condition_dto.dart';
 export 'registration_context_dto.dart';
 export 'registration_eligibility_dto.dart';
+export 'registration_evidence_dto.dart';
 export 'registration_origin.dart';
 export 'registration_plan_course_dto.dart';
 export 'registration_recommendation_dto.dart';
+export 'registration_section_check_dto.dart';
 export 'specialization.dart';
 export 'student.dart';
 export 'student_curriculum_assignment_dto.dart';
@@ -3104,56 +3114,71 @@ class Protocol extends _i1.SerializationManagerServer {
     if (t == _i60.Lecturer) {
       return _i60.Lecturer.fromJson(data) as T;
     }
-    if (t == _i61.LecturerStatus) {
-      return _i61.LecturerStatus.fromJson(data) as T;
+    if (t == _i61.LecturerDto) {
+      return _i61.LecturerDto.fromJson(data) as T;
     }
-    if (t == _i62.Prerequisite) {
-      return _i62.Prerequisite.fromJson(data) as T;
+    if (t == _i62.LecturerPageDto) {
+      return _i62.LecturerPageDto.fromJson(data) as T;
     }
-    if (t == _i63.RegisteredStudentDto) {
-      return _i63.RegisteredStudentDto.fromJson(data) as T;
+    if (t == _i63.LecturerStatus) {
+      return _i63.LecturerStatus.fromJson(data) as T;
     }
-    if (t == _i64.RegistrationConditionDto) {
-      return _i64.RegistrationConditionDto.fromJson(data) as T;
+    if (t == _i64.Prerequisite) {
+      return _i64.Prerequisite.fromJson(data) as T;
     }
-    if (t == _i65.RegistrationContextDto) {
-      return _i65.RegistrationContextDto.fromJson(data) as T;
+    if (t == _i65.RegisteredStudentDto) {
+      return _i65.RegisteredStudentDto.fromJson(data) as T;
     }
-    if (t == _i66.RegistrationEligibilityDto) {
-      return _i66.RegistrationEligibilityDto.fromJson(data) as T;
+    if (t == _i66.RegistrationAdvisoryDto) {
+      return _i66.RegistrationAdvisoryDto.fromJson(data) as T;
     }
-    if (t == _i67.RegistrationOrigin) {
-      return _i67.RegistrationOrigin.fromJson(data) as T;
+    if (t == _i67.RegistrationConditionDto) {
+      return _i67.RegistrationConditionDto.fromJson(data) as T;
     }
-    if (t == _i68.RegistrationPlanCourseDto) {
-      return _i68.RegistrationPlanCourseDto.fromJson(data) as T;
+    if (t == _i68.RegistrationContextDto) {
+      return _i68.RegistrationContextDto.fromJson(data) as T;
     }
-    if (t == _i69.RegistrationRecommendationDto) {
-      return _i69.RegistrationRecommendationDto.fromJson(data) as T;
+    if (t == _i69.RegistrationEligibilityDto) {
+      return _i69.RegistrationEligibilityDto.fromJson(data) as T;
     }
-    if (t == _i70.Specialization) {
-      return _i70.Specialization.fromJson(data) as T;
+    if (t == _i70.RegistrationEvidenceDto) {
+      return _i70.RegistrationEvidenceDto.fromJson(data) as T;
     }
-    if (t == _i71.Student) {
-      return _i71.Student.fromJson(data) as T;
+    if (t == _i71.RegistrationOrigin) {
+      return _i71.RegistrationOrigin.fromJson(data) as T;
     }
-    if (t == _i72.StudentCurriculumAssignmentDto) {
-      return _i72.StudentCurriculumAssignmentDto.fromJson(data) as T;
+    if (t == _i72.RegistrationPlanCourseDto) {
+      return _i72.RegistrationPlanCourseDto.fromJson(data) as T;
     }
-    if (t == _i73.StudentEnrollmentDto) {
-      return _i73.StudentEnrollmentDto.fromJson(data) as T;
+    if (t == _i73.RegistrationRecommendationDto) {
+      return _i73.RegistrationRecommendationDto.fromJson(data) as T;
     }
-    if (t == _i74.StudentRegistrationPlanDto) {
-      return _i74.StudentRegistrationPlanDto.fromJson(data) as T;
+    if (t == _i74.RegistrationSectionCheckDto) {
+      return _i74.RegistrationSectionCheckDto.fromJson(data) as T;
     }
-    if (t == _i75.TimetableSlot) {
-      return _i75.TimetableSlot.fromJson(data) as T;
+    if (t == _i75.Specialization) {
+      return _i75.Specialization.fromJson(data) as T;
     }
-    if (t == _i76.TimetableSlotDto) {
-      return _i76.TimetableSlotDto.fromJson(data) as T;
+    if (t == _i76.Student) {
+      return _i76.Student.fromJson(data) as T;
     }
-    if (t == _i77.UserAccount) {
-      return _i77.UserAccount.fromJson(data) as T;
+    if (t == _i77.StudentCurriculumAssignmentDto) {
+      return _i77.StudentCurriculumAssignmentDto.fromJson(data) as T;
+    }
+    if (t == _i78.StudentEnrollmentDto) {
+      return _i78.StudentEnrollmentDto.fromJson(data) as T;
+    }
+    if (t == _i79.StudentRegistrationPlanDto) {
+      return _i79.StudentRegistrationPlanDto.fromJson(data) as T;
+    }
+    if (t == _i80.TimetableSlot) {
+      return _i80.TimetableSlot.fromJson(data) as T;
+    }
+    if (t == _i81.TimetableSlotDto) {
+      return _i81.TimetableSlotDto.fromJson(data) as T;
+    }
+    if (t == _i82.UserAccount) {
+      return _i82.UserAccount.fromJson(data) as T;
     }
     if (t == _i1.getType<_i5.AcademicCourseProgressDto?>()) {
       return (data != null
@@ -3360,78 +3385,98 @@ class Protocol extends _i1.SerializationManagerServer {
     if (t == _i1.getType<_i60.Lecturer?>()) {
       return (data != null ? _i60.Lecturer.fromJson(data) : null) as T;
     }
-    if (t == _i1.getType<_i61.LecturerStatus?>()) {
-      return (data != null ? _i61.LecturerStatus.fromJson(data) : null) as T;
+    if (t == _i1.getType<_i61.LecturerDto?>()) {
+      return (data != null ? _i61.LecturerDto.fromJson(data) : null) as T;
     }
-    if (t == _i1.getType<_i62.Prerequisite?>()) {
-      return (data != null ? _i62.Prerequisite.fromJson(data) : null) as T;
+    if (t == _i1.getType<_i62.LecturerPageDto?>()) {
+      return (data != null ? _i62.LecturerPageDto.fromJson(data) : null) as T;
     }
-    if (t == _i1.getType<_i63.RegisteredStudentDto?>()) {
-      return (data != null ? _i63.RegisteredStudentDto.fromJson(data) : null)
+    if (t == _i1.getType<_i63.LecturerStatus?>()) {
+      return (data != null ? _i63.LecturerStatus.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i64.Prerequisite?>()) {
+      return (data != null ? _i64.Prerequisite.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i65.RegisteredStudentDto?>()) {
+      return (data != null ? _i65.RegisteredStudentDto.fromJson(data) : null)
           as T;
     }
-    if (t == _i1.getType<_i64.RegistrationConditionDto?>()) {
+    if (t == _i1.getType<_i66.RegistrationAdvisoryDto?>()) {
+      return (data != null ? _i66.RegistrationAdvisoryDto.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i67.RegistrationConditionDto?>()) {
       return (data != null
-              ? _i64.RegistrationConditionDto.fromJson(data)
+              ? _i67.RegistrationConditionDto.fromJson(data)
               : null)
           as T;
     }
-    if (t == _i1.getType<_i65.RegistrationContextDto?>()) {
-      return (data != null ? _i65.RegistrationContextDto.fromJson(data) : null)
+    if (t == _i1.getType<_i68.RegistrationContextDto?>()) {
+      return (data != null ? _i68.RegistrationContextDto.fromJson(data) : null)
           as T;
     }
-    if (t == _i1.getType<_i66.RegistrationEligibilityDto?>()) {
+    if (t == _i1.getType<_i69.RegistrationEligibilityDto?>()) {
       return (data != null
-              ? _i66.RegistrationEligibilityDto.fromJson(data)
+              ? _i69.RegistrationEligibilityDto.fromJson(data)
               : null)
           as T;
     }
-    if (t == _i1.getType<_i67.RegistrationOrigin?>()) {
-      return (data != null ? _i67.RegistrationOrigin.fromJson(data) : null)
+    if (t == _i1.getType<_i70.RegistrationEvidenceDto?>()) {
+      return (data != null ? _i70.RegistrationEvidenceDto.fromJson(data) : null)
           as T;
     }
-    if (t == _i1.getType<_i68.RegistrationPlanCourseDto?>()) {
+    if (t == _i1.getType<_i71.RegistrationOrigin?>()) {
+      return (data != null ? _i71.RegistrationOrigin.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i72.RegistrationPlanCourseDto?>()) {
       return (data != null
-              ? _i68.RegistrationPlanCourseDto.fromJson(data)
+              ? _i72.RegistrationPlanCourseDto.fromJson(data)
               : null)
           as T;
     }
-    if (t == _i1.getType<_i69.RegistrationRecommendationDto?>()) {
+    if (t == _i1.getType<_i73.RegistrationRecommendationDto?>()) {
       return (data != null
-              ? _i69.RegistrationRecommendationDto.fromJson(data)
+              ? _i73.RegistrationRecommendationDto.fromJson(data)
               : null)
           as T;
     }
-    if (t == _i1.getType<_i70.Specialization?>()) {
-      return (data != null ? _i70.Specialization.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i71.Student?>()) {
-      return (data != null ? _i71.Student.fromJson(data) : null) as T;
-    }
-    if (t == _i1.getType<_i72.StudentCurriculumAssignmentDto?>()) {
+    if (t == _i1.getType<_i74.RegistrationSectionCheckDto?>()) {
       return (data != null
-              ? _i72.StudentCurriculumAssignmentDto.fromJson(data)
+              ? _i74.RegistrationSectionCheckDto.fromJson(data)
               : null)
           as T;
     }
-    if (t == _i1.getType<_i73.StudentEnrollmentDto?>()) {
-      return (data != null ? _i73.StudentEnrollmentDto.fromJson(data) : null)
-          as T;
+    if (t == _i1.getType<_i75.Specialization?>()) {
+      return (data != null ? _i75.Specialization.fromJson(data) : null) as T;
     }
-    if (t == _i1.getType<_i74.StudentRegistrationPlanDto?>()) {
+    if (t == _i1.getType<_i76.Student?>()) {
+      return (data != null ? _i76.Student.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i77.StudentCurriculumAssignmentDto?>()) {
       return (data != null
-              ? _i74.StudentRegistrationPlanDto.fromJson(data)
+              ? _i77.StudentCurriculumAssignmentDto.fromJson(data)
               : null)
           as T;
     }
-    if (t == _i1.getType<_i75.TimetableSlot?>()) {
-      return (data != null ? _i75.TimetableSlot.fromJson(data) : null) as T;
+    if (t == _i1.getType<_i78.StudentEnrollmentDto?>()) {
+      return (data != null ? _i78.StudentEnrollmentDto.fromJson(data) : null)
+          as T;
     }
-    if (t == _i1.getType<_i76.TimetableSlotDto?>()) {
-      return (data != null ? _i76.TimetableSlotDto.fromJson(data) : null) as T;
+    if (t == _i1.getType<_i79.StudentRegistrationPlanDto?>()) {
+      return (data != null
+              ? _i79.StudentRegistrationPlanDto.fromJson(data)
+              : null)
+          as T;
     }
-    if (t == _i1.getType<_i77.UserAccount?>()) {
-      return (data != null ? _i77.UserAccount.fromJson(data) : null) as T;
+    if (t == _i1.getType<_i80.TimetableSlot?>()) {
+      return (data != null ? _i80.TimetableSlot.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i81.TimetableSlotDto?>()) {
+      return (data != null ? _i81.TimetableSlotDto.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i82.UserAccount?>()) {
+      return (data != null ? _i82.UserAccount.fromJson(data) : null) as T;
     }
     if (t == List<_i5.AcademicCourseProgressDto>) {
       return (data as List)
@@ -3484,9 +3529,9 @@ class Protocol extends _i1.SerializationManagerServer {
               .toList()
           as T;
     }
-    if (t == List<_i76.TimetableSlotDto>) {
+    if (t == List<_i81.TimetableSlotDto>) {
       return (data as List)
-              .map((e) => deserialize<_i76.TimetableSlotDto>(e))
+              .map((e) => deserialize<_i81.TimetableSlotDto>(e))
               .toList()
           as T;
     }
@@ -3514,70 +3559,120 @@ class Protocol extends _i1.SerializationManagerServer {
               .toList()
           as T;
     }
-    if (t == List<_i64.RegistrationConditionDto>) {
+    if (t == List<_i61.LecturerDto>) {
       return (data as List)
-              .map((e) => deserialize<_i64.RegistrationConditionDto>(e))
+              .map((e) => deserialize<_i61.LecturerDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i68.RegistrationPlanCourseDto>) {
+    if (t == List<_i73.RegistrationRecommendationDto>) {
       return (data as List)
-              .map((e) => deserialize<_i68.RegistrationPlanCourseDto>(e))
+              .map((e) => deserialize<_i73.RegistrationRecommendationDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i78.AcademicTermCourseDto>) {
+    if (t == List<_i67.RegistrationConditionDto>) {
       return (data as List)
-              .map((e) => deserialize<_i78.AcademicTermCourseDto>(e))
+              .map((e) => deserialize<_i67.RegistrationConditionDto>(e))
+              .toList()
+          as T;
+    }
+    if (t == _i1.getType<List<_i67.RegistrationConditionDto>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i67.RegistrationConditionDto>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_i70.RegistrationEvidenceDto>) {
+      return (data as List)
+              .map((e) => deserialize<_i70.RegistrationEvidenceDto>(e))
+              .toList()
+          as T;
+    }
+    if (t == _i1.getType<List<_i70.RegistrationEvidenceDto>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i70.RegistrationEvidenceDto>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_i74.RegistrationSectionCheckDto>) {
+      return (data as List)
+              .map((e) => deserialize<_i74.RegistrationSectionCheckDto>(e))
+              .toList()
+          as T;
+    }
+    if (t == _i1.getType<List<_i74.RegistrationSectionCheckDto>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map(
+                      (e) => deserialize<_i74.RegistrationSectionCheckDto>(e),
+                    )
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_i72.RegistrationPlanCourseDto>) {
+      return (data as List)
+              .map((e) => deserialize<_i72.RegistrationPlanCourseDto>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i83.AcademicTermCourseDto>) {
+      return (data as List)
+              .map((e) => deserialize<_i83.AcademicTermCourseDto>(e))
               .toList()
           as T;
     }
     if (t == List<int>) {
       return (data as List).map((e) => deserialize<int>(e)).toList() as T;
     }
-    if (t == List<_i79.AcademicTerm>) {
+    if (t == List<_i84.AcademicTerm>) {
       return (data as List)
-              .map((e) => deserialize<_i79.AcademicTerm>(e))
+              .map((e) => deserialize<_i84.AcademicTerm>(e))
               .toList()
           as T;
     }
-    if (t == List<_i80.CourseDto>) {
-      return (data as List).map((e) => deserialize<_i80.CourseDto>(e)).toList()
+    if (t == List<_i85.CourseDto>) {
+      return (data as List).map((e) => deserialize<_i85.CourseDto>(e)).toList()
           as T;
     }
-    if (t == List<_i81.GradeHistoryDto>) {
+    if (t == List<_i86.GradeHistoryDto>) {
       return (data as List)
-              .map((e) => deserialize<_i81.GradeHistoryDto>(e))
+              .map((e) => deserialize<_i86.GradeHistoryDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i82.RegisteredStudentDto>) {
+    if (t == List<_i87.RegisteredStudentDto>) {
       return (data as List)
-              .map((e) => deserialize<_i82.RegisteredStudentDto>(e))
+              .map((e) => deserialize<_i87.RegisteredStudentDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i83.CourseSectionDto>) {
+    if (t == List<_i88.CourseSectionDto>) {
       return (data as List)
-              .map((e) => deserialize<_i83.CourseSectionDto>(e))
+              .map((e) => deserialize<_i88.CourseSectionDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i84.AdminCurriculumDto>) {
+    if (t == List<_i89.AdminCurriculumDto>) {
       return (data as List)
-              .map((e) => deserialize<_i84.AdminCurriculumDto>(e))
+              .map((e) => deserialize<_i89.AdminCurriculumDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i85.StudentEnrollmentDto>) {
+    if (t == List<_i90.StudentEnrollmentDto>) {
       return (data as List)
-              .map((e) => deserialize<_i85.StudentEnrollmentDto>(e))
+              .map((e) => deserialize<_i90.StudentEnrollmentDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i86.RegistrationRecommendationDto>) {
+    if (t == List<_i91.RegistrationRecommendationDto>) {
       return (data as List)
-              .map((e) => deserialize<_i86.RegistrationRecommendationDto>(e))
+              .map((e) => deserialize<_i91.RegistrationRecommendationDto>(e))
               .toList()
           as T;
     }
@@ -3652,23 +3747,28 @@ class Protocol extends _i1.SerializationManagerServer {
       _i58.GradeWindowStatusDto => 'GradeWindowStatusDto',
       _i59.Greeting => 'Greeting',
       _i60.Lecturer => 'Lecturer',
-      _i61.LecturerStatus => 'LecturerStatus',
-      _i62.Prerequisite => 'Prerequisite',
-      _i63.RegisteredStudentDto => 'RegisteredStudentDto',
-      _i64.RegistrationConditionDto => 'RegistrationConditionDto',
-      _i65.RegistrationContextDto => 'RegistrationContextDto',
-      _i66.RegistrationEligibilityDto => 'RegistrationEligibilityDto',
-      _i67.RegistrationOrigin => 'RegistrationOrigin',
-      _i68.RegistrationPlanCourseDto => 'RegistrationPlanCourseDto',
-      _i69.RegistrationRecommendationDto => 'RegistrationRecommendationDto',
-      _i70.Specialization => 'Specialization',
-      _i71.Student => 'Student',
-      _i72.StudentCurriculumAssignmentDto => 'StudentCurriculumAssignmentDto',
-      _i73.StudentEnrollmentDto => 'StudentEnrollmentDto',
-      _i74.StudentRegistrationPlanDto => 'StudentRegistrationPlanDto',
-      _i75.TimetableSlot => 'TimetableSlot',
-      _i76.TimetableSlotDto => 'TimetableSlotDto',
-      _i77.UserAccount => 'UserAccount',
+      _i61.LecturerDto => 'LecturerDto',
+      _i62.LecturerPageDto => 'LecturerPageDto',
+      _i63.LecturerStatus => 'LecturerStatus',
+      _i64.Prerequisite => 'Prerequisite',
+      _i65.RegisteredStudentDto => 'RegisteredStudentDto',
+      _i66.RegistrationAdvisoryDto => 'RegistrationAdvisoryDto',
+      _i67.RegistrationConditionDto => 'RegistrationConditionDto',
+      _i68.RegistrationContextDto => 'RegistrationContextDto',
+      _i69.RegistrationEligibilityDto => 'RegistrationEligibilityDto',
+      _i70.RegistrationEvidenceDto => 'RegistrationEvidenceDto',
+      _i71.RegistrationOrigin => 'RegistrationOrigin',
+      _i72.RegistrationPlanCourseDto => 'RegistrationPlanCourseDto',
+      _i73.RegistrationRecommendationDto => 'RegistrationRecommendationDto',
+      _i74.RegistrationSectionCheckDto => 'RegistrationSectionCheckDto',
+      _i75.Specialization => 'Specialization',
+      _i76.Student => 'Student',
+      _i77.StudentCurriculumAssignmentDto => 'StudentCurriculumAssignmentDto',
+      _i78.StudentEnrollmentDto => 'StudentEnrollmentDto',
+      _i79.StudentRegistrationPlanDto => 'StudentRegistrationPlanDto',
+      _i80.TimetableSlot => 'TimetableSlot',
+      _i81.TimetableSlotDto => 'TimetableSlotDto',
+      _i82.UserAccount => 'UserAccount',
       _ => null,
     };
   }
@@ -3798,39 +3898,49 @@ class Protocol extends _i1.SerializationManagerServer {
         return 'Greeting';
       case _i60.Lecturer():
         return 'Lecturer';
-      case _i61.LecturerStatus():
+      case _i61.LecturerDto():
+        return 'LecturerDto';
+      case _i62.LecturerPageDto():
+        return 'LecturerPageDto';
+      case _i63.LecturerStatus():
         return 'LecturerStatus';
-      case _i62.Prerequisite():
+      case _i64.Prerequisite():
         return 'Prerequisite';
-      case _i63.RegisteredStudentDto():
+      case _i65.RegisteredStudentDto():
         return 'RegisteredStudentDto';
-      case _i64.RegistrationConditionDto():
+      case _i66.RegistrationAdvisoryDto():
+        return 'RegistrationAdvisoryDto';
+      case _i67.RegistrationConditionDto():
         return 'RegistrationConditionDto';
-      case _i65.RegistrationContextDto():
+      case _i68.RegistrationContextDto():
         return 'RegistrationContextDto';
-      case _i66.RegistrationEligibilityDto():
+      case _i69.RegistrationEligibilityDto():
         return 'RegistrationEligibilityDto';
-      case _i67.RegistrationOrigin():
+      case _i70.RegistrationEvidenceDto():
+        return 'RegistrationEvidenceDto';
+      case _i71.RegistrationOrigin():
         return 'RegistrationOrigin';
-      case _i68.RegistrationPlanCourseDto():
+      case _i72.RegistrationPlanCourseDto():
         return 'RegistrationPlanCourseDto';
-      case _i69.RegistrationRecommendationDto():
+      case _i73.RegistrationRecommendationDto():
         return 'RegistrationRecommendationDto';
-      case _i70.Specialization():
+      case _i74.RegistrationSectionCheckDto():
+        return 'RegistrationSectionCheckDto';
+      case _i75.Specialization():
         return 'Specialization';
-      case _i71.Student():
+      case _i76.Student():
         return 'Student';
-      case _i72.StudentCurriculumAssignmentDto():
+      case _i77.StudentCurriculumAssignmentDto():
         return 'StudentCurriculumAssignmentDto';
-      case _i73.StudentEnrollmentDto():
+      case _i78.StudentEnrollmentDto():
         return 'StudentEnrollmentDto';
-      case _i74.StudentRegistrationPlanDto():
+      case _i79.StudentRegistrationPlanDto():
         return 'StudentRegistrationPlanDto';
-      case _i75.TimetableSlot():
+      case _i80.TimetableSlot():
         return 'TimetableSlot';
-      case _i76.TimetableSlotDto():
+      case _i81.TimetableSlotDto():
         return 'TimetableSlotDto';
-      case _i77.UserAccount():
+      case _i82.UserAccount():
         return 'UserAccount';
     }
     className = _i2.Protocol().getClassNameForObject(data);
@@ -4022,56 +4132,71 @@ class Protocol extends _i1.SerializationManagerServer {
     if (dataClassName == 'Lecturer') {
       return deserialize<_i60.Lecturer>(data['data']);
     }
+    if (dataClassName == 'LecturerDto') {
+      return deserialize<_i61.LecturerDto>(data['data']);
+    }
+    if (dataClassName == 'LecturerPageDto') {
+      return deserialize<_i62.LecturerPageDto>(data['data']);
+    }
     if (dataClassName == 'LecturerStatus') {
-      return deserialize<_i61.LecturerStatus>(data['data']);
+      return deserialize<_i63.LecturerStatus>(data['data']);
     }
     if (dataClassName == 'Prerequisite') {
-      return deserialize<_i62.Prerequisite>(data['data']);
+      return deserialize<_i64.Prerequisite>(data['data']);
     }
     if (dataClassName == 'RegisteredStudentDto') {
-      return deserialize<_i63.RegisteredStudentDto>(data['data']);
+      return deserialize<_i65.RegisteredStudentDto>(data['data']);
+    }
+    if (dataClassName == 'RegistrationAdvisoryDto') {
+      return deserialize<_i66.RegistrationAdvisoryDto>(data['data']);
     }
     if (dataClassName == 'RegistrationConditionDto') {
-      return deserialize<_i64.RegistrationConditionDto>(data['data']);
+      return deserialize<_i67.RegistrationConditionDto>(data['data']);
     }
     if (dataClassName == 'RegistrationContextDto') {
-      return deserialize<_i65.RegistrationContextDto>(data['data']);
+      return deserialize<_i68.RegistrationContextDto>(data['data']);
     }
     if (dataClassName == 'RegistrationEligibilityDto') {
-      return deserialize<_i66.RegistrationEligibilityDto>(data['data']);
+      return deserialize<_i69.RegistrationEligibilityDto>(data['data']);
+    }
+    if (dataClassName == 'RegistrationEvidenceDto') {
+      return deserialize<_i70.RegistrationEvidenceDto>(data['data']);
     }
     if (dataClassName == 'RegistrationOrigin') {
-      return deserialize<_i67.RegistrationOrigin>(data['data']);
+      return deserialize<_i71.RegistrationOrigin>(data['data']);
     }
     if (dataClassName == 'RegistrationPlanCourseDto') {
-      return deserialize<_i68.RegistrationPlanCourseDto>(data['data']);
+      return deserialize<_i72.RegistrationPlanCourseDto>(data['data']);
     }
     if (dataClassName == 'RegistrationRecommendationDto') {
-      return deserialize<_i69.RegistrationRecommendationDto>(data['data']);
+      return deserialize<_i73.RegistrationRecommendationDto>(data['data']);
+    }
+    if (dataClassName == 'RegistrationSectionCheckDto') {
+      return deserialize<_i74.RegistrationSectionCheckDto>(data['data']);
     }
     if (dataClassName == 'Specialization') {
-      return deserialize<_i70.Specialization>(data['data']);
+      return deserialize<_i75.Specialization>(data['data']);
     }
     if (dataClassName == 'Student') {
-      return deserialize<_i71.Student>(data['data']);
+      return deserialize<_i76.Student>(data['data']);
     }
     if (dataClassName == 'StudentCurriculumAssignmentDto') {
-      return deserialize<_i72.StudentCurriculumAssignmentDto>(data['data']);
+      return deserialize<_i77.StudentCurriculumAssignmentDto>(data['data']);
     }
     if (dataClassName == 'StudentEnrollmentDto') {
-      return deserialize<_i73.StudentEnrollmentDto>(data['data']);
+      return deserialize<_i78.StudentEnrollmentDto>(data['data']);
     }
     if (dataClassName == 'StudentRegistrationPlanDto') {
-      return deserialize<_i74.StudentRegistrationPlanDto>(data['data']);
+      return deserialize<_i79.StudentRegistrationPlanDto>(data['data']);
     }
     if (dataClassName == 'TimetableSlot') {
-      return deserialize<_i75.TimetableSlot>(data['data']);
+      return deserialize<_i80.TimetableSlot>(data['data']);
     }
     if (dataClassName == 'TimetableSlotDto') {
-      return deserialize<_i76.TimetableSlotDto>(data['data']);
+      return deserialize<_i81.TimetableSlotDto>(data['data']);
     }
     if (dataClassName == 'UserAccount') {
-      return deserialize<_i77.UserAccount>(data['data']);
+      return deserialize<_i82.UserAccount>(data['data']);
     }
     if (dataClassName.startsWith('serverpod.')) {
       data['className'] = dataClassName.substring(10);
@@ -4145,16 +4270,16 @@ class Protocol extends _i1.SerializationManagerServer {
         return _i53.GradeEntryEvent.t;
       case _i60.Lecturer:
         return _i60.Lecturer.t;
-      case _i62.Prerequisite:
-        return _i62.Prerequisite.t;
-      case _i70.Specialization:
-        return _i70.Specialization.t;
-      case _i71.Student:
-        return _i71.Student.t;
-      case _i75.TimetableSlot:
-        return _i75.TimetableSlot.t;
-      case _i77.UserAccount:
-        return _i77.UserAccount.t;
+      case _i64.Prerequisite:
+        return _i64.Prerequisite.t;
+      case _i75.Specialization:
+        return _i75.Specialization.t;
+      case _i76.Student:
+        return _i76.Student.t;
+      case _i80.TimetableSlot:
+        return _i80.TimetableSlot.t;
+      case _i82.UserAccount:
+        return _i82.UserAccount.t;
     }
     return null;
   }

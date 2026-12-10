@@ -3,14 +3,17 @@ import 'package:excel/excel.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/academic_term_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/course_section_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/student_endpoint.dart';
+import 'package:smart_course_registration_chatbot_server/src/endpoints/academic_endpoint.dart';
+import 'package:smart_course_registration_chatbot_server/src/endpoints/lecturer_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/academic_progress_service.dart';
 import 'package:test/test.dart';
 
 import 'test_tools/serverpod_test_tools.dart';
+import 'test_tools/contract_examples.dart';
 
 void main() {
-  withServerpod('Course section management', (sessionBuilder, _) {
+  withServerpod('Course section management', (sessionBuilder, endpoints) {
     late Session setup;
     late Session adminSession;
     late AcademicTermEndpoint termEndpoint;
@@ -61,6 +64,270 @@ void main() {
       );
     });
 
+    test(
+      'lecturer catalog searches, pages, and returns assignable IDs',
+      () async {
+        final account = await UserAccount.db.findById(
+          setup,
+          lecturer.userAccountId,
+        );
+        await UserAccount.db.updateRow(
+          setup,
+          account!.copyWith(name: 'Nguyễn An'),
+        );
+        final admin = sessionBuilder.copyWith(
+          authentication: AuthenticationOverride.authenticationInfo(
+            'admin-course-section',
+            <Scope>{},
+          ),
+        );
+        for (final query in ['gv-cs-01', 'Nguyễn An', account.schoolEmail]) {
+          final page = await endpoints.lecturer.getLecturersPage(
+            admin,
+            query,
+            1,
+            20,
+          );
+          expect(page.items.single.lecturerId, lecturer.id);
+          expect(page.items.single.fullName, 'Nguyễn An');
+          expect(page.items.single.isActive, isTrue);
+          expect(page.totalItems, 1);
+          expect(page.hasMore, isFalse);
+          expect(
+            page.items.single.toJson().keys,
+            unorderedEquals([
+              '__className__',
+              'lecturerId',
+              'lecturerCode',
+              'fullName',
+              'email',
+              'isActive',
+            ]),
+          );
+        }
+        final page = await endpoints.lecturer.getLecturersPage(
+          admin,
+          null,
+          1,
+          20,
+        );
+        final created = await sectionEndpoint.createSection(
+          adminSession,
+          _sectionInput(
+            course,
+            term,
+            lecturer,
+            'FROM-CATALOG',
+          ).copyWith(lecturerId: page.items.single.lecturerId),
+        );
+        expect(created.lecturerId, lecturer.id);
+        await saveContractExample('lecturer_page', page);
+        final updated = await sectionEndpoint.updateSection(
+          adminSession,
+          _sectionInput(
+            course,
+            term,
+            lecturer,
+            'FROM-CATALOG',
+          ).copyWith(id: created.id, lecturerId: page.items.single.lecturerId),
+        );
+        expect(updated.lecturerId, lecturer.id);
+
+        for (var i = 2; i <= 3; i++) {
+          final a = await _account(setup, 'catalog-$i', AccountRole.lecturer);
+          await Lecturer.db.insertRow(
+            setup,
+            Lecturer(
+              userAccountId: a.id!,
+              lecturerCode: 'GV-CS-0$i',
+              teachingStatus: LecturerStatus.resigned,
+            ),
+          );
+        }
+        for (final role in [AccountRole.student, AccountRole.admin]) {
+          final a = await _account(setup, 'catalog-${role.name}', role);
+          await Lecturer.db.insertRow(
+            setup,
+            Lecturer(
+              userAccountId: a.id!,
+              lecturerCode: 'GV-CS-${role.name}',
+              teachingStatus: LecturerStatus.active,
+            ),
+          );
+        }
+        final first = await endpoints.lecturer.getLecturersPage(
+          admin,
+          'GV-CS',
+          1,
+          2,
+        );
+        final last = await endpoints.lecturer.getLecturersPage(
+          admin,
+          'GV-CS',
+          2,
+          2,
+        );
+        expect(first.totalItems, 3);
+        expect(first.hasMore, isTrue);
+        expect(last.items.single.lecturerCode, 'GV-CS-03');
+        expect(last.items.single.isActive, isFalse);
+        expect(last.hasMore, isFalse);
+        expect(
+          (await endpoints.lecturer.getLecturersPage(
+            admin,
+            'GV-CS',
+            3,
+            2,
+          )).items,
+          isEmpty,
+        );
+        for (final query in ['not-found', '%', '_', "' OR 1=1 --"]) {
+          final empty = await endpoints.lecturer.getLecturersPage(
+            admin,
+            query,
+            1,
+            20,
+          );
+          expect(empty.items, isEmpty);
+          expect(empty.totalItems, 0);
+          expect(empty.hasMore, isFalse);
+        }
+      },
+    );
+
+    test('lecturer catalog enforces role and pagination', () async {
+      final endpoint = LecturerEndpoint();
+      await expectLater(
+        endpoint.getLecturersPage(setup, null, 1, 20),
+        throwsA(
+          isA<AppException>().having((e) => e.code, 'code', 'AUTH_REQUIRED'),
+        ),
+      );
+      await _account(setup, 'catalog-student', AccountRole.student);
+      for (final authId in ['lecturer-course-section', 'catalog-student']) {
+        final caller = sessionBuilder
+            .copyWith(
+              authentication: AuthenticationOverride.authenticationInfo(
+                authId,
+                <Scope>{},
+              ),
+            )
+            .build();
+        await expectLater(
+          endpoint.getLecturersPage(caller, null, 1, 20),
+          throwsA(
+            isA<AppException>().having((e) => e.code, 'code', 'FORBIDDEN'),
+          ),
+        );
+      }
+      for (final (page, size) in [(0, 20), (1, 0), (1, 101)]) {
+        await expectLater(
+          endpoint.getLecturersPage(adminSession, null, page, size),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'INVALID_PAGINATION',
+            ),
+          ),
+        );
+      }
+    });
+
+    test(
+      'assignment rejects invalid lecturer profile and account on create/update',
+      () async {
+        final input = _sectionInput(course, term, lecturer, 'VALID-LECTURER');
+        final created = await sectionEndpoint.createSection(
+          adminSession,
+          input,
+        );
+        final account = (await UserAccount.db.findById(
+          setup,
+          lecturer.userAccountId,
+        ))!;
+        for (final invalid in [
+          account.copyWith(status: AccountStatus.inactive),
+          account.copyWith(role: AccountRole.student),
+          account.copyWith(role: AccountRole.admin),
+        ]) {
+          await UserAccount.db.updateRow(setup, invalid);
+          final catalog = await LecturerEndpoint().getLecturersPage(
+            adminSession,
+            'GV-CS-01',
+            1,
+            20,
+          );
+          if (invalid.role == AccountRole.lecturer) {
+            expect(catalog.items.single.isActive, isFalse);
+          } else {
+            expect(catalog.items, isEmpty);
+          }
+          await expectLater(
+            sectionEndpoint.createSection(
+              adminSession,
+              input.copyWith(sectionCode: 'INVALID'),
+            ),
+            throwsA(
+              isA<AppException>().having(
+                (e) => e.code,
+                'code',
+                'LECTURER_NOT_AVAILABLE',
+              ),
+            ),
+          );
+          await expectLater(
+            sectionEndpoint.updateSection(
+              adminSession,
+              input.copyWith(id: created.id),
+            ),
+            throwsA(
+              isA<AppException>().having(
+                (e) => e.code,
+                'code',
+                'LECTURER_NOT_AVAILABLE',
+              ),
+            ),
+          );
+        }
+        await UserAccount.db.updateRow(setup, account);
+        await Lecturer.db.updateRow(
+          setup,
+          lecturer.copyWith(teachingStatus: LecturerStatus.retired),
+        );
+        await expectLater(
+          sectionEndpoint.createSection(
+            adminSession,
+            input.copyWith(sectionCode: 'RETIRED'),
+          ),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'LECTURER_NOT_AVAILABLE',
+            ),
+          ),
+        );
+        await expectLater(
+          sectionEndpoint.createSection(
+            adminSession,
+            input.copyWith(lecturerId: -1),
+          ),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'LECTURER_NOT_AVAILABLE',
+            ),
+          ),
+        );
+        expect(
+          (await CourseSection.db.findById(setup, created.id))!.lecturerId,
+          lecturer.id,
+        );
+      },
+    );
+
     test('ignores the submitted credit limit and keeps 28', () async {
       final input = _termInput();
       final created = await termEndpoint.createTerm(
@@ -78,8 +345,10 @@ void main() {
       );
       expect(updated.maxCreditsPerTerm, 28);
       expect(
-        (await termEndpoint.getTermDetails(adminSession, created.id!))
-            .maxCreditsPerTerm,
+        (await termEndpoint.getTermDetails(
+          adminSession,
+          created.id!,
+        )).maxCreditsPerTerm,
         28,
       );
     });
@@ -1276,6 +1545,27 @@ void main() {
         expect(saved.processScore, 8);
         expect(saved.finalExamScore, 9);
         expect(saved.enteredByLecturerId, lecturer.id);
+        final studentSession = sessionBuilder
+            .copyWith(
+              authentication: AuthenticationOverride.authenticationInfo(
+                fixture.authUserId,
+                <Scope>{},
+              ),
+            )
+            .build();
+        final progress = (await AcademicEndpoint().getMyProgress(
+          studentSession,
+        ))!;
+        final result = progress.courses.single;
+        expect(result.processScore, 8);
+        expect(result.finalExamScore, 9);
+        expect(result.totalScore, 8.5);
+        expect(result.gradeStatus, 'FINALIZED');
+        expect(result.submittedAt, saved.submittedAt);
+        expect(result.score, isNull);
+        expect(result.status, 'IN_PROGRESS');
+        expect(progress.gpa, isNull);
+        expect(progress.earnedCredits, 0);
         final history = await sectionEndpoint.getGradeHistory(
           adminSession,
           section.id,

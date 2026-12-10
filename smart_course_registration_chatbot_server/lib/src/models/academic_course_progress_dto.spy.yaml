@@ -32,3 +32,13 @@ fields:
 
   ### AVAILABLE, NOT_PUBLISHED, NO_DATA, POLICY_PENDING
   scoreStatus: String
+
+  ### Cung luot nop diem gan nhat duoc phep xem; null khi chua co diem hop le.
+  processScore: double?
+  finalExamScore: double?
+  ### Diem tong ket do giang vien nhap, khong tinh lai tu hai thanh phan.
+  totalScore: double?
+  ### FINALIZED hoac PUBLISHED; doc lap voi scoreStatus va ket qua tich luy.
+  gradeStatus: String?
+  ### Thoi diem nop/cap nhat diem tren luot hoc duoc chon (UTC).
+  submittedAt: DateTime?

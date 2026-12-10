@@ -1,0 +1,31 @@
+{
+  "__className__": "AcademicProgressDto",
+  "curriculumVersionId": 66,
+  "totalCredits": 3.0,
+  "earnedCredits": 0.0,
+  "remainingCredits": 3.0,
+  "creditStatus": "CONFIRMED",
+  "gpaStatus": "NO_DATA",
+  "courses": [
+    {
+      "__className__": "AcademicCourseProgressDto",
+      "courseId": 108,
+      "course": {
+        "__className__": "CourseItemDto",
+        "code": "reg-1796922340249556",
+        "name": "reg-1796922340249556",
+        "credits": 3
+      },
+      "semester": 1,
+      "isRequired": true,
+      "status": "IN_PROGRESS",
+      "statusDetail": "PENDING_GRADE",
+      "scoreStatus": "NOT_PUBLISHED",
+      "processScore": 0.0,
+      "finalExamScore": 0.0,
+      "totalScore": 0.0,
+      "gradeStatus": "FINALIZED",
+      "submittedAt": "2026-12-10T17:05:40.390429Z"
+    }
+  ]
+}

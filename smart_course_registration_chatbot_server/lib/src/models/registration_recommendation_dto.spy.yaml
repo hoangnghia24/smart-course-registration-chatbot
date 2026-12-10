@@ -9,3 +9,16 @@ fields:
   reasonCode: String
   reason: String
   sections: List<CourseSectionDto>
+  ### Ket luan cap mon: co it nhat mot lop du dieu kien REGULAR; null khi UNKNOWN.
+  eligible: bool?
+  ### ELIGIBLE, INELIGIBLE, UNKNOWN. Nullable de tuong thich response cu.
+  eligibilityStatus: String?
+  ### Uu tien mon bat buoc chua dat/chua hoc, doc lap voi eligible.
+  isPriority: bool?
+  ### Thu tu tu 1 trong nhom uu tien cua response; null neu khong uu tien.
+  priorityRank: int?
+  ### Kiem tra cua lop du dieu kien dau tien, hoac lop chua ro/dau tien khi bi chan.
+  checks: List<RegistrationConditionDto>?
+  evidence: List<RegistrationEvidenceDto>?
+  ### Chi tiet tung lop de khong ghep cac dieu kien cua nhieu lop.
+  sectionChecks: List<RegistrationSectionCheckDto>?

@@ -1,0 +1,9 @@
+class: LecturerDto
+fields:
+  ### ID cua app_lecturer, dung truc tiep trong CourseSectionInput.lecturerId.
+  lecturerId: int
+  lecturerCode: String
+  fullName: String
+  email: String
+  ### Ca ho so giang vien va tai khoan deu dang hoat dong.
+  isActive: bool

@@ -138,6 +138,19 @@ class StudentEndpoint extends Endpoint {
     );
   }
 
+  /// F27: gom ca mon bi chan; F24 van chi tra mon co lop du dieu kien.
+  Future<RegistrationAdvisoryDto> getRegistrationAdvisory(
+    Session session,
+    int termId,
+  ) async {
+    final studentId = await AccountGuard.requireStudentId(session);
+    return StudentRegistrationService.getRegistrationAdvisory(
+      session,
+      studentId,
+      termId,
+    );
+  }
+
   // Giu nguyen ten API va DTO de Flutter khong phai thay doi.
   Future<CurriculumDetailsDto?> getMyCurriculum(Session session) async {
     final account = await AccountGuard.requireRole(
