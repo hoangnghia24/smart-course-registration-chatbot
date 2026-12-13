@@ -1,0 +1,4 @@
+class: AdminDashboardAcademicSummaryDto
+fields:
+  courseCount: int
+  curriculumCount: int

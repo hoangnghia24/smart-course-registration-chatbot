@@ -1,0 +1,5 @@
+class: StudentTermAnalyticsDto
+fields:
+  terms: List<AcademicTerm>
+  selectedTermId: int?
+  results: List<StudentTermResultDto>

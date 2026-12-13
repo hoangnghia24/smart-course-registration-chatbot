@@ -1,0 +1,14 @@
+class: AdminDashboardTermSummaryDto
+fields:
+  termId: int
+  termName: String
+  totalSectionCount: int
+  sectionCountsByStatus: List<SectionStatusCountDto>
+  officialEnrollmentCount: int
+  totalCapacity: int
+  fillRatePercent: double?
+  occupancyDistribution: OccupancyDistributionDto
+  registrationWindow: RegistrationWindowSummaryDto
+  gradeNotStartedCount: int
+  gradeInProgressCount: int
+  gradeCompletedCount: int

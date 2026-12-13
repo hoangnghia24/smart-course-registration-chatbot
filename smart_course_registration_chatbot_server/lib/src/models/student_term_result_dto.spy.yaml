@@ -1,0 +1,15 @@
+class: StudentTermResultDto
+fields:
+  enrollmentId: int
+  sectionId: int
+  courseId: int
+  courseCode: String
+  courseName: String
+  processScore: double?
+  finalExamScore: double?
+  totalScore: double?
+  gradeStatus: String
+  resultStatus: String
+  classAverageScore: double?
+  validGradedCount: int
+  comparisonStatus: String

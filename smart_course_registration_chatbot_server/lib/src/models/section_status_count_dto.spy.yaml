@@ -1,0 +1,5 @@
+class: SectionStatusCountDto
+fields:
+  statusCode: String
+  statusName: String
+  count: int
