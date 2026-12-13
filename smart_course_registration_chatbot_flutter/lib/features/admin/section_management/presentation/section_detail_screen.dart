@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/app_scaffold.dart';
+import '../../../../core/navigation/app_screen.dart';
 import '../../../auth/data/f01_auth_gateway.dart';
 import '../../../auth/f01_auth_scope.dart';
 import '../data/section_management_repository.dart';
@@ -30,7 +32,6 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
   bool _loading = true;
   bool _mutating = false;
   bool _changed = false;
-  bool _exiting = false;
   int _request = 0;
 
   @override
@@ -72,6 +73,7 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
   Future<void> _edit() async {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
+        settings: AppScreen.sectionEdit.settings,
         builder: (_) => F01RoleGuard(
           allowedRoles: const {F01Role.admin},
           child: SectionFormScreen(
@@ -90,6 +92,7 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
   void _openStudents(AdminCourseSection section) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: AppScreen.sectionStudents.settings,
         builder: (_) => F01RoleGuard(
           allowedRoles: const {F01Role.admin},
           child: SectionStudentsScreen(section: section),
@@ -146,159 +149,146 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
     }
   }
 
-  void _exit() {
-    if (_exiting) return;
-    setState(() => _exiting = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && Navigator.of(context).canPop()) {
-        Navigator.of(context).pop(_changed);
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final section = _section;
-    return PopScope<bool>(
-      canPop: _exiting,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _exit();
-      },
-      child: Scaffold(
-        backgroundColor: SectionUi.background,
-        body: SafeArea(
-          child: Column(
-            children: [
-              SectionUi.header(context, 'Chi tiết lớp học phần', onBack: _exit),
-              Expanded(
-                child: RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView(
-                    padding: const EdgeInsets.all(20),
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Chi tiết lớp học phần',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w700,
-                                    color: SectionUi.ink,
-                                  ),
-                                ),
-                                Text(
-                                  'Thông tin và trạng thái lớp',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: SectionUi.secondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (section != null)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: SectionUi.blueSoft,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                section.termDisplay,
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  color: SectionUi.navy,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      if (_loading)
-                        const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(24),
-                            child: CircularProgressIndicator(),
-                          ),
-                        )
-                      else if (_error != null)
-                        Center(
+    return AppScaffold(
+      leaveResult: () => _changed,
+      backgroundColor: SectionUi.background,
+      body: SafeArea(
+        child: Column(
+          children: [
+            SectionUi.header(context, 'Chi tiết lớp học phần'),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: _load,
+                child: ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Expanded(
                           child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                _changed
-                                    ? 'Đã cập nhật nhưng không tải lại được chi tiết. $_error'
-                                    : _error!,
-                                textAlign: TextAlign.center,
+                                'Chi tiết lớp học phần',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: SectionUi.ink,
+                                ),
                               ),
-                              TextButton(
-                                onPressed: _load,
-                                child: const Text('Thử lại'),
+                              Text(
+                                'Thông tin và trạng thái lớp',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: SectionUi.secondary,
+                                ),
                               ),
                             ],
                           ),
-                        )
-                      else if (section != null) ...[
-                        _summaryCard(section),
-                        const SizedBox(height: 14),
-                        _infoCard(section),
-                        const SizedBox(height: 14),
-                        _scheduleCard(section),
-                        const SizedBox(height: 14),
-                        _studentsCard(section),
-                        const SizedBox(height: 14),
-                        _statusActionsCard(section),
+                        ),
+                        if (section != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: SectionUi.blueSoft,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              section.termDisplay,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                color: SectionUi.navy,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
                       ],
+                    ),
+                    const SizedBox(height: 14),
+                    if (_loading)
+                      const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: CircularProgressIndicator(),
+                        ),
+                      )
+                    else if (_error != null)
+                      Center(
+                        child: Column(
+                          children: [
+                            Text(
+                              _changed
+                                  ? 'Đã cập nhật nhưng không tải lại được chi tiết. $_error'
+                                  : _error!,
+                              textAlign: TextAlign.center,
+                            ),
+                            TextButton(
+                              onPressed: _load,
+                              child: const Text('Thử lại'),
+                            ),
+                          ],
+                        ),
+                      )
+                    else if (section != null) ...[
+                      _summaryCard(section),
+                      const SizedBox(height: 14),
+                      _infoCard(section),
+                      const SizedBox(height: 14),
+                      _scheduleCard(section),
+                      const SizedBox(height: 14),
+                      _studentsCard(section),
+                      const SizedBox(height: 14),
+                      _statusActionsCard(section),
                     ],
-                  ),
+                  ],
                 ),
               ),
-              if (section != null && !_loading && _error == null)
-                Container(
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(top: BorderSide(color: SectionUi.outline)),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _mutating ? null : _exit,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: SectionUi.blueSoft,
-                            foregroundColor: SectionUi.navy,
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                          ),
-                          child: const Text('‹ Quay lại'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton(
-                          key: const ValueKey('f11-detail-edit'),
-                          onPressed: _mutating ? null : _edit,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: SectionUi.navy,
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                          ),
-                          child: const Text('Chỉnh sửa lớp'),
-                        ),
-                      ),
-                    ],
-                  ),
+            ),
+            if (section != null && !_loading && _error == null)
+              Container(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: SectionUi.outline)),
                 ),
-            ],
-          ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _mutating
+                            ? null
+                            : () => Navigator.of(context).maybePop(),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: SectionUi.blueSoft,
+                          foregroundColor: SectionUi.navy,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                        ),
+                        child: const Text('‹ Quay lại'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        key: const ValueKey('f11-detail-edit'),
+                        onPressed: _mutating ? null : _edit,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: SectionUi.navy,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                        ),
+                        child: const Text('Chỉnh sửa lớp'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -366,7 +356,11 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
         _row('Sĩ số tối đa', '${section.capacity} SV'),
         _row('Sĩ số tối thiểu', '${section.minimumEnrollment} SV'),
         _row('Chỗ dự phòng', '${section.reservedSeats} chỗ'),
-        _row('Đã đăng ký / Còn trống', '${section.currentEnrollment} / ${section.availableSeats} SV', divider: false),
+        _row(
+          'Đã đăng ký / Còn trống',
+          '${section.currentEnrollment} / ${section.availableSeats} SV',
+          divider: false,
+        ),
       ],
     ),
   );

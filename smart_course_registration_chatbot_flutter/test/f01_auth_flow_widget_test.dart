@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 import 'package:smart_course_registration_chatbot_flutter/app/smart_course_app.dart';
+import 'package:smart_course_registration_chatbot_flutter/core/theme/app_theme.dart';
+import 'package:smart_course_registration_chatbot_flutter/core/widgets/shared_app_header.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/academic_progress/academic_progress_repository_scope.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/academic_progress/academic_progress_screen.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/academic_progress/data/academic_progress_repository.dart';
@@ -18,6 +20,7 @@ import 'package:smart_course_registration_chatbot_flutter/features/admin/course_
 import 'package:smart_course_registration_chatbot_flutter/features/admin/course_management/presentation/course_management_screen.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/auth/data/f01_auth_gateway.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/auth/f01_auth_scope.dart';
+import 'package:smart_course_registration_chatbot_flutter/features/auth/forgot_password_screen.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/auth/login_demo_screen.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/lecturer/lecturer_dashboard.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/recommendation/data/recommendation_repository.dart';
@@ -36,6 +39,7 @@ class _WidgetTestAuthGateway implements F01SessionListenableGateway {
 
   int signInCalls = 0;
   int signOutCalls = 0;
+  int getCurrentUserCalls = 0;
 
   void setSignedInUser(F01User? user) {
     currentUser = user;
@@ -55,6 +59,7 @@ class _WidgetTestAuthGateway implements F01SessionListenableGateway {
 
   @override
   Future<F01User> getCurrentUser() async {
+    getCurrentUserCalls += 1;
     if (onGetCurrentUser != null) {
       return onGetCurrentUser!();
     }
@@ -85,6 +90,7 @@ class _WidgetTestAuthGateway implements F01SessionListenableGateway {
     if (normalized.startsWith('admin')) {
       final admin = const F01User(
         accountId: 301,
+        name: 'Nguyễn Ánh Admin',
         role: F01Role.admin,
         status: 'active',
       );
@@ -94,6 +100,7 @@ class _WidgetTestAuthGateway implements F01SessionListenableGateway {
     if (normalized.startsWith('gv')) {
       final lecturer = const F01User(
         accountId: 201,
+        name: 'Nguyễn Ánh Giảng viên',
         role: F01Role.lecturer,
         status: 'active',
         lecturerCode: 'GV2026',
@@ -103,6 +110,7 @@ class _WidgetTestAuthGateway implements F01SessionListenableGateway {
     }
     final student = F01User(
       accountId: normalized.contains('sv2') ? 102 : 101,
+      name: normalized.contains('sv2') ? 'Nguyễn Ánh Hai' : 'Nguyễn Ánh Một',
       role: F01Role.student,
       status: 'active',
       studentCode: normalized.contains('sv2') ? '23110002' : '23110001',
@@ -211,6 +219,27 @@ Future<void> _enterCredentialsAndSubmit(
   await tester.tap(find.byKey(const ValueKey('login-submit')));
 }
 
+Finder _headerText(String text) => find.descendant(
+  of: find.byType(SharedAppHeader),
+  matching: find.text(text),
+);
+
+Future<void> _signOutFromDrawer(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('shared-header-menu')));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.tap(find.byKey(const ValueKey('dashboard-sign-out')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openFromDrawer(WidgetTester tester, String screen) async {
+  await tester.tap(find.byKey(const ValueKey('shared-header-menu')));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.tap(find.byKey(ValueKey('drawer-$screen')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   group('FE-F01 Widget Tests: Validation, Roles, Session Expiry & Navigation', () {
     testWidgets(
@@ -289,27 +318,25 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(StudentDashboard), findsOneWidget);
-        expect(find.text('Sinh viên 23110001'), findsWidgets);
-        expect(find.text('MSSV: 23110001'), findsOneWidget);
+        expect(_headerText('Nguyễn Ánh Một'), findsOneWidget);
+        expect(_headerText('MSSV: 23110001'), findsOneWidget);
+        expect(find.text('Sinh viên 23110001'), findsNothing);
         // 21. Không hiển thị tên hoặc MSSV giả của bản demo trong Server mode
         expect(find.text('Nguyễn Minh Anh'), findsNothing);
         expect(find.textContaining('22110128'), findsNothing);
 
         // Mở màn hình Lộ trình học tập (RecommendationScreen): kiểm tra header không chứa tên/mã giả
-        final recCard = find.text('Lộ trình học tập');
-        await tester.ensureVisible(recCard);
-        await tester.tap(recCard);
-        await tester.pumpAndSettle();
+        await _openFromDrawer(tester, 'recommendation');
         expect(find.byType(RecommendationScreen), findsOneWidget);
-        expect(find.text('Sinh viên đã xác thực - 23110001'), findsOneWidget);
+        expect(_headerText('Nguyễn Ánh Một'), findsOneWidget);
+        expect(_headerText('MSSV: 23110001'), findsOneWidget);
         expect(find.textContaining('Nguyễn Minh Anh'), findsNothing);
         expect(find.textContaining('22110128'), findsNothing);
 
         // Quay về Dashboard và đăng xuất
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('dashboard-sign-out')));
-        await tester.pumpAndSettle();
+        await _signOutFromDrawer(tester);
 
         // 5. Đăng nhập Lecturer
         await _enterCredentialsAndSubmit(
@@ -319,11 +346,12 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.byType(LecturerDashboard), findsOneWidget);
-        expect(find.text('Giảng viên GV2026'), findsWidgets);
+        expect(_headerText('Nguyễn Ánh Giảng viên'), findsOneWidget);
+        expect(_headerText('MSGV: GV2026'), findsOneWidget);
+        expect(_headerText('Nguyễn Ánh Một'), findsNothing);
         expect(find.text('Trần Minh Khôi'), findsNothing);
 
-        await tester.tap(find.byKey(const ValueKey('dashboard-sign-out')));
-        await tester.pumpAndSettle();
+        await _signOutFromDrawer(tester);
 
         // 6. Đăng nhập Admin
         await _enterCredentialsAndSubmit(
@@ -333,7 +361,9 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.byType(AdminDashboard), findsOneWidget);
-        expect(find.text('Quản trị viên #301'), findsWidgets);
+        expect(_headerText('Nguyễn Ánh Admin'), findsOneWidget);
+        expect(_headerText('Mã tài khoản: 301'), findsOneWidget);
+        expect(find.text('Quản trị viên #301'), findsNothing);
         expect(find.text('Lê Thanh Hùng'), findsNothing);
       },
     );
@@ -412,8 +442,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(StudentDashboard), findsOneWidget);
 
-        await tester.tap(find.byKey(const ValueKey('dashboard-sign-out')));
-        await tester.pumpAndSettle();
+        await _signOutFromDrawer(tester);
 
         expect(find.byType(LoginDemoScreen), findsOneWidget);
         expect(find.byType(StudentDashboard), findsNothing);
@@ -453,10 +482,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(AdminDashboard), findsOneWidget);
 
-        // Admin mở màn hình con F06 (Quản lý môn học)
-        final manageCourseCard = find.text('Quản lý môn học');
-        await tester.ensureVisible(manageCourseCard);
-        await tester.tap(manageCourseCard);
+        // Admin mở F06 qua Drawer dùng chung.
+        await tester.tap(find.byKey(const ValueKey('shared-header-menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('drawer-courses')));
         await tester.pumpAndSettle();
         expect(find.byType(CourseManagementScreen), findsOneWidget);
 
@@ -506,13 +535,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(StudentDashboard), findsOneWidget);
         expect(find.byType(CourseManagementScreen), findsNothing);
-        expect(find.text('Sinh viên 23110002'), findsWidgets);
+        expect(_headerText('Nguyễn Ánh Hai'), findsOneWidget);
+        expect(_headerText('MSSV: 23110002'), findsOneWidget);
+        expect(_headerText('Mã tài khoản: 301'), findsNothing);
 
         // Lỗi FORBIDDEN trên màn hình con KHÔNG được làm mất phiên đăng nhập
-        final progressCard = find.text('Kết quả học tập');
-        await tester.ensureVisible(progressCard);
-        await tester.tap(progressCard);
-        await tester.pumpAndSettle();
+        await _openFromDrawer(tester, 'progress');
         expect(find.byType(AcademicProgressScreen), findsOneWidget);
         expect(
           find.text('Tài khoản không có quyền xem kết quả học tập.'),
@@ -576,8 +604,7 @@ void main() {
         await tester.pump();
         expect(calls, 1);
 
-        await tester.tap(find.byKey(const ValueKey('dashboard-sign-out')));
-        await tester.pumpAndSettle();
+        await _signOutFromDrawer(tester);
         expect(find.byType(LoginDemoScreen), findsOneWidget);
         await _enterCredentialsAndSubmit(
           tester,
@@ -586,7 +613,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(calls, 2);
-        expect(find.text('22'), findsOneWidget);
+        expect(find.text('22 TC'), findsOneWidget);
 
         oldResponse.complete(
           const AcademicProgressDetails(
@@ -599,12 +626,9 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('22'), findsOneWidget);
+        expect(find.text('22 TC'), findsOneWidget);
         expect(find.text('86'), findsNothing);
-        final recCard = find.text('Lộ trình học tập');
-        await tester.ensureVisible(recCard);
-        await tester.tap(recCard);
-        await tester.pumpAndSettle();
+        await _openFromDrawer(tester, 'recommendation');
         expect(find.byType(RecommendationScreen), findsOneWidget);
         expect(find.textContaining('22/150 tín chỉ'), findsOneWidget);
         expect(calls, 2);
@@ -652,38 +676,28 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(calls, 1);
-      expect(find.text('86.5'), findsOneWidget);
-      expect(
-        find.textContaining('Tiến độ tín chỉ lấy từ dữ liệu học vụ'),
-        findsOneWidget,
-      );
+      expect(find.text('86.5 TC'), findsOneWidget);
+      expect(find.byType(StudentDashboard), findsOneWidget);
       expect(
         find.textContaining('Dashboard chưa kết nối API'),
         findsNothing,
       );
 
-      final f23Card = find.text('Kết quả học tập');
-      await tester.ensureVisible(f23Card);
-      await tester.tap(f23Card);
-      await tester.pumpAndSettle();
+      await _openFromDrawer(tester, 'progress');
       expect(find.byType(AcademicProgressScreen), findsOneWidget);
       expect(calls, 1);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
 
-      final f24Card = find.text('Lộ trình học tập');
-      await tester.ensureVisible(f24Card);
-      await tester.tap(f24Card);
-      await tester.pumpAndSettle();
+      await _openFromDrawer(tester, 'recommendation');
       expect(find.textContaining('86.5/150.5 tín chỉ'), findsOneWidget);
       expect(calls, 1);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('dashboard-sign-out')));
-      await tester.pumpAndSettle();
+      await _signOutFromDrawer(tester);
       expect(find.byType(LoginDemoScreen), findsOneWidget);
-      expect(find.text('86.5'), findsNothing);
+      expect(find.text('86.5 TC'), findsNothing);
       await _enterCredentialsAndSubmit(
         tester,
         email: 'sv2@ou.edu.vn',
@@ -691,13 +705,278 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(calls, 2);
-      expect(find.text('22'), findsOneWidget);
-      expect(find.text('86.5'), findsNothing);
-      await tester.ensureVisible(f24Card);
-      await tester.tap(f24Card);
-      await tester.pumpAndSettle();
+      expect(find.text('22 TC'), findsOneWidget);
+      expect(find.text('86.5 TC'), findsNothing);
+      await _openFromDrawer(tester, 'recommendation');
       expect(find.textContaining('22/150.5 tín chỉ'), findsOneWidget);
       expect(calls, 2);
     });
+
+    testWidgets(
+      'Forgot Password opens dedicated route without auth/API/SharedHeader, prevents duplicate pushes, preserves email without passing password, and supports all Back actions + 3-role login',
+      (tester) async {
+        _setPhoneSurface(tester);
+        final gateway = _WidgetTestAuthGateway();
+        await tester.pumpWidget(SmartCourseApp(f01Gateway: gateway));
+        await tester.pumpAndSettle();
+
+        final initialGetCurrentUserCalls = gateway.getCurrentUserCalls;
+
+        // Nhập sẵn email và mật khẩu trên màn hình đăng nhập
+        await tester.enterText(
+          find.byKey(const ValueKey('login-username')),
+          'sv1@ou.edu.vn',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('login-password')),
+          'SuperSecretPass#99',
+        );
+
+        // Nhấn liên tục vào liên kết "Quên mật khẩu?" trước khi animation hoàn tất
+        final forgotButton = find.byKey(
+          const ValueKey('login-forgot-password'),
+        );
+        await tester.tap(forgotButton);
+        await tester.tap(forgotButton, warnIfMissed: false);
+        await tester.tap(forgotButton, warnIfMissed: false);
+        await tester.pumpAndSettle();
+
+        // Mở đúng 1 màn hình ForgotPasswordScreen trên route riêng
+        expect(find.byType(ForgotPasswordScreen), findsOneWidget);
+        final forgotContext = tester.element(find.byType(ForgotPasswordScreen));
+        final forgotRoute = ModalRoute.of(forgotContext);
+        expect(forgotRoute?.settings.name, ForgotPasswordScreen.routeName);
+        expect(forgotRoute?.settings.arguments, isNull);
+
+        // Không hiển thị Snackbar cũ hoặc thông báo kỹ thuật chưa có API
+        expect(find.byType(SnackBar), findsNothing);
+        expect(
+          find.textContaining('Chưa có xác nhận API đặt lại mật khẩu'),
+          findsNothing,
+        );
+        expect(find.textContaining('không gửi email thật'), findsNothing);
+
+        // Kiểm tra giao diện & nội dung hướng dẫn theo đúng yêu cầu
+        final appBar = tester.widget<AppBar>(find.byType(AppBar));
+        expect(appBar.backgroundColor, AppColors.primary);
+        expect(
+          find.descendant(
+            of: find.byType(AppBar),
+            matching: find.text('Quên mật khẩu'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('forgot-password-appbar-back')),
+          findsOneWidget,
+        );
+
+        final badge = tester.widget<Container>(
+          find.byKey(const ValueKey('forgot-password-icon-badge')),
+        );
+        final badgeDecoration = badge.decoration! as BoxDecoration;
+        expect(badgeDecoration.color, AppColors.blueSoft);
+        expect(badgeDecoration.shape, BoxShape.circle);
+        expect(
+          find.byKey(const ValueKey('forgot-password-lock-icon')),
+          findsOneWidget,
+        );
+
+        final card = tester.widget<Card>(
+          find.byKey(const ValueKey('forgot-password-card')),
+        );
+        expect(card.color, Colors.white);
+        expect(card.shape, isA<RoundedRectangleBorder>());
+
+        expect(find.text('Quên mật khẩu?'), findsOneWidget);
+        expect(
+          find.text(
+            'Tài khoản đăng nhập của bạn được cấp và quản lý bởi nhà trường.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Vui lòng liên hệ Phòng Đào tạo để được cấp lại mật khẩu.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Quay lại đăng nhập'), findsOneWidget);
+
+        // Không hiển thị Shared Header / Drawer của người dùng đã đăng nhập,
+        // không có form OTP/email/đổi mật khẩu và không lưu/truyền mật khẩu sang màn hình này
+        expect(find.byType(SharedAppHeader), findsNothing);
+        expect(find.byType(Drawer), findsNothing);
+        expect(
+          find.byKey(const ValueKey('shared-header-menu')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(ForgotPasswordScreen),
+            matching: find.byType(EditableText),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(ForgotPasswordScreen),
+            matching: find.textContaining('SuperSecretPass#99'),
+          ),
+          findsNothing,
+        );
+
+        // Không phát sinh bất kỳ lời gọi API nào
+        expect(gateway.signInCalls, 0);
+        expect(gateway.signOutCalls, 0);
+        expect(gateway.getCurrentUserCalls, initialGetCurrentUserCalls);
+
+        // 1) Quay lại bằng nút Back trên AppBar (chỉ cần 1 lần pop chứng tỏ không có route trùng)
+        await tester.tap(
+          find.byKey(const ValueKey('forgot-password-appbar-back')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(ForgotPasswordScreen), findsNothing);
+        expect(find.byType(LoginDemoScreen), findsOneWidget);
+        expect(
+          tester
+              .widget<TextFormField>(
+                find.byKey(const ValueKey('login-username')),
+              )
+              .controller
+              ?.text,
+          'sv1@ou.edu.vn',
+        );
+
+        // 2) Mở lại và quay lại bằng nút chính "Quay lại đăng nhập"
+        await tester.tap(forgotButton);
+        await tester.pumpAndSettle();
+        expect(find.byType(ForgotPasswordScreen), findsOneWidget);
+        await tester.tap(
+          find.byKey(const ValueKey('forgot-password-back-to-login')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(ForgotPasswordScreen), findsNothing);
+        expect(
+          tester
+              .widget<TextFormField>(
+                find.byKey(const ValueKey('login-username')),
+              )
+              .controller
+              ?.text,
+          'sv1@ou.edu.vn',
+        );
+
+        // 3) Mở lại và quay lại bằng Android system Back
+        await tester.tap(forgotButton);
+        await tester.pumpAndSettle();
+        expect(find.byType(ForgotPasswordScreen), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(ForgotPasswordScreen), findsNothing);
+        expect(
+          tester
+              .widget<TextFormField>(
+                find.byKey(const ValueKey('login-username')),
+              )
+              .controller
+              ?.text,
+          'sv1@ou.edu.vn',
+        );
+
+        // Không ảnh hưởng luồng đăng nhập 3 vai trò sau khi quay về từ Quên mật khẩu
+        await tester.enterText(
+          find.byKey(const ValueKey('login-password')),
+          'secret123',
+        );
+        await tester.tap(find.byKey(const ValueKey('login-submit')));
+        await tester.pumpAndSettle();
+        expect(find.byType(StudentDashboard), findsOneWidget);
+        await _signOutFromDrawer(tester);
+
+        await _enterCredentialsAndSubmit(
+          tester,
+          email: 'gv1@ou.edu.vn',
+          password: 'secret123',
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(LecturerDashboard), findsOneWidget);
+        await _signOutFromDrawer(tester);
+
+        await _enterCredentialsAndSubmit(
+          tester,
+          email: 'admin@ou.edu.vn',
+          password: 'secret123',
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(AdminDashboard), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Forgot Password screen is responsive on small/landscape viewports with large text scale and meets accessibility guidelines',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        tester.view.devicePixelRatio = 1;
+
+        for (final size in const [
+          Size(320, 480),
+          Size(360, 640),
+          Size(390, 844),
+          Size(844, 360),
+        ]) {
+          tester.view.physicalSize = size;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: buildAppTheme(),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(1.4)),
+                child: child!,
+              ),
+              home: const ForgotPasswordScreen(),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'No overflow allowed at viewport $size',
+          );
+          expect(find.text('Quay lại đăng nhập'), findsOneWidget);
+        }
+
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(),
+            home: const ForgotPasswordScreen(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.getSemantics(
+            find.byKey(const ValueKey('forgot-password-appbar-back')),
+          ),
+          matchesSemantics(
+            tooltip: 'Quay lại',
+            isButton: true,
+            isFocusable: true,
+            hasEnabledState: true,
+            isEnabled: true,
+            hasTapAction: true,
+            hasFocusAction: true,
+          ),
+        );
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        semantics.dispose();
+      },
+    );
   });
 }

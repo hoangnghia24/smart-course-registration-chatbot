@@ -4,6 +4,8 @@ import '../../auth/f01_auth_scope.dart';
 import 'data/term_management_repository_scope.dart';
 import 'presentation/term_management_screen.dart';
 
+import '../../../core/navigation/app_screen.dart';
+
 abstract final class TermManagementQuickAccess {
   static void open(BuildContext context) {
     if (!F01AuthScope.ensureRole(
@@ -23,6 +25,7 @@ abstract final class TermManagementQuickAccess {
     }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: AppScreen.terms.settings,
         builder: (_) => F01RoleGuard(
           allowedRoles: const {F01Role.admin},
           child: TermManagementScreen(repository: repository),

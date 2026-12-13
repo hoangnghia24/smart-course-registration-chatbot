@@ -166,9 +166,22 @@ class _FakeCourseRepo implements CourseManagementRepository {
   Future<bool> deactivate(int courseId) => throw UnimplementedError();
 }
 
+Future<void> _openDrawer(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('shared-header-menu')));
+  await tester.pumpAndSettle();
+  expect(find.byType(Drawer), findsOneWidget);
+}
+
+void _expectTitle(WidgetTester tester, String title) {
+  expect(
+    tester.widget<Text>(find.byKey(const ValueKey('shared-header-title'))).data,
+    title.toUpperCase(),
+  );
+}
+
 void main() {
   testWidgets(
-    'Admin mở F10 từ Dashboard, không còn Drawer riêng, biểu tượng 3 gạch quay về Dashboard và mở được F06 không chồng route, Back/Hủy màn hình con hoạt động đúng',
+    'Admin mở F10, chọn đúng mục Drawer từ màn con và chuyển sang F06 không chồng route',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -191,28 +204,18 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AdminDashboard), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Quản lý học kỳ'),
-        150,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.tap(find.text('Quản lý học kỳ'));
+      await _openDrawer(tester);
+      await tester.tap(find.byKey(const ValueKey('drawer-terms')));
       await tester.pumpAndSettle();
 
       expect(find.byType(TermManagementScreen), findsOneWidget);
-      // Không có Drawer cục bộ trong F10.1
-      final f10Scaffold = tester.widget<Scaffold>(
-        find.descendant(
-          of: find.byType(TermManagementScreen),
-          matching: find.byType(Scaffold),
-        ),
-      );
-      expect(f10Scaffold.drawer, isNull);
+      _expectTitle(tester, 'Quản lý học kỳ');
 
       // Mở màn hình thêm và bấm Hủy
       await tester.tap(find.byKey(const ValueKey('f10-add')));
       await tester.pumpAndSettle();
       expect(find.byType(TermFormScreen), findsOneWidget);
+      _expectTitle(tester, 'Tạo học kỳ');
       await tester.tap(find.text('Hủy'));
       await tester.pumpAndSettle();
       expect(find.byType(TermFormScreen), findsNothing);
@@ -222,29 +225,172 @@ void main() {
       await tester.tap(find.text('Xem chi tiết'));
       await tester.pumpAndSettle();
       expect(find.byType(TermDetailScreen), findsOneWidget);
+      _expectTitle(tester, 'Chi tiết học kỳ');
+      await _openDrawer(tester);
+      expect(
+        tester
+            .widget<ListTile>(find.byKey(const ValueKey('drawer-terms')))
+            .selected,
+        isTrue,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      _expectTitle(tester, 'Chi tiết học kỳ');
       await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
       expect(find.byType(TermDetailScreen), findsNothing);
       expect(find.byType(TermManagementScreen), findsOneWidget);
 
-      // Bấm biểu tượng 3 gạch ngang trên F10.1 quay về Dashboard
-      await tester.tap(find.byIcon(Icons.menu_rounded));
+      _expectTitle(tester, 'Quản lý học kỳ');
+      await _openDrawer(tester);
+      await tester.tap(find.byKey(const ValueKey('drawer-terms')));
       await tester.pumpAndSettle();
-      expect(find.byType(TermManagementScreen), findsNothing);
-      expect(find.byType(AdminDashboard), findsOneWidget);
-
-      // Sau khi quay về Dashboard vẫn mở được F06 bình thường, không chồng route F10
-      await tester.scrollUntilVisible(
-        find.text('Quản lý môn học'),
-        -150,
-        scrollable: find.byType(Scrollable).last,
+      expect(
+        find.byType(TermManagementScreen, skipOffstage: false),
+        findsOneWidget,
       );
-      await tester.tap(find.text('Quản lý môn học'));
+      await _openDrawer(tester);
+      await tester.tap(find.byKey(const ValueKey('drawer-courses')));
       await tester.pumpAndSettle();
+      _expectTitle(tester, 'Quản lý môn học');
       expect(find.byType(CourseManagementScreen), findsOneWidget);
-      expect(find.byType(TermManagementScreen), findsNothing);
+      expect(
+        find.byType(TermManagementScreen, skipOffstage: false),
+        findsNothing,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(AdminDashboard), findsOneWidget);
+      _expectTitle(tester, 'Tổng quan');
     },
   );
+
+  testWidgets('Drawer and system Back honor draft changes in F10 and F06', (
+    tester,
+  ) async {
+    final repo = _Repo();
+    await tester.pumpWidget(
+      CourseManagementRepositoryScope(
+        repository: _FakeCourseRepo(),
+        child: TermManagementRepositoryScope(
+          repository: repo,
+          child: SmartCourseApp(f01Gateway: _Gateway()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> select(String name) async {
+      await _openDrawer(tester);
+      await tester.tap(find.byKey(ValueKey('drawer-$name')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapKey(String name) async {
+      final target = find.byKey(ValueKey(name));
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await select('terms');
+    await tapKey('f10-add');
+    final termField = find
+        .descendant(
+          of: find.byType(TermFormScreen),
+          matching: find.byType(TextField),
+        )
+        .first;
+    await tester.enterText(termField, '2026–2027');
+    await select('courses');
+    expect(find.text('Thay đổi chưa được lưu'), findsOneWidget);
+    await tester.tap(find.text('Ở lại'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(termField).controller!.text, '2026–2027');
+    _expectTitle(tester, 'Tạo học kỳ');
+    await select('courses');
+    await tester.tap(find.text('Rời khỏi'));
+    await tester.pumpAndSettle();
+    _expectTitle(tester, 'Quản lý môn học');
+    expect(find.byType(TermFormScreen, skipOffstage: false), findsNothing);
+
+    await tapKey('f06-add-course');
+    _expectTitle(tester, 'Thêm môn học');
+    final courseRoute = ModalRoute.of(
+      tester.element(find.byKey(const ValueKey('f06-form-name'))),
+    )!;
+    expect(courseRoute.popDisposition, RoutePopDisposition.pop);
+    await tester.enterText(
+      find.byKey(const ValueKey('f06-form-name')),
+      'Tên môn đang sửa',
+    );
+    expect(courseRoute.popDisposition, RoutePopDisposition.doNotPop);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Thay đổi chưa được lưu'), findsOneWidget);
+    await tester.tap(find.text('Ở lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tên môn đang sửa'), findsOneWidget);
+    await select('overview');
+    await tester.tap(find.text('Rời màn hình'));
+    await tester.pumpAndSettle();
+    _expectTitle(tester, 'Tổng quan');
+    expect(
+      find.byType(CourseManagementScreen, skipOffstage: false),
+      findsNothing,
+    );
+
+    await select('courses');
+    await tapKey('f06-add-course');
+    await select('overview');
+    expect(find.text('Thay đổi chưa được lưu'), findsNothing);
+    _expectTitle(tester, 'Tổng quan');
+  });
+
+  testWidgets('Drawer logout confirms leaving an unsaved term form', (
+    tester,
+  ) async {
+    final gateway = _Gateway();
+    await tester.pumpWidget(
+      TermManagementRepositoryScope(
+        repository: _Repo(),
+        child: SmartCourseApp(f01Gateway: gateway),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openDrawer(tester);
+    await tester.tap(find.byKey(const ValueKey('drawer-terms')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('f10-add')));
+    await tester.pumpAndSettle();
+    final field = find
+        .descendant(
+          of: find.byType(TermFormScreen),
+          matching: find.byType(TextField),
+        )
+        .first;
+    await tester.enterText(field, '2026–2027');
+
+    await _openDrawer(tester);
+    await tester.tap(find.byKey(const ValueKey('dashboard-sign-out')));
+    await tester.pumpAndSettle();
+    expect(find.text('Thay đổi chưa được lưu'), findsOneWidget);
+    await tester.tap(find.text('Ở lại'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TermFormScreen), findsOneWidget);
+    expect(tester.widget<TextField>(field).controller!.text, '2026–2027');
+    expect(gateway.user, isNotNull);
+
+    await _openDrawer(tester);
+    await tester.tap(find.byKey(const ValueKey('dashboard-sign-out')));
+    await tester.pumpAndSettle();
+    expect(find.text('Thay đổi chưa được lưu'), findsOneWidget);
+    await tester.tap(find.text('Rời khỏi'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginDemoScreen), findsOneWidget);
+    expect(gateway.user, isNull);
+    expect(find.byType(TermFormScreen, skipOffstage: false), findsNothing);
+  });
 
   testWidgets(
     'Student và Lecturer bị chặn bởi TermManagementQuickAccess và F01RoleGuard trên tất cả màn hình F10, không gọi RPC',
@@ -589,7 +735,7 @@ void main() {
       await login.onServerSignIn!('admin2@school.edu.vn', 'password');
       await tester.pumpAndSettle();
       expect(find.byType(AdminDashboard), findsOneWidget);
-      expect(find.text('Mã tài khoản: #302'), findsOneWidget);
+      expect(find.textContaining('Mã tài khoản: 302'), findsOneWidget);
 
       // Request trễ của Admin 1 thất bại với AUTH_REQUIRED -> bị từ chối cho caller cũ nhưng KHÔNG đăng xuất Admin 2
       Completer<List<AdminAcademicTerm>>? captured;

@@ -10,6 +10,7 @@ import 'package:smart_course_registration_chatbot_flutter/features/student_timet
 import 'package:smart_course_registration_chatbot_flutter/features/student_timetable/presentation/timetable_controller.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/student_timetable/student_timetable_changes.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/student/student_dashboard.dart';
+import 'package:smart_course_registration_chatbot_flutter/features/auth/data/f01_auth_gateway.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/student_timetable/student_timetable_repository_scope.dart';
 
 AcademicTerm fixtureTerm(int id, {DateTime? start, DateTime? end}) =>
@@ -631,7 +632,7 @@ void main() {
       expect(find.text('Không có lịch học trong tuần này.'), findsOneWidget);
     });
 
-    testWidgets('dashboard card opens F18 using the shared scope', (
+    testWidgets('dashboard shows today schedule using the shared scope', (
       tester,
     ) async {
       final repository = FakeTimetableRepository(
@@ -643,14 +644,24 @@ void main() {
       await tester.pumpWidget(
         StudentTimetableRepositoryScope(
           repository: repository,
-          child: const MaterialApp(home: StudentDashboard()),
+          child: MaterialApp(
+            home: StudentDashboard(
+              authenticatedUser: const F01User(
+                accountId: 1,
+                role: F01Role.student,
+                status: 'ACTIVE',
+                studentCode: '23110001',
+              ),
+              now: () => DateTime(2026, 12, 1),
+            ),
+          ),
         ),
       );
-      await tester.ensureVisible(find.text('Lịch học của tôi'));
-      await tester.tap(find.text('Lịch học của tôi'));
       await tester.pumpAndSettle();
-      expect(find.byType(StudentTimetableScreen), findsOneWidget);
-      expect(find.byKey(const ValueKey('f18-week-grid')), findsOneWidget);
+      expect(find.text('Lịch học hôm nay'), findsOneWidget);
+      expect(find.text('Lập trình Di động'), findsOneWidget);
+      expect(find.textContaining('A5-301'), findsOneWidget);
+      expect(find.text('Giảng viên: Trần Minh Khoa'), findsOneWidget);
     });
 
     for (final width in [320.0, 390.0]) {

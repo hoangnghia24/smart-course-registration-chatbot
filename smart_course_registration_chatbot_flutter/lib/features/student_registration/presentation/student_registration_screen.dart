@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
+import '../../../core/widgets/app_scaffold.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/shared_app_header.dart';
 import '../../auth/f01_auth_scope.dart';
@@ -81,7 +82,7 @@ class _StudentRegistrationScreenState extends State<StudentRegistrationScreen>
     final studentCode = F01AuthScope.maybeOf(
       context,
     )?.authenticatedUser?.studentCode?.trim();
-    return Scaffold(
+    return AppScaffold(
       backgroundColor: AppColors.background,
       body: Column(
         children: [

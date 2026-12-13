@@ -7,6 +7,9 @@ import 'term_error_message.dart';
 import 'term_form_screen.dart';
 import 'term_ui.dart';
 
+import '../../../../core/widgets/app_scaffold.dart';
+import '../../../../core/navigation/app_screen.dart';
+
 class TermDetailScreen extends StatefulWidget {
   const TermDetailScreen({
     super.key,
@@ -22,7 +25,7 @@ class TermDetailScreen extends StatefulWidget {
 class _TermDetailScreenState extends State<TermDetailScreen> {
   AdminAcademicTerm? _term;
   String? _error;
-  bool _loading = true, _changed = false, _exiting = false;
+  bool _loading = true, _changed = false;
   int _request = 0;
 
   @override
@@ -62,6 +65,7 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
   Future<void> _edit() async {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
+        settings: AppScreen.termEdit.settings,
         builder: (_) => F01RoleGuard(
           allowedRoles: const {F01Role.admin},
           child: TermFormScreen(
@@ -77,28 +81,16 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
     }
   }
 
-  void _exit() {
-    if (_exiting) return;
-    setState(() => _exiting = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && Navigator.of(context).canPop()) {
-        Navigator.of(context).pop(_changed);
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final term = _term;
-    return PopScope<bool>(
-      canPop: _exiting,
-      onPopInvokedWithResult: (didPop, _) { if (!didPop) _exit(); },
-      child: Scaffold(
+    return AppScaffold(
+      leaveResult: () => _changed,
       backgroundColor: TermUi.background,
       body: SafeArea(
         child: Column(
           children: [
-            TermUi.header(context, 'Chi tiết học kỳ', onBack: _exit),
+            TermUi.header(context, 'Chi tiết học kỳ'),
             Expanded(
               child: RefreshIndicator(
                 onRefresh: _load,
@@ -111,7 +103,11 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
                       Center(
                         child: Column(
                           children: [
-                            Text(_changed ? 'Đã lưu thay đổi nhưng không tải lại được chi tiết. $_error' : _error!),
+                            Text(
+                              _changed
+                                  ? 'Đã lưu thay đổi nhưng không tải lại được chi tiết. $_error'
+                                  : _error!,
+                            ),
                             TextButton(
                               onPressed: _load,
                               child: const Text('Thử lại'),
@@ -171,9 +167,17 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _window('Thời gian đăng ký', term.registrationStartAt, term.registrationEndAt),
+                            _window(
+                              'Thời gian đăng ký',
+                              term.registrationStartAt,
+                              term.registrationEndAt,
+                            ),
                             const Divider(height: 22),
-                            _window('Thời gian điều chỉnh', term.adjustmentStartAt, term.adjustmentEndAt),
+                            _window(
+                              'Thời gian điều chỉnh',
+                              term.adjustmentStartAt,
+                              term.adjustmentEndAt,
+                            ),
                           ],
                         ),
                       ),
@@ -202,7 +206,9 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
                   width: double.infinity,
                   child: FilledButton(
                     onPressed: _edit,
-                    style: FilledButton.styleFrom(backgroundColor: TermUi.navy),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: TermUi.navy,
+                    ),
                     child: const Text('Chỉnh sửa học kỳ'),
                   ),
                 ),
@@ -210,34 +216,68 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
           ],
         ),
       ),
-    ));
+    );
   }
 
-  Widget _row(String label, String value) => Column(children: [
-    Padding(padding: const EdgeInsets.only(top: 10), child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: const TextStyle(color: TermUi.secondary, fontSize: 11),
-          ),
+  Widget _row(String label, String value) => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(color: TermUi.secondary, fontSize: 11),
+              ),
+            ),
+            Text(
+              value,
+              style: const TextStyle(color: TermUi.ink, fontSize: 12),
+            ),
+          ],
         ),
-        Text(value, style: const TextStyle(color: TermUi.ink, fontSize: 12)),
-      ],
-    )),
-    const Divider(height: 13, color: TermUi.outline),
-  ]);
+      ),
+      const Divider(height: 13, color: TermUi.outline),
+    ],
+  );
 
   Widget _window(String title, DateTime? start, DateTime? end) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Container(width: 30, height: 30, decoration: BoxDecoration(color: const Color(0xFFE6EFFD), borderRadius: BorderRadius.circular(8)),
-        child: const Icon(Icons.calendar_month_outlined, size: 17, color: TermUi.navy)),
+      Container(
+        width: 30,
+        height: 30,
+        decoration: BoxDecoration(
+          color: const Color(0xFFE6EFFD),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: const Icon(
+          Icons.calendar_month_outlined,
+          size: 17,
+          color: TermUi.navy,
+        ),
+      ),
       const SizedBox(width: 11),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.w600, color: TermUi.ink, fontSize: 12)),
-        Text('${TermTime.dateTime(start)} – ${TermTime.dateTime(end)}', style: const TextStyle(color: TermUi.secondary, fontSize: 12)),
-      ])),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                color: TermUi.ink,
+                fontSize: 12,
+              ),
+            ),
+            Text(
+              '${TermTime.dateTime(start)} – ${TermTime.dateTime(end)}',
+              style: const TextStyle(color: TermUi.secondary, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
     ],
   );
   Widget _heading(String title, String? subtitle) => Column(

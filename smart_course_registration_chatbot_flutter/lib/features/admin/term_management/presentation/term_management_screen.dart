@@ -8,6 +8,9 @@ import 'term_error_message.dart';
 import 'term_form_screen.dart';
 import 'term_ui.dart';
 
+import '../../../../core/widgets/app_scaffold.dart';
+import '../../../../core/navigation/app_screen.dart';
+
 class TermManagementScreen extends StatefulWidget {
   const TermManagementScreen({super.key, required this.repository});
   final TermManagementRepository repository;
@@ -76,6 +79,8 @@ class _TermManagementScreenState extends State<TermManagementScreen> {
   Future<void> _openForm([int? id]) async {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
+        settings:
+            (id == null ? AppScreen.termCreate : AppScreen.termEdit).settings,
         builder: (_) => F01RoleGuard(
           allowedRoles: const {F01Role.admin},
           child: TermFormScreen(repository: widget.repository, termId: id),
@@ -88,6 +93,7 @@ class _TermManagementScreenState extends State<TermManagementScreen> {
   Future<void> _openDetail(int id) async {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
+        settings: AppScreen.termDetail.settings,
         builder: (_) => F01RoleGuard(
           allowedRoles: const {F01Role.admin},
           child: TermDetailScreen(repository: widget.repository, termId: id),
@@ -101,7 +107,7 @@ class _TermManagementScreenState extends State<TermManagementScreen> {
   Widget build(BuildContext context) {
     final years = _terms.map((e) => e.academicYear).toSet().toList();
     final visible = _visible;
-    return Scaffold(
+    return AppScaffold(
       backgroundColor: TermUi.background,
       body: SafeArea(
         child: Column(

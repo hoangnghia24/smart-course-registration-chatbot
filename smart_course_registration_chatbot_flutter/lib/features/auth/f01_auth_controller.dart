@@ -113,6 +113,7 @@ class F01AuthController extends ChangeNotifier {
           previous.accountId != refreshedUser.accountId ||
           previous.role != refreshedUser.role ||
           previous.status != refreshedUser.status ||
+          previous.name != refreshedUser.name ||
           previous.studentCode != refreshedUser.studentCode ||
           previous.lecturerCode != refreshedUser.lecturerCode;
       _user = refreshedUser;

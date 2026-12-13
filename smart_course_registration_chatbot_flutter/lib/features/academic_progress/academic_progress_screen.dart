@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/app_scaffold.dart';
 import '../../core/widgets/shared_app_header.dart';
 import 'academic_credit_presentation.dart';
 import 'data/academic_progress_repository.dart';
@@ -107,7 +108,7 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AppScaffold(
       backgroundColor: _ThemeColors.background,
       body: Column(
         children: [

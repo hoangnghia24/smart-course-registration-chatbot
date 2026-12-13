@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../features/auth/data/f01_auth_gateway.dart';
+import '../../features/auth/f01_auth_scope.dart';
 import '../theme/app_theme.dart';
+import 'app_scaffold.dart';
 
 /// MỘT định nghĩa Header dùng chung cho toàn bộ các màn hình đã triển khai.
 /// Mỗi kiểu hiển thị là cấu hình của cùng widget, không sao chép lại giao diện.
@@ -22,7 +25,7 @@ class SharedAppHeader extends StatelessWidget implements PreferredSizeWidget {
     this.leadingTooltip = 'Quay lại',
     this.trailing,
   }) : kind = SharedHeaderKind.academic,
-       title = 'HCM-UTE',
+       title = 'HCMUTE',
        role = null,
        avatarIcon = Icons.person_outline_rounded,
        onNotification = null,
@@ -43,7 +46,7 @@ class SharedAppHeader extends StatelessWidget implements PreferredSizeWidget {
     this.signOutKey,
   }) : kind = SharedHeaderKind.dashboard,
        sectionTitle = null,
-       title = 'HCM-UTE',
+       title = 'HCMUTE',
        leadingIcon = null,
        onLeading = null,
        leadingKey = null,
@@ -124,15 +127,152 @@ class SharedAppHeader extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final chrome = AppPageChrome.maybeOf(context);
+    final user = F01AuthScope.maybeOf(context)?.authenticatedUser;
+    if (chrome != null && user != null) {
+      return _buildSignedInHeader(chrome, user);
+    }
     return switch (kind) {
       SharedHeaderKind.academic => _buildAcademic(),
       SharedHeaderKind.dashboard => _buildDashboard(),
       SharedHeaderKind.assistant => _buildAssistant(),
       SharedHeaderKind.toolbar => AppBar(
-        title: Text(title ?? 'HCM-UTE'),
+        title: Text(title ?? 'HCMUTE'),
         actions: trailing == null ? null : [trailing!],
       ),
     };
+  }
+
+  Widget _buildSignedInHeader(AppPageChrome chrome, F01User user) {
+    final assistant = kind == SharedHeaderKind.assistant;
+    final foreground = assistant ? AppColors.text : Colors.white;
+    final secondary = assistant ? const Color(0xFF7B8798) : subtle;
+    final code = switch (user.role) {
+      F01Role.student => user.studentCode?.trim(),
+      F01Role.lecturer => user.lecturerCode?.trim(),
+      F01Role.admin => user.accountId.toString(),
+    };
+    final codeLabel = switch (user.role) {
+      F01Role.student => 'MSSV',
+      F01Role.lecturer => 'MSGV',
+      F01Role.admin => 'Mã tài khoản',
+    };
+    final back = chrome.back ?? onLeading;
+    final avatarIcon = switch (user.role) {
+      F01Role.student => Icons.person_outline_rounded,
+      F01Role.lecturer => Icons.co_present_outlined,
+      F01Role.admin => Icons.admin_panel_settings_outlined,
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: assistant ? Colors.white : primary,
+        border: assistant
+            ? const Border(bottom: BorderSide(color: Color(0xFFE7EBF2)))
+            : null,
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 12, 16, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              IconButton(
+                key: const ValueKey('shared-header-menu'),
+                tooltip: 'Mở menu điều hướng',
+                onPressed: chrome.openDrawer,
+                icon: Icon(Icons.menu_rounded, color: foreground),
+              ),
+              if (back != null)
+                IconButton(
+                  key: leadingKey,
+                  tooltip: 'Quay lại',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: back,
+                  icon: Icon(Icons.arrow_back_rounded, color: foreground),
+                ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      chrome.screen.title.toUpperCase(),
+                      key: const ValueKey('shared-header-title'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: secondary,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'HCMUTE',
+                      key: const ValueKey('shared-header-brand'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: foreground,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.2,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 2,
+                      children: [
+                        Text(
+                          user.displayName,
+                          key: const ValueKey('shared-header-name'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: foreground,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (code != null && code.isNotEmpty)
+                          Text(
+                            '$codeLabel: $code',
+                            key: const ValueKey('shared-header-code'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: secondary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              CircleAvatar(
+                key: const ValueKey('shared-header-avatar'),
+                radius: 19,
+                backgroundColor: assistant
+                    ? AppColors.blueSoft
+                    : Colors.white.withValues(alpha: 0.16),
+                child: Icon(
+                  avatarIcon,
+                  color: assistant ? AppColors.primary : Colors.white,
+                  size: 23,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _textLine(
@@ -188,7 +328,7 @@ class SharedAppHeader extends StatelessWidget implements PreferredSizeWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             _textLine(
-                              'HCM-UTE',
+                              'HCMUTE',
                               size: 18,
                               weight: FontWeight.w700,
                             ),
@@ -230,7 +370,7 @@ class SharedAppHeader extends StatelessWidget implements PreferredSizeWidget {
   Widget _buildDashboard() {
     // DashboardScaffold đã đặt SafeArea bên ngoài nên không tạo SafeArea lồng nhau.
     return Container(
-      height: 130,
+      constraints: const BoxConstraints(minHeight: 130),
       width: double.infinity,
       color: primary,
       padding: const EdgeInsets.fromLTRB(20, 20, 16, 18),
@@ -244,6 +384,7 @@ class SharedAppHeader extends StatelessWidget implements PreferredSizeWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/navigation/app_screen.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/dashboard_widgets.dart';
 import '../auth/data/f01_auth_gateway.dart';
@@ -13,8 +14,6 @@ class CurriculumLookupQuickAccess extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final repository = CurriculumLookupRepositoryScope.maybeOf(context);
-
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: FeatureCard(
@@ -23,30 +22,34 @@ class CurriculumLookupQuickAccess extends StatelessWidget {
         icon: Icons.account_tree_outlined,
         iconColor: AppColors.primary,
         iconBackground: AppColors.blueSoft,
-        onTap: () {
-          if (!F01AuthScope.ensureRole(
-            context,
-            allowedRoles: const {F01Role.student},
-          )) {
-            return;
-          }
-          if (repository == null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Chức năng F04 chưa được kết nối Serverpod.'),
-              ),
-            );
-            return;
-          }
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => F01RoleGuard(
-                allowedRoles: const {F01Role.student},
-                child: CurriculumLookupScreen(repository: repository),
-              ),
-            ),
-          );
-        },
+        onTap: () => open(context),
+      ),
+    );
+  }
+
+  static void open(BuildContext context) {
+    final repository = CurriculumLookupRepositoryScope.maybeOf(context);
+    if (!F01AuthScope.ensureRole(
+      context,
+      allowedRoles: const {F01Role.student},
+    )) {
+      return;
+    }
+    if (repository == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Chức năng F04 chưa được kết nối Serverpod.'),
+        ),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: AppScreen.curriculum.settings,
+        builder: (_) => F01RoleGuard(
+          allowedRoles: const {F01Role.student},
+          child: CurriculumLookupScreen(repository: repository),
+        ),
       ),
     );
   }

@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/app_scaffold.dart';
 import '../data/section_management_repository.dart';
 import '../domain/admin_course_section.dart';
 import 'section_error_message.dart';
@@ -75,6 +77,27 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
   int _saveRequest = 0;
   int _termCoursesRequest = 0;
 
+  List<Object?>? _initialForm;
+
+  List<Object?> get _formValues => [
+    _code.text,
+    _capacity.text,
+    _minEnrollment.text,
+    _reserved.text,
+    _termId,
+    _teachingPhase,
+    _selectedCourse?.id,
+    _lecturerId,
+    _status,
+    for (final slot in _slots)
+      (
+        slot.dayOfWeek,
+        slot.startController.text,
+        slot.endController.text,
+        slot.roomController.text,
+      ),
+  ];
+
   bool get _editing => widget.sectionId != null;
 
   bool get _createBlockedByLecturerApi =>
@@ -113,6 +136,7 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
       _termCoursesRequest++;
       _saving = false;
       _loadedOnce = false;
+      _initialForm = null;
       _selectedCourse = null;
       _initialCourse = null;
       _initialTermId = null;
@@ -245,6 +269,7 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
         _termCoursesError = termCoursesError;
         _termCoursesLoading = false;
         _lecturers = lecturers;
+        _initialForm = _formValues;
         _loadedOnce = true;
         _loading = false;
       });
@@ -521,7 +546,21 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AppScaffold(
+      blockLeaving: _saving,
+      draftChanges: Listenable.merge([
+        _code,
+        _capacity,
+        _minEnrollment,
+        _reserved,
+        for (final slot in _slots) ...[
+          slot.startController,
+          slot.endController,
+          slot.roomController,
+        ],
+      ]),
+      hasUnsavedChanges: () =>
+          _initialForm != null && !listEquals(_initialForm, _formValues),
       backgroundColor: SectionUi.background,
       resizeToAvoidBottomInset: true,
       body: SafeArea(

@@ -11,6 +11,7 @@ class F01User {
     required this.accountId,
     required this.role,
     required this.status,
+    this.name,
     this.studentCode,
     this.lecturerCode,
   });
@@ -18,8 +19,14 @@ class F01User {
   final int accountId;
   final F01Role role;
   final String status;
+  final String? name;
   final String? studentCode;
   final String? lecturerCode;
+
+  String get displayName {
+    final value = name?.trim();
+    return value == null || value.isEmpty ? 'Chưa cập nhật họ tên' : value;
+  }
 }
 
 enum F01Role { student, lecturer, admin }
@@ -163,6 +170,7 @@ class ServerpodF01AuthGateway implements F01SessionListenableGateway {
       accountId: me.accountId,
       role: role,
       status: 'active',
+      name: me.name?.trim(),
       studentCode: me.studentCode,
       lecturerCode: me.lecturerCode,
     );

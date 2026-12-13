@@ -22,6 +22,7 @@ class ServerpodAcademicProgressRepository
         dto.courses
             .map((item) {
               return AcademicCourseProgress(
+                courseId: item.courseId,
                 code: item.course.code,
                 name: item.course.name,
                 credits: item.course.credits,
@@ -35,6 +36,34 @@ class ServerpodAcademicProgressRepository
                 statusDetail: item.statusDetail,
                 score: _doubleOrNull(item.score),
                 scoreStatus: item.scoreStatus,
+                processScore: _doubleOrNull(item.processScore),
+                finalExamScore: _doubleOrNull(item.finalExamScore),
+                totalScore: _doubleOrNull(item.totalScore),
+                gradeStatus: item.gradeStatus,
+                submittedAt: item.submittedAt,
+                attempts:
+                    item.attempts
+                        ?.map(
+                          (attempt) => AcademicCourseAttempt(
+                            enrollmentId: attempt.enrollmentId,
+                            sectionId: attempt.sectionId,
+                            sectionCode: attempt.sectionCode,
+                            termId: attempt.termId,
+                            academicYear: attempt.academicYear,
+                            termName: attempt.termName,
+                            termStartAt: attempt.termStartAt,
+                            processScore: _doubleOrNull(attempt.processScore),
+                            finalExamScore: _doubleOrNull(
+                              attempt.finalExamScore,
+                            ),
+                            totalScore: _doubleOrNull(attempt.totalScore),
+                            gradeStatus: attempt.gradeStatus,
+                            resultStatus: attempt.resultStatus,
+                            submittedAt: attempt.submittedAt,
+                          ),
+                        )
+                        .toList(growable: false) ??
+                    const [],
               );
             })
             .toList(growable: false)

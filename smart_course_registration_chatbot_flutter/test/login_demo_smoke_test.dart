@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_course_registration_chatbot_flutter/dev/week5_login_demo.dart';
+import 'package:smart_course_registration_chatbot_flutter/features/auth/forgot_password_screen.dart';
 
 void _setPhoneSurface(
   WidgetTester tester, {
@@ -46,7 +47,8 @@ void main() {
     await _loginAs(tester, username: 'sv001', password: 'demo123');
 
     expect(find.text('Sinh viên'), findsOneWidget);
-    expect(find.text('Nguyễn Minh Anh'), findsWidgets);
+    expect(find.text('Nguyễn Minh Anh'), findsNothing);
+    expect(find.text('Thông tin sinh viên'), findsOneWidget);
     expect(find.byKey(const ValueKey('dashboard-sign-out')), findsOneWidget);
   });
 
@@ -56,8 +58,8 @@ void main() {
     await _pumpLoginDemo(tester);
     await _loginAs(tester, username: 'gv001', password: 'demo123');
 
-    expect(find.text('Giảng viên'), findsOneWidget);
-    expect(find.text('Trần Minh Khôi'), findsWidgets);
+    expect(find.text('Tổng quan giảng dạy'), findsOneWidget);
+    expect(find.text('Trần Minh Khôi'), findsNothing);
   });
 
   testWidgets('Admin demo credentials open the Admin Dashboard', (
@@ -67,7 +69,8 @@ void main() {
     await _loginAs(tester, username: 'admin001', password: 'demo123');
 
     expect(find.text('Quản trị viên'), findsOneWidget);
-    expect(find.text('Lê Thanh Hùng'), findsWidgets);
+    expect(find.text('Tổng quan hệ thống'), findsOneWidget);
+    expect(find.text('Lê Thanh Hùng'), findsNothing);
   });
 
   testWidgets('Empty and invalid credentials are rejected', (tester) async {
@@ -121,8 +124,18 @@ void main() {
       );
 
       await tester.tap(find.text('Quên mật khẩu?'));
-      await tester.pump();
-      expect(find.textContaining('không gửi email thật'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byType(ForgotPasswordScreen), findsOneWidget);
+      expect(find.textContaining('không gửi email thật'), findsNothing);
+      expect(
+        find.text('Vui lòng liên hệ Phòng Đào tạo để được cấp lại mật khẩu.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Quay lại đăng nhập'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ForgotPasswordScreen), findsNothing);
+      expect(find.text('Chào mừng trở lại!'), findsOneWidget);
     },
   );
 

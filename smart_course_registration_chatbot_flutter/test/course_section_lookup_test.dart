@@ -402,11 +402,13 @@ Future<void> pumpLive(
 }
 
 Future<void> openLookupFromDashboard(WidgetTester tester) async {
-  final card = find.text('Tra cứu học phần');
-  expect(card, findsOneWidget);
-  await tester.ensureVisible(card);
-  await tester.tap(card);
-  await tester.pump();
+  await tester.tap(find.byKey(const ValueKey('shared-header-menu')));
+  await tester.pumpAndSettle();
+  final item = find.byKey(const ValueKey('drawer-courseLookup'));
+  await tester.ensureVisible(item);
+  await tester.pumpAndSettle();
+  await tester.tap(item);
+  await tester.pump(const Duration(milliseconds: 400));
   await tester.pump();
   expect(find.byType(CourseLookupScreen), findsOneWidget);
 }
@@ -1450,16 +1452,19 @@ void main() {
     );
   });
 
-  test('registrationErrorMessage ánh xạ PREREQUISITE_NOT_MET sang thông báo tiếng Việt an toàn', () {
-    final msg = registrationErrorMessage(
-      AppException(
-        code: 'PREREQUISITE_NOT_MET',
-        message: 'internal prerequisite trace',
-      ),
-    );
-    expect(msg, 'Chưa đạt điều kiện môn tiên quyết.');
-    expect(msg, isNot(contains('internal')));
-  });
+  test(
+    'registrationErrorMessage ánh xạ PREREQUISITE_NOT_MET sang thông báo tiếng Việt an toàn',
+    () {
+      final msg = registrationErrorMessage(
+        AppException(
+          code: 'PREREQUISITE_NOT_MET',
+          message: 'internal prerequisite trace',
+        ),
+      );
+      expect(msg, 'Chưa đạt điều kiện môn tiên quyết.');
+      expect(msg, isNot(contains('internal')));
+    },
+  );
 }
 
 class _SessionAwareLookup

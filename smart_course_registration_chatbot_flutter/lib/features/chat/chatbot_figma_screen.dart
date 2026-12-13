@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/app_scaffold.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/shared_app_header.dart';
 import 'chatbot_repository_scope.dart';
@@ -79,8 +80,8 @@ class _ChatbotFigmaScreenState extends State<ChatbotFigmaScreen> {
 
   bool get _effectiveIsSimulatedSource =>
       _fromSessionScope && _sessionIsSimulatedSource != null
-          ? _sessionIsSimulatedSource!
-          : widget.isSimulatedSource;
+      ? _sessionIsSimulatedSource!
+      : widget.isSimulatedSource;
 
   @override
   void initState() {
@@ -107,8 +108,9 @@ class _ChatbotFigmaScreenState extends State<ChatbotFigmaScreen> {
 
     final sessionController = ChatbotSessionScope.maybeControllerOf(context);
     if (sessionController != null) {
-      _sessionIsSimulatedSource =
-          ChatbotSessionScope.maybeIsSimulatedSourceOf(context);
+      _sessionIsSimulatedSource = ChatbotSessionScope.maybeIsSimulatedSourceOf(
+        context,
+      );
       if (!identical(_controller, sessionController)) {
         _detachController();
         _fromSessionScope = true;
@@ -168,7 +170,8 @@ class _ChatbotFigmaScreenState extends State<ChatbotFigmaScreen> {
     if (state == null) return;
     final conversationId = state.activeConversationId;
     final lastId = state.messages.isEmpty ? null : state.messages.last.id;
-    final shouldScroll = lastId != null &&
+    final shouldScroll =
+        lastId != null &&
         (lastId != _lastVisibleMessageId ||
             conversationId != _lastVisibleConversationId) &&
         !state.isLoadingOlderMessages;
@@ -268,15 +271,20 @@ class _ChatbotFigmaScreenState extends State<ChatbotFigmaScreen> {
         builder: (context, _) => _buildConnectedScaffold(controller),
       );
     }
-    return Scaffold(
+    return AppScaffold(
+      draftChanges: _questionController,
+      hasUnsavedChanges: () => _questionController.text.trim().isNotEmpty,
       backgroundColor: _pageBackground,
       resizeToAvoidBottomInset: true,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, viewportConstraints) {
-            final showFixedChrome = viewportConstraints.maxHeight >= 220 &&
+            final showFixedChrome =
+                viewportConstraints.maxHeight >= 220 &&
                 viewportConstraints.maxWidth >= 200;
-            final horizontalPad = viewportConstraints.maxWidth < 180 ? 4.0 : 8.0;
+            final horizontalPad = viewportConstraints.maxWidth < 180
+                ? 4.0
+                : 8.0;
             final rightPad = viewportConstraints.maxWidth < 180 ? 4.0 : 20.0;
             return Column(
               children: [
@@ -361,17 +369,35 @@ class _ChatbotFigmaScreenState extends State<ChatbotFigmaScreen> {
 
   Widget _buildConnectedScaffold(ChatbotController controller) {
     final state = controller.state;
-    return Scaffold(
+    return AppScaffold(
+      draftChanges: _questionController,
+      hasUnsavedChanges: () => _questionController.text.trim().isNotEmpty,
       backgroundColor: _pageBackground,
       resizeToAvoidBottomInset: true,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, viewportConstraints) {
-            final showHeader = viewportConstraints.maxHeight >= 220 &&
+            final showHeader =
+                viewportConstraints.maxHeight >= 220 &&
                 viewportConstraints.maxWidth >= 200;
             return Column(
               children: [
                 if (showHeader) _buildConnectedHeader(controller),
+                if (showHeader && AppPageChrome.maybeOf(context) != null)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(
+                        bottom: BorderSide(color: Color(0xFFE7EBF2)),
+                      ),
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: _buildConversationActions(controller),
+                    ),
+                  ),
                 Expanded(
                   child: _buildConnectedConversation(
                     state,
@@ -389,7 +415,6 @@ class _ChatbotFigmaScreenState extends State<ChatbotFigmaScreen> {
   }
 
   Widget _buildConnectedHeader(ChatbotController controller) {
-    final isSingleMode = _isSingleConversationMode;
     return SharedAppHeader.assistant(
       title: 'Trợ lý AI Đăng ký',
       status: _effectiveIsSimulatedSource
@@ -399,49 +424,54 @@ class _ChatbotFigmaScreenState extends State<ChatbotFigmaScreen> {
       leadingKey: const Key('chatbot_back_button'),
       onLeading: () {
         if (Navigator.of(context).canPop()) {
-          Navigator.of(context).pop();
+          Navigator.of(context).maybePop();
         } else {
           _showNonOperationalNotice('Không có màn hình trước để quay lại.');
         }
       },
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+      trailing: _buildConversationActions(controller),
+    );
+  }
+
+  Widget _buildConversationActions(ChatbotController controller) {
+    final isSingleMode = _isSingleConversationMode;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          key: const Key('chatbot_new_conversation_button'),
+          tooltip: isSingleMode
+              ? 'Đặt lại đoạn hội thoại trên màn hình'
+              : 'Tạo hội thoại mới',
+          visualDensity: VisualDensity.compact,
+          onPressed: () {
+            if (isSingleMode) {
+              controller.resetConversationInMemory();
+              _showNonOperationalNotice(
+                'Đã đặt lại đoạn hội thoại trên màn hình hiện tại.',
+              );
+            } else {
+              controller.createNewConversation();
+            }
+            if (_isInlineFaqExpanded) {
+              setState(() {
+                _isInlineFaqExpanded = false;
+              });
+            }
+            _questionController.clear();
+            _scrollToBottomAfterFrame();
+          },
+          icon: const Icon(Icons.add_comment_outlined, color: _darkText),
+        ),
+        if (!isSingleMode)
           IconButton(
-            key: const Key('chatbot_new_conversation_button'),
-            tooltip: isSingleMode
-                ? 'Đặt lại đoạn hội thoại trên màn hình'
-                : 'Tạo hội thoại mới',
+            key: const Key('chatbot_conversations_button'),
+            tooltip: 'Lịch sử hội thoại',
             visualDensity: VisualDensity.compact,
-            onPressed: () {
-              if (isSingleMode) {
-                controller.resetConversationInMemory();
-                _showNonOperationalNotice(
-                  'Đã đặt lại đoạn hội thoại trên màn hình hiện tại.',
-                );
-              } else {
-                controller.createNewConversation();
-              }
-              if (_isInlineFaqExpanded) {
-                setState(() {
-                  _isInlineFaqExpanded = false;
-                });
-              }
-              _questionController.clear();
-              _scrollToBottomAfterFrame();
-            },
-            icon: const Icon(Icons.add_comment_outlined, color: _darkText),
+            onPressed: () => _showConversationSheet(controller),
+            icon: const Icon(Icons.history_rounded, color: _darkText),
           ),
-          if (!isSingleMode)
-            IconButton(
-              key: const Key('chatbot_conversations_button'),
-              tooltip: 'Lịch sử hội thoại',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _showConversationSheet(controller),
-              icon: const Icon(Icons.history_rounded, color: _darkText),
-            ),
-        ],
-      ),
+      ],
     );
   }
 
@@ -506,7 +536,8 @@ class _ChatbotFigmaScreenState extends State<ChatbotFigmaScreen> {
         if (state.messagesStatus == ChatbotRequestStatus.error) ...[
           _buildInlineError(
             key: const Key('chatbot_messages_error'),
-            message: state.messagesError?.message ??
+            message:
+                state.messagesError?.message ??
                 'Không thể tải lịch sử hội thoại.',
             retryKey: const Key('chatbot_messages_retry_button'),
             onRetry: controller.retryMessages,
@@ -1135,7 +1166,8 @@ class _ChatbotFigmaScreenState extends State<ChatbotFigmaScreen> {
           ),
         ] else if (state.conversationsStatus == ChatbotRequestStatus.error) ...[
           _buildInlineError(
-            message: state.conversationsError?.message ??
+            message:
+                state.conversationsError?.message ??
                 'Không thể tải lịch sử hội thoại.',
             retryKey: const Key('chatbot_conversations_retry_button'),
             onRetry: controller.retryConversations,
@@ -1181,15 +1213,17 @@ class _ChatbotFigmaScreenState extends State<ChatbotFigmaScreen> {
                     controller.selectConversation(conversation.id);
                     _questionController.clear();
                   },
-                  trailing: state.deletingConversationIds
-                          .contains(conversation.id)
+                  trailing:
+                      state.deletingConversationIds.contains(conversation.id)
                       ? const SizedBox(
                           width: 19,
                           height: 19,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : IconButton(
-                          key: Key('chatbot_delete_conversation_${conversation.id}'),
+                          key: Key(
+                            'chatbot_delete_conversation_${conversation.id}',
+                          ),
                           tooltip: 'Xóa hội thoại',
                           onPressed: () =>
                               controller.deleteConversation(conversation.id),
@@ -1221,7 +1255,7 @@ class _ChatbotFigmaScreenState extends State<ChatbotFigmaScreen> {
       leadingKey: const Key('chatbot_back_button'),
       onLeading: () {
         if (Navigator.of(context).canPop()) {
-          Navigator.of(context).pop();
+          Navigator.of(context).maybePop();
         } else {
           _showNonOperationalNotice('Đây là bản xem trước màn hình.');
         }
@@ -1320,8 +1354,10 @@ class _ChatbotFigmaScreenState extends State<ChatbotFigmaScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final indent = _adaptiveAssistantIndent(constraints.maxWidth);
-        final maxBtnWidth =
-            (constraints.maxWidth - indent).clamp(0.0, double.infinity);
+        final maxBtnWidth = (constraints.maxWidth - indent).clamp(
+          0.0,
+          double.infinity,
+        );
         final showIcon = maxBtnWidth >= 90;
         final horizontalPad = maxBtnWidth < 90 ? 4.0 : 12.0;
         return Padding(
@@ -1490,12 +1526,18 @@ class _ChatbotFigmaScreenState extends State<ChatbotFigmaScreen> {
                     children: [
                       const Text(
                         'Mã lớp: PRTE230324_01CLC',
-                        style: TextStyle(fontSize: 13, color: Color(0xFF52647E)),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Color(0xFF52647E),
+                        ),
                       ),
                       const SizedBox(height: 4),
                       const Text(
                         'Thứ 3 · Tiết 1–3 · Phòng A1.104',
-                        style: TextStyle(fontSize: 13, color: Color(0xFF68788D)),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Color(0xFF68788D),
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Container(
@@ -1641,7 +1683,8 @@ class _ChatbotFigmaScreenState extends State<ChatbotFigmaScreen> {
 
   Widget _buildComposer() {
     final state = _controller?.state;
-    final isBusy = state?.isSending == true ||
+    final isBusy =
+        state?.isSending == true ||
         state?.messagesStatus == ChatbotRequestStatus.loading;
     return LayoutBuilder(
       builder: (context, constraints) {

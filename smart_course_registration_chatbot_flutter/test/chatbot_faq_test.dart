@@ -67,76 +67,85 @@ void main() {
   }
 
   group('Approved FAQ dataset & lookup by ID', () {
-    test('contains 8 approved FAQs with unique IDs and revised academic guidance', () {
-      expect(kApprovedChatbotFaqs, hasLength(8));
-      final ids = kApprovedChatbotFaqs.map((e) => e.id).toSet();
-      expect(ids, hasLength(8));
+    test(
+      'contains 8 approved FAQs with unique IDs and revised academic guidance',
+      () {
+        expect(kApprovedChatbotFaqs, hasLength(8));
+        final ids = kApprovedChatbotFaqs.map((e) => e.id).toSet();
+        expect(ids, hasLength(8));
 
-      final faq3 = findChatbotFaqById('faq_check_progress')!;
-      expect(faq3.answer, contains('Kết quả học tập'));
-      expect(faq3.answer, contains('—'));
+        final faq3 = findChatbotFaqById('faq_check_progress')!;
+        expect(faq3.answer, contains('Kết quả học tập'));
+        expect(faq3.answer, contains('—'));
 
-      final faq4 = findChatbotFaqById('faq_course_catalog')!;
-      expect(faq4.answer, contains('mã học phần hoặc tên môn học'));
-      expect(faq4.answer.contains('3 tín chỉ'), isFalse);
+        final faq4 = findChatbotFaqById('faq_course_catalog')!;
+        expect(faq4.answer, contains('mã học phần hoặc tên môn học'));
+        expect(faq4.answer.contains('3 tín chỉ'), isFalse);
 
-      final faq6 = findChatbotFaqById('faq_label_eligible')!;
-      expect(faq6.answer, contains('Đủ điều kiện'));
-      expect(faq6.answer, contains('Chưa đủ điều kiện'));
-      expect(faq6.answer, contains('Chưa xác định'));
+        final faq6 = findChatbotFaqById('faq_label_eligible')!;
+        expect(faq6.answer, contains('Đủ điều kiện'));
+        expect(faq6.answer, contains('Chưa đủ điều kiện'));
+        expect(faq6.answer, contains('Chưa xác định'));
 
-      final faq7 = findChatbotFaqById('faq_label_priority')!;
-      expect(faq7.answer, contains('khuyến nghị'));
-      expect(faq7.answer, contains('không đồng nghĩa học phần đó đã đủ điều kiện đăng ký'));
+        final faq7 = findChatbotFaqById('faq_label_priority')!;
+        expect(faq7.answer, contains('khuyến nghị'));
+        expect(
+          faq7.answer,
+          contains('không đồng nghĩa học phần đó đã đủ điều kiện đăng ký'),
+        );
 
-      final faq8 = findChatbotFaqById('faq_use_recommendation')!;
-      expect(faq8.answer, contains('Cá nhân hóa'));
-      expect(faq8.answer, contains('Chờ đề xuất'));
-      expect(faq8.answer, contains('DEMO/Preview'));
-    });
+        final faq8 = findChatbotFaqById('faq_use_recommendation')!;
+        expect(faq8.answer, contains('Cá nhân hóa'));
+        expect(faq8.answer, contains('Chờ đề xuất'));
+        expect(faq8.answer, contains('DEMO/Preview'));
+      },
+    );
 
-    test('selectFaqById looks up by ID, never calls repository, and blocks accidental double tap', () {
-      var now = DateTime.utc(2026, 11, 28, 14, 0, 0);
-      final repository = TestChatbotRepository();
-      final controller = ChatbotController(
-        repository: repository,
-        clock: () => now,
-        faqDuplicateDebounce: const Duration(milliseconds: 350),
-      );
-      addTearDown(controller.dispose);
+    test(
+      'selectFaqById looks up by ID, never calls repository, and blocks accidental double tap',
+      () {
+        var now = DateTime.utc(2026, 11, 28, 14, 0, 0);
+        final repository = TestChatbotRepository();
+        final controller = ChatbotController(
+          repository: repository,
+          clock: () => now,
+          faqDuplicateDebounce: const Duration(milliseconds: 350),
+        );
+        addTearDown(controller.dispose);
 
-      // ID không tồn tại không tạo tin nhắn
-      expect(controller.selectFaqById('non_existent_faq'), isFalse);
-      expect(controller.state.messages, isEmpty);
-      expect(repository.sendMessageCalls, 0);
+        // ID không tồn tại không tạo tin nhắn
+        expect(controller.selectFaqById('non_existent_faq'), isFalse);
+        expect(controller.state.messages, isEmpty);
+        expect(repository.sendMessageCalls, 0);
 
-      // Nhấn lần 1 theo ID hợp lệ
-      expect(controller.selectFaqById('faq_view_curriculum'), isTrue);
-      expect(repository.sendMessageCalls, 0);
-      expect(controller.state.isSending, isFalse);
-      expect(controller.state.messages, hasLength(2));
-      expect(controller.state.messages[0].role, ChatbotMessageRole.user);
-      expect(
-        controller.state.messages[0].content,
-        'Tôi xem chương trình đào tạo ở đâu?',
-      );
-      expect(controller.state.messages[1].role, ChatbotMessageRole.assistant);
-      expect(
-        controller.state.messages[1].content,
-        findChatbotFaqById('faq_view_curriculum')!.answer,
-      );
+        // Nhấn lần 1 theo ID hợp lệ
+        expect(controller.selectFaqById('faq_view_curriculum'), isTrue);
+        expect(repository.sendMessageCalls, 0);
+        expect(controller.state.isSending, isFalse);
+        expect(controller.state.messages, hasLength(2));
+        expect(controller.state.messages[0].role, ChatbotMessageRole.user);
+        expect(
+          controller.state.messages[0].content,
+          'Tôi xem chương trình đào tạo ở đâu?',
+        );
+        expect(controller.state.messages[1].role, ChatbotMessageRole.assistant);
+        expect(
+          controller.state.messages[1].content,
+          findChatbotFaqById('faq_view_curriculum')!.answer,
+        );
 
-      // Nhấn đúp vô tình sau 100ms (< 350ms) bị chặn, không tạo cặp tin nhắn trùng
-      now = now.add(const Duration(milliseconds: 100));
-      expect(controller.selectFaqById('faq_view_curriculum'), isFalse);
-      expect(controller.state.messages, hasLength(2));
+        // Nhấn đúp vô tình sau 100ms (< 350ms) bị chặn, không tạo cặp tin nhắn trùng
+        now = now.add(const Duration(milliseconds: 100));
+        expect(controller.selectFaqById('faq_view_curriculum'), isFalse);
+        expect(controller.state.messages, hasLength(2));
 
-      // Sau 500ms (> 350ms), sinh viên chủ động chọn lại cùng FAQ vẫn được phép
-      now = now.add(const Duration(milliseconds: 500));
-      expect(controller.selectFaqById('faq_view_curriculum'), isTrue);
-      expect(controller.state.messages, hasLength(4));
-      expect(repository.sendMessageCalls, 0);
-    });
+        // Sau 500ms (> 350ms), sinh viên chủ động chọn lại cùng FAQ vẫn được phép
+        now = now.add(const Duration(milliseconds: 500));
+        expect(controller.selectFaqById('faq_view_curriculum'), isTrue);
+        expect(controller.state.messages, hasLength(4));
+        expect(repository.sendMessageCalls, 0);
+      },
+    );
   });
 
   group('FAQ + AI combined conversation & UI lifecycle', () {
@@ -171,7 +180,10 @@ void main() {
         await tester.pumpAndSettle();
 
         // 1. Màn hình trống hiển thị danh sách FAQ
-        expect(find.byKey(const Key('chatbot_faq_section_header')), findsOneWidget);
+        expect(
+          find.byKey(const Key('chatbot_faq_section_header')),
+          findsOneWidget,
+        );
         final faqCurriculumChip = find.byKey(
           const Key('chatbot_faq_chip_faq_view_curriculum'),
         );
@@ -183,12 +195,18 @@ void main() {
 
         // Không gọi Backend, hiển thị ngay câu hỏi và câu trả lời cố định
         expect(recordedBackendMessages, isEmpty);
-        expect(find.text('Tôi xem chương trình đào tạo ở đâu?'), findsOneWidget);
+        expect(
+          find.text('Tôi xem chương trình đào tạo ở đâu?'),
+          findsOneWidget,
+        );
         expect(
           find.textContaining('Từ màn hình chính (Dashboard Sinh viên)'),
           findsOneWidget,
         );
-        expect(find.byKey(const Key('chatbot_sending_indicator')), findsNothing);
+        expect(
+          find.byKey(const Key('chatbot_sending_indicator')),
+          findsNothing,
+        );
 
         // 3. Sinh viên nhập câu hỏi tự do gửi cho AI trong cùng cuộc hội thoại
         await tester.enterText(textInput, 'Tôi còn thiếu những môn nào?');
@@ -202,7 +220,9 @@ void main() {
         // Cả 4 tin nhắn (2 FAQ + 2 AI) cùng nằm trong một giao diện hội thoại RAM
         await scrollConversationUntilVisible(
           tester,
-          find.text('Theo CTĐT, bạn còn cần kiểm tra các môn tự chọn định hướng.'),
+          find.text(
+            'Theo CTĐT, bạn còn cần kiểm tra các môn tự chọn định hướng.',
+          ),
         );
         expect(find.text('Tôi còn thiếu những môn nào?'), findsOneWidget);
 
@@ -210,7 +230,10 @@ void main() {
         await scrollConversationUntilVisible(tester, toggleFaqButton);
         await tester.tap(toggleFaqButton);
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('chatbot_inline_faq_panel')), findsOneWidget);
+        expect(
+          find.byKey(const Key('chatbot_inline_faq_panel')),
+          findsOneWidget,
+        );
 
         final faqPriorityChip = find.byKey(
           const Key('chatbot_faq_chip_faq_label_priority'),
@@ -241,13 +264,17 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('chatbot_empty_state')), findsOneWidget);
         expect(
-          find.text('Theo CTĐT, bạn còn cần kiểm tra các môn tự chọn định hướng.'),
+          find.text(
+            'Theo CTĐT, bạn còn cần kiểm tra các môn tự chọn định hướng.',
+          ),
           findsNothing,
         );
       },
     );
 
-    testWidgets('signing out clears FAQ messages from RAM session', (tester) async {
+    testWidgets('signing out clears FAQ messages from RAM session', (
+      tester,
+    ) async {
       var backendCalls = 0;
       final dataSource = ServerpodChatbotDataSource.fromRpc(
         sendMessageRpc: (_, _, _) async {
@@ -266,9 +293,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final aiFeatureCard = find.text('Trợ lý học vụ AI');
-      await tester.scrollUntilVisible(aiFeatureCard, 200);
-      await tester.tap(aiFeatureCard);
+      await tester.tap(find.byKey(const ValueKey('shared-header-menu')));
+      await tester.pumpAndSettle();
+      final chatbotItem = find.byKey(const ValueKey('drawer-chatbot'));
+      await tester.ensureVisible(chatbotItem);
+      await tester.pumpAndSettle();
+      await tester.tap(chatbotItem);
       await tester.pumpAndSettle();
 
       await tester.tap(
@@ -283,6 +313,8 @@ void main() {
 
       // Quay về Dashboard và đăng xuất
       await tester.tap(find.byKey(const Key('chatbot_back_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('shared-header-menu')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('dashboard-sign-out')));
       await tester.pumpAndSettle();
@@ -299,8 +331,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('login-submit')));
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(aiFeatureCard, 200);
-      await tester.tap(aiFeatureCard);
+      await tester.tap(find.byKey(const ValueKey('shared-header-menu')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(chatbotItem);
+      await tester.pumpAndSettle();
+      await tester.tap(chatbotItem);
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('chatbot_empty_state')), findsOneWidget);
@@ -437,7 +472,10 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(toggleFaqButton);
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('chatbot_inline_faq_panel')), findsOneWidget);
+        expect(
+          find.byKey(const Key('chatbot_inline_faq_panel')),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
 
         await tester.ensureVisible(toggleFaqButton);
@@ -451,7 +489,10 @@ void main() {
         await tester.enterText(textInput, 'Câu hỏi đang chờ phản hồi từ AI');
         await tester.tap(sendButton);
         await tester.pump();
-        expect(find.byKey(const Key('chatbot_sending_indicator')), findsOneWidget);
+        expect(
+          find.byKey(const Key('chatbot_sending_indicator')),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
 
         // Kiểm tra thanh nhập tin nhắn khi bàn phím ảo xuất hiện (viewInsets.bottom = 300)
@@ -509,7 +550,10 @@ void main() {
         await tester.ensureVisible(toggleFaqButton);
         await tester.tap(toggleFaqButton);
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('chatbot_inline_faq_panel')), findsOneWidget);
+        expect(
+          find.byKey(const Key('chatbot_inline_faq_panel')),
+          findsOneWidget,
+        );
 
         // Mô phỏng Chrome DevTools kéo thanh splitter qua các kích thước hẹp đột ngột
         // (bao gồm mốc 87.6 px vốn khiến vùng nội dung sau 86 px padding chỉ còn ~1.6 px)
