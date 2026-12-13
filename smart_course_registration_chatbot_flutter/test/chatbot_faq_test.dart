@@ -312,7 +312,8 @@ void main() {
       );
 
       // Quay về Dashboard và đăng xuất
-      await tester.tap(find.byKey(const Key('chatbot_back_button')));
+      expect(find.byKey(const Key('chatbot_back_button')), findsNothing);
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('shared-header-menu')));
       await tester.pumpAndSettle();

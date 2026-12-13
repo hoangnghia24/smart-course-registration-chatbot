@@ -187,6 +187,8 @@ void main() {
     expect(find.byType(LecturerTimetableScreen), findsOneWidget);
     expect(_inHeader(find.text('LỊCH GIẢNG DẠY')), findsOneWidget);
     expect(_inHeader(find.text('MSGV: GV42')), findsOneWidget);
+    expect(_inHeader(find.byIcon(Icons.arrow_back_rounded)), findsNothing);
+    expect(_inHeader(find.byTooltip('Quay lại')), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(_inHeader(find.text('TỔNG QUAN')), findsOneWidget);
@@ -213,6 +215,8 @@ void main() {
     expect(find.byType(ChatbotFigmaScreen), findsOneWidget);
     expect(_inHeader(find.text('TRỢ LÝ HỌC VỤ AI')), findsOneWidget);
     expect(_inHeader(find.text('Nguyễn Ánh')), findsOneWidget);
+    expect(_inHeader(find.byIcon(Icons.arrow_back_rounded)), findsNothing);
+    expect(_inHeader(find.byTooltip('Quay lại')), findsNothing);
     expect(
       tester
           .widgetList<DecoratedBox>(_inHeader(find.byType(DecoratedBox)))

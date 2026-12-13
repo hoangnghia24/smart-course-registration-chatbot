@@ -19,16 +19,11 @@ class ForgotPasswordScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
-        leading: IconButton(
-          key: const ValueKey('forgot-password-appbar-back'),
-          tooltip: 'Quay lại',
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
         title: const Text(
           'Quên mật khẩu',
           style: TextStyle(
@@ -40,8 +35,10 @@ class ForgotPasswordScreen extends StatelessWidget {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final minBodyHeight = (constraints.maxHeight - 48)
-                .clamp(0.0, double.infinity);
+            final minBodyHeight = (constraints.maxHeight - 48).clamp(
+              0.0,
+              double.infinity,
+            );
             return SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
               child: ConstrainedBox(

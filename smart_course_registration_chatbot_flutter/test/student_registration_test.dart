@@ -1819,7 +1819,8 @@ void main() {
       expect(find.byType(SharedAppHeader), findsOneWidget);
       expect(find.text('3 tín chỉ'), findsOneWidget);
       expect(repository.requestedTerms, [1]);
-      await tester.tap(find.byKey(const ValueKey('f17-back')));
+      expect(find.byKey(const ValueKey('f17-back')), findsNothing);
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(StudentDashboard), findsOneWidget);
       expect(find.text('Trạng thái đăng ký học phần'), findsOneWidget);

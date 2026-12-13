@@ -768,7 +768,14 @@ void main() {
         );
         expect(
           find.byKey(const ValueKey('forgot-password-appbar-back')),
-          findsOneWidget,
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(AppBar),
+            matching: find.byIcon(Icons.arrow_back_rounded),
+          ),
+          findsNothing,
         );
 
         final badge = tester.widget<Container>(
@@ -831,32 +838,19 @@ void main() {
         expect(gateway.signOutCalls, 0);
         expect(gateway.getCurrentUserCalls, initialGetCurrentUserCalls);
 
-        // 1) Quay lại bằng nút Back trên AppBar (chỉ cần 1 lần pop chứng tỏ không có route trùng)
-        await tester.tap(
-          find.byKey(const ValueKey('forgot-password-appbar-back')),
-        );
-        await tester.pumpAndSettle();
-        expect(find.byType(ForgotPasswordScreen), findsNothing);
-        expect(find.byType(LoginDemoScreen), findsOneWidget);
+        // 1) Không còn nút Back Arrow trên AppBar (giữ nút chính và Android system Back)
         expect(
-          tester
-              .widget<TextFormField>(
-                find.byKey(const ValueKey('login-username')),
-              )
-              .controller
-              ?.text,
-          'sv1@ou.edu.vn',
+          find.byKey(const ValueKey('forgot-password-appbar-back')),
+          findsNothing,
         );
 
-        // 2) Mở lại và quay lại bằng nút chính "Quay lại đăng nhập"
-        await tester.tap(forgotButton);
-        await tester.pumpAndSettle();
-        expect(find.byType(ForgotPasswordScreen), findsOneWidget);
+        // 2) Quay lại bằng nút chính "Quay lại đăng nhập" (chỉ cần 1 lần pop chứng tỏ không có route trùng)
         await tester.tap(
           find.byKey(const ValueKey('forgot-password-back-to-login')),
         );
         await tester.pumpAndSettle();
         expect(find.byType(ForgotPasswordScreen), findsNothing);
+        expect(find.byType(LoginDemoScreen), findsOneWidget);
         expect(
           tester
               .widget<TextFormField>(
@@ -960,10 +954,10 @@ void main() {
 
         expect(
           tester.getSemantics(
-            find.byKey(const ValueKey('forgot-password-appbar-back')),
+            find.byKey(const ValueKey('forgot-password-back-to-login')),
           ),
           matchesSemantics(
-            tooltip: 'Quay lại',
+            label: 'Quay lại đăng nhập',
             isButton: true,
             isFocusable: true,
             hasEnabledState: true,
