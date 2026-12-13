@@ -113,11 +113,12 @@ class ChatbotEndpoint extends Endpoint {
     List<ChatbotMessage> history,
   ) async {
     // Ngành/khóa chỉ cần cho câu hỏi CTĐT chung (luồng RAG).
-    final version = student == null
+    final versionId = student?.curriculumVersionId;
+    final version = versionId == null
         ? null
         : await CurriculumVersion.db.findById(
             session,
-            student.curriculumVersionId,
+            versionId,
           );
     final curriculum = version == null
         ? null

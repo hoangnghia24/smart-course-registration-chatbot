@@ -17,6 +17,9 @@ fields:
   ### Tín chỉ lý thuyết / thực hành, ví dụ 3(2+1)
   theoryCredits: int?
   practiceCredits: int?
+  ### Số tiết theo nguồn chính thức; không suy ra từ số tín chỉ LT/TH.
+  theoryPeriods: int?
+  practicePeriods: int?
   ### false: không tính vào tín chỉ tốt nghiệp (GDTC, GDQP, chuyên đề bổ trợ)
   countsTowardDegree: bool, default=true
   ### Đợt 1/2 trong học kỳ theo kế hoạch giảng dạy

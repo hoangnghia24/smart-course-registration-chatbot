@@ -30,6 +30,106 @@ void main() {
           )
           .build();
     });
+    test(
+      'roadmap relations do not change F17 registration conditions',
+      () async {
+        final prerequisite = await f.addCourse(session, 'ROADMAP-RELATED', 1);
+        final endpoint = StudentEndpoint();
+        final before = await endpoint.checkRegistrationEligibility(
+          studentSession,
+          f.section.id!,
+        );
+        for (final type in ['PREREQUISITE', 'PRIOR', 'EQUIVALENT']) {
+          await CurriculumCourseRelation.db.insertRow(
+            session,
+            CurriculumCourseRelation(
+              curriculumVersionId: f.version.id!,
+              courseId: f.course.id!,
+              relatedCourseId: prerequisite.id!,
+              relationType: type,
+            ),
+          );
+        }
+        final after = await endpoint.checkRegistrationEligibility(
+          studentSession,
+          f.section.id!,
+        );
+        expect(after.toJson(), before.toJson());
+        expect(after.eligible, isTrue);
+        await Prerequisite.db.insertRow(
+          session,
+          Prerequisite(
+            courseId: f.course.id!,
+            prerequisiteCourseId: prerequisite.id!,
+            curriculumVersionId: f.version.id,
+          ),
+        );
+        final blocked = await endpoint.checkRegistrationEligibility(
+          studentSession,
+          f.section.id!,
+        );
+        expect(blocked.eligible, isFalse);
+        expect(
+          blocked.checks.firstWhere((c) => c.code == 'PREREQUISITE').errorCode,
+          'PREREQUISITE_NOT_MET',
+        );
+        await expectLater(
+          endpoint.registerSection(studentSession, f.section.id!),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'PREREQUISITE_NOT_MET',
+            ),
+          ),
+        );
+        await f.result(session, 'PASSED', course: prerequisite);
+        expect(
+          (await endpoint.checkRegistrationEligibility(
+            studentSession,
+            f.section.id!,
+          )).eligible,
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'unassigned student cannot register and gets no invented curriculum',
+      () async {
+        await Student.db.updateRow(
+          session,
+          f.student.copyWith(curriculumVersionId: null),
+        );
+        final before = await Enrollment.db.count(session);
+        final endpoint = StudentEndpoint();
+        expect(await endpoint.getMyStudyRoadmap(studentSession), isNull);
+        expect(await endpoint.getMyCurriculum(studentSession), isNull);
+        final result = await endpoint.checkRegistrationEligibility(
+          studentSession,
+          f.section.id!,
+        );
+        expect(result.eligible, isFalse);
+        expect(
+          result.checks
+              .firstWhere((c) => c.code == 'CURRICULUM_MEMBERSHIP')
+              .errorCode,
+          'COURSE_NOT_IN_CURRICULUM',
+        );
+        await expectLater(
+          endpoint.registerSection(studentSession, f.section.id!),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'COURSE_NOT_IN_CURRICULUM',
+            ),
+          ),
+        );
+        expect(await Enrollment.db.count(session), before);
+      },
+    );
+
     test('F27 reuses section checks and keeps F24 eligible-only', () async {
       final before = await Enrollment.db.count(session);
       final advisory = await endpoints.student.getRegistrationAdvisory(

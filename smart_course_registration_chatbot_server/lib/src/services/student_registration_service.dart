@@ -225,11 +225,14 @@ class StudentRegistrationService {
       requireStudyingStudent(student);
     });
     await check('CURRICULUM_MEMBERSHIP', 'Thuộc CTĐT', () async {
-      final version = await CurriculumVersion.db.findById(
-        session,
-        student!.curriculumVersionId,
-        transaction: tx,
-      );
+      final versionId = student!.curriculumVersionId;
+      final version = versionId == null
+          ? null
+          : await CurriculumVersion.db.findById(
+              session,
+              versionId,
+              transaction: tx,
+            );
       final item = await CurriculumItem.db.findFirstRow(
         session,
         where: (t) =>
@@ -330,10 +333,13 @@ class StudentRegistrationService {
     requireStudyingStudent(student);
     final term = await _term(session, null, termId);
     await _requireCurrentTerm(session, null, term);
-    final version = await CurriculumVersion.db.findById(
-      session,
-      student.curriculumVersionId,
-    );
+    final versionId = student.curriculumVersionId;
+    final version = versionId == null
+        ? null
+        : await CurriculumVersion.db.findById(
+            session,
+            versionId,
+          );
     final planned = resolvePlannedSemester(student, version, term);
     final progress = await AcademicProgressService.getProgress(
       session,
@@ -633,10 +639,13 @@ class StudentRegistrationService {
       await _requireCurrentTerm(session, null, term);
       _registrationOrigin(term, DateTime.now().toUtc());
     }
-    final version = await CurriculumVersion.db.findById(
-      session,
-      student.curriculumVersionId,
-    );
+    final versionId = student.curriculumVersionId;
+    final version = versionId == null
+        ? null
+        : await CurriculumVersion.db.findById(
+            session,
+            versionId,
+          );
     if (version?.status != 'PUBLISHED') {
       _fail('CURRICULUM_NOT_PUBLISHED', 'CTĐT chưa được công bố.');
     }

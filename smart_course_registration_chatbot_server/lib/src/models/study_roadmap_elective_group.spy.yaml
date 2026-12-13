@@ -1,0 +1,10 @@
+class: StudyRoadmapElectiveGroup
+fields:
+  groupId: int?
+  groupCode: String?
+  groupName: String
+  requiredCredits: int?
+  minCourses: int?
+  selectionNote: String?
+  displayOrder: int?
+  courses: List<StudyRoadmapCourse>

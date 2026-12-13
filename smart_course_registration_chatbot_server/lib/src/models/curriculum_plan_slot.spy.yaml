@@ -15,6 +15,10 @@ fields:
   groupId: int?, relation(parent=app_curriculum_group, onDelete=SetNull)
   specializationId: int?, relation(parent=app_specialization, onDelete=SetNull)
   slotOrder: int
+  ### COURSE hoặc ELECTIVE; null khi dữ liệu cũ chưa xác định được loại.
+  slotType: String?
+  ### Liên kết chính xác của dòng COURSE, không đoán từ label.
+  courseId: int?, relation(parent=app_course, onDelete=Restrict)
 
 indexes:
   app_curriculum_plan_slot_version_idx:

@@ -66,6 +66,7 @@ lecturer:
   - getMyGradeSummary:
   - getLecturersPage:
 student:
+  - getMyStudyRoadmap:
   - getRegistrationContext:
   - registerSection:
   - getRegistrationPlan:

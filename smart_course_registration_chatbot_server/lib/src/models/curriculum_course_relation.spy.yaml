@@ -1,0 +1,17 @@
+### Quan hệ đã xác minh cho lộ trình. Không thay thế app_prerequisite của F17.
+class: CurriculumCourseRelation
+table: app_curriculum_course_relation
+serverOnly: true
+fields:
+  curriculumVersionId: int, relation(parent=app_curriculum_version, onDelete=Cascade)
+  courseId: int, relation(parent=app_course, onDelete=Restrict)
+  relatedCourseId: int, relation(parent=app_course, onDelete=Restrict)
+  ### PREREQUISITE, PRIOR hoặc EQUIVALENT. Không suy luận từ nhãn gộp của dữ liệu cũ.
+  relationType: String
+  displayOrder: int?
+  ### Trang của sourceFile trên CurriculumVersion; null nếu nguồn không có số trang.
+  sourcePage: int?
+indexes:
+  curriculum_course_relation_unique:
+    fields: curriculumVersionId, courseId, relatedCourseId, relationType
+    unique: true

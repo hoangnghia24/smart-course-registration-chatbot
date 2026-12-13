@@ -15,9 +15,10 @@ class CurriculumReadService {
   /// null khi versionId khong ton tai; loi neu du lieu tham chieu bi hong.
   static Future<CurriculumReadSnapshot?> getByVersion(
     Session session,
-    int versionId, {
+    int? versionId, {
     Transaction? transaction,
   }) async {
+    if (versionId == null) return null;
     if (versionId <= 0) {
       throw AppException(
         code: 'INVALID_VERSION_ID',

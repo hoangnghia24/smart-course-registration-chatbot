@@ -10,6 +10,7 @@ class AcademicProgressService {
     Student student,
   ) async {
     final versionId = student.curriculumVersionId;
+    if (versionId == null) return null;
 
     // 1. tìm phiên bản CTDT của sinh viên
     final version = await CurriculumVersion.db.findById(

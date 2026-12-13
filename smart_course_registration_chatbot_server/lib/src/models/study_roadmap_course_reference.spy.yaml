@@ -1,0 +1,5 @@
+class: StudyRoadmapCourseReference
+fields:
+  courseId: int
+  courseCode: String
+  courseName: String

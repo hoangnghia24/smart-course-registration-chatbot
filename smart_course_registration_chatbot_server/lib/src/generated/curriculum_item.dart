@@ -26,6 +26,8 @@ abstract class CurriculumItem
     this.credits,
     this.theoryCredits,
     this.practiceCredits,
+    this.theoryPeriods,
+    this.practicePeriods,
     bool? countsTowardDegree,
     this.teachingPhase,
     bool? isScheduled,
@@ -44,6 +46,8 @@ abstract class CurriculumItem
     int? credits,
     int? theoryCredits,
     int? practiceCredits,
+    int? theoryPeriods,
+    int? practicePeriods,
     bool? countsTowardDegree,
     int? teachingPhase,
     bool? isScheduled,
@@ -64,6 +68,8 @@ abstract class CurriculumItem
       credits: jsonSerialization['credits'] as int?,
       theoryCredits: jsonSerialization['theoryCredits'] as int?,
       practiceCredits: jsonSerialization['practiceCredits'] as int?,
+      theoryPeriods: jsonSerialization['theoryPeriods'] as int?,
+      practicePeriods: jsonSerialization['practicePeriods'] as int?,
       countsTowardDegree: jsonSerialization['countsTowardDegree'] == null
           ? null
           : _i1.BoolJsonExtension.fromJson(
@@ -106,6 +112,11 @@ abstract class CurriculumItem
 
   int? practiceCredits;
 
+  /// Số tiết theo nguồn chính thức; không suy ra từ số tín chỉ LT/TH.
+  int? theoryPeriods;
+
+  int? practicePeriods;
+
   /// false: không tính vào tín chỉ tốt nghiệp (GDTC, GDQP, chuyên đề bổ trợ)
   bool countsTowardDegree;
 
@@ -135,6 +146,8 @@ abstract class CurriculumItem
     int? credits,
     int? theoryCredits,
     int? practiceCredits,
+    int? theoryPeriods,
+    int? practicePeriods,
     bool? countsTowardDegree,
     int? teachingPhase,
     bool? isScheduled,
@@ -154,6 +167,8 @@ abstract class CurriculumItem
       if (credits != null) 'credits': credits,
       if (theoryCredits != null) 'theoryCredits': theoryCredits,
       if (practiceCredits != null) 'practiceCredits': practiceCredits,
+      if (theoryPeriods != null) 'theoryPeriods': theoryPeriods,
+      if (practicePeriods != null) 'practicePeriods': practicePeriods,
       'countsTowardDegree': countsTowardDegree,
       if (teachingPhase != null) 'teachingPhase': teachingPhase,
       'isScheduled': isScheduled,
@@ -210,6 +225,8 @@ class _CurriculumItemImpl extends CurriculumItem {
     int? credits,
     int? theoryCredits,
     int? practiceCredits,
+    int? theoryPeriods,
+    int? practicePeriods,
     bool? countsTowardDegree,
     int? teachingPhase,
     bool? isScheduled,
@@ -225,6 +242,8 @@ class _CurriculumItemImpl extends CurriculumItem {
          credits: credits,
          theoryCredits: theoryCredits,
          practiceCredits: practiceCredits,
+         theoryPeriods: theoryPeriods,
+         practicePeriods: practicePeriods,
          countsTowardDegree: countsTowardDegree,
          teachingPhase: teachingPhase,
          isScheduled: isScheduled,
@@ -246,6 +265,8 @@ class _CurriculumItemImpl extends CurriculumItem {
     Object? credits = _Undefined,
     Object? theoryCredits = _Undefined,
     Object? practiceCredits = _Undefined,
+    Object? theoryPeriods = _Undefined,
+    Object? practicePeriods = _Undefined,
     bool? countsTowardDegree,
     Object? teachingPhase = _Undefined,
     bool? isScheduled,
@@ -264,6 +285,10 @@ class _CurriculumItemImpl extends CurriculumItem {
       practiceCredits: practiceCredits is int?
           ? practiceCredits
           : this.practiceCredits,
+      theoryPeriods: theoryPeriods is int? ? theoryPeriods : this.theoryPeriods,
+      practicePeriods: practicePeriods is int?
+          ? practicePeriods
+          : this.practicePeriods,
       countsTowardDegree: countsTowardDegree ?? this.countsTowardDegree,
       teachingPhase: teachingPhase is int? ? teachingPhase : this.teachingPhase,
       isScheduled: isScheduled ?? this.isScheduled,
@@ -317,6 +342,16 @@ class CurriculumItemUpdateTable extends _i1.UpdateTable<CurriculumItemTable> {
 
   _i1.ColumnValue<int, int> practiceCredits(int? value) => _i1.ColumnValue(
     table.practiceCredits,
+    value,
+  );
+
+  _i1.ColumnValue<int, int> theoryPeriods(int? value) => _i1.ColumnValue(
+    table.theoryPeriods,
+    value,
+  );
+
+  _i1.ColumnValue<int, int> practicePeriods(int? value) => _i1.ColumnValue(
+    table.practicePeriods,
     value,
   );
 
@@ -381,6 +416,14 @@ class CurriculumItemTable extends _i1.Table<int?> {
       'practiceCredits',
       this,
     );
+    theoryPeriods = _i1.ColumnInt(
+      'theoryPeriods',
+      this,
+    );
+    practicePeriods = _i1.ColumnInt(
+      'practicePeriods',
+      this,
+    );
     countsTowardDegree = _i1.ColumnBool(
       'countsTowardDegree',
       this,
@@ -425,6 +468,11 @@ class CurriculumItemTable extends _i1.Table<int?> {
 
   late final _i1.ColumnInt practiceCredits;
 
+  /// Số tiết theo nguồn chính thức; không suy ra từ số tín chỉ LT/TH.
+  late final _i1.ColumnInt theoryPeriods;
+
+  late final _i1.ColumnInt practicePeriods;
+
   /// false: không tính vào tín chỉ tốt nghiệp (GDTC, GDQP, chuyên đề bổ trợ)
   late final _i1.ColumnBool countsTowardDegree;
 
@@ -449,6 +497,8 @@ class CurriculumItemTable extends _i1.Table<int?> {
     credits,
     theoryCredits,
     practiceCredits,
+    theoryPeriods,
+    practicePeriods,
     countsTowardDegree,
     teachingPhase,
     isScheduled,

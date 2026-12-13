@@ -6,6 +6,8 @@ fields:
   code: String
   name: String
   majorCode: String
+  ### Tên ngành chính thức, độc lập với tên chương trình/hệ đào tạo.
+  majorName: String?
   status: String
   ### Khoa quản lý ngành
   facultyId: int?, relation(parent=app_faculty)

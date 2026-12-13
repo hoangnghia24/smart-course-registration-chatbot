@@ -1,0 +1,7 @@
+class: StudyRoadmapSemester
+fields:
+  semesterNumber: int
+  semesterCode: String?
+  semesterTitle: String
+  requiredCourses: List<StudyRoadmapCourse>
+  electiveGroups: List<StudyRoadmapElectiveGroup>
