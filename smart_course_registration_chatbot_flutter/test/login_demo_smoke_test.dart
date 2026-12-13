@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_course_registration_chatbot_flutter/dev/week5_login_demo.dart';
+import 'package:smart_course_registration_chatbot_flutter/features/auth/forgot_password_screen.dart';
 
 void _setPhoneSurface(
   WidgetTester tester, {
@@ -123,8 +124,18 @@ void main() {
       );
 
       await tester.tap(find.text('Quên mật khẩu?'));
-      await tester.pump();
-      expect(find.textContaining('không gửi email thật'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byType(ForgotPasswordScreen), findsOneWidget);
+      expect(find.textContaining('không gửi email thật'), findsNothing);
+      expect(
+        find.text('Vui lòng liên hệ Phòng Đào tạo để được cấp lại mật khẩu.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Quay lại đăng nhập'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ForgotPasswordScreen), findsNothing);
+      expect(find.text('Chào mừng trở lại!'), findsOneWidget);
     },
   );
 

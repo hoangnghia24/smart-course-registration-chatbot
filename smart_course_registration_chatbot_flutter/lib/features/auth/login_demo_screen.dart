@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/dashboard_widgets.dart';
 import '../../data/mock/mock_auth.dart';
+import 'forgot_password_screen.dart';
 
 class LoginDemoScreen extends StatefulWidget {
   const LoginDemoScreen({
@@ -41,6 +41,7 @@ class _LoginDemoScreenState extends State<LoginDemoScreen> {
   String? _authError;
   bool _submitting = false;
   bool _ignoreExternalError = false;
+  bool _openingForgotPassword = false;
 
   @override
   void didUpdateWidget(covariant LoginDemoScreen oldWidget) {
@@ -96,6 +97,20 @@ class _LoginDemoScreenState extends State<LoginDemoScreen> {
     if (!result.success) setState(() => _authError = result.message);
   }
 
+  Future<void> _openForgotPassword() async {
+    if (_openingForgotPassword || _submitting || widget.externalBusy) return;
+    final currentRoute = ModalRoute.of(context);
+    if (currentRoute != null && !currentRoute.isCurrent) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+    _openingForgotPassword = true;
+    try {
+      await Navigator.of(context).push<void>(ForgotPasswordScreen.route());
+    } finally {
+      _openingForgotPassword = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final effectiveError =
@@ -126,12 +141,7 @@ class _LoginDemoScreenState extends State<LoginDemoScreen> {
                   onTogglePassword: () {
                     setState(() => _obscurePassword = !_obscurePassword);
                   },
-                  onForgotPassword: () => showPreviewMessage(
-                    context,
-                    widget.onServerSignIn != null
-                        ? 'Chưa có xác nhận API đặt lại mật khẩu. Vui lòng liên hệ quản trị viên.'
-                        : 'Quên mật khẩu sẽ được triển khai sau; demo không gửi email thật.',
-                  ),
+                  onForgotPassword: _openForgotPassword,
                   onSubmit: _submit,
                 ),
               ),
@@ -494,11 +504,12 @@ class _LoginCard extends StatelessWidget {
                       ),
                     ),
                   TextButton(
-                    onPressed: onForgotPassword,
+                    key: const ValueKey('login-forgot-password'),
+                    onPressed: isBusy ? null : onForgotPassword,
                     style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size(0, 36),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      minimumSize: const Size(48, 48),
+                      tapTargetSize: MaterialTapTargetSize.padded,
                     ),
                     child: const Text(
                       'Quên mật khẩu?',
