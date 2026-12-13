@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
+import '../core/navigation/app_navigation.dart';
 import '../core/theme/app_theme.dart';
 import '../data/mock/mock_auth.dart';
 import '../features/academic_progress/academic_progress_repository_scope.dart';
 import '../features/academic_progress/data/academic_progress_repository.dart';
 import '../features/academic_progress/data/academic_progress_session_repository.dart';
 import '../features/admin/admin_dashboard.dart';
+import '../features/admin/dashboard/admin_dashboard_repository.dart';
 import '../features/admin/course_management/data/course_management_repository.dart';
 import '../features/admin/course_management/data/course_management_repository_scope.dart';
 import '../features/admin/course_management/domain/admin_course.dart';
@@ -45,6 +47,7 @@ import '../features/student_registration/data/student_registration_repository.da
 import '../features/student_registration/student_registration_repository_scope.dart';
 import '../features/student_timetable/data/student_timetable_repository.dart';
 import '../features/student_timetable/student_timetable_repository_scope.dart';
+import 'open_app_screen.dart';
 
 /// Ứng dụng thống nhất, giữ nguyên 3 Dashboard và điều hướng đã có.
 ///
@@ -67,6 +70,7 @@ class _SmartCourseAppState extends State<SmartCourseApp>
   String? _lastPrincipalKey;
   String _activeNavigationKey = 'guest';
   GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  AppNavigation _appNavigation = AppNavigation();
 
   CourseLookupRepository? _rawCourseLookupRepo;
   CourseLookupRepository? _wrappedCourseLookupRepo;
@@ -159,6 +163,7 @@ class _SmartCourseAppState extends State<SmartCourseApp>
       // Tạo NavigatorState mới khi đăng nhập, đăng xuất, hết phiên hoặc đổi
       // tài khoản/vai trò để đóng toàn bộ route con của phiên cũ và xóa lịch sử Back.
       _navigatorKey = GlobalKey<NavigatorState>();
+      _appNavigation = AppNavigation();
     }
   }
 
@@ -470,6 +475,16 @@ class _SmartCourseAppState extends State<SmartCourseApp>
     return AnimatedBuilder(
       animation: listenable,
       builder: (context, _) {
+        final materialApp = MaterialApp(
+          navigatorKey: _navigatorKey,
+          navigatorObservers: [if (_realController != null) _appNavigation],
+          title: 'Đăng ký học phần thông minh',
+          debugShowCheckedModeBanner: false,
+          theme: buildAppTheme(),
+          home: _realController != null
+              ? _buildRealHome(_realController!)
+              : _buildDemoHome(_demoController!),
+        );
         final appTree = F01AuthScope(
           currentRole: _currentEffectiveRole(),
           authenticatedUser: _realController?.user,
@@ -481,15 +496,13 @@ class _SmartCourseAppState extends State<SmartCourseApp>
           child: ChatbotSessionScope(
             sessionKey: _currentChatbotSessionKey(),
             isSimulatedSource: _realController == null,
-            child: MaterialApp(
-              navigatorKey: _navigatorKey,
-              title: 'Đăng ký học phần thông minh',
-              debugShowCheckedModeBanner: false,
-              theme: buildAppTheme(),
-              home: _realController != null
-                  ? _buildRealHome(_realController!)
-                  : _buildDemoHome(_demoController!),
-            ),
+            child: _realController == null
+                ? materialApp
+                : AppNavigationScope(
+                    navigation: _appNavigation,
+                    open: openAppScreen,
+                    child: materialApp,
+                  ),
           ),
         );
         return _wrapWithAuthObservingScopes(context, appTree);
@@ -514,6 +527,9 @@ class _SmartCourseAppState extends State<SmartCourseApp>
     }
     return _VerifiedRoleDashboard(
       user: user,
+      client: (widget.f01Gateway is ServerpodF01AuthGateway)
+          ? (widget.f01Gateway! as ServerpodF01AuthGateway).client
+          : null,
       onSignOut: () {
         auth.signOut();
       },
@@ -536,10 +552,12 @@ class _SmartCourseAppState extends State<SmartCourseApp>
 class _VerifiedRoleDashboard extends StatelessWidget {
   const _VerifiedRoleDashboard({
     required this.user,
+    required this.client,
     required this.onSignOut,
   });
 
   final F01User user;
+  final Client? client;
   final VoidCallback onSignOut;
 
   @override
@@ -556,39 +574,13 @@ class _VerifiedRoleDashboard extends StatelessWidget {
       F01Role.admin => AdminDashboard(
         onSignOut: onSignOut,
         authenticatedUser: user,
+        repository: client == null
+            ? null
+            : ServerpodAdminDashboardRepository(client!),
       ),
     };
 
-    final dashboardNotice = user.role == F01Role.student
-        ? 'Tiến độ tín chỉ lấy từ dữ liệu học vụ'
-        : 'Thông tin thống kê trên Dashboard chưa kết nối API';
-
-    return Column(
-      children: [
-        Material(
-          color: const Color(0xFFFFF2D7),
-          child: SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              child: Row(
-                children: [
-                  const Icon(Icons.info_outline, size: 16),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Đã xác thực tài khoản #${user.accountId} • $dashboardNotice',
-                      style: const TextStyle(fontSize: 11),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        Expanded(child: page),
-      ],
-    );
+    return page;
   }
 }
 

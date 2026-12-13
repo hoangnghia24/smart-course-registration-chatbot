@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
-import 'package:smart_course_registration_chatbot_flutter/features/admin/admin_dashboard.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/data/term_management_repository.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/data/term_management_repository_scope.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/domain/admin_academic_term.dart';
@@ -12,6 +11,7 @@ import 'package:smart_course_registration_chatbot_flutter/features/admin/term_ma
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/presentation/term_form_screen.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/presentation/term_management_screen.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/presentation/term_ui.dart';
+import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/term_management_quick_access.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/auth/data/f01_auth_gateway.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/auth/f01_auth_scope.dart';
 
@@ -756,7 +756,7 @@ void main() {
     }
   });
 
-  testWidgets('Admin mở F10 từ Dashboard', (tester) async {
+  testWidgets('Admin mở F10 qua route nghiệp vụ', (tester) async {
     repo.rows = [sample()];
     await tester.pumpWidget(
       MaterialApp(
@@ -766,18 +766,20 @@ void main() {
             currentRole: F01Role.admin,
             authenticatedUser: null,
             isServerMode: false,
-            child: const AdminDashboard(),
+            child: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => TermManagementQuickAccess.open(context),
+                  child: const Text('Open F10'),
+                ),
+              ),
+            ),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Quản lý học kỳ'),
-      200,
-      scrollable: find.byType(Scrollable).last,
-    );
-    await tester.tap(find.text('Quản lý học kỳ'));
+    await tester.tap(find.text('Open F10'));
     await tester.pumpAndSettle();
     expect(find.text('Danh sách học kỳ'), findsOneWidget);
     expect(repo.lists, 1);

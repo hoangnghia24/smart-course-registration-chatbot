@@ -89,6 +89,7 @@ void main() {
             callOrder.add('getMe');
             return CurrentUserDto(
               accountId: 15,
+              name: '  Nguyễn Ánh  ',
               role: AccountRole.student,
               status: AccountStatus.active,
               studentCode: '23110015',
@@ -103,6 +104,7 @@ void main() {
 
         final user = await gateway.signIn('  sv15@ou.edu.vn ', 'secret');
         expect(user.accountId, 15);
+        expect(user.name, 'Nguyễn Ánh');
         expect(user.role, F01Role.student);
         expect(user.studentCode, '23110015');
         expect(callOrder, [

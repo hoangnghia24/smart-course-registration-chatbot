@@ -45,6 +45,16 @@ class _FakeF01AuthGateway implements F01AuthGateway {
   }
 }
 
+Future<void> _openChatbotFromDrawer(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('shared-header-menu')));
+  await tester.pumpAndSettle();
+  final item = find.byKey(const ValueKey('drawer-chatbot'));
+  await tester.ensureVisible(item);
+  await tester.pumpAndSettle();
+  await tester.tap(item);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   final textInput = find.byKey(const Key('chatbot_question_input'));
   final sendButton = find.byKey(const Key('chatbot_send_button'));
@@ -144,11 +154,12 @@ void main() {
       () async {
         final completer = Completer<ChatbotSendMessageResult>();
         final repository = TestChatbotRepository();
-        repository.onSendMessage = ({
-          required message,
-          conversationId,
-          clientRequestId,
-        }) => completer.future;
+        repository.onSendMessage =
+            ({
+              required message,
+              conversationId,
+              clientRequestId,
+            }) => completer.future;
 
         final controller = ChatbotController(repository: repository);
         addTearDown(controller.dispose);
@@ -176,29 +187,38 @@ void main() {
       },
     );
 
-    test('disposed controller during pending AI request does not throw', () async {
-      final completer = Completer<ChatbotSendMessageResult>();
-      final repository = TestChatbotRepository();
-      repository.onSendMessage = ({
-        required message,
-        conversationId,
-        clientRequestId,
-      }) => completer.future;
+    test(
+      'disposed controller during pending AI request does not throw',
+      () async {
+        final completer = Completer<ChatbotSendMessageResult>();
+        final repository = TestChatbotRepository();
+        repository.onSendMessage =
+            ({
+              required message,
+              conversationId,
+              clientRequestId,
+            }) => completer.future;
 
-      final controller = ChatbotController(repository: repository);
-      await controller.initialize();
+        final controller = ChatbotController(repository: repository);
+        await controller.initialize();
 
-      final sendFuture = controller.sendMessage('Câu hỏi trước khi đăng xuất');
-      expect(controller.state.isSending, isTrue);
+        final sendFuture = controller.sendMessage(
+          'Câu hỏi trước khi đăng xuất',
+        );
+        expect(controller.state.isSending, isTrue);
 
-      controller.dispose();
-      completer.complete(
-        testSendResult('disposed-conv', message: 'Câu hỏi trước khi đăng xuất'),
-      );
-      await sendFuture;
+        controller.dispose();
+        completer.complete(
+          testSendResult(
+            'disposed-conv',
+            message: 'Câu hỏi trước khi đăng xuất',
+          ),
+        );
+        await sendFuture;
 
-      expect(controller.state.messages, isEmpty);
-    });
+        expect(controller.state.messages, isEmpty);
+      },
+    );
   });
 
   group('ChatbotSessionScope & Navigation / Auth lifecycle', () {
@@ -235,11 +255,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Mở màn hình Chatbot từ StudentDashboard
-        final aiFeatureCard = find.text('Trợ lý học vụ AI');
-        await tester.scrollUntilVisible(aiFeatureCard, 200);
-        await tester.tap(aiFeatureCard);
-        await tester.pumpAndSettle();
+        // Mở Chatbot qua Drawer của Student.
+        await _openChatbotFromDrawer(tester);
 
         // Gửi tin nhắn AI lượt 1 -> gửi conversationId = null, nhận về 101
         await tester.enterText(textInput, 'Tôi nên học môn nào?');
@@ -254,10 +271,14 @@ void main() {
         // Quay về Dashboard rồi mở lại Chatbot: hội thoại và conversationId = 101 vẫn giữ nguyên
         await tester.tap(backButton);
         await tester.pumpAndSettle();
-        expect(find.text('Sinh viên'), findsOneWidget);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const ValueKey('shared-header-title')))
+              .data,
+          'TỔNG QUAN',
+        );
 
-        await tester.tap(aiFeatureCard);
-        await tester.pumpAndSettle();
+        await _openChatbotFromDrawer(tester);
         expect(find.text('Tôi nên học môn nào?'), findsOneWidget);
 
         // Gửi tin nhắn lượt 2 sau khi quay lại màn hình -> gửi conversationId = 101
@@ -329,10 +350,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // Mở Chatbot và gửi lượt 1 thành công (nhận conversationId = 101)
-        final aiFeatureCard = find.text('Trợ lý học vụ AI');
-        await tester.scrollUntilVisible(aiFeatureCard, 200);
-        await tester.tap(aiFeatureCard);
-        await tester.pumpAndSettle();
+        await _openChatbotFromDrawer(tester);
 
         await tester.enterText(textInput, 'Câu hỏi phiên 1');
         await tester.tap(sendButton);
@@ -345,10 +363,15 @@ void main() {
         await tester.tap(sendButton);
         await tester.pump();
         expect(recordedConversationIds, [null, 101]);
-        expect(find.byKey(const Key('chatbot_sending_indicator')), findsOneWidget);
+        expect(
+          find.byKey(const Key('chatbot_sending_indicator')),
+          findsOneWidget,
+        );
 
         // Quay lại Dashboard và Đăng xuất ngay trong lúc request lượt 2 đang chờ
         await tester.tap(backButton);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('shared-header-menu')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('dashboard-sign-out')));
         await tester.pumpAndSettle();
@@ -378,9 +401,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // Mở lại Chatbot ở phiên mới: phải hoàn toàn trống và bắt đầu với conversationId = null
-        await tester.scrollUntilVisible(aiFeatureCard, 200);
-        await tester.tap(aiFeatureCard);
-        await tester.pumpAndSettle();
+        await _openChatbotFromDrawer(tester);
 
         expect(find.byKey(const Key('chatbot_empty_state')), findsOneWidget);
         expect(find.text('Câu hỏi phiên 1'), findsNothing);
@@ -414,7 +435,8 @@ void main() {
                       children: [
                         TextButton(
                           key: const Key('switch_session_button'),
-                          onPressed: () => setState(() => sessionKey = 'user-2'),
+                          onPressed: () =>
+                              setState(() => sessionKey = 'user-2'),
                           child: const Text('Đổi tài khoản'),
                         ),
                         const Expanded(child: ChatbotFigmaScreen()),

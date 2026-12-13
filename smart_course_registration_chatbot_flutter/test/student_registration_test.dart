@@ -248,11 +248,11 @@ const studentA = F01User(
 );
 
 Future<void> openRegistrationFromDashboard(WidgetTester tester) async {
-  final card = find.text('Đăng ký học phần');
-  expect(card, findsOneWidget);
-  await tester.ensureVisible(card);
-  await tester.tap(card);
+  await tester.tap(find.byKey(const ValueKey('shared-header-menu')));
   await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.tap(find.byKey(const ValueKey('drawer-registration')));
+  await tester.pump(const Duration(milliseconds: 400));
   await tester.pump();
   expect(find.byType(StudentRegistrationScreen), findsOneWidget);
 }
@@ -1813,8 +1813,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(StudentDashboard), findsOneWidget);
-      expect(find.text('Đăng ký học phần'), findsOneWidget);
-      expect(find.text('Kết quả học tập'), findsWidgets);
+      expect(find.text('Trạng thái đăng ký học phần'), findsOneWidget);
       await openRegistrationFromDashboard(tester);
       await tester.pumpAndSettle();
       expect(find.byType(SharedAppHeader), findsOneWidget);
@@ -1823,8 +1822,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('f17-back')));
       await tester.pumpAndSettle();
       expect(find.byType(StudentDashboard), findsOneWidget);
-      expect(find.text('Đăng ký học phần'), findsOneWidget);
-      expect(find.text('Tra cứu học phần'), findsWidgets);
+      expect(find.text('Trạng thái đăng ký học phần'), findsOneWidget);
     });
 
     testWidgets(
@@ -1989,7 +1987,7 @@ void main() {
           child: SmartCourseApp(f01Gateway: gateway),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
       await openRegistrationFromDashboard(tester);
       pending.completeError(
         AppException(code: 'AUTH_REQUIRED', message: 'Expired'),
@@ -2026,12 +2024,18 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.text('Mã LHP: ${record.section.sectionCode}', findRichText: true),
+          find.text(
+            'Mã LHP: ${record.section.sectionCode}',
+            findRichText: true,
+          ),
           findsOneWidget,
         );
         expect(find.text(record.section.courseName), findsOneWidget);
         expect(find.text('${record.section.credits} TC'), findsOneWidget);
-        expect(find.text('Đợt giảng dạy: ${record.section.teachingPhase}'), findsOneWidget);
+        expect(
+          find.text('Đợt giảng dạy: ${record.section.teachingPhase}'),
+          findsOneWidget,
+        );
         expect(find.text('Đã đăng ký'), findsOneWidget);
         expect(find.text('Phân lớp tự động'), findsOneWidget);
         expect(tester.takeException(), isNull);

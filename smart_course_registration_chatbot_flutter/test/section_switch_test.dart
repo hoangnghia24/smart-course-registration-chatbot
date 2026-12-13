@@ -219,6 +219,14 @@ class FakeSwitchAuthGateway implements F01SessionListenableGateway {
   }
 }
 
+Future<void> _openRegistrationDrawerItem(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('shared-header-menu')));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.tap(find.byKey(const ValueKey('drawer-registration')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   final instant = DateTime.utc(2026, 12, 2, 12);
   final currentSec = _section(
@@ -890,9 +898,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Đăng ký học phần'));
-        await tester.tap(find.text('Đăng ký học phần'));
-        await tester.pumpAndSettle();
+        await _openRegistrationDrawerItem(tester);
 
         final switchBtn2 = find.byKey(const ValueKey('f17-switch-btn-5001'));
         await tester.ensureVisible(switchBtn2);
@@ -1310,9 +1316,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.text('Đăng ký học phần'));
-        await tester.tap(find.text('Đăng ký học phần'));
-        await tester.pumpAndSettle();
+        await _openRegistrationDrawerItem(tester);
 
         final btnA = find.byKey(const ValueKey('f17-switch-btn-5001'));
         await tester.ensureVisible(btnA);
@@ -1340,9 +1344,7 @@ void main() {
         await auth.signIn(email: 'b@example.test', password: 'test');
         await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.text('Đăng ký học phần'));
-        await tester.tap(find.text('Đăng ký học phần'));
-        await tester.pumpAndSettle();
+        await _openRegistrationDrawerItem(tester);
 
         final btnB = find.byKey(const ValueKey('f17-switch-btn-8002'));
         await tester.ensureVisible(btnB);

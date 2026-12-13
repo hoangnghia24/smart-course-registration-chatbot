@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
+import 'package:smart_course_registration_chatbot_flutter/app/smart_course_app.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/admin_dashboard.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/section_management/data/section_management_repository.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/section_management/data/section_management_repository_scope.dart';
@@ -13,6 +14,18 @@ import 'package:smart_course_registration_chatbot_flutter/features/admin/section
 import 'package:smart_course_registration_chatbot_flutter/features/admin/section_management/section_management_quick_access.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/auth/data/f01_auth_gateway.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/auth/f01_auth_scope.dart';
+
+class _AdminSession implements F01AuthGateway {
+  @override
+  Future<F01User> getCurrentUser() async =>
+      const F01User(accountId: 1, role: F01Role.admin, status: 'active');
+
+  @override
+  Future<F01User> signIn(String email, String password) => getCurrentUser();
+
+  @override
+  Future<void> signOut() async {}
+}
 
 class _FakeSectionRepo implements SectionManagementRepository {
   _FakeSectionRepo({this.lecturerCatalogEnabled = false});
@@ -328,6 +341,55 @@ void _setPhoneViewport(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('Drawer keeps the unsaved F11 timetable when Admin stays', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    final repo = _FakeSectionRepo(lecturerCatalogEnabled: true);
+    await tester.pumpWidget(
+      SectionManagementRepositoryScope(
+        repository: repo,
+        child: SmartCourseApp(f01Gateway: _AdminSession()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> select(String name) async {
+      await tester.tap(find.byKey(const ValueKey('shared-header-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('drawer-$name')));
+      await tester.pumpAndSettle();
+    }
+
+    await select('sections');
+    final create = find.byKey(const ValueKey('f11-add'));
+    await tester.ensureVisible(create);
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    final room = find.byKey(const ValueKey('f11-slot-room-0'));
+    await tester.scrollUntilVisible(
+      room,
+      230,
+      scrollable: find
+          .descendant(
+            of: find.byType(SectionFormScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.enterText(room, 'A101');
+    await select('overview');
+    expect(find.text('Thay đổi chưa được lưu'), findsOneWidget);
+    await tester.tap(find.text('Ở lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('A101'), findsOneWidget);
+    await select('overview');
+    await tester.tap(find.text('Rời màn hình'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AdminDashboard), findsOneWidget);
+    expect(find.byType(SectionFormScreen, skipOffstage: false), findsNothing);
+  });
+
   testWidgets(
     'danh sách hiển thị lỗi + thử lại, lọc học kỳ/trạng thái/đợt, tìm kiếm và phân trang',
     (tester) async {
@@ -641,24 +703,26 @@ void main() {
   );
 
   testWidgets(
-    'Admin mở F11 từ Dashboard; Student và Lecturer bị chặn hoàn toàn không gọi RPC',
+    'Admin mở F11 qua route nghiệp vụ; Student và Lecturer bị chặn không gọi RPC',
     (tester) async {
       _setPhoneViewport(tester);
       final repo = _FakeSectionRepo()..rows = [_sample()];
       await tester.pumpWidget(
         _adminWrap(
-          const AdminDashboard(),
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => SectionManagementQuickAccess.open(context),
+                child: const Text('Open F11'),
+              ),
+            ),
+          ),
           repo,
           key: const ValueKey('admin-dash-app'),
         ),
       );
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Quản lý lớp học phần'),
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.tap(find.text('Quản lý lớp học phần'));
+      await tester.tap(find.text('Open F11'));
       await tester.pumpAndSettle();
       expect(find.byType(SectionManagementScreen), findsOneWidget);
       expect(repo.listCalls, 1);
