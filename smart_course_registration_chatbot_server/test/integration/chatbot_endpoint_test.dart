@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/chatbot_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart';
+import 'package:smart_course_registration_chatbot_server/src/services/ai/chatbot_cleanup_service.dart';
 import 'package:test/test.dart';
 
 import 'test_tools/serverpod_test_tools.dart';
@@ -235,6 +236,77 @@ void main() {
       );
       expect(aiCalls, 0);
       expect(await ChatbotMessage.db.find(setupSession), isEmpty);
+    });
+
+    test('expired conversations are rejected and removed by cleanup', () async {
+      const authUserId = 'chat-student-expired';
+      final setupSession = sessionBuilder.build();
+      final student = await _seedStudent(
+        setupSession,
+        authUserId: authUserId,
+        suffix: 'expired',
+      );
+      final now = DateTime.now().toUtc();
+      final expired = await ChatbotConversation.db.insertRow(
+        setupSession,
+        ChatbotConversation(
+          studentId: student.id!,
+          title: 'Old',
+          createdAt: now.subtract(const Duration(hours: 25)),
+          updatedAt: now.subtract(const Duration(hours: 25)),
+        ),
+      );
+      final current = await ChatbotConversation.db.insertRow(
+        setupSession,
+        ChatbotConversation(
+          studentId: student.id!,
+          title: 'Current',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final studentSession = sessionBuilder
+          .copyWith(
+            authentication: AuthenticationOverride.authenticationInfo(
+              authUserId,
+              <Scope>{},
+            ),
+          )
+          .build();
+      var aiCalls = 0;
+      final endpoint = ChatbotEndpoint(
+        answerGenerator: (session, message, history) async {
+          aiCalls++;
+          return 'unused';
+        },
+      );
+
+      await expectLater(
+        endpoint.sendMessage(
+          studentSession,
+          'Tiếp tục',
+          expired.id,
+          'expired-1',
+        ),
+        throwsA(
+          isA<AppException>().having(
+            (error) => error.code,
+            'code',
+            'CHAT_CONVERSATION_EXPIRED',
+          ),
+        ),
+      );
+      expect(aiCalls, 0);
+
+      await ChatbotCleanupService.cleanup(setupSession);
+      expect(
+        await ChatbotConversation.db.findById(setupSession, expired.id!),
+        isNull,
+      );
+      expect(
+        await ChatbotConversation.db.findById(setupSession, current.id!),
+        isNotNull,
+      );
     });
 
     test('does not persist anything when AI fails', () async {

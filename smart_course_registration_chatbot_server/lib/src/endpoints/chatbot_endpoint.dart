@@ -3,6 +3,7 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
 import '../services/ai/ai_service.dart';
+import '../services/ai/chatbot_conversation_rules.dart';
 import '../services/ai/rag_service.dart';
 import '../services/academic_advisory_service.dart';
 
@@ -514,8 +515,7 @@ class ChatbotEndpoint extends Endpoint {
       );
     }
 
-    final cutoff = DateTime.now().toUtc().subtract(const Duration(hours: 24));
-    if (!conversation.updatedAt.isAfter(cutoff)) {
+    if (isChatbotConversationExpired(conversation.updatedAt, DateTime.now())) {
       throw AppException(
         code: 'CHAT_CONVERSATION_EXPIRED',
         message: 'Hội thoại đã hết hạn. Hãy bắt đầu hội thoại mới.',

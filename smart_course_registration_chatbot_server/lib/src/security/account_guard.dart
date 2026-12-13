@@ -70,12 +70,7 @@ class AccountGuard {
 
   /// Xác định ID sinh viên đang đăng nhập
   static Future<int> requireStudentId(Session session) async {
-    final account = await requireRole(
-      session,
-      allowedRoles: {AccountRole.student},
-    );
-
-    final student = await findStudentByAccount(session, account.id!);
+    final student = await findCurrentStudent(session);
 
     if (student?.id == null) {
       throw AppException(
@@ -85,6 +80,15 @@ class AccountGuard {
     }
 
     return student!.id!;
+  }
+
+  /// Hồ sơ sinh viên của tài khoản đang đăng nhập; null nếu chưa được tạo.
+  static Future<Student?> findCurrentStudent(Session session) async {
+    final account = await requireRole(
+      session,
+      allowedRoles: {AccountRole.student},
+    );
+    return findStudentByAccount(session, account.id!);
   }
 
   /// Xác định ID giảng viên đang đăng nhập

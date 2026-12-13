@@ -153,15 +153,7 @@ class StudentEndpoint extends Endpoint {
 
   // Giu nguyen ten API va DTO de Flutter khong phai thay doi.
   Future<CurriculumDetailsDto?> getMyCurriculum(Session session) async {
-    final account = await AccountGuard.requireRole(
-      session,
-      allowedRoles: {AccountRole.student},
-    );
-
-    final student = await AccountGuard.findStudentByAccount(
-      session,
-      account.id!,
-    );
+    final student = await AccountGuard.findCurrentStudent(session);
     if (student == null) return null;
 
     // Student khong duoc tu chon versionId.

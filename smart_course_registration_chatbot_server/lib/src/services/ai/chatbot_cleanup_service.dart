@@ -3,10 +3,11 @@ import 'dart:async';
 import 'package:serverpod/serverpod.dart';
 
 import '../../generated/protocol.dart';
+import 'chatbot_conversation_rules.dart';
 
 class ChatbotCleanupService {
   static Future<void> cleanup(Session session) async {
-    final cutoff = DateTime.now().toUtc().subtract(const Duration(hours: 24));
+    final cutoff = chatbotConversationCutoff(DateTime.now());
     await ChatbotConversation.db.deleteWhere(
       session,
       where: (t) => t.updatedAt <= cutoff,

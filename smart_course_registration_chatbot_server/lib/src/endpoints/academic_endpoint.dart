@@ -129,21 +129,9 @@ class AcademicEndpoint extends Endpoint {
   Future<AcademicProgressDto?> getMyProgress(
     Session session,
   ) async {
-    // 1. Xac thuc va kiem tra quyen Student
-    final account = await AccountGuard.requireRole(
-      session,
-      allowedRoles: {AccountRole.student},
-    );
-
-    // 2. Tim Student cua tai khoan hien tai
-    final student = await AccountGuard.findStudentByAccount(
-      session,
-      account.id!,
-    );
-
+    final student = await AccountGuard.findCurrentStudent(session);
     if (student == null) return null;
 
-    // 3. Goi service tong hop tien do hoc tap
     return AcademicProgressService.getProgress(
       session,
       student,
