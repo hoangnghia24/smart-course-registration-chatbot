@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/navigation/app_screen.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/dashboard_widgets.dart';
 import '../auth/data/f01_auth_gateway.dart';
@@ -28,6 +29,7 @@ void openAcademicProgress(
   }
   Navigator.of(context).push(
     MaterialPageRoute<void>(
+      settings: AppScreen.progress.settings,
       builder: (_) => F01RoleGuard(
         allowedRoles: const {F01Role.student},
         child: AcademicProgressScreen(repository: repository),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/app_scaffold.dart';
 import '../academic_progress/academic_credit_presentation.dart';
 
 import '../../core/widgets/shared_app_header.dart';
@@ -97,8 +98,8 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      key: _scaffoldKey,
+    return AppScaffold(
+      scaffoldKey: _scaffoldKey,
       backgroundColor: _bg,
       drawer: Drawer(
         child: SafeArea(

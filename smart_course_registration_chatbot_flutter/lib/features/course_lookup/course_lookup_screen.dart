@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../core/widgets/app_scaffold.dart';
 import 'package:flutter/material.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
@@ -712,7 +713,7 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AppScaffold(
       backgroundColor: AppColors.background,
       body: Column(
         children: [

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/navigation/app_screen.dart';
 import '../../auth/data/f01_auth_gateway.dart';
 import '../../auth/f01_auth_scope.dart';
 import 'data/curriculum_management_repository_scope.dart';
@@ -26,6 +27,7 @@ abstract final class CurriculumManagementQuickAccess {
     }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: AppScreen.adminCurricula.settings,
         builder: (_) => F01RoleGuard(
           allowedRoles: const {F01Role.admin},
           child: CurriculumManagementScreen(repository: repository),

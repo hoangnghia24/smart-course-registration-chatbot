@@ -76,6 +76,7 @@ class F01AuthScope extends InheritedWidget {
             oldWidget.authenticatedUser?.accountId ||
         authenticatedUser?.role != oldWidget.authenticatedUser?.role ||
         authenticatedUser?.status != oldWidget.authenticatedUser?.status ||
+        authenticatedUser?.name != oldWidget.authenticatedUser?.name ||
         authenticatedUser?.studentCode !=
             oldWidget.authenticatedUser?.studentCode ||
         authenticatedUser?.lecturerCode !=

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/shared_app_header.dart';
 import '../data/course_management_repository.dart';
 import '../domain/admin_course.dart';
@@ -25,6 +26,12 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
   late final TextEditingController _name;
   late final TextEditingController _credits;
   late final TextEditingController _description;
+  late final _draftChanges = Listenable.merge([
+    _code,
+    _name,
+    _credits,
+    _description,
+  ]);
   bool _saving = false;
   bool _reactivate = false;
   bool _createActive = true;
@@ -88,7 +95,18 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
   @override
   Widget build(BuildContext context) {
     final title = _editing ? 'Chỉnh sửa môn học' : 'Thêm môn học';
-    return Scaffold(
+    return AppScaffold(
+      blockLeaving: _saving,
+      draftChanges: _draftChanges,
+      hasUnsavedChanges: () {
+        final course = widget.course;
+        return _code.text != (course?.code ?? '') ||
+            _name.text != (course?.name ?? '') ||
+            _credits.text != (course?.credits.toString() ?? '') ||
+            _description.text != (course?.description ?? '') ||
+            _reactivate ||
+            !_createActive;
+      },
       backgroundColor: F06Ui.background,
       body: SafeArea(
         child: Column(

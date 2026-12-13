@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/app_scaffold.dart';
+import '../../../../core/navigation/app_screen.dart';
 import '../../../../core/widgets/shared_app_header.dart';
 import '../data/course_management_repository.dart';
 import '../domain/admin_course.dart';
@@ -66,6 +68,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     if (course == null) return;
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
+        settings: AppScreen.courseEdit.settings,
         builder: (_) =>
             CourseFormScreen(repository: widget.repository, course: course),
       ),
@@ -129,7 +132,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final course = _item;
-    return Scaffold(
+    return AppScaffold(
       backgroundColor: F06Ui.background,
       body: SafeArea(
         child: Column(

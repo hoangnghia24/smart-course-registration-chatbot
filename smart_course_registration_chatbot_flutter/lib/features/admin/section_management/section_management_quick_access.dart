@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/navigation/app_screen.dart';
 import '../../auth/data/f01_auth_gateway.dart';
 import '../../auth/f01_auth_scope.dart';
 import 'data/section_management_repository_scope.dart';
@@ -24,6 +25,7 @@ abstract final class SectionManagementQuickAccess {
     }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: AppScreen.sections.settings,
         builder: (_) => F01RoleGuard(
           allowedRoles: const {F01Role.admin},
           child: SectionManagementScreen(repository: repository),

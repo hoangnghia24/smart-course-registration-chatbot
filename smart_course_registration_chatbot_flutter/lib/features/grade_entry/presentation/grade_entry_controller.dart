@@ -107,6 +107,13 @@ class GradeEntryController extends ChangeNotifier {
     updatedCount = null;
   });
 
+  void discardSelection() {
+    selectedFile = null;
+    preview = null;
+    updatedCount = null;
+    notifyListeners();
+  }
+
   Future<void> validate() async => _run('Đang kiểm tra dữ liệu...', () async {
     final file = selectedFile;
     if (file == null) return;

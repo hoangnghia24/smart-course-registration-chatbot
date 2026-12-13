@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/app_scaffold.dart';
 import '../domain/admin_course_section.dart';
 import 'section_ui.dart';
 
@@ -15,7 +16,7 @@ class SectionStudentsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AppScaffold(
       backgroundColor: SectionUi.background,
       body: SafeArea(
         child: Column(

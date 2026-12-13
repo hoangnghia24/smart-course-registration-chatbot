@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
+import '../../../core/navigation/app_screen.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/dashboard_widgets.dart';
 import '../../../core/widgets/shared_app_header.dart';
@@ -85,6 +86,7 @@ class _LecturerGradeSectionsScreenState
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
+                    settings: AppScreen.teachingRoster.settings,
                     builder: (_) => F01RoleGuard(
                       allowedRoles: const {F01Role.lecturer},
                       child: LecturerRosterScreen(
@@ -220,6 +222,7 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
                     controller.busy == null && controller.canUploadNow
                         ? () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
+                              settings: AppScreen.gradeUpload.settings,
                               builder: (_) =>
                                   GradeUploadScreen(controller: controller),
                             ),
@@ -233,6 +236,7 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
                       onPressed: controller.busy == null
                           ? () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
+                                settings: AppScreen.gradeUpload.settings,
                                 builder: (_) =>
                                     GradeUploadScreen(controller: controller),
                               ),
@@ -306,6 +310,11 @@ class GradeUploadScreen extends StatelessWidget {
     builder: (context, _) {
       final window = controller.window;
       return DashboardScaffold(
+        hasUnsavedChanges: () =>
+            controller.selectedFile != null && controller.updatedCount == null,
+        onDiscard: controller.discardSelection,
+        draftChanges: controller,
+        blockLeaving: controller.busy != null,
         header: SharedAppHeader.academic(
           sectionTitle: 'GIẢNG VIÊN · CẬP NHẬT ĐIỂM',
           identityLine: 'Giảng viên đang đăng nhập',

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/app_scaffold.dart';
+import '../../../../core/navigation/app_screen.dart';
 import '../../../auth/data/f01_auth_gateway.dart';
 import '../../../auth/f01_auth_scope.dart';
 import '../data/section_management_repository.dart';
@@ -136,6 +138,7 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
   Future<void> _openDetail(int sectionId) async {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
+        settings: AppScreen.sectionDetail.settings,
         builder: (_) => F01RoleGuard(
           allowedRoles: const {F01Role.admin},
           child: SectionDetailScreen(
@@ -153,6 +156,7 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
   Future<void> _openCreate() async {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
+        settings: AppScreen.sectionCreate.settings,
         builder: (_) => F01RoleGuard(
           allowedRoles: const {F01Role.admin},
           child: SectionFormScreen(repository: widget.repository),
@@ -167,6 +171,7 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
   void _openStudents(AdminCourseSection section) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: AppScreen.sectionStudents.settings,
         builder: (_) => F01RoleGuard(
           allowedRoles: const {F01Role.admin},
           child: SectionStudentsScreen(section: section),
@@ -179,7 +184,7 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
   Widget build(BuildContext context) {
     final visible = _visible;
     final totalPages = _pageData.totalPages;
-    return Scaffold(
+    return AppScaffold(
       backgroundColor: SectionUi.background,
       body: SafeArea(
         child: Column(
@@ -383,7 +388,10 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
       initialValue: safeValue,
       isExpanded: true,
       decoration: InputDecoration(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: 10,
+        ),
         filled: true,
         fillColor: Colors.white,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(9)),
@@ -420,27 +428,28 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
       fillColor: Colors.white,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(9)),
     ),
-    items: const [
-      '',
-      'DRAFT',
-      'OPEN',
-      'CLOSED',
-      'IN_PROGRESS',
-      'COMPLETED',
-      'CANCELLED',
-    ]
-        .map(
-          (choice) => DropdownMenuItem(
-            value: choice,
-            child: Text(
-              choice.isEmpty
-                  ? 'Tất cả trạng thái'
-                  : SectionUi.statusLabel(choice),
-              style: const TextStyle(fontSize: 11),
-            ),
-          ),
-        )
-        .toList(),
+    items:
+        const [
+              '',
+              'DRAFT',
+              'OPEN',
+              'CLOSED',
+              'IN_PROGRESS',
+              'COMPLETED',
+              'CANCELLED',
+            ]
+            .map(
+              (choice) => DropdownMenuItem(
+                value: choice,
+                child: Text(
+                  choice.isEmpty
+                      ? 'Tất cả trạng thái'
+                      : SectionUi.statusLabel(choice),
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ),
+            )
+            .toList(),
     onChanged: (value) {
       _status = value ?? '';
       _loadPage(page: 1);

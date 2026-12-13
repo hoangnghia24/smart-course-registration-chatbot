@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
+import '../../../core/navigation/app_screen.dart';
 import '../../../core/widgets/dashboard_widgets.dart';
 import '../../../core/widgets/shared_app_header.dart';
 import '../../auth/f01_auth_scope.dart';
@@ -151,6 +152,8 @@ class _AdminGradeSectionsScreenState extends State<AdminGradeSectionsScreen> {
                         onPressed: () => Navigator.of(context)
                             .push(
                               MaterialPageRoute<void>(
+                                settings:
+                                    AppScreen.gradeDeadlineDetail.settings,
                                 builder: (_) => F01RoleGuard(
                                   allowedRoles: const {F01Role.admin},
                                   child: AdminGradeDetailScreen(
@@ -195,6 +198,12 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
   DateTime? reopenStart;
   DateTime? reopenEnd;
   final reason = TextEditingController();
+  DateTime? _savedStart;
+  DateTime? _savedEnd;
+  bool _savedApprove = true;
+  DateTime? _savedReopenStart;
+  DateTime? _savedReopenEnd;
+  String _savedReason = '';
   bool approve = true;
   bool busy = false;
   String? error;
@@ -205,6 +214,8 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
     super.initState();
     start = widget.section.gradeEntryStartAt;
     end = widget.section.gradeEntryEndAt;
+    _savedStart = start;
+    _savedEnd = end;
     _load();
   }
 
@@ -277,28 +288,38 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
       return;
     }
     await _act(
-      () => widget.repository.setWindow(widget.section.id, start!, end!),
+      () async {
+        await widget.repository.setWindow(widget.section.id, start!, end!);
+        _savedStart = start;
+        _savedEnd = end;
+      },
       'Đã lưu thời hạn nhập điểm.',
     );
   }
 
   Future<void> _decide() async {
-    if (reason.text.trim().isEmpty ||
-        (approve &&
-            (reopenStart == null ||
-                reopenEnd == null ||
-                !reopenStart!.isBefore(reopenEnd!)))) {
+    final decision = approve;
+    final start = reopenStart;
+    final end = reopenEnd;
+    final input = reason.text;
+    if (input.trim().isEmpty ||
+        (decision && (start == null || end == null || !start.isBefore(end)))) {
       setState(() => error = 'Nhập lý do và khoảng mở lại hợp lệ.');
       return;
     }
     await _act(() async {
       await widget.repository.decide(
         widget.section.id,
-        approve,
-        reason.text.trim(),
-        reopenStart,
-        reopenEnd,
+        decision,
+        input.trim(),
+        start,
+        end,
       );
+      if (!mounted) return;
+      _savedApprove = decision;
+      _savedReopenStart = start;
+      _savedReopenEnd = end;
+      _savedReason = input;
     }, 'Đã lưu quyết định của Admin.');
   }
 
@@ -321,6 +342,15 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
 
   @override
   Widget build(BuildContext context) => DashboardScaffold(
+    hasUnsavedChanges: () =>
+        start != _savedStart ||
+        end != _savedEnd ||
+        approve != _savedApprove ||
+        reopenStart != _savedReopenStart ||
+        reopenEnd != _savedReopenEnd ||
+        reason.text != _savedReason,
+    blockLeaving: busy,
+    draftChanges: reason,
     header: SharedAppHeader.academic(
       sectionTitle: 'QUẢN TRỊ · THỜI HẠN NHẬP ĐIỂM',
       identityLine: 'Quản trị hệ thống · Admin',

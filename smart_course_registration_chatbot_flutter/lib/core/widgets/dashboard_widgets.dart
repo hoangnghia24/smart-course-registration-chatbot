@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../navigation/app_navigation.dart';
+import 'app_scaffold.dart';
 import '../theme/app_theme.dart';
 import 'shared_app_header.dart';
 
@@ -41,10 +43,20 @@ class DashboardScaffold extends StatefulWidget {
     super.key,
     required this.header,
     required this.body,
+    this.notice,
+    this.hasUnsavedChanges,
+    this.draftChanges,
+    this.onDiscard,
+    this.blockLeaving = false,
   });
 
   final Widget header;
   final Widget body;
+  final String? notice;
+  final bool Function()? hasUnsavedChanges;
+  final Listenable? draftChanges;
+  final VoidCallback? onDiscard;
+  final bool blockLeaving;
 
   @override
   State<DashboardScaffold> createState() => _DashboardScaffoldState();
@@ -55,7 +67,11 @@ class _DashboardScaffoldState extends State<DashboardScaffold> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AppScaffold(
+      hasUnsavedChanges: widget.hasUnsavedChanges,
+      draftChanges: widget.draftChanges,
+      onDiscard: widget.onDiscard,
+      blockLeaving: widget.blockLeaving,
       body: SafeArea(
         child: Column(
           children: [
@@ -63,46 +79,87 @@ class _DashboardScaffoldState extends State<DashboardScaffold> {
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-                child: widget.body,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (widget.notice != null) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.blueSoft,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.info_outline_rounded,
+                              size: 18,
+                              color: AppColors.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                widget.notice!,
+                                style: const TextStyle(
+                                  color: AppColors.primary,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    widget.body,
+                  ],
+                ),
               ),
             ),
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() => _selectedIndex = index);
-          if (index != 0) {
-            showPreviewMessage(
-              context,
-              'Mục này đang ở trạng thái giao diện tuần 5.',
-            );
-          }
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard_rounded),
-            label: 'Tổng quan',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.grid_view_outlined),
-            selectedIcon: Icon(Icons.grid_view_rounded),
-            label: 'Chức năng',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.notifications_none_rounded),
-            selectedIcon: Icon(Icons.notifications_rounded),
-            label: 'Thông báo',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded),
-            selectedIcon: Icon(Icons.person_rounded),
-            label: 'Cá nhân',
-          ),
-        ],
-      ),
+      bottomNavigationBar: AppNavigationScope.maybeOf(context) != null
+          ? null
+          : NavigationBar(
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: (index) {
+                setState(() => _selectedIndex = index);
+                if (index != 0) {
+                  showPreviewMessage(
+                    context,
+                    'Mục này đang ở trạng thái giao diện tuần 5.',
+                  );
+                }
+              },
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.dashboard_outlined),
+                  selectedIcon: Icon(Icons.dashboard_rounded),
+                  label: 'Tổng quan',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.grid_view_outlined),
+                  selectedIcon: Icon(Icons.grid_view_rounded),
+                  label: 'Chức năng',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.notifications_none_rounded),
+                  selectedIcon: Icon(Icons.notifications_rounded),
+                  label: 'Thông báo',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.person_outline_rounded),
+                  selectedIcon: Icon(Icons.person_rounded),
+                  label: 'Cá nhân',
+                ),
+              ],
+            ),
     );
   }
 }
@@ -166,12 +223,14 @@ class InfoPill extends StatelessWidget {
           children: [
             Icon(icon, size: 14, color: AppColors.primary),
             const SizedBox(width: 5),
-            Text(
-              label,
-              style: const TextStyle(
-                color: AppColors.primary,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
