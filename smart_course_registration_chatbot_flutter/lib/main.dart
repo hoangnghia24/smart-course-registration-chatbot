@@ -45,11 +45,8 @@ Future<void> main() async {
     ..connectivityMonitor = FlutterConnectivityMonitor()
     ..authSessionManager = FlutterAuthSessionManager();
 
-  try {
-    await client.auth.initialize();
-  } catch (_) {
-    // Không làm sập app nếu server chưa khởi động; F01 hiển thị trạng thái đăng nhập.
-  }
+  // Khôi phục và xác thực phiên do F01AuthController điều phối để không nuốt lỗi
+  // đọc kho lưu bảo mật hoặc timeout 2s mặc định của client.auth.initialize().
 
   final curriculumRepository = ServerpodCurriculumLookupRepository(client);
   final academicRepository = ServerpodAcademicProgressRepository(client);

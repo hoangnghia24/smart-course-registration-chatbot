@@ -10,6 +10,14 @@ import '../chat/data/chatbot_data_source_exception.dart';
 import '../chat/domain/chatbot_repository_exception.dart';
 import 'data/f01_auth_gateway.dart';
 
+/// Trạng thái khôi phục và xác thực phiên của F01.
+enum F01SessionStatus {
+  restoring,
+  unauthenticated,
+  authenticated,
+  restoreError,
+}
+
 /// Trạng thái F01 không phụ thuộc Widget, dễ unit test.
 class F01AuthController extends ChangeNotifier {
   F01AuthController(this._gateway) {
@@ -24,6 +32,8 @@ class F01AuthController extends ChangeNotifier {
   Listenable? _authStateListenable;
 
   F01User? _user;
+  F01SessionStatus _status = F01SessionStatus.restoring;
+  Future<void>? _activeRestoreFuture;
   bool _isLoading = true;
   bool _isBusy = false;
   bool _isSigningOut = false;
@@ -33,6 +43,8 @@ class F01AuthController extends ChangeNotifier {
   String? _error;
 
   F01User? get user => _user;
+  F01SessionStatus get status => _status;
+  bool get hasRestoreError => _status == F01SessionStatus.restoreError;
   bool get isLoading => _isLoading;
   bool get isBusy => _isBusy;
   String? get error => _error;
@@ -58,31 +70,58 @@ class F01AuthController extends ChangeNotifier {
     }
   }
 
-  Future<void> restoreSession() async {
-    if (_disposed) return;
+  Future<void> restoreSession() {
+    if (_disposed || _isSigningOut || _isBusy) {
+      return Future<void>.value();
+    }
+    final active = _activeRestoreFuture;
+    if (active != null) {
+      return active;
+    }
+    late final Future<void> restoreFuture;
+    restoreFuture = _performRestoreSession().whenComplete(() {
+      if (identical(_activeRestoreFuture, restoreFuture)) {
+        _activeRestoreFuture = null;
+      }
+    });
+    _activeRestoreFuture = restoreFuture;
+    return restoreFuture;
+  }
+
+  Future<void> _performRestoreSession() async {
     final epoch = ++_operationEpoch;
     _isLoading = true;
+    _status = F01SessionStatus.restoring;
     _notifySafely();
     try {
+      final gateway = _gateway;
+      if (gateway is F01SessionInitializableGateway) {
+        await gateway.restoreLocalSession();
+        if (_disposed || epoch != _operationEpoch) return;
+      }
       final restoredUser = await _gateway.getCurrentUser();
       if (_disposed || epoch != _operationEpoch) return;
       _user = restoredUser;
       _error = null;
+      _status = F01SessionStatus.authenticated;
     } on F01NotSignedInException {
       if (_disposed || epoch != _operationEpoch) return;
       // Khởi động khi chưa đăng nhập là trạng thái bình thường.
       _user = null;
       _error = null;
+      _status = F01SessionStatus.unauthenticated;
     } catch (error) {
       if (_disposed || epoch != _operationEpoch) return;
       _user = null;
       if (isSessionInvalidError(error)) {
         _error = mapSessionExpiredError(error);
+        _status = F01SessionStatus.unauthenticated;
         unawaited(_silentGatewaySignOut());
       } else {
-        // Lỗi mạng/timeout khi mở ứng dụng: đưa về màn hình đăng nhập ở trạng
-        // thái an toàn nhưng không gọi signOut lên server và báo rõ lỗi kết nối.
-        _error = mapAuthError(error);
+        // Lỗi mạng/timeout hoặc lỗi đọc kho lưu bảo mật khi khởi động là lỗi
+        // tạm thời: không xóa token, không gọi signOut và cho phép thử lại.
+        _error = mapRestoreError(error);
+        _status = F01SessionStatus.restoreError;
       }
     } finally {
       if (!_disposed && epoch == _operationEpoch) {
@@ -90,6 +129,15 @@ class F01AuthController extends ChangeNotifier {
         _notifySafely();
       }
     }
+  }
+
+  /// Chuyển từ màn hình thử lại về màn hình đăng nhập mà không xóa token cục bộ.
+  void dismissRestoreError() {
+    if (_disposed || _status != F01SessionStatus.restoreError) return;
+    _operationEpoch++;
+    _activeRestoreFuture = null;
+    _status = F01SessionStatus.unauthenticated;
+    _notifySafely();
   }
 
   /// Kiểm tra lại tính hợp lệ của phiên hiện tại (ví dụ khi đang ở Dashboard
@@ -136,6 +184,7 @@ class F01AuthController extends ChangeNotifier {
   }) async {
     if (_isBusy || _disposed) return null;
     final epoch = ++_operationEpoch;
+    _activeRestoreFuture = null;
     _isBusy = true;
     _isLoading = false;
     _error = null;
@@ -147,6 +196,7 @@ class F01AuthController extends ChangeNotifier {
       }
       _user = current;
       _error = null;
+      _status = F01SessionStatus.authenticated;
       return null;
     } catch (error) {
       if (_disposed || epoch != _operationEpoch) {
@@ -154,6 +204,7 @@ class F01AuthController extends ChangeNotifier {
       }
       _user = null;
       _error = mapAuthError(error);
+      _status = F01SessionStatus.unauthenticated;
       return _error;
     } finally {
       if (!_disposed && epoch == _operationEpoch) {
@@ -166,6 +217,7 @@ class F01AuthController extends ChangeNotifier {
   Future<void> signOut() async {
     if (_isSigningOut || _disposed) return;
     final epoch = ++_operationEpoch;
+    _activeRestoreFuture = null;
     _isSigningOut = true;
     _isBusy = true;
     _isLoading = false;
@@ -173,6 +225,7 @@ class F01AuthController extends ChangeNotifier {
     // bảo vệ và hủy phiên Chatbot, không giữ dữ liệu phiên cũ.
     _user = null;
     _error = null;
+    _status = F01SessionStatus.unauthenticated;
     _notifySafely();
     try {
       await _gateway.signOut();
@@ -204,8 +257,10 @@ class F01AuthController extends ChangeNotifier {
     _isHandlingSessionExpiry = true;
     _isLoading = false;
     _isBusy = false;
+    _activeRestoreFuture = null;
     _user = null;
     _error = mapSessionExpiredError(error);
+    _status = F01SessionStatus.unauthenticated;
     _notifySafely();
     try {
       await _silentGatewaySignOut();
@@ -293,6 +348,20 @@ class F01AuthController extends ChangeNotifier {
       return 'Tài khoản chưa được nhà trường cấp quyền truy cập.';
     }
     return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+  }
+
+  /// Ánh xạ lỗi tạm thời khi khôi phục phiên (mạng/timeout/kho lưu cục bộ).
+  static String mapRestoreError(Object error) {
+    if (error is SocketException ||
+        error is TimeoutException ||
+        error is ServerpodClientException ||
+        error is AppException ||
+        error is F01AccountInactiveException ||
+        error is AuthUserBlockedException ||
+        error is EmailAccountLoginException) {
+      return mapAuthError(error);
+    }
+    return 'Không thể đọc dữ liệu phiên đăng nhập trên thiết bị. Vui lòng thử lại.';
   }
 
   /// Ánh xạ ngoại lệ đăng nhập sang thông báo tiếng Việt thân thiện, an toàn.
