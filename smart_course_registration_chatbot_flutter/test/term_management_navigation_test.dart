@@ -236,7 +236,8 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       _expectTitle(tester, 'Chi tiết học kỳ');
-      await tester.tap(find.byTooltip('Quay lại'));
+      expect(find.byTooltip('Quay lại'), findsNothing);
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(TermDetailScreen), findsNothing);
       expect(find.byType(TermManagementScreen), findsOneWidget);

@@ -269,7 +269,8 @@ void main() {
         );
 
         // Quay về Dashboard rồi mở lại Chatbot: hội thoại và conversationId = 101 vẫn giữ nguyên
-        await tester.tap(backButton);
+        expect(backButton, findsNothing);
+        await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(
           tester
@@ -369,7 +370,8 @@ void main() {
         );
 
         // Quay lại Dashboard và Đăng xuất ngay trong lúc request lượt 2 đang chờ
-        await tester.tap(backButton);
+        expect(backButton, findsNothing);
+        await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('shared-header-menu')));
         await tester.pumpAndSettle();

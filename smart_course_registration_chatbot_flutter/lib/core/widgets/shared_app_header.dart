@@ -157,7 +157,6 @@ class SharedAppHeader extends StatelessWidget implements PreferredSizeWidget {
       F01Role.lecturer => 'MSGV',
       F01Role.admin => 'Mã tài khoản',
     };
-    final back = chrome.back ?? onLeading;
     final avatarIcon = switch (user.role) {
       F01Role.student => Icons.person_outline_rounded,
       F01Role.lecturer => Icons.co_present_outlined,
@@ -183,14 +182,6 @@ class SharedAppHeader extends StatelessWidget implements PreferredSizeWidget {
                 onPressed: chrome.openDrawer,
                 icon: Icon(Icons.menu_rounded, color: foreground),
               ),
-              if (back != null)
-                IconButton(
-                  key: leadingKey,
-                  tooltip: 'Quay lại',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: back,
-                  icon: Icon(Icons.arrow_back_rounded, color: foreground),
-                ),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
