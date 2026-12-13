@@ -22,6 +22,8 @@ import 'features/admin/term_management/data/term_management_repository_scope.dar
 import 'features/admin/term_management/data/serverpod_term_management_repository.dart';
 import 'features/recommendation/data/serverpod_recommendation_repository.dart';
 import 'features/recommendation/recommendation_repository_scope.dart';
+import 'features/study_roadmap/data/serverpod_study_roadmap_repository.dart';
+import 'features/study_roadmap/study_roadmap_repository_scope.dart';
 import 'features/student_registration/data/serverpod_student_registration_repository.dart';
 import 'features/student_registration/student_registration_repository_scope.dart';
 import 'features/student_timetable/data/student_timetable_repository.dart';
@@ -75,22 +77,25 @@ Future<void> main() async {
                       repository: ServerpodSectionManagementRepository(client),
                       child: TermManagementRepositoryScope(
                         repository: ServerpodTermManagementRepository(client),
-                        child: RecommendationRepositoryScope(
-                          repository:
-                              ServerpodRecommendationRepository.fromRepositories(
-                                curriculum: curriculumRepository,
-                                progress: academicRepository,
-                                registration:
-                                    ServerpodRegistrationRecommendationSource(
-                                      client,
-                                    ),
+                        child: StudyRoadmapRepositoryScope(
+                          repository: ServerpodStudyRoadmapRepository(client),
+                          child: RecommendationRepositoryScope(
+                            repository:
+                                ServerpodRecommendationRepository.fromRepositories(
+                                  curriculum: curriculumRepository,
+                                  progress: academicRepository,
+                                  registration:
+                                      ServerpodRegistrationRecommendationSource(
+                                        client,
+                                      ),
+                                ),
+                            child: ChatbotRepositoryScope(
+                              repository: ChatbotRepositoryImpl(
+                                dataSource: ServerpodChatbotDataSource(client),
                               ),
-                          child: ChatbotRepositoryScope(
-                            repository: ChatbotRepositoryImpl(
-                              dataSource: ServerpodChatbotDataSource(client),
-                            ),
-                            child: SmartCourseApp(
-                              f01Gateway: ServerpodF01AuthGateway(client),
+                              child: SmartCourseApp(
+                                f01Gateway: ServerpodF01AuthGateway(client),
+                              ),
                             ),
                           ),
                         ),

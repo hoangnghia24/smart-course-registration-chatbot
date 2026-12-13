@@ -5,6 +5,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/dashboard_widgets.dart';
 import '../auth/data/f01_auth_gateway.dart';
 import '../auth/f01_auth_scope.dart';
+import '../study_roadmap/presentation/study_roadmap_screen.dart';
+import '../study_roadmap/study_roadmap_repository_scope.dart';
 import 'recommendation_repository_scope.dart';
 import 'recommendation_screen.dart';
 
@@ -46,6 +48,7 @@ class RecommendationQuickAccess extends StatelessWidget {
     String? studentCode,
     String? program,
   }) {
+    final roadmapRepo = StudyRoadmapRepositoryScope.maybeOf(context);
     final repo = RecommendationRepositoryScope.maybeOf(context);
     if (!F01AuthScope.ensureRole(
       context,
@@ -53,11 +56,33 @@ class RecommendationQuickAccess extends StatelessWidget {
     )) {
       return;
     }
+    final displayIdentity = [
+      studentName,
+      studentCode,
+    ].whereType<String>().where((s) => s.trim().isNotEmpty).join(' - ');
+
+    if (roadmapRepo != null) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: AppScreen.recommendation.settings,
+          builder: (_) => F01RoleGuard(
+            allowedRoles: const {F01Role.student},
+            child: StudyRoadmapScreen(
+              repository: roadmapRepo,
+              studentDisplayName: displayIdentity,
+              studentIdentifier: program,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
     if (repo == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Chức năng F24/F27 chưa được kết nối repository.',
+            'Chức năng Lộ trình học tập chưa được kết nối repository.',
           ),
         ),
       );
@@ -70,10 +95,7 @@ class RecommendationQuickAccess extends StatelessWidget {
           allowedRoles: const {F01Role.student},
           child: RecommendationScreen(
             repository: repo,
-            studentDisplayName: [
-              studentName,
-              studentCode,
-            ].whereType<String>().where((s) => s.trim().isNotEmpty).join(' - '),
+            studentDisplayName: displayIdentity,
             studentIdentifier: program,
           ),
         ),
