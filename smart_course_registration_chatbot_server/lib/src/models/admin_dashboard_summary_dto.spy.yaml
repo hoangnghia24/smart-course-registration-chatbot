@@ -1,0 +1,6 @@
+class: AdminDashboardSummaryDto
+fields:
+  generatedAt: DateTime
+  accounts: AdminDashboardAccountSummaryDto
+  academic: AdminDashboardAcademicSummaryDto
+  termSummary: AdminDashboardTermSummaryDto?

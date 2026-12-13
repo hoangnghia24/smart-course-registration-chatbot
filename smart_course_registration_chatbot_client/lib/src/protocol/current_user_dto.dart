@@ -22,6 +22,7 @@ abstract class CurrentUserDto implements _i1.SerializableModel {
     required this.role,
     required this.status,
     this.studentCode,
+    this.admissionYear,
     this.lecturerCode,
   });
 
@@ -31,6 +32,7 @@ abstract class CurrentUserDto implements _i1.SerializableModel {
     required _i2.AccountRole role,
     required _i3.AccountStatus status,
     String? studentCode,
+    int? admissionYear,
     String? lecturerCode,
   }) = _CurrentUserDtoImpl;
 
@@ -43,6 +45,7 @@ abstract class CurrentUserDto implements _i1.SerializableModel {
         (jsonSerialization['status'] as String),
       ),
       studentCode: jsonSerialization['studentCode'] as String?,
+      admissionYear: jsonSerialization['admissionYear'] as int?,
       lecturerCode: jsonSerialization['lecturerCode'] as String?,
     );
   }
@@ -57,6 +60,8 @@ abstract class CurrentUserDto implements _i1.SerializableModel {
 
   String? studentCode;
 
+  int? admissionYear;
+
   String? lecturerCode;
 
   /// Returns a shallow copy of this [CurrentUserDto]
@@ -68,6 +73,7 @@ abstract class CurrentUserDto implements _i1.SerializableModel {
     _i2.AccountRole? role,
     _i3.AccountStatus? status,
     String? studentCode,
+    int? admissionYear,
     String? lecturerCode,
   });
   @override
@@ -79,6 +85,7 @@ abstract class CurrentUserDto implements _i1.SerializableModel {
       'role': role.toJson(),
       'status': status.toJson(),
       if (studentCode != null) 'studentCode': studentCode,
+      if (admissionYear != null) 'admissionYear': admissionYear,
       if (lecturerCode != null) 'lecturerCode': lecturerCode,
     };
   }
@@ -98,6 +105,7 @@ class _CurrentUserDtoImpl extends CurrentUserDto {
     required _i2.AccountRole role,
     required _i3.AccountStatus status,
     String? studentCode,
+    int? admissionYear,
     String? lecturerCode,
   }) : super._(
          accountId: accountId,
@@ -105,6 +113,7 @@ class _CurrentUserDtoImpl extends CurrentUserDto {
          role: role,
          status: status,
          studentCode: studentCode,
+         admissionYear: admissionYear,
          lecturerCode: lecturerCode,
        );
 
@@ -118,6 +127,7 @@ class _CurrentUserDtoImpl extends CurrentUserDto {
     _i2.AccountRole? role,
     _i3.AccountStatus? status,
     Object? studentCode = _Undefined,
+    Object? admissionYear = _Undefined,
     Object? lecturerCode = _Undefined,
   }) {
     return CurrentUserDto(
@@ -126,6 +136,7 @@ class _CurrentUserDtoImpl extends CurrentUserDto {
       role: role ?? this.role,
       status: status ?? this.status,
       studentCode: studentCode is String? ? studentCode : this.studentCode,
+      admissionYear: admissionYear is int? ? admissionYear : this.admissionYear,
       lecturerCode: lecturerCode is String? ? lecturerCode : this.lecturerCode,
     );
   }

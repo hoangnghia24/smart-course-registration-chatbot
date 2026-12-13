@@ -1,4 +1,5 @@
 academic:
+  - getMyTermAnalytics:
   - getMyProgress:
 academicTerm:
   - createTerm:
@@ -13,6 +14,8 @@ account:
 adminAccount:
   - checkAccess:
   - setActive:
+adminDashboard:
+  - getSummary:
 auditLog:
   - getLogs:
 chatbot:
@@ -60,6 +63,7 @@ emailIdp:
   - login:
   - hasAccount:
 lecturer:
+  - getMyGradeSummary:
   - getLecturersPage:
 student:
   - getRegistrationContext:

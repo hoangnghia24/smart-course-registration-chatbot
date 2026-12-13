@@ -1,0 +1,6 @@
+class: RegistrationWindowSummaryDto
+fields:
+  status: String
+  startAt: DateTime?
+  endAt: DateTime?
+  serverNow: DateTime

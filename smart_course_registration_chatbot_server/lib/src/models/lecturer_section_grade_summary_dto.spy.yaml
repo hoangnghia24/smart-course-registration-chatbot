@@ -1,0 +1,9 @@
+class: LecturerSectionGradeSummaryDto
+fields:
+  sectionId: int
+  sectionCode: String
+  enrolledCount: int
+  validSubmittedCount: int
+  gradeState: String
+  gradeWindowState: String
+  deadline: DateTime?

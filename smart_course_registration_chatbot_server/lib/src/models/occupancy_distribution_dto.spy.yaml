@@ -1,0 +1,8 @@
+class: OccupancyDistributionDto
+fields:
+  under50: int
+  from50To79: int
+  from80To99: int
+  atCapacity: int
+  overCapacity: int
+  zeroCapacity: int

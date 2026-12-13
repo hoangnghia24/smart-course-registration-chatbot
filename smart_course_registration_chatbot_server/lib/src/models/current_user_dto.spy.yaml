@@ -5,4 +5,5 @@ fields:
   role: AccountRole
   status: AccountStatus
   studentCode: String?
+  admissionYear: int?
   lecturerCode: String?

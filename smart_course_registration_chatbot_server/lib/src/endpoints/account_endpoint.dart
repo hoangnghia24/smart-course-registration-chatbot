@@ -14,6 +14,7 @@ class AccountEndpoint extends Endpoint {
     final account = await AccountGuard.requireAuthenticatedAccount(session);
 
     String? studentCode;
+    int? admissionYear;
     String? lecturerCode;
 
     // Lấy thông tin Student.
@@ -24,6 +25,8 @@ class AccountEndpoint extends Endpoint {
       );
 
       studentCode = student?.studentCode;
+      // Nam nhap hoc lay truc tiep tu ho so, khong suy ra tu CTDT.
+      admissionYear = student?.admissionYear;
     }
 
     // Lấy thông tin Lecturer.
@@ -42,6 +45,7 @@ class AccountEndpoint extends Endpoint {
       role: account.role,
       status: account.status,
       studentCode: studentCode,
+      admissionYear: admissionYear,
       lecturerCode: lecturerCode,
     );
   }
