@@ -11,9 +11,11 @@ fields:
   phase1EndAt: DateTime
   phase2StartAt: DateTime
   phase2EndAt: DateTime
-  registrationStartAt: DateTime
-  registrationEndAt: DateTime
-  adjustmentStartAt: DateTime
-  adjustmentEndAt: DateTime
+  round1SeniorStartAt: DateTime
+  round1JuniorStartAt: DateTime
+  round1EndAt: DateTime
+  round2SeniorStartAt: DateTime
+  round2JuniorStartAt: DateTime
+  round2EndAt: DateTime
   ### F10: null = giu nguyen danh sach mon (client cu); [] = bo chon tat ca.
   courseIds: List<int>?

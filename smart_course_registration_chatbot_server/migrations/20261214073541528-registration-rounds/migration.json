@@ -1,0 +1,154 @@
+{
+  "__className__": "serverpod.DatabaseMigration",
+  "actions": [
+    {
+      "__className__": "serverpod.DatabaseMigrationAction",
+      "type": "alterTable",
+      "alterTable": {
+        "__className__": "serverpod.TableMigration",
+        "name": "app_academic_term",
+        "schema": "public",
+        "addColumns": [
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "round1SeniorStartAt",
+            "columnType": 4,
+            "isNullable": true,
+            "dartType": "DateTime?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "round1JuniorStartAt",
+            "columnType": 4,
+            "isNullable": true,
+            "dartType": "DateTime?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "round1EndAt",
+            "columnType": 4,
+            "isNullable": true,
+            "dartType": "DateTime?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "round2SeniorStartAt",
+            "columnType": 4,
+            "isNullable": true,
+            "dartType": "DateTime?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "round2JuniorStartAt",
+            "columnType": 4,
+            "isNullable": true,
+            "dartType": "DateTime?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "round2EndAt",
+            "columnType": 4,
+            "isNullable": true,
+            "dartType": "DateTime?"
+          }
+        ],
+        "deleteColumns": [
+          "registrationStartAt",
+          "registrationEndAt",
+          "adjustmentStartAt",
+          "adjustmentEndAt"
+        ],
+        "modifyColumns": [],
+        "addIndexes": [],
+        "deleteIndexes": [],
+        "addForeignKeys": [],
+        "deleteForeignKeys": [],
+        "warnings": [
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"registrationStartAt\" of table \"app_academic_term\" will be dropped.",
+            "table": "app_academic_term",
+            "columns": [
+              "registrationStartAt"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"registrationEndAt\" of table \"app_academic_term\" will be dropped.",
+            "table": "app_academic_term",
+            "columns": [
+              "registrationEndAt"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"adjustmentStartAt\" of table \"app_academic_term\" will be dropped.",
+            "table": "app_academic_term",
+            "columns": [
+              "adjustmentStartAt"
+            ],
+            "destrucive": true
+          },
+          {
+            "__className__": "serverpod.DatabaseMigrationWarning",
+            "type": "columnDropped",
+            "message": "Column \"adjustmentEndAt\" of table \"app_academic_term\" will be dropped.",
+            "table": "app_academic_term",
+            "columns": [
+              "adjustmentEndAt"
+            ],
+            "destrucive": true
+          }
+        ]
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"registrationStartAt\" of table \"app_academic_term\" will be dropped.",
+      "table": "app_academic_term",
+      "columns": [
+        "registrationStartAt"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"registrationEndAt\" of table \"app_academic_term\" will be dropped.",
+      "table": "app_academic_term",
+      "columns": [
+        "registrationEndAt"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"adjustmentStartAt\" of table \"app_academic_term\" will be dropped.",
+      "table": "app_academic_term",
+      "columns": [
+        "adjustmentStartAt"
+      ],
+      "destrucive": true
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationWarning",
+      "type": "columnDropped",
+      "message": "Column \"adjustmentEndAt\" of table \"app_academic_term\" will be dropped.",
+      "table": "app_academic_term",
+      "columns": [
+        "adjustmentEndAt"
+      ],
+      "destrucive": true
+    }
+  ],
+  "migrationApiVersion": 1
+}

@@ -376,12 +376,13 @@ class CourseSectionEndpoint extends Endpoint {
         );
       }
     } else if (account.role == AccountRole.student) {
-      await StudentRegistrationService.requireOpenTermId(
-        session,
-        termId: section.termId,
-      );
       final student = requireStudyingStudent(
         await AccountGuard.findStudentByAccount(session, account.id!),
+      );
+      await StudentRegistrationService.requireOpenContext(
+        session,
+        student.id!,
+        termId: section.termId,
       );
       final curriculumItem = await CurriculumItem.db.findFirstRow(
         session,
@@ -469,8 +470,9 @@ class CourseSectionEndpoint extends Endpoint {
     int? termId,
   }) async {
     final studentId = await AccountGuard.requireStudentId(session);
-    final openTermId = await StudentRegistrationService.requireOpenTermId(
+    final context = await StudentRegistrationService.requireOpenContext(
       session,
+      studentId,
       termId: termId,
     );
     final student = requireStudyingStudent(
@@ -494,7 +496,8 @@ class CourseSectionEndpoint extends Endpoint {
       session,
       where: (t) =>
           t.status.equals('OPEN') &
-          t.termId.equals(openTermId) &
+          t.termId.equals(context.term!.id!) &
+          t.teachingPhase.inSet(context.editablePhases!.toSet()) &
           t.courseId.inSet(<int>{for (final c in activeCourses) c.id!}),
       orderBy: (t) => t.sectionCode,
     );

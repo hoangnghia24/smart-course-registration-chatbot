@@ -7,15 +7,15 @@ String gradeState(int enrolledCount, int validSubmittedCount) {
   return 'IN_PROGRESS';
 }
 
-/// The registration and adjustment windows use the same inclusive bounds as
-/// StudentRegistrationService._registrationOrigin.
+/// Admin view of the two registration rounds: each round runs from the
+/// senior (năm 3+) start to the shared end, inclusive, like registration_round_rules.
 RegistrationWindowSummaryDto registrationWindow(
   AcademicTerm term,
   DateTime now,
 ) {
   final windows = [
-    (term.registrationStartAt, term.registrationEndAt),
-    (term.adjustmentStartAt, term.adjustmentEndAt),
+    (term.round1SeniorStartAt, term.round1EndAt),
+    (term.round2SeniorStartAt, term.round2EndAt),
   ].where((window) => window.$1 != null && window.$2 != null).toList();
 
   if (windows.isEmpty) {

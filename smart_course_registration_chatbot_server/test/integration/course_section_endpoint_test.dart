@@ -466,6 +466,14 @@ void main() {
       );
       expect(preview.assignedStudents, 1);
       expect(preview.sections.single.remainingAutoCapacity, 0);
+      term = await AcademicTerm.db.updateRow(
+        setup,
+        term.copyWith(
+          round1SeniorStartAt: DateTime.now().toUtc().add(
+            const Duration(days: 1),
+          ),
+        ),
+      );
       final confirmed = await sectionEndpoint.confirmAutoAssignment(
         adminSession,
         request,
@@ -606,8 +614,9 @@ void main() {
         term = await AcademicTerm.db.updateRow(
           setup,
           term.copyWith(
-            registrationStartAt: now.subtract(const Duration(days: 1)),
-            registrationEndAt: now.add(const Duration(days: 1)),
+            round1SeniorStartAt: now.subtract(const Duration(days: 1)),
+            round1JuniorStartAt: now.subtract(const Duration(days: 1)),
+            round1EndAt: now.add(const Duration(days: 1)),
           ),
         );
         final created = await sectionEndpoint.createSection(
@@ -654,8 +663,9 @@ void main() {
         term = await AcademicTerm.db.updateRow(
           setup,
           term.copyWith(
-            registrationStartAt: now.subtract(const Duration(days: 1)),
-            registrationEndAt: now.add(const Duration(days: 1)),
+            round1SeniorStartAt: now.subtract(const Duration(days: 1)),
+            round1JuniorStartAt: now.subtract(const Duration(days: 1)),
+            round1EndAt: now.add(const Duration(days: 1)),
           ),
         );
         final first = await sectionEndpoint.createSection(
@@ -838,10 +848,12 @@ void main() {
         term = await AcademicTerm.db.updateRow(
           setup,
           term.copyWith(
-            registrationStartAt: now.add(const Duration(days: 2)),
-            registrationEndAt: now.add(const Duration(days: 3)),
-            adjustmentStartAt: now.add(const Duration(days: 4)),
-            adjustmentEndAt: now.add(const Duration(days: 5)),
+            round1SeniorStartAt: now.add(const Duration(days: 2)),
+            round1JuniorStartAt: now.add(const Duration(days: 2)),
+            round1EndAt: now.add(const Duration(days: 3)),
+            round2SeniorStartAt: now.add(const Duration(days: 4)),
+            round2JuniorStartAt: now.add(const Duration(days: 4)),
+            round2EndAt: now.add(const Duration(days: 5)),
           ),
         );
         await expectLater(
@@ -857,8 +869,9 @@ void main() {
         term = await AcademicTerm.db.updateRow(
           setup,
           term.copyWith(
-            registrationStartAt: now.subtract(const Duration(days: 1)),
-            registrationEndAt: now.add(const Duration(days: 1)),
+            round1SeniorStartAt: now.subtract(const Duration(days: 1)),
+            round1JuniorStartAt: now.subtract(const Duration(days: 1)),
+            round1EndAt: now.add(const Duration(days: 1)),
           ),
         );
         await expectLater(
@@ -936,8 +949,9 @@ void main() {
         term = await AcademicTerm.db.updateRow(
           setup,
           term.copyWith(
-            registrationStartAt: now.subtract(const Duration(days: 1)),
-            registrationEndAt: now.add(const Duration(days: 1)),
+            round1SeniorStartAt: now.subtract(const Duration(days: 1)),
+            round1JuniorStartAt: now.subtract(const Duration(days: 1)),
+            round1EndAt: now.add(const Duration(days: 1)),
           ),
         );
         final candidate = await sectionEndpoint.createSection(
@@ -1231,8 +1245,9 @@ void main() {
         setup,
         term.copyWith(
           maxCreditsPerTerm: 40,
-          registrationStartAt: now.subtract(const Duration(days: 1)),
-          registrationEndAt: now.add(const Duration(days: 1)),
+          round1SeniorStartAt: now.subtract(const Duration(days: 1)),
+          round1JuniorStartAt: now.subtract(const Duration(days: 1)),
+          round1EndAt: now.add(const Duration(days: 1)),
         ),
       );
       final candidate = await sectionEndpoint.createSection(
@@ -1304,8 +1319,9 @@ void main() {
         term = await AcademicTerm.db.updateRow(
           setup,
           term.copyWith(
-            registrationStartAt: now.subtract(const Duration(days: 1)),
-            registrationEndAt: now.add(const Duration(days: 1)),
+            round1SeniorStartAt: now.subtract(const Duration(days: 1)),
+            round1JuniorStartAt: now.subtract(const Duration(days: 1)),
+            round1EndAt: now.add(const Duration(days: 1)),
           ),
         );
         final requiredSection = await sectionEndpoint.createSection(
@@ -1591,10 +1607,12 @@ AcademicTermInput _termInput() => AcademicTermInput(
   phase1EndAt: DateTime.utc(2026, 10, 31),
   phase2StartAt: DateTime.utc(2026, 11, 1),
   phase2EndAt: DateTime.utc(2027, 1, 31),
-  registrationStartAt: DateTime.utc(2026, 8, 1),
-  registrationEndAt: DateTime.utc(2026, 8, 15),
-  adjustmentStartAt: DateTime.utc(2026, 8, 16),
-  adjustmentEndAt: DateTime.utc(2026, 8, 31),
+  round1SeniorStartAt: DateTime.utc(2026, 8, 1),
+  round1JuniorStartAt: DateTime.utc(2026, 8, 1),
+  round1EndAt: DateTime.utc(2026, 8, 15),
+  round2SeniorStartAt: DateTime.utc(2026, 8, 16),
+  round2JuniorStartAt: DateTime.utc(2026, 8, 16),
+  round2EndAt: DateTime.utc(2026, 8, 31),
 );
 
 CourseSectionInput _sectionInput(

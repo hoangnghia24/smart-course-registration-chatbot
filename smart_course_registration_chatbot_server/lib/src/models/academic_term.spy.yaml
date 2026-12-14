@@ -24,11 +24,15 @@ fields:
   phase2StartAt: DateTime?
   phase2EndAt: DateTime?
 
-  # Cua so dang ky va dieu chinh doc lap voi dot giang day.
-  registrationStartAt: DateTime?
-  registrationEndAt: DateTime?
-  adjustmentStartAt: DateTime?
-  adjustmentEndAt: DateTime?
+  # Hai dot dang ky. Moi dot: nam 3 tro len (gom nam 5+) mo tu SeniorStartAt,
+  # nam 1-2 mo tu JuniorStartAt; ca hai nhom cung ket thuc o EndAt.
+  # Dot 1 dang ky/huy/doi lop duoc mon ca hai dot giang day; dot 2 chi mon dot 2.
+  round1SeniorStartAt: DateTime?
+  round1JuniorStartAt: DateTime?
+  round1EndAt: DateTime?
+  round2SeniorStartAt: DateTime?
+  round2JuniorStartAt: DateTime?
+  round2EndAt: DateTime?
 
 indexes:
   academic_term_year_name_unique_idx:

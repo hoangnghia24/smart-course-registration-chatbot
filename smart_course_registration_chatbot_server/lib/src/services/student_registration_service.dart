@@ -7,6 +7,7 @@ import 'course_section_service.dart';
 import 'db_utils.dart';
 import 'enrollment_rules.dart';
 import 'registration_plan_rules.dart';
+import 'registration_round_rules.dart';
 import 'teaching_schedule_rules.dart';
 import 'prerequisite_rules.dart';
 
@@ -16,73 +17,112 @@ class StudentRegistrationService {
   // responsibility of academic progress (POLICY_PENDING for multiple results).
   static const improvementAllowed = true;
 
-  /// Uses the same inclusive UTC windows as the write path. Term status alone
-  /// never selects the registration term.
+  /// Đợt đăng ký của học kỳ đang mở cho sinh viên [studentId]. Giờ mở phụ
+  /// thuộc năm học của sinh viên; term status alone never selects the term.
   static Future<RegistrationContextDto> getRegistrationContext(
-    Session session, {
+    Session session,
+    int studentId, {
     Transaction? transaction,
   }) async {
     final now = DateTime.now().toUtc();
+    final student = await Student.db.findById(
+      session,
+      studentId,
+      transaction: transaction,
+    );
+    if (student == null) {
+      failWith('STUDENT_NOT_FOUND', 'Không tìm thấy hồ sơ sinh viên.');
+    }
     final terms = await AcademicTerm.db.find(session, transaction: transaction);
-    final open = <(AcademicTerm, RegistrationOrigin)>[];
+    final open = <(AcademicTerm, RegistrationRoundWindow)>[];
+    (AcademicTerm, RegistrationRoundWindow)? waiting;
     for (final term in terms) {
-      try {
-        open.add((term, _registrationOrigin(term, now)));
-      } on AppException catch (error) {
-        if (error.code != 'REGISTRATION_CLOSED') rethrow;
+      final senior = isSeniorGroup(studyYear(student.admissionYear, term));
+      final window = openRound(term, now, senior: senior);
+      if (window != null) {
+        open.add((term, window));
+        continue;
+      }
+      // Năm 1, 2 đang chờ trong lúc năm 3 trở lên đã được đăng ký.
+      final seniorWindow = senior ? null : openRound(term, now, senior: true);
+      if (seniorWindow != null) {
+        final own = roundWindow(term, seniorWindow.round, senior: false);
+        if (own != null) waiting = (term, own);
       }
     }
-    if (open.length != 1) {
+    if (open.length > 1) {
       return RegistrationContextDto(
-        status: open.isEmpty ? 'CLOSED' : 'MULTIPLE_OPEN_TERMS',
+        status: 'MULTIPLE_OPEN_TERMS',
         serverTime: now,
       );
     }
-    final (term, origin) = open.single;
-    final initial = origin == RegistrationOrigin.initial;
+    final picked = open.isNotEmpty ? open.single : waiting;
+    if (picked == null) {
+      return RegistrationContextDto(status: 'CLOSED', serverTime: now);
+    }
+    final (term, window) = picked;
     return RegistrationContextDto(
-      status: 'OPEN',
+      status: open.isNotEmpty ? 'OPEN' : 'NOT_YET_OPEN',
       term: term,
       serverTime: now,
-      windowType: initial ? 'INITIAL' : 'ADJUSTMENT',
-      windowStartAt: initial
-          ? term.registrationStartAt
-          : term.adjustmentStartAt,
-      windowEndAt: initial ? term.registrationEndAt : term.adjustmentEndAt,
+      roundNumber: window.round,
+      windowStartAt: window.startAt,
+      windowEndAt: window.endAt,
+      editablePhases: window.editablePhases,
+      studyYear: studyYear(student.admissionYear, term),
     );
   }
 
-  static Future<void> _requireCurrentTerm(
+  /// Ngữ cảnh OPEN của sinh viên; [termId] (nếu có) phải là học kỳ đang mở.
+  static Future<RegistrationContextDto> requireOpenContext(
     Session session,
-    Transaction? tx,
-    AcademicTerm term,
-  ) async {
-    await requireOpenTermId(session, transaction: tx, termId: term.id);
-  }
-
-  static Future<int> requireOpenTermId(
-    Session session, {
+    int studentId, {
     Transaction? transaction,
     int? termId,
   }) async {
     final context = await getRegistrationContext(
       session,
+      studentId,
       transaction: transaction,
     );
     if (context.status == 'MULTIPLE_OPEN_TERMS') {
       failWith('MULTIPLE_OPEN_TERMS', 'Có nhiều học kỳ cùng mở đăng ký.');
     }
-    final openTermId = context.term?.id;
-    if (context.status != 'OPEN' ||
-        openTermId == null ||
-        (termId != null && termId != openTermId)) {
+    final contextTermId = context.term?.id;
+    final sameTerm = termId == null || termId == contextTermId;
+    if (context.status == 'NOT_YET_OPEN' && sameTerm) {
+      failWith(
+        'REGISTRATION_NOT_YET_OPEN',
+        'Chưa đến giờ đăng ký đợt ${context.roundNumber} của bạn.',
+      );
+    }
+    if (context.status != 'OPEN' || contextTermId == null || !sameTerm) {
       failWith(
         'REGISTRATION_CLOSED',
         'Học kỳ không nằm trong đợt đăng ký hiện tại.',
       );
     }
-    return openTermId;
+    return context;
   }
+
+  /// Đợt 2 không được đăng ký, hủy hay đổi lớp môn học đợt 1.
+  static void _requireEditablePhase(
+    RegistrationContextDto context,
+    int teachingPhase,
+  ) {
+    if (!context.editablePhases!.contains(teachingPhase)) {
+      failWith(
+        'PHASE_LOCKED',
+        'Đợt đăng ký ${context.roundNumber} không được thay đổi môn học '
+            'đợt giảng dạy $teachingPhase.',
+      );
+    }
+  }
+
+  static RegistrationOrigin _origin(RegistrationContextDto context) =>
+      context.roundNumber == 1
+      ? RegistrationOrigin.round_1
+      : RegistrationOrigin.round_2;
 
   static const requiredConditionCodes = [
     'REGISTRATION_PERIOD',
@@ -216,8 +256,13 @@ class StudentRegistrationService {
     final requested = course?.credits.toDouble() ?? 0;
 
     await check('REGISTRATION_PERIOD', 'Thời hạn đăng ký', () async {
-      await _requireCurrentTerm(session, tx, term);
-      _registrationOrigin(term, DateTime.now().toUtc());
+      final context = await requireOpenContext(
+        session,
+        studentId,
+        transaction: tx,
+        termId: term.id,
+      );
+      _requireEditablePhase(context, section.teachingPhase);
     });
     await check('STUDENT_STATUS', 'Trạng thái học vụ', () async {
       requireStudyingStudent(student);
@@ -300,7 +345,17 @@ class StudentRegistrationService {
     await check(
       'SECTION_CAPACITY',
       'Sĩ số lớp',
-      () => _validateCapacity(session, tx, section),
+      () async => _validateCapacity(
+        session,
+        tx,
+        section,
+        plannedSeat:
+            student != null &&
+            course != null &&
+            enrollmentType == 'REGULAR' &&
+            !_hasAttempted(enrollments, sections, course.id!) &&
+            await _isPlannedCourse(session, tx, student, term, course.id!),
+      ),
     );
     return RegistrationEligibilityDto(
       eligible: isEligible(checks),
@@ -323,7 +378,11 @@ class StudentRegistrationService {
     }
     requireStudyingStudent(student);
     final term = await _term(session, null, termId);
-    await _requireCurrentTerm(session, null, term);
+    final context = await requireOpenContext(
+      session,
+      studentId,
+      termId: term.id,
+    );
     final version = await _curriculumVersion(session, student, null);
     final planned = resolvePlannedSemester(student, version, term);
     final progress = await AcademicProgressService.getProgress(
@@ -348,6 +407,7 @@ class StudentRegistrationService {
               where: (t) =>
                   t.termId.equals(termId) &
                   t.status.equals('OPEN') &
+                  t.teachingPhase.inSet(context.editablePhases!.toSet()) &
                   t.courseId.inSet(planCourseIds),
               orderBy: (t) => t.sectionCode,
             ),
@@ -439,8 +499,13 @@ class StudentRegistrationService {
       await _lockStudent(session, tx, studentId);
       final section = await _lockSection(session, tx, sectionId);
       final term = await _term(session, tx, section.termId);
-      await _requireCurrentTerm(session, tx, term);
-      final origin = _registrationOrigin(term, DateTime.now().toUtc());
+      final context = await requireOpenContext(
+        session,
+        studentId,
+        transaction: tx,
+        termId: term.id,
+      );
+      _requireEditablePhase(context, section.teachingPhase);
       _requireEligible(
         await _evaluate(
           session,
@@ -457,7 +522,7 @@ class StudentRegistrationService {
           studentId: studentId,
           sectionId: sectionId,
           enrollmentType: enrollmentType,
-          registrationOrigin: origin,
+          registrationOrigin: _origin(context),
           source: EnrollmentSource.selfRegistered,
         ),
         transaction: tx,
@@ -480,9 +545,13 @@ class StudentRegistrationService {
         enrollmentId,
       );
       final section = await _lockSection(session, tx, current.sectionId);
-      final term = await _term(session, tx, section.termId);
-      await _requireCurrentTerm(session, tx, term);
-      _registrationOrigin(term, DateTime.now().toUtc());
+      final context = await requireOpenContext(
+        session,
+        studentId,
+        transaction: tx,
+        termId: section.termId,
+      );
+      _requireEditablePhase(context, section.teachingPhase);
       return Enrollment.db.updateRow(
         session,
         current.copyWith(
@@ -528,8 +597,14 @@ class StudentRegistrationService {
         );
       }
       final term = await _term(session, tx, target.termId);
-      await _requireCurrentTerm(session, tx, term);
-      final origin = _registrationOrigin(term, DateTime.now().toUtc());
+      final context = await requireOpenContext(
+        session,
+        studentId,
+        transaction: tx,
+        termId: term.id,
+      );
+      _requireEditablePhase(context, oldSection.teachingPhase);
+      _requireEditablePhase(context, target.teachingPhase);
       _checkEnrollmentType(current.enrollmentType);
       _requireEligible(
         await _evaluate(
@@ -556,7 +631,7 @@ class StudentRegistrationService {
           studentId: studentId,
           sectionId: targetSectionId,
           enrollmentType: current.enrollmentType,
-          registrationOrigin: origin,
+          registrationOrigin: _origin(context),
           source: EnrollmentSource.selfRegistered,
         ),
         transaction: tx,
@@ -606,8 +681,12 @@ class StudentRegistrationService {
     int studentId, {
     int? termId,
   }) async {
-    final openTermId = await requireOpenTermId(session, termId: termId);
-    return list(session, studentId, termId: openTermId);
+    final context = await requireOpenContext(
+      session,
+      studentId,
+      termId: termId,
+    );
+    return list(session, studentId, termId: context.term!.id);
   }
 
   static Future<List<StudentEnrollmentDto>> timetable(
@@ -654,8 +733,7 @@ class StudentRegistrationService {
     );
     final term = await _term(session, null, termId);
     if (!includeIneligible) {
-      await _requireCurrentTerm(session, null, term);
-      _registrationOrigin(term, DateTime.now().toUtc());
+      await requireOpenContext(session, studentId, termId: term.id);
     }
     final version = await _curriculumVersion(session, student, null);
     if (version?.status != 'PUBLISHED') {
@@ -922,31 +1000,6 @@ class StudentRegistrationService {
         : CurriculumVersion.db.findById(session, versionId, transaction: tx);
   }
 
-  static RegistrationOrigin _registrationOrigin(
-    AcademicTerm term,
-    DateTime now,
-  ) {
-    if (term.status == 'CLOSED' || term.status == 'COMPLETED') {
-      failWith('REGISTRATION_CLOSED', 'Học kỳ đã đóng đăng ký.');
-    }
-    // Cua so dong ca hai dau.
-    bool within(DateTime? start, DateTime? end) =>
-        start != null &&
-        end != null &&
-        !now.isBefore(start) &&
-        !now.isAfter(end);
-    if (within(term.registrationStartAt, term.registrationEndAt)) {
-      return RegistrationOrigin.initial;
-    }
-    if (within(term.adjustmentStartAt, term.adjustmentEndAt)) {
-      return RegistrationOrigin.adjust_1;
-    }
-    failWith(
-      'REGISTRATION_CLOSED',
-      'Không nằm trong thời hạn đăng ký hoặc điều chỉnh.',
-    );
-  }
-
   /// Mon [courseId] dang hoc hoac da hoc xong nhung chua cong bo diem.
   static bool _isCourseInProgress(
     Enrollment e,
@@ -1013,15 +1066,57 @@ class StudentRegistrationService {
     }
   }
 
+  /// Sinh viên học đúng kế hoạch ([plannedSeat]) chỉ dùng được
+  /// `capacity - reservedSeats`; phần giữ lại dành cho học lại, học vượt,
+  /// học bù và cải thiện.
   static Future<void> _validateCapacity(
     Session session,
     Transaction? tx,
-    CourseSection section,
-  ) async {
+    CourseSection section, {
+    required bool plannedSeat,
+  }) async {
     final count = await countEnrolled(session, section.id!, transaction: tx);
     if (count >= section.capacity) {
       failWith('SECTION_FULL', 'Lớp học phần đã hết chỗ.');
     }
+    if (plannedSeat && count >= section.capacity - section.reservedSeats) {
+      failWith(
+        'PLANNED_SEATS_FULL',
+        'Lớp đã hết chỗ cho sinh viên học đúng kế hoạch; '
+            'chỗ còn lại dành cho học lại và học vượt.',
+      );
+    }
+  }
+
+  /// Sinh viên đã từng học xong môn (đạt hoặc rớt) thì là học lại/cải thiện.
+  static bool _hasAttempted(
+    List<Enrollment> enrollments,
+    Map<int, CourseSection> sections,
+    int courseId,
+  ) => enrollments.any(
+    (e) => e.status == 'COMPLETED' && sections[e.sectionId]?.courseId == courseId,
+  );
+
+  /// Môn nằm đúng học kỳ kế hoạch của khóa sinh viên trong [term].
+  static Future<bool> _isPlannedCourse(
+    Session session,
+    Transaction? tx,
+    Student student,
+    AcademicTerm term,
+    int courseId,
+  ) async {
+    final version = await _curriculumVersion(session, student, tx);
+    final planned = resolvePlannedSemester(student, version, term);
+    if (planned == null) return false;
+    final item = await CurriculumItem.db.findFirstRow(
+      session,
+      where: (t) =>
+          t.curriculumVersionId.equals(version!.id!) &
+          t.courseId.equals(courseId) &
+          t.semester.equals(planned),
+      transaction: tx,
+    );
+    return item != null;
   }
 
   static Future<StudentEnrollmentDto> _toDto(

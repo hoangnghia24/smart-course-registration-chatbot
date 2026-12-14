@@ -766,9 +766,13 @@ class _CatalogSeed {
     }
     final start = DateTime.utc(2026, 9, 1);
     final end = DateTime.utc(2027, 1, 31, 23, 59, 59);
-    final registrationStart = start.subtract(const Duration(days: 21));
-    final registrationEnd = end.subtract(const Duration(days: 7));
-    final adjustmentStart = end.subtract(const Duration(days: 6));
+    // Dot 1 truoc khi hoc ky bat dau; dot 2 de mo den gan cuoi ky cho moi
+    // truong dev. Nam 1, 2 mo sau nam 3+ mot ngay, cung ket thuc.
+    final round1Senior = start.subtract(const Duration(days: 21));
+    final round1End = start.subtract(const Duration(days: 8));
+    final round2Senior = start.add(const Duration(days: 56));
+    final round2End = end.subtract(const Duration(days: 7));
+    const oneDay = Duration(days: 1);
     if (existing != null) {
       if (existing.startAt != start ||
           existing.endAt != end ||
@@ -779,16 +783,21 @@ class _CatalogSeed {
           existing.phase2EndAt != end) {
         throw StateError('Conflicting PDF dev academic term.');
       }
-      if (existing.registrationEndAt != registrationEnd ||
-          existing.adjustmentStartAt != adjustmentStart ||
-          existing.adjustmentEndAt != end) {
+      if (existing.round1SeniorStartAt != round1Senior ||
+          existing.round1JuniorStartAt != round1Senior.add(oneDay) ||
+          existing.round1EndAt != round1End ||
+          existing.round2SeniorStartAt != round2Senior ||
+          existing.round2JuniorStartAt != round2Senior.add(oneDay) ||
+          existing.round2EndAt != round2End) {
         return AcademicTerm.db.updateRow(
           session,
           existing.copyWith(
-            registrationStartAt: registrationStart,
-            registrationEndAt: registrationEnd,
-            adjustmentStartAt: adjustmentStart,
-            adjustmentEndAt: end,
+            round1SeniorStartAt: round1Senior,
+            round1JuniorStartAt: round1Senior.add(oneDay),
+            round1EndAt: round1End,
+            round2SeniorStartAt: round2Senior,
+            round2JuniorStartAt: round2Senior.add(oneDay),
+            round2EndAt: round2End,
           ),
         );
       }
@@ -817,10 +826,12 @@ class _CatalogSeed {
         phase1EndAt: start.add(const Duration(days: 69)),
         phase2StartAt: start.add(const Duration(days: 70)),
         phase2EndAt: end,
-        registrationStartAt: registrationStart,
-        registrationEndAt: registrationEnd,
-        adjustmentStartAt: adjustmentStart,
-        adjustmentEndAt: end,
+        round1SeniorStartAt: round1Senior,
+        round1JuniorStartAt: round1Senior.add(oneDay),
+        round1EndAt: round1End,
+        round2SeniorStartAt: round2Senior,
+        round2JuniorStartAt: round2Senior.add(oneDay),
+        round2EndAt: round2End,
       ),
     );
   }
@@ -1349,10 +1360,12 @@ class _CatalogSeed {
         phase1EndAt: phase1End,
         phase2StartAt: phase1End.add(const Duration(days: 1)),
         phase2EndAt: end,
-        registrationStartAt: start.subtract(const Duration(days: 21)),
-        registrationEndAt: start.subtract(const Duration(days: 7)),
-        adjustmentStartAt: start.subtract(const Duration(days: 6)),
-        adjustmentEndAt: start.add(const Duration(days: 7)),
+        round1SeniorStartAt: start.subtract(const Duration(days: 21)),
+        round1JuniorStartAt: start.subtract(const Duration(days: 20)),
+        round1EndAt: start.subtract(const Duration(days: 14)),
+        round2SeniorStartAt: start.subtract(const Duration(days: 7)),
+        round2JuniorStartAt: start.subtract(const Duration(days: 6)),
+        round2EndAt: start.add(const Duration(days: 7)),
       ),
     );
   }
@@ -1429,10 +1442,12 @@ class _CatalogSeed {
         phase1EndAt: start.add(const Duration(days: 69)),
         phase2StartAt: start.add(const Duration(days: 70)),
         phase2EndAt: end,
-        registrationStartAt: DateTime.utc(2027, 2, 1),
-        registrationEndAt: DateTime.utc(2027, 2, 7, 23, 59, 59),
-        adjustmentStartAt: DateTime.utc(2027, 2, 8),
-        adjustmentEndAt: DateTime.utc(2027, 2, 14, 23, 59, 59),
+        round1SeniorStartAt: DateTime.utc(2027, 2, 1),
+        round1JuniorStartAt: DateTime.utc(2027, 2, 2),
+        round1EndAt: DateTime.utc(2027, 2, 7, 23, 59, 59),
+        round2SeniorStartAt: DateTime.utc(2027, 2, 8),
+        round2JuniorStartAt: DateTime.utc(2027, 2, 9),
+        round2EndAt: DateTime.utc(2027, 2, 14, 23, 59, 59),
       ),
     );
     final curriculum = await Curriculum.db.findFirstRow(
@@ -2398,8 +2413,9 @@ class _Seeder {
       if (existing != null) continue;
       final t = terms.values.firstWhere((x) => x.id == section.termId);
       final registeredAt = switch (spec.origin) {
-        RegistrationOrigin.initial => t.registrationStartAt ?? t.startAt,
-        _ => t.adjustmentStartAt ?? t.startAt,
+        RegistrationOrigin.initial ||
+        RegistrationOrigin.round_1 => t.round1SeniorStartAt ?? t.startAt,
+        _ => t.round2SeniorStartAt ?? t.startAt,
       };
       final cancelled =
           spec.status == 'CANCELLED' || spec.status == 'SECTION_CANCELLED';

@@ -15,10 +15,19 @@ class AutoAssignmentService {
     AutoAssignmentRequest request,
   ) => _build(session, request, confirmed: false);
 
+  /// Xếp lớp tự động phải xong trước khi đợt đăng ký 1 mở (giờ của năm 3+).
   static Future<AutoAssignmentResult> confirm(
     Session session,
     AutoAssignmentRequest request,
-  ) {
+  ) async {
+    final term = await AcademicTerm.db.findById(session, request.termId);
+    final round1Start = term?.round1SeniorStartAt;
+    if (round1Start != null && !DateTime.now().toUtc().isBefore(round1Start)) {
+      throw AppException(
+        code: 'AUTO_ASSIGNMENT_CLOSED',
+        message: 'Chỉ được phân lớp tự động trước khi đợt đăng ký 1 mở.',
+      );
+    }
     return session.db.transaction((tx) async {
       // Use the same lock order as student registration so both paths count
       // committed enrollments before assigning the remaining seats.

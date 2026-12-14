@@ -98,8 +98,9 @@ void main() {
           maxCreditsPerTerm: 28,
           startAt: now.subtract(const Duration(days: 1)),
           endAt: now.add(const Duration(days: 90)),
-          registrationStartAt: now.subtract(const Duration(hours: 1)),
-          registrationEndAt: now.add(const Duration(hours: 1)),
+          round1SeniorStartAt: now.subtract(const Duration(hours: 1)),
+          round1JuniorStartAt: now.subtract(const Duration(hours: 1)),
+          round1EndAt: now.add(const Duration(hours: 1)),
         ),
       );
       Future<CourseSection> section(String code, int capacity, String status) =>

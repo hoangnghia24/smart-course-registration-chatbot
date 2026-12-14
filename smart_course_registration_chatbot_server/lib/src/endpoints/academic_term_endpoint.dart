@@ -168,10 +168,10 @@ class AcademicTermEndpoint extends Endpoint {
     String day(DateTime? d) =>
         d == null ? '?' : d.toIso8601String().substring(0, 10);
     return '${term.termName} ${term.academicYear} (${term.status}); '
-        'đăng ký ${day(term.registrationStartAt)} → '
-        '${day(term.registrationEndAt)}; '
-        'điều chỉnh ${day(term.adjustmentStartAt)} → '
-        '${day(term.adjustmentEndAt)}';
+        'đợt 1 ${day(term.round1SeniorStartAt)} (năm 1-2 '
+        '${day(term.round1JuniorStartAt)}) → ${day(term.round1EndAt)}; '
+        'đợt 2 ${day(term.round2SeniorStartAt)} (năm 1-2 '
+        '${day(term.round2JuniorStartAt)}) → ${day(term.round2EndAt)}';
   }
 
   Future<List<AcademicTerm>> getTerms(Session session) async {
@@ -242,10 +242,12 @@ class AcademicTermEndpoint extends Endpoint {
     phase1EndAt: input.phase1EndAt.toUtc(),
     phase2StartAt: input.phase2StartAt.toUtc(),
     phase2EndAt: input.phase2EndAt.toUtc(),
-    registrationStartAt: input.registrationStartAt.toUtc(),
-    registrationEndAt: input.registrationEndAt.toUtc(),
-    adjustmentStartAt: input.adjustmentStartAt.toUtc(),
-    adjustmentEndAt: input.adjustmentEndAt.toUtc(),
+    round1SeniorStartAt: input.round1SeniorStartAt.toUtc(),
+    round1JuniorStartAt: input.round1JuniorStartAt.toUtc(),
+    round1EndAt: input.round1EndAt.toUtc(),
+    round2SeniorStartAt: input.round2SeniorStartAt.toUtc(),
+    round2JuniorStartAt: input.round2JuniorStartAt.toUtc(),
+    round2EndAt: input.round2EndAt.toUtc(),
   );
 
   static void _validate(AcademicTermInput input) {
@@ -265,8 +267,24 @@ class AcademicTermEndpoint extends Endpoint {
     _ordered(input.startAt, input.endAt, 'học kỳ');
     _ordered(input.phase1StartAt, input.phase1EndAt, 'đợt 1');
     _ordered(input.phase2StartAt, input.phase2EndAt, 'đợt 2');
-    _ordered(input.registrationStartAt, input.registrationEndAt, 'đăng ký');
-    _ordered(input.adjustmentStartAt, input.adjustmentEndAt, 'điều chỉnh');
+    _round(
+      input.round1SeniorStartAt,
+      input.round1JuniorStartAt,
+      input.round1EndAt,
+      'đợt đăng ký 1',
+    );
+    _round(
+      input.round2SeniorStartAt,
+      input.round2JuniorStartAt,
+      input.round2EndAt,
+      'đợt đăng ký 2',
+    );
+    if (!input.round1EndAt.isBefore(input.round2SeniorStartAt)) {
+      throw AppException(
+        code: 'REGISTRATION_ROUNDS_OVERLAP',
+        message: 'Đợt đăng ký 1 phải kết thúc trước khi đợt đăng ký 2 mở.',
+      );
+    }
     if (!input.phase1EndAt.isBefore(input.phase2StartAt)) {
       throw AppException(
         code: 'TEACHING_PHASES_OVERLAP',
@@ -286,6 +304,22 @@ class AcademicTermEndpoint extends Endpoint {
         );
       }
     }
+  }
+
+  /// Năm 3+ mở trước (hoặc cùng lúc) năm 1, 2; cả hai kết thúc chung [end].
+  static void _round(
+    DateTime seniorStart,
+    DateTime juniorStart,
+    DateTime end,
+    String label,
+  ) {
+    if (juniorStart.isBefore(seniorStart)) {
+      throw AppException(
+        code: 'INVALID_REGISTRATION_ROUND',
+        message: 'Năm 1, 2 không được mở $label trước năm 3, 4.',
+      );
+    }
+    _ordered(juniorStart, end, label);
   }
 
   static void _ordered(DateTime start, DateTime end, String label) {

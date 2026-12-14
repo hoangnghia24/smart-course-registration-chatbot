@@ -16,7 +16,9 @@ import 'package:serverpod_client/serverpod_client.dart' as _i1;
 enum RegistrationOrigin implements _i1.SerializableModel {
   initial,
   adjust_1,
-  adjust_2;
+  adjust_2,
+  round_1,
+  round_2;
 
   static RegistrationOrigin fromJson(String name) {
     switch (name) {
@@ -26,6 +28,10 @@ enum RegistrationOrigin implements _i1.SerializableModel {
         return RegistrationOrigin.adjust_1;
       case 'adjust_2':
         return RegistrationOrigin.adjust_2;
+      case 'round_1':
+        return RegistrationOrigin.round_1;
+      case 'round_2':
+        return RegistrationOrigin.round_2;
       default:
         throw ArgumentError(
           'Value "$name" cannot be converted to "RegistrationOrigin"',
