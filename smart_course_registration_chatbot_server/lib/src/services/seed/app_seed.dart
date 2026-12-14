@@ -253,6 +253,7 @@ class _CatalogSeed {
             code: code,
             name: spec['name'] as String,
             majorCode: spec['majorCode'] as String,
+            majorName: spec['majorName'] as String?,
             status: 'ACTIVE',
             facultyId: faculty.id,
             trainingType: spec['trainingType'] as String,
@@ -261,12 +262,14 @@ class _CatalogSeed {
       } else if (existing.majorCode != spec['majorCode']) {
         throw StateError('Conflicting curriculum $code.');
       } else if (existing.facultyId != faculty.id ||
-          existing.trainingType != spec['trainingType']) {
+          existing.trainingType != spec['trainingType'] ||
+          (existing.majorName == null && spec['majorName'] != null)) {
         curricula[code] = await Curriculum.db.updateRow(
           session,
           existing.copyWith(
             facultyId: faculty.id,
             trainingType: spec['trainingType'] as String,
+            majorName: existing.majorName ?? spec['majorName'] as String?,
           ),
         );
       } else {
@@ -453,6 +456,8 @@ class _CatalogSeed {
               credits: c['credits'] as int,
               theoryCredits: c['theoryCredits'] as int?,
               practiceCredits: c['practiceCredits'] as int?,
+              theoryPeriods: c['theoryPeriods'] as int?,
+              practicePeriods: c['practicePeriods'] as int?,
               countsTowardDegree: c['countsTowardDegree'] as bool,
               teachingPhase: c['teachingPhase'] as int?,
               isScheduled: c['isScheduled'] as bool,
@@ -494,6 +499,8 @@ class _CatalogSeed {
             groupId: groupIds[plan[i]['group']],
             specializationId: specializationIds[plan[i]['specialization']],
             slotOrder: i + 1,
+            slotType: plan[i]['courseCode'] == null ? 'ELECTIVE' : 'COURSE',
+            courseId: courseIds[plan[i]['courseCode']],
           ),
       ],
       transaction: tx,
@@ -530,6 +537,31 @@ class _CatalogSeed {
     }
     if (relations.isNotEmpty) {
       await Prerequisite.db.insert(session, relations, transaction: tx);
+    }
+    final semesterNumbers = plan.map((p) => p['semester'] as int).toSet();
+    if (semesterNumbers.isNotEmpty) {
+      await CurriculumSemester.db.insert(session, [
+        for (final number in semesterNumbers)
+          CurriculumSemester(
+            curriculumVersionId: versionId,
+            semesterNumber: number,
+          ),
+      ], transaction: tx);
+    }
+    final roadmapRelations = (spec['roadmapRelations'] as List? ?? const [])
+        .cast<Map<String, dynamic>>();
+    if (roadmapRelations.isNotEmpty) {
+      await CurriculumCourseRelation.db.insert(session, [
+        for (final r in roadmapRelations)
+          CurriculumCourseRelation(
+            curriculumVersionId: versionId,
+            courseId: courseIds[r['courseCode']]!,
+            relatedCourseId: courseIds[r['relatedCourseCode']]!,
+            relationType: r['relationType'] as String,
+            displayOrder: r['displayOrder'] as int?,
+            sourcePage: r['sourcePage'] as int?,
+          ),
+      ], transaction: tx);
     }
     return version;
   }
@@ -2525,9 +2557,11 @@ Future<Student> _assignSeedSpecialization(
   int number,
 ) async {
   if (student.specializationId != null) return student;
+  final versionId = student.curriculumVersionId;
+  if (versionId == null) return student;
   final version = await CurriculumVersion.db.findById(
     session,
-    student.curriculumVersionId,
+    versionId,
   );
   final start = version?.specializationStartSemester;
   final semester = (2026 - (student.admissionYear ?? 2026)) * 2 + 1;

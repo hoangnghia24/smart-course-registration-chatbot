@@ -3,10 +3,20 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
 import '../services/academic_progress_service.dart';
+import '../services/app_errors.dart';
 
 class AcademicEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
+
+  /// Luot hoc (alias e, lop s) co ket qua ca nhan duoc xem: FINALIZED da nop
+  /// hoac da cong bo chinh thuc; bo luot/lop da huy.
+  static const _visibleResult = '''
+        AND e.status NOT IN ('CANCELLED', 'SECTION_CANCELLED')
+        AND s.status <> 'CANCELLED'
+        AND ((e."gradeStatus" = 'FINALIZED' AND e."submittedAt" IS NOT NULL)
+          OR (e."gradeStatus" = 'PUBLISHED' AND e."publishedAt" IS NOT NULL
+            AND e."resultStatus" IN ('PASSED', 'FAILED')))''';
 
   /// Ket qua tung luot hoc; trung binh chi tinh trong dung lop hoc phan.
   Future<StudentTermAnalyticsDto> getMyTermAnalytics(
@@ -20,11 +30,7 @@ class AcademicEndpoint extends Endpoint {
       FROM app_enrollment e
       JOIN app_course_section s ON s.id = e."sectionId"
       WHERE e."studentId" = @studentId
-        AND e.status NOT IN ('CANCELLED', 'SECTION_CANCELLED')
-        AND s.status <> 'CANCELLED'
-        AND ((e."gradeStatus" = 'FINALIZED' AND e."submittedAt" IS NOT NULL)
-          OR (e."gradeStatus" = 'PUBLISHED' AND e."publishedAt" IS NOT NULL
-            AND e."resultStatus" IN ('PASSED', 'FAILED')))
+        $_visibleResult
     ''', parameters: QueryParameters.named({'studentId': studentId}));
     final ids = termRows.map((row) => row[0] as int).toSet();
     final terms = ids.isEmpty
@@ -35,13 +41,7 @@ class AcademicEndpoint extends Endpoint {
           );
     terms.sort((a, b) => b.startAt.compareTo(a.startAt));
 
-    if (termId != null &&
-        await AcademicTerm.db.findById(session, termId) == null) {
-      throw AppException(
-        code: 'TERM_NOT_FOUND',
-        message: 'Không tìm thấy học kỳ.',
-      );
-    }
+    if (termId != null) await requireTerm(session, termId);
     final selectedId = termId ?? (terms.isEmpty ? null : terms.first.id);
     if (selectedId == null) {
       return StudentTermAnalyticsDto(terms: terms, results: []);
@@ -76,11 +76,7 @@ class AcademicEndpoint extends Endpoint {
         GROUP BY p."sectionId"
       ) class_scores ON class_scores."sectionId" = s.id
       WHERE e."studentId" = @studentId AND s."termId" = @termId
-        AND e.status NOT IN ('CANCELLED', 'SECTION_CANCELLED')
-        AND s.status <> 'CANCELLED'
-        AND ((e."gradeStatus" = 'FINALIZED' AND e."submittedAt" IS NOT NULL)
-          OR (e."gradeStatus" = 'PUBLISHED' AND e."publishedAt" IS NOT NULL
-            AND e."resultStatus" IN ('PASSED', 'FAILED')))
+        $_visibleResult
       ORDER BY c.code, s.id, e.id
     ''',
       parameters: QueryParameters.named({
@@ -107,15 +103,12 @@ class AcademicEndpoint extends Endpoint {
           resultStatus: published ? row[9] as String : 'PENDING',
           classAverageScore: available ? (row[10] as num).toDouble() : null,
           validGradedCount: count,
-          comparisonStatus: !published
-              ? 'PERSONAL_NOT_PUBLISHED'
-              : row[7] == null
-              ? 'NO_SCORE'
-              : available
-              ? 'AVAILABLE'
-              : count == 0
-              ? 'NOT_PUBLISHED'
-              : 'INSUFFICIENT_DATA',
+          comparisonStatus: _comparisonStatus(
+            published: published,
+            hasScore: row[7] != null,
+            available: available,
+            gradedCount: count,
+          ),
         ),
       );
     }
@@ -124,6 +117,18 @@ class AcademicEndpoint extends Endpoint {
       selectedTermId: selectedId,
       results: results,
     );
+  }
+
+  static String _comparisonStatus({
+    required bool published,
+    required bool hasScore,
+    required bool available,
+    required int gradedCount,
+  }) {
+    if (!published) return 'PERSONAL_NOT_PUBLISHED';
+    if (!hasScore) return 'NO_SCORE';
+    if (available) return 'AVAILABLE';
+    return gradedCount == 0 ? 'NOT_PUBLISHED' : 'INSUFFICIENT_DATA';
   }
 
   Future<AcademicProgressDto?> getMyProgress(

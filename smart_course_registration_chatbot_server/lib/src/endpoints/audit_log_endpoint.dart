@@ -2,6 +2,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
+import '../services/app_errors.dart';
 
 /// F35 - Admin xem nhật ký quản trị.
 class AuditLogEndpoint extends Endpoint {
@@ -25,12 +26,7 @@ class AuditLogEndpoint extends Endpoint {
     // 1. Chỉ Admin được xem.
     await AccountGuard.requireAdminId(session);
 
-    if (page < 1 || pageSize < 1 || pageSize > 100) {
-      throw AppException(
-        code: 'INVALID_PAGINATION',
-        message: 'Phân trang không hợp lệ.',
-      );
-    }
+    requireValidPage(page, pageSize);
 
     // 2. Ghép điều kiện lọc.
     Expression buildFilter(AuditLogTable t) {

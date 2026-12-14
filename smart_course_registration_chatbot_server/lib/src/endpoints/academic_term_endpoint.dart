@@ -6,6 +6,7 @@ import '../services/audit_service.dart';
 import '../services/db_utils.dart';
 import '../services/enrollment_rules.dart';
 import '../services/term_course_service.dart';
+import '../services/app_errors.dart';
 
 class AcademicTermEndpoint extends Endpoint {
   @override
@@ -102,7 +103,7 @@ class AcademicTermEndpoint extends Endpoint {
     int termId,
   ) async {
     await AccountGuard.requireAdminId(session);
-    await _findTerm(session, termId);
+    await requireTerm(session, termId);
     return TermCourseService.load(session, termId);
   }
 
@@ -143,12 +144,9 @@ class AcademicTermEndpoint extends Endpoint {
     int termId,
   ) async {
     if (!await lockTermRow(session, tx, termId)) {
-      throw AppException(
-        code: 'TERM_NOT_FOUND',
-        message: 'Không tìm thấy học kỳ.',
-      );
+      failWith('TERM_NOT_FOUND', 'Không tìm thấy học kỳ.');
     }
-    return _findTerm(session, termId, transaction: tx);
+    return requireTerm(session, termId, transaction: tx);
   }
 
   /// Nhat ky F35 (best effort, sau khi commit). Bo qua neu khong doi gi.
@@ -204,26 +202,7 @@ class AcademicTermEndpoint extends Endpoint {
         AccountRole.student,
       },
     );
-    return _withFixedCreditLimit(await _findTerm(session, termId));
-  }
-
-  static Future<AcademicTerm> _findTerm(
-    Session session,
-    int termId, {
-    Transaction? transaction,
-  }) async {
-    final term = await AcademicTerm.db.findById(
-      session,
-      termId,
-      transaction: transaction,
-    );
-    if (term == null) {
-      throw AppException(
-        code: 'TERM_NOT_FOUND',
-        message: 'Không tìm thấy học kỳ.',
-      );
-    }
-    return term;
+    return _withFixedCreditLimit(await requireTerm(session, termId));
   }
 
   /// Nam hoc + ten hoc ky la duy nhat (bo qua chinh hoc ky dang cap nhat).

@@ -15,9 +15,10 @@ class CurriculumReadService {
   /// null khi versionId khong ton tai; loi neu du lieu tham chieu bi hong.
   static Future<CurriculumReadSnapshot?> getByVersion(
     Session session,
-    int versionId, {
+    int? versionId, {
     Transaction? transaction,
   }) async {
+    if (versionId == null) return null;
     if (versionId <= 0) {
       throw AppException(
         code: 'INVALID_VERSION_ID',
@@ -143,22 +144,7 @@ class CurriculumReadSnapshot {
       final semester = a.semester.compareTo(b.semester);
       if (semester != 0) return semester;
 
-      final groupOrder = (a.groupOrder ?? 999999).compareTo(
-        b.groupOrder ?? 999999,
-      );
-      if (groupOrder != 0) return groupOrder;
-
-      final groupCode = (a.groupCode ?? '\uffff').compareTo(
-        b.groupCode ?? '\uffff',
-      );
-      if (groupCode != 0) return groupCode;
-
-      final itemOrder = (a.itemOrder ?? 999999).compareTo(
-        b.itemOrder ?? 999999,
-      );
-      if (itemOrder != 0) return itemOrder;
-
-      return a.course.code.compareTo(b.course.code);
+      return compareCurriculumOrder(_orderKey(a), _orderKey(b));
     });
 
     return CurriculumDetailsDto(
@@ -175,6 +161,13 @@ class CurriculumReadSnapshot {
       items: details,
     );
   }
+
+  static CurriculumOrderKey _orderKey(CurriculumItemDetailDto d) => (
+    groupOrder: d.groupOrder,
+    groupCode: d.groupCode,
+    itemOrder: d.itemOrder,
+    courseCode: d.course.code,
+  );
 
   /// Cac khoi kien thuc cua Admin, theo thu tu tu DB.
   List<AdminCurriculumGroupDto> toAdminGroups() => [

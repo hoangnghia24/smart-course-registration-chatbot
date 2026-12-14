@@ -27,6 +27,8 @@ abstract class CurriculumPlanSlot
     this.groupId,
     this.specializationId,
     required this.slotOrder,
+    this.slotType,
+    this.courseId,
   });
 
   factory CurriculumPlanSlot({
@@ -39,6 +41,8 @@ abstract class CurriculumPlanSlot
     int? groupId,
     int? specializationId,
     required int slotOrder,
+    String? slotType,
+    int? courseId,
   }) = _CurriculumPlanSlotImpl;
 
   factory CurriculumPlanSlot.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -52,6 +56,8 @@ abstract class CurriculumPlanSlot
       groupId: jsonSerialization['groupId'] as int?,
       specializationId: jsonSerialization['specializationId'] as int?,
       slotOrder: jsonSerialization['slotOrder'] as int,
+      slotType: jsonSerialization['slotType'] as String?,
+      courseId: jsonSerialization['courseId'] as int?,
     );
   }
 
@@ -80,6 +86,12 @@ abstract class CurriculumPlanSlot
 
   int slotOrder;
 
+  /// COURSE hoặc ELECTIVE; null khi dữ liệu cũ chưa xác định được loại.
+  String? slotType;
+
+  /// Liên kết chính xác của dòng COURSE, không đoán từ label.
+  int? courseId;
+
   @override
   _i1.Table<int?> get table => t;
 
@@ -96,6 +108,8 @@ abstract class CurriculumPlanSlot
     int? groupId,
     int? specializationId,
     int? slotOrder,
+    String? slotType,
+    int? courseId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -110,6 +124,8 @@ abstract class CurriculumPlanSlot
       if (groupId != null) 'groupId': groupId,
       if (specializationId != null) 'specializationId': specializationId,
       'slotOrder': slotOrder,
+      if (slotType != null) 'slotType': slotType,
+      if (courseId != null) 'courseId': courseId,
     };
   }
 
@@ -161,6 +177,8 @@ class _CurriculumPlanSlotImpl extends CurriculumPlanSlot {
     int? groupId,
     int? specializationId,
     required int slotOrder,
+    String? slotType,
+    int? courseId,
   }) : super._(
          id: id,
          curriculumVersionId: curriculumVersionId,
@@ -171,6 +189,8 @@ class _CurriculumPlanSlotImpl extends CurriculumPlanSlot {
          groupId: groupId,
          specializationId: specializationId,
          slotOrder: slotOrder,
+         slotType: slotType,
+         courseId: courseId,
        );
 
   /// Returns a shallow copy of this [CurriculumPlanSlot]
@@ -187,6 +207,8 @@ class _CurriculumPlanSlotImpl extends CurriculumPlanSlot {
     Object? groupId = _Undefined,
     Object? specializationId = _Undefined,
     int? slotOrder,
+    Object? slotType = _Undefined,
+    Object? courseId = _Undefined,
   }) {
     return CurriculumPlanSlot(
       id: id is int? ? id : this.id,
@@ -200,6 +222,8 @@ class _CurriculumPlanSlotImpl extends CurriculumPlanSlot {
           ? specializationId
           : this.specializationId,
       slotOrder: slotOrder ?? this.slotOrder,
+      slotType: slotType is String? ? slotType : this.slotType,
+      courseId: courseId is int? ? courseId : this.courseId,
     );
   }
 }
@@ -247,6 +271,16 @@ class CurriculumPlanSlotUpdateTable
     table.slotOrder,
     value,
   );
+
+  _i1.ColumnValue<String, String> slotType(String? value) => _i1.ColumnValue(
+    table.slotType,
+    value,
+  );
+
+  _i1.ColumnValue<int, int> courseId(int? value) => _i1.ColumnValue(
+    table.courseId,
+    value,
+  );
 }
 
 class CurriculumPlanSlotTable extends _i1.Table<int?> {
@@ -285,6 +319,14 @@ class CurriculumPlanSlotTable extends _i1.Table<int?> {
       'slotOrder',
       this,
     );
+    slotType = _i1.ColumnString(
+      'slotType',
+      this,
+    );
+    courseId = _i1.ColumnInt(
+      'courseId',
+      this,
+    );
   }
 
   late final CurriculumPlanSlotUpdateTable updateTable;
@@ -307,6 +349,12 @@ class CurriculumPlanSlotTable extends _i1.Table<int?> {
 
   late final _i1.ColumnInt slotOrder;
 
+  /// COURSE hoặc ELECTIVE; null khi dữ liệu cũ chưa xác định được loại.
+  late final _i1.ColumnString slotType;
+
+  /// Liên kết chính xác của dòng COURSE, không đoán từ label.
+  late final _i1.ColumnInt courseId;
+
   @override
   List<_i1.Column> get columns => [
     id,
@@ -318,6 +366,8 @@ class CurriculumPlanSlotTable extends _i1.Table<int?> {
     groupId,
     specializationId,
     slotOrder,
+    slotType,
+    courseId,
   ];
 }
 

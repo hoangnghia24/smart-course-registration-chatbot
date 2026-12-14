@@ -188,6 +188,7 @@ class CurriculumAdminService {
             effectiveYear: year,
             status: CurriculumVersionStatus.draft,
             totalCreditsRequired: source?.totalCreditsRequired,
+            sourceFile: source?.sourceFile,
             revision: 1,
           ),
           transaction: tx,
@@ -345,6 +346,12 @@ class CurriculumAdminService {
     NormalizedDraft draft,
     Map<int, Course> courseById,
   ) async {
+    final oldItems = await CurriculumItem.db.find(
+      session,
+      where: (t) => t.curriculumVersionId.equals(versionId),
+      transaction: tx,
+    );
+    final oldItemsByCourse = {for (final item in oldItems) item.courseId: item};
     await CurriculumItem.db.deleteWhere(
       session,
       where: (t) => t.curriculumVersionId.equals(versionId),
@@ -389,6 +396,8 @@ class CurriculumAdminService {
               groupId: i.groupCode == null ? null : groupIdByCode[i.groupCode],
               itemOrder: i.itemOrder,
               credits: courseById[i.courseId]!.credits,
+              theoryPeriods: oldItemsByCourse[i.courseId]?.theoryPeriods,
+              practicePeriods: oldItemsByCourse[i.courseId]?.practicePeriods,
             ),
         ],
         transaction: tx,
@@ -960,6 +969,28 @@ class CurriculumAdminService {
         transaction: tx,
       );
     }
+    final semesters = await CurriculumSemester.db.find(
+      session,
+      where: (t) => t.curriculumVersionId.equals(from),
+      transaction: tx,
+    );
+    if (semesters.isNotEmpty) {
+      await CurriculumSemester.db.insert(session, [
+        for (final s in semesters)
+          s.copyWith(id: null, curriculumVersionId: to),
+      ], transaction: tx);
+    }
+    final roadmapRelations = await CurriculumCourseRelation.db.find(
+      session,
+      where: (t) => t.curriculumVersionId.equals(from),
+      transaction: tx,
+    );
+    if (roadmapRelations.isNotEmpty) {
+      await CurriculumCourseRelation.db.insert(session, [
+        for (final r in roadmapRelations)
+          r.copyWith(id: null, curriculumVersionId: to),
+      ], transaction: tx);
+    }
   }
 
   static Future<Map<int, AdminCurriculumVersionSummaryDto>> _buildSummaries(
@@ -1004,9 +1035,10 @@ class CurriculumAdminService {
 
   static Future<String?> _majorOfVersion(
     Session session,
-    int versionId,
+    int? versionId,
     Transaction? tx,
   ) async {
+    if (versionId == null) return null;
     final version = await CurriculumVersion.db.findById(
       session,
       versionId,
@@ -1052,9 +1084,16 @@ class CurriculumAdminService {
     Student student,
     Transaction? tx,
   ) async {
+    final versionId = student.curriculumVersionId;
+    if (versionId == null) {
+      throw AppException(
+        code: 'CURRICULUM_NOT_ASSIGNED',
+        message: 'Sinh viên chưa được phân công chương trình đào tạo.',
+      );
+    }
     final version = await CurriculumVersion.db.findById(
       session,
-      student.curriculumVersionId,
+      versionId,
       transaction: tx,
     );
     final curriculum = version == null
@@ -1079,7 +1118,7 @@ class CurriculumAdminService {
       studentId: student.id!,
       studentCode: student.studentCode,
       admissionYear: student.admissionYear,
-      curriculumVersionId: student.curriculumVersionId,
+      curriculumVersionId: versionId,
       curriculumCode: curriculum?.code ?? '',
       majorCode: curriculum?.majorCode ?? '',
       versionCode: version?.versionCode ?? '',

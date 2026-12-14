@@ -152,9 +152,11 @@ class AcademicAdvisoryService {
     Session session,
     Student student,
   ) async {
+    final versionId = student.curriculumVersionId;
+    if (versionId == null) return null;
     // Các truy vấn không phụ thuộc nhau được chạy song song.
     final (version, progress, terms) = await (
-      CurriculumVersion.db.findById(session, student.curriculumVersionId),
+      CurriculumVersion.db.findById(session, versionId),
       AcademicProgressService.getProgress(session, student),
       AcademicTerm.db.find(session),
     ).wait;

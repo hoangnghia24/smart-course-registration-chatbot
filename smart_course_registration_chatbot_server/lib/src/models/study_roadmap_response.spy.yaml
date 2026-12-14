@@ -1,0 +1,4 @@
+class: StudyRoadmapResponse
+fields:
+  program: StudyRoadmapProgram
+  semesters: List<StudyRoadmapSemester>

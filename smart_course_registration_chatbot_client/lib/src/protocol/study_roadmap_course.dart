@@ -1,0 +1,195 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+
+import 'package:serverpod_client/serverpod_client.dart' as _i1;
+import 'study_roadmap_course_reference.dart' as _i2;
+import 'package:smart_course_registration_chatbot_client/src/protocol/protocol.dart'
+    as _i3;
+
+abstract class StudyRoadmapCourse implements _i1.SerializableModel {
+  StudyRoadmapCourse._({
+    required this.courseId,
+    required this.courseCode,
+    required this.courseName,
+    this.credits,
+    this.theoryPeriods,
+    this.practicePeriods,
+    this.displayOrder,
+    required this.prerequisiteCourses,
+    required this.priorCourses,
+    required this.equivalentCourses,
+  });
+
+  factory StudyRoadmapCourse({
+    required int courseId,
+    required String courseCode,
+    required String courseName,
+    int? credits,
+    int? theoryPeriods,
+    int? practicePeriods,
+    int? displayOrder,
+    required List<_i2.StudyRoadmapCourseReference> prerequisiteCourses,
+    required List<_i2.StudyRoadmapCourseReference> priorCourses,
+    required List<_i2.StudyRoadmapCourseReference> equivalentCourses,
+  }) = _StudyRoadmapCourseImpl;
+
+  factory StudyRoadmapCourse.fromJson(Map<String, dynamic> jsonSerialization) {
+    return StudyRoadmapCourse(
+      courseId: jsonSerialization['courseId'] as int,
+      courseCode: jsonSerialization['courseCode'] as String,
+      courseName: jsonSerialization['courseName'] as String,
+      credits: jsonSerialization['credits'] as int?,
+      theoryPeriods: jsonSerialization['theoryPeriods'] as int?,
+      practicePeriods: jsonSerialization['practicePeriods'] as int?,
+      displayOrder: jsonSerialization['displayOrder'] as int?,
+      prerequisiteCourses: _i3.Protocol()
+          .deserialize<List<_i2.StudyRoadmapCourseReference>>(
+            jsonSerialization['prerequisiteCourses'],
+          ),
+      priorCourses: _i3.Protocol()
+          .deserialize<List<_i2.StudyRoadmapCourseReference>>(
+            jsonSerialization['priorCourses'],
+          ),
+      equivalentCourses: _i3.Protocol()
+          .deserialize<List<_i2.StudyRoadmapCourseReference>>(
+            jsonSerialization['equivalentCourses'],
+          ),
+    );
+  }
+
+  int courseId;
+
+  String courseCode;
+
+  String courseName;
+
+  int? credits;
+
+  int? theoryPeriods;
+
+  int? practicePeriods;
+
+  int? displayOrder;
+
+  List<_i2.StudyRoadmapCourseReference> prerequisiteCourses;
+
+  List<_i2.StudyRoadmapCourseReference> priorCourses;
+
+  List<_i2.StudyRoadmapCourseReference> equivalentCourses;
+
+  /// Returns a shallow copy of this [StudyRoadmapCourse]
+  /// with some or all fields replaced by the given arguments.
+  @_i1.useResult
+  StudyRoadmapCourse copyWith({
+    int? courseId,
+    String? courseCode,
+    String? courseName,
+    int? credits,
+    int? theoryPeriods,
+    int? practicePeriods,
+    int? displayOrder,
+    List<_i2.StudyRoadmapCourseReference>? prerequisiteCourses,
+    List<_i2.StudyRoadmapCourseReference>? priorCourses,
+    List<_i2.StudyRoadmapCourseReference>? equivalentCourses,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'StudyRoadmapCourse',
+      'courseId': courseId,
+      'courseCode': courseCode,
+      'courseName': courseName,
+      if (credits != null) 'credits': credits,
+      if (theoryPeriods != null) 'theoryPeriods': theoryPeriods,
+      if (practicePeriods != null) 'practicePeriods': practicePeriods,
+      if (displayOrder != null) 'displayOrder': displayOrder,
+      'prerequisiteCourses': prerequisiteCourses.toJson(
+        valueToJson: (v) => v.toJson(),
+      ),
+      'priorCourses': priorCourses.toJson(valueToJson: (v) => v.toJson()),
+      'equivalentCourses': equivalentCourses.toJson(
+        valueToJson: (v) => v.toJson(),
+      ),
+    };
+  }
+
+  @override
+  String toString() {
+    return _i1.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _StudyRoadmapCourseImpl extends StudyRoadmapCourse {
+  _StudyRoadmapCourseImpl({
+    required int courseId,
+    required String courseCode,
+    required String courseName,
+    int? credits,
+    int? theoryPeriods,
+    int? practicePeriods,
+    int? displayOrder,
+    required List<_i2.StudyRoadmapCourseReference> prerequisiteCourses,
+    required List<_i2.StudyRoadmapCourseReference> priorCourses,
+    required List<_i2.StudyRoadmapCourseReference> equivalentCourses,
+  }) : super._(
+         courseId: courseId,
+         courseCode: courseCode,
+         courseName: courseName,
+         credits: credits,
+         theoryPeriods: theoryPeriods,
+         practicePeriods: practicePeriods,
+         displayOrder: displayOrder,
+         prerequisiteCourses: prerequisiteCourses,
+         priorCourses: priorCourses,
+         equivalentCourses: equivalentCourses,
+       );
+
+  /// Returns a shallow copy of this [StudyRoadmapCourse]
+  /// with some or all fields replaced by the given arguments.
+  @_i1.useResult
+  @override
+  StudyRoadmapCourse copyWith({
+    int? courseId,
+    String? courseCode,
+    String? courseName,
+    Object? credits = _Undefined,
+    Object? theoryPeriods = _Undefined,
+    Object? practicePeriods = _Undefined,
+    Object? displayOrder = _Undefined,
+    List<_i2.StudyRoadmapCourseReference>? prerequisiteCourses,
+    List<_i2.StudyRoadmapCourseReference>? priorCourses,
+    List<_i2.StudyRoadmapCourseReference>? equivalentCourses,
+  }) {
+    return StudyRoadmapCourse(
+      courseId: courseId ?? this.courseId,
+      courseCode: courseCode ?? this.courseCode,
+      courseName: courseName ?? this.courseName,
+      credits: credits is int? ? credits : this.credits,
+      theoryPeriods: theoryPeriods is int? ? theoryPeriods : this.theoryPeriods,
+      practicePeriods: practicePeriods is int?
+          ? practicePeriods
+          : this.practicePeriods,
+      displayOrder: displayOrder is int? ? displayOrder : this.displayOrder,
+      prerequisiteCourses:
+          prerequisiteCourses ??
+          this.prerequisiteCourses.map((e0) => e0.copyWith()).toList(),
+      priorCourses:
+          priorCourses ?? this.priorCourses.map((e0) => e0.copyWith()).toList(),
+      equivalentCourses:
+          equivalentCourses ??
+          this.equivalentCourses.map((e0) => e0.copyWith()).toList(),
+    );
+  }
+}

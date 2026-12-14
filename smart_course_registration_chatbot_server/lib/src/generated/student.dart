@@ -19,7 +19,7 @@ abstract class Student
     this.id,
     required this.userAccountId,
     required this.studentCode,
-    required this.curriculumVersionId,
+    this.curriculumVersionId,
     required this.academicStatus,
     this.admissionYear,
     this.specializationId,
@@ -29,7 +29,7 @@ abstract class Student
     int? id,
     required int userAccountId,
     required String studentCode,
-    required int curriculumVersionId,
+    int? curriculumVersionId,
     required String academicStatus,
     int? admissionYear,
     int? specializationId,
@@ -40,7 +40,7 @@ abstract class Student
       id: jsonSerialization['id'] as int?,
       userAccountId: jsonSerialization['userAccountId'] as int,
       studentCode: jsonSerialization['studentCode'] as String,
-      curriculumVersionId: jsonSerialization['curriculumVersionId'] as int,
+      curriculumVersionId: jsonSerialization['curriculumVersionId'] as int?,
       academicStatus: jsonSerialization['academicStatus'] as String,
       admissionYear: jsonSerialization['admissionYear'] as int?,
       specializationId: jsonSerialization['specializationId'] as int?,
@@ -58,7 +58,8 @@ abstract class Student
 
   String studentCode;
 
-  int curriculumVersionId;
+  /// null = sinh viên chưa được phân công CTĐT; mỗi hồ sơ có tối đa một phiên bản.
+  int? curriculumVersionId;
 
   /// STUDYING is the canonical status eligible for registration.
   String academicStatus;
@@ -92,7 +93,8 @@ abstract class Student
       if (id != null) 'id': id,
       'userAccountId': userAccountId,
       'studentCode': studentCode,
-      'curriculumVersionId': curriculumVersionId,
+      if (curriculumVersionId != null)
+        'curriculumVersionId': curriculumVersionId,
       'academicStatus': academicStatus,
       if (admissionYear != null) 'admissionYear': admissionYear,
       if (specializationId != null) 'specializationId': specializationId,
@@ -141,7 +143,7 @@ class _StudentImpl extends Student {
     int? id,
     required int userAccountId,
     required String studentCode,
-    required int curriculumVersionId,
+    int? curriculumVersionId,
     required String academicStatus,
     int? admissionYear,
     int? specializationId,
@@ -163,7 +165,7 @@ class _StudentImpl extends Student {
     Object? id = _Undefined,
     int? userAccountId,
     String? studentCode,
-    int? curriculumVersionId,
+    Object? curriculumVersionId = _Undefined,
     String? academicStatus,
     Object? admissionYear = _Undefined,
     Object? specializationId = _Undefined,
@@ -172,7 +174,9 @@ class _StudentImpl extends Student {
       id: id is int? ? id : this.id,
       userAccountId: userAccountId ?? this.userAccountId,
       studentCode: studentCode ?? this.studentCode,
-      curriculumVersionId: curriculumVersionId ?? this.curriculumVersionId,
+      curriculumVersionId: curriculumVersionId is int?
+          ? curriculumVersionId
+          : this.curriculumVersionId,
       academicStatus: academicStatus ?? this.academicStatus,
       admissionYear: admissionYear is int? ? admissionYear : this.admissionYear,
       specializationId: specializationId is int?
@@ -195,7 +199,7 @@ class StudentUpdateTable extends _i1.UpdateTable<StudentTable> {
     value,
   );
 
-  _i1.ColumnValue<int, int> curriculumVersionId(int value) => _i1.ColumnValue(
+  _i1.ColumnValue<int, int> curriculumVersionId(int? value) => _i1.ColumnValue(
     table.curriculumVersionId,
     value,
   );
@@ -252,6 +256,7 @@ class StudentTable extends _i1.Table<int?> {
 
   late final _i1.ColumnString studentCode;
 
+  /// null = sinh viên chưa được phân công CTĐT; mỗi hồ sơ có tối đa một phiên bản.
   late final _i1.ColumnInt curriculumVersionId;
 
   /// STUDYING is the canonical status eligible for registration.

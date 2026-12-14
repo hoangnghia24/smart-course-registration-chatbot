@@ -81,30 +81,36 @@ import 'student_enrollment_dto.dart' as _i67;
 import 'student_registration_plan_dto.dart' as _i68;
 import 'student_term_analytics_dto.dart' as _i69;
 import 'student_term_result_dto.dart' as _i70;
-import 'timetable_slot.dart' as _i71;
-import 'timetable_slot_dto.dart' as _i72;
+import 'study_roadmap_course.dart' as _i71;
+import 'study_roadmap_course_reference.dart' as _i72;
+import 'study_roadmap_elective_group.dart' as _i73;
+import 'study_roadmap_program.dart' as _i74;
+import 'study_roadmap_response.dart' as _i75;
+import 'study_roadmap_semester.dart' as _i76;
+import 'timetable_slot.dart' as _i77;
+import 'timetable_slot_dto.dart' as _i78;
 import 'package:smart_course_registration_chatbot_client/src/protocol/academic_term_course_dto.dart'
-    as _i73;
-import 'package:smart_course_registration_chatbot_client/src/protocol/academic_term.dart'
-    as _i74;
-import 'package:smart_course_registration_chatbot_client/src/protocol/course_dto.dart'
-    as _i75;
-import 'package:smart_course_registration_chatbot_client/src/protocol/grade_history_dto.dart'
-    as _i76;
-import 'package:smart_course_registration_chatbot_client/src/protocol/registered_student_dto.dart'
-    as _i77;
-import 'package:smart_course_registration_chatbot_client/src/protocol/course_section_dto.dart'
-    as _i78;
-import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_dto.dart'
     as _i79;
-import 'package:smart_course_registration_chatbot_client/src/protocol/student_enrollment_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/academic_term.dart'
     as _i80;
-import 'package:smart_course_registration_chatbot_client/src/protocol/registration_recommendation_dto.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/course_dto.dart'
     as _i81;
-import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/grade_history_dto.dart'
     as _i82;
-import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
+import 'package:smart_course_registration_chatbot_client/src/protocol/registered_student_dto.dart'
     as _i83;
+import 'package:smart_course_registration_chatbot_client/src/protocol/course_section_dto.dart'
+    as _i84;
+import 'package:smart_course_registration_chatbot_client/src/protocol/admin_curriculum_dto.dart'
+    as _i85;
+import 'package:smart_course_registration_chatbot_client/src/protocol/student_enrollment_dto.dart'
+    as _i86;
+import 'package:smart_course_registration_chatbot_client/src/protocol/registration_recommendation_dto.dart'
+    as _i87;
+import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
+    as _i88;
+import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
+    as _i89;
 export 'academic_course_attempt_dto.dart';
 export 'academic_course_progress_dto.dart';
 export 'academic_progress_dto.dart';
@@ -174,6 +180,12 @@ export 'student_enrollment_dto.dart';
 export 'student_registration_plan_dto.dart';
 export 'student_term_analytics_dto.dart';
 export 'student_term_result_dto.dart';
+export 'study_roadmap_course.dart';
+export 'study_roadmap_course_reference.dart';
+export 'study_roadmap_elective_group.dart';
+export 'study_roadmap_program.dart';
+export 'study_roadmap_response.dart';
+export 'study_roadmap_semester.dart';
 export 'timetable_slot.dart';
 export 'timetable_slot_dto.dart';
 export 'client.dart';
@@ -419,11 +431,29 @@ class Protocol extends _i1.SerializationManager {
     if (t == _i70.StudentTermResultDto) {
       return _i70.StudentTermResultDto.fromJson(data) as T;
     }
-    if (t == _i71.TimetableSlot) {
-      return _i71.TimetableSlot.fromJson(data) as T;
+    if (t == _i71.StudyRoadmapCourse) {
+      return _i71.StudyRoadmapCourse.fromJson(data) as T;
     }
-    if (t == _i72.TimetableSlotDto) {
-      return _i72.TimetableSlotDto.fromJson(data) as T;
+    if (t == _i72.StudyRoadmapCourseReference) {
+      return _i72.StudyRoadmapCourseReference.fromJson(data) as T;
+    }
+    if (t == _i73.StudyRoadmapElectiveGroup) {
+      return _i73.StudyRoadmapElectiveGroup.fromJson(data) as T;
+    }
+    if (t == _i74.StudyRoadmapProgram) {
+      return _i74.StudyRoadmapProgram.fromJson(data) as T;
+    }
+    if (t == _i75.StudyRoadmapResponse) {
+      return _i75.StudyRoadmapResponse.fromJson(data) as T;
+    }
+    if (t == _i76.StudyRoadmapSemester) {
+      return _i76.StudyRoadmapSemester.fromJson(data) as T;
+    }
+    if (t == _i77.TimetableSlot) {
+      return _i77.TimetableSlot.fromJson(data) as T;
+    }
+    if (t == _i78.TimetableSlotDto) {
+      return _i78.TimetableSlotDto.fromJson(data) as T;
     }
     if (t == _i1.getType<_i2.AcademicCourseAttemptDto?>()) {
       return (data != null ? _i2.AcademicCourseAttemptDto.fromJson(data) : null)
@@ -717,11 +747,39 @@ class Protocol extends _i1.SerializationManager {
       return (data != null ? _i70.StudentTermResultDto.fromJson(data) : null)
           as T;
     }
-    if (t == _i1.getType<_i71.TimetableSlot?>()) {
-      return (data != null ? _i71.TimetableSlot.fromJson(data) : null) as T;
+    if (t == _i1.getType<_i71.StudyRoadmapCourse?>()) {
+      return (data != null ? _i71.StudyRoadmapCourse.fromJson(data) : null)
+          as T;
     }
-    if (t == _i1.getType<_i72.TimetableSlotDto?>()) {
-      return (data != null ? _i72.TimetableSlotDto.fromJson(data) : null) as T;
+    if (t == _i1.getType<_i72.StudyRoadmapCourseReference?>()) {
+      return (data != null
+              ? _i72.StudyRoadmapCourseReference.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _i1.getType<_i73.StudyRoadmapElectiveGroup?>()) {
+      return (data != null
+              ? _i73.StudyRoadmapElectiveGroup.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _i1.getType<_i74.StudyRoadmapProgram?>()) {
+      return (data != null ? _i74.StudyRoadmapProgram.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i75.StudyRoadmapResponse?>()) {
+      return (data != null ? _i75.StudyRoadmapResponse.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i76.StudyRoadmapSemester?>()) {
+      return (data != null ? _i76.StudyRoadmapSemester.fromJson(data) : null)
+          as T;
+    }
+    if (t == _i1.getType<_i77.TimetableSlot?>()) {
+      return (data != null ? _i77.TimetableSlot.fromJson(data) : null) as T;
+    }
+    if (t == _i1.getType<_i78.TimetableSlotDto?>()) {
+      return (data != null ? _i78.TimetableSlotDto.fromJson(data) : null) as T;
     }
     if (t == List<_i2.AcademicCourseAttemptDto>) {
       return (data as List)
@@ -794,9 +852,9 @@ class Protocol extends _i1.SerializationManager {
               .toList()
           as T;
     }
-    if (t == List<_i72.TimetableSlotDto>) {
+    if (t == List<_i78.TimetableSlotDto>) {
       return (data as List)
-              .map((e) => deserialize<_i72.TimetableSlotDto>(e))
+              .map((e) => deserialize<_i78.TimetableSlotDto>(e))
               .toList()
           as T;
     }
@@ -904,66 +962,90 @@ class Protocol extends _i1.SerializationManager {
               .toList()
           as T;
     }
-    if (t == List<_i73.AcademicTermCourseDto>) {
+    if (t == List<_i72.StudyRoadmapCourseReference>) {
       return (data as List)
-              .map((e) => deserialize<_i73.AcademicTermCourseDto>(e))
+              .map((e) => deserialize<_i72.StudyRoadmapCourseReference>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i71.StudyRoadmapCourse>) {
+      return (data as List)
+              .map((e) => deserialize<_i71.StudyRoadmapCourse>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i76.StudyRoadmapSemester>) {
+      return (data as List)
+              .map((e) => deserialize<_i76.StudyRoadmapSemester>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i73.StudyRoadmapElectiveGroup>) {
+      return (data as List)
+              .map((e) => deserialize<_i73.StudyRoadmapElectiveGroup>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i79.AcademicTermCourseDto>) {
+      return (data as List)
+              .map((e) => deserialize<_i79.AcademicTermCourseDto>(e))
               .toList()
           as T;
     }
     if (t == List<int>) {
       return (data as List).map((e) => deserialize<int>(e)).toList() as T;
     }
-    if (t == List<_i74.AcademicTerm>) {
+    if (t == List<_i80.AcademicTerm>) {
       return (data as List)
-              .map((e) => deserialize<_i74.AcademicTerm>(e))
+              .map((e) => deserialize<_i80.AcademicTerm>(e))
               .toList()
           as T;
     }
-    if (t == List<_i75.CourseDto>) {
-      return (data as List).map((e) => deserialize<_i75.CourseDto>(e)).toList()
+    if (t == List<_i81.CourseDto>) {
+      return (data as List).map((e) => deserialize<_i81.CourseDto>(e)).toList()
           as T;
     }
-    if (t == List<_i76.GradeHistoryDto>) {
+    if (t == List<_i82.GradeHistoryDto>) {
       return (data as List)
-              .map((e) => deserialize<_i76.GradeHistoryDto>(e))
+              .map((e) => deserialize<_i82.GradeHistoryDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i77.RegisteredStudentDto>) {
+    if (t == List<_i83.RegisteredStudentDto>) {
       return (data as List)
-              .map((e) => deserialize<_i77.RegisteredStudentDto>(e))
+              .map((e) => deserialize<_i83.RegisteredStudentDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i78.CourseSectionDto>) {
+    if (t == List<_i84.CourseSectionDto>) {
       return (data as List)
-              .map((e) => deserialize<_i78.CourseSectionDto>(e))
+              .map((e) => deserialize<_i84.CourseSectionDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i79.AdminCurriculumDto>) {
+    if (t == List<_i85.AdminCurriculumDto>) {
       return (data as List)
-              .map((e) => deserialize<_i79.AdminCurriculumDto>(e))
+              .map((e) => deserialize<_i85.AdminCurriculumDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i80.StudentEnrollmentDto>) {
+    if (t == List<_i86.StudentEnrollmentDto>) {
       return (data as List)
-              .map((e) => deserialize<_i80.StudentEnrollmentDto>(e))
+              .map((e) => deserialize<_i86.StudentEnrollmentDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i81.RegistrationRecommendationDto>) {
+    if (t == List<_i87.RegistrationRecommendationDto>) {
       return (data as List)
-              .map((e) => deserialize<_i81.RegistrationRecommendationDto>(e))
+              .map((e) => deserialize<_i87.RegistrationRecommendationDto>(e))
               .toList()
           as T;
     }
     try {
-      return _i82.Protocol().deserialize<T>(data, t);
+      return _i88.Protocol().deserialize<T>(data, t);
     } on _i1.DeserializationTypeNotFoundException catch (_) {}
     try {
-      return _i83.Protocol().deserialize<T>(data, t);
+      return _i89.Protocol().deserialize<T>(data, t);
     } on _i1.DeserializationTypeNotFoundException catch (_) {}
     return super.deserialize<T>(data, t);
   }
@@ -1041,8 +1123,14 @@ class Protocol extends _i1.SerializationManager {
       _i68.StudentRegistrationPlanDto => 'StudentRegistrationPlanDto',
       _i69.StudentTermAnalyticsDto => 'StudentTermAnalyticsDto',
       _i70.StudentTermResultDto => 'StudentTermResultDto',
-      _i71.TimetableSlot => 'TimetableSlot',
-      _i72.TimetableSlotDto => 'TimetableSlotDto',
+      _i71.StudyRoadmapCourse => 'StudyRoadmapCourse',
+      _i72.StudyRoadmapCourseReference => 'StudyRoadmapCourseReference',
+      _i73.StudyRoadmapElectiveGroup => 'StudyRoadmapElectiveGroup',
+      _i74.StudyRoadmapProgram => 'StudyRoadmapProgram',
+      _i75.StudyRoadmapResponse => 'StudyRoadmapResponse',
+      _i76.StudyRoadmapSemester => 'StudyRoadmapSemester',
+      _i77.TimetableSlot => 'TimetableSlot',
+      _i78.TimetableSlotDto => 'TimetableSlotDto',
       _ => null,
     };
   }
@@ -1198,16 +1286,28 @@ class Protocol extends _i1.SerializationManager {
         return 'StudentTermAnalyticsDto';
       case _i70.StudentTermResultDto():
         return 'StudentTermResultDto';
-      case _i71.TimetableSlot():
+      case _i71.StudyRoadmapCourse():
+        return 'StudyRoadmapCourse';
+      case _i72.StudyRoadmapCourseReference():
+        return 'StudyRoadmapCourseReference';
+      case _i73.StudyRoadmapElectiveGroup():
+        return 'StudyRoadmapElectiveGroup';
+      case _i74.StudyRoadmapProgram():
+        return 'StudyRoadmapProgram';
+      case _i75.StudyRoadmapResponse():
+        return 'StudyRoadmapResponse';
+      case _i76.StudyRoadmapSemester():
+        return 'StudyRoadmapSemester';
+      case _i77.TimetableSlot():
         return 'TimetableSlot';
-      case _i72.TimetableSlotDto():
+      case _i78.TimetableSlotDto():
         return 'TimetableSlotDto';
     }
-    className = _i82.Protocol().getClassNameForObject(data);
+    className = _i88.Protocol().getClassNameForObject(data);
     if (className != null) {
       return 'serverpod_auth_idp.$className';
     }
-    className = _i83.Protocol().getClassNameForObject(data);
+    className = _i89.Protocol().getClassNameForObject(data);
     if (className != null) {
       return 'serverpod_auth_core.$className';
     }
@@ -1427,19 +1527,37 @@ class Protocol extends _i1.SerializationManager {
     if (dataClassName == 'StudentTermResultDto') {
       return deserialize<_i70.StudentTermResultDto>(data['data']);
     }
+    if (dataClassName == 'StudyRoadmapCourse') {
+      return deserialize<_i71.StudyRoadmapCourse>(data['data']);
+    }
+    if (dataClassName == 'StudyRoadmapCourseReference') {
+      return deserialize<_i72.StudyRoadmapCourseReference>(data['data']);
+    }
+    if (dataClassName == 'StudyRoadmapElectiveGroup') {
+      return deserialize<_i73.StudyRoadmapElectiveGroup>(data['data']);
+    }
+    if (dataClassName == 'StudyRoadmapProgram') {
+      return deserialize<_i74.StudyRoadmapProgram>(data['data']);
+    }
+    if (dataClassName == 'StudyRoadmapResponse') {
+      return deserialize<_i75.StudyRoadmapResponse>(data['data']);
+    }
+    if (dataClassName == 'StudyRoadmapSemester') {
+      return deserialize<_i76.StudyRoadmapSemester>(data['data']);
+    }
     if (dataClassName == 'TimetableSlot') {
-      return deserialize<_i71.TimetableSlot>(data['data']);
+      return deserialize<_i77.TimetableSlot>(data['data']);
     }
     if (dataClassName == 'TimetableSlotDto') {
-      return deserialize<_i72.TimetableSlotDto>(data['data']);
+      return deserialize<_i78.TimetableSlotDto>(data['data']);
     }
     if (dataClassName.startsWith('serverpod_auth_idp.')) {
       data['className'] = dataClassName.substring(19);
-      return _i82.Protocol().deserializeByClassName(data);
+      return _i88.Protocol().deserializeByClassName(data);
     }
     if (dataClassName.startsWith('serverpod_auth_core.')) {
       data['className'] = dataClassName.substring(20);
-      return _i83.Protocol().deserializeByClassName(data);
+      return _i89.Protocol().deserializeByClassName(data);
     }
     return super.deserializeByClassName(data);
   }
@@ -1454,10 +1572,10 @@ class Protocol extends _i1.SerializationManager {
       return null;
     }
     try {
-      return _i82.Protocol().mapRecordToJson(record);
+      return _i88.Protocol().mapRecordToJson(record);
     } catch (_) {}
     try {
-      return _i83.Protocol().mapRecordToJson(record);
+      return _i89.Protocol().mapRecordToJson(record);
     } catch (_) {}
     throw Exception('Unsupported record type ${record.runtimeType}');
   }

@@ -20,6 +20,7 @@ abstract class Curriculum
     required this.code,
     required this.name,
     required this.majorCode,
+    this.majorName,
     required this.status,
     this.facultyId,
     this.trainingType,
@@ -30,6 +31,7 @@ abstract class Curriculum
     required String code,
     required String name,
     required String majorCode,
+    String? majorName,
     required String status,
     int? facultyId,
     String? trainingType,
@@ -41,6 +43,7 @@ abstract class Curriculum
       code: jsonSerialization['code'] as String,
       name: jsonSerialization['name'] as String,
       majorCode: jsonSerialization['majorCode'] as String,
+      majorName: jsonSerialization['majorName'] as String?,
       status: jsonSerialization['status'] as String,
       facultyId: jsonSerialization['facultyId'] as int?,
       trainingType: jsonSerialization['trainingType'] as String?,
@@ -59,6 +62,9 @@ abstract class Curriculum
   String name;
 
   String majorCode;
+
+  /// Tên ngành chính thức, độc lập với tên chương trình/hệ đào tạo.
+  String? majorName;
 
   String status;
 
@@ -79,6 +85,7 @@ abstract class Curriculum
     String? code,
     String? name,
     String? majorCode,
+    String? majorName,
     String? status,
     int? facultyId,
     String? trainingType,
@@ -91,6 +98,7 @@ abstract class Curriculum
       'code': code,
       'name': name,
       'majorCode': majorCode,
+      if (majorName != null) 'majorName': majorName,
       'status': status,
       if (facultyId != null) 'facultyId': facultyId,
       if (trainingType != null) 'trainingType': trainingType,
@@ -140,6 +148,7 @@ class _CurriculumImpl extends Curriculum {
     required String code,
     required String name,
     required String majorCode,
+    String? majorName,
     required String status,
     int? facultyId,
     String? trainingType,
@@ -148,6 +157,7 @@ class _CurriculumImpl extends Curriculum {
          code: code,
          name: name,
          majorCode: majorCode,
+         majorName: majorName,
          status: status,
          facultyId: facultyId,
          trainingType: trainingType,
@@ -162,6 +172,7 @@ class _CurriculumImpl extends Curriculum {
     String? code,
     String? name,
     String? majorCode,
+    Object? majorName = _Undefined,
     String? status,
     Object? facultyId = _Undefined,
     Object? trainingType = _Undefined,
@@ -171,6 +182,7 @@ class _CurriculumImpl extends Curriculum {
       code: code ?? this.code,
       name: name ?? this.name,
       majorCode: majorCode ?? this.majorCode,
+      majorName: majorName is String? ? majorName : this.majorName,
       status: status ?? this.status,
       facultyId: facultyId is int? ? facultyId : this.facultyId,
       trainingType: trainingType is String? ? trainingType : this.trainingType,
@@ -193,6 +205,11 @@ class CurriculumUpdateTable extends _i1.UpdateTable<CurriculumTable> {
 
   _i1.ColumnValue<String, String> majorCode(String value) => _i1.ColumnValue(
     table.majorCode,
+    value,
+  );
+
+  _i1.ColumnValue<String, String> majorName(String? value) => _i1.ColumnValue(
+    table.majorName,
     value,
   );
 
@@ -228,6 +245,10 @@ class CurriculumTable extends _i1.Table<int?> {
       'majorCode',
       this,
     );
+    majorName = _i1.ColumnString(
+      'majorName',
+      this,
+    );
     status = _i1.ColumnString(
       'status',
       this,
@@ -250,6 +271,9 @@ class CurriculumTable extends _i1.Table<int?> {
 
   late final _i1.ColumnString majorCode;
 
+  /// Tên ngành chính thức, độc lập với tên chương trình/hệ đào tạo.
+  late final _i1.ColumnString majorName;
+
   late final _i1.ColumnString status;
 
   /// Khoa quản lý ngành
@@ -264,6 +288,7 @@ class CurriculumTable extends _i1.Table<int?> {
     code,
     name,
     majorCode,
+    majorName,
     status,
     facultyId,
     trainingType,

@@ -3,6 +3,7 @@ import '../generated/protocol.dart';
 import '../security/account_guard.dart';
 import '../services/audit_service.dart';
 import '../services/db_utils.dart';
+import '../services/app_errors.dart';
 
 class CourseEndpoint extends Endpoint {
   @override
@@ -19,12 +20,7 @@ class CourseEndpoint extends Endpoint {
       allowedRoles: {AccountRole.admin},
     );
 
-    if (page < 1 || page > 1000 || pageSize < 1 || pageSize > 50) {
-      throw AppException(
-        code: 'INVALID_PAGINATION',
-        message: 'Tham số phân trang không hợp lệ.',
-      );
-    }
+    requireValidPage(page, pageSize, maxPageSize: 50, maxPage: 1000);
 
     final courses = await Course.db.find(
       session,
@@ -239,12 +235,7 @@ class CourseEndpoint extends Endpoint {
     final keyword = query.trim();
 
     // 3. Kiểm tra phân trang.
-    if (page < 1 || pageSize < 1 || pageSize > 50) {
-      throw AppException(
-        code: 'INVALID_PAGINATION',
-        message: 'Tham số phân trang không hợp lệ.',
-      );
-    }
+    requireValidPage(page, pageSize, maxPageSize: 50);
 
     // 4. Không tìm kiếm khi từ khóa rỗng.
     if (keyword.isEmpty) {

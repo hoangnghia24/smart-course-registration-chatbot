@@ -5,6 +5,7 @@ import 'db_utils.dart';
 import 'enrollment_rules.dart';
 import 'teaching_schedule_rules.dart';
 import 'term_course_service.dart';
+import 'app_errors.dart';
 
 class CourseSectionService {
   static const validStatuses = {
@@ -203,17 +204,7 @@ class CourseSectionService {
       );
     }
     await session.db.transaction((tx) async {
-      final section = await CourseSection.db.findById(
-        session,
-        sectionId,
-        transaction: tx,
-      );
-      if (section == null) {
-        throw AppException(
-          code: 'SECTION_NOT_FOUND',
-          message: 'Không tìm thấy lớp học phần.',
-        );
-      }
+      final section = await requireSection(session, sectionId, transaction: tx);
       if (target == 'OPEN') {
         final slots = await TimetableSlot.db.find(
           session,
@@ -256,41 +247,101 @@ class CourseSectionService {
   static Future<CourseSectionDto> toDto(
     Session session,
     CourseSection section,
+  ) async => (await toDtos(session, [section])).single;
+
+  /// Chuyen nhieu lop sang DTO, giu nguyen thu tu dau vao.
+  /// Tai du lieu lien quan theo lo (so truy van khong phu thuoc so lop).
+  static Future<List<CourseSectionDto>> toDtos(
+    Session session,
+    List<CourseSection> sections,
   ) async {
-    final course = await Course.db.findById(session, section.courseId);
-    final term = await AcademicTerm.db.findById(session, section.termId);
-    final lecturer = await Lecturer.db.findById(session, section.lecturerId);
-    if (course == null ||
-        term == null ||
-        lecturer == null ||
-        section.id == null) {
+    if (sections.isEmpty) return [];
+    if (sections.any((s) => s.id == null)) {
       throw StateError('Lớp học phần tham chiếu dữ liệu không tồn tại.');
     }
-    final account = await UserAccount.db.findById(
-      session,
-      lecturer.userAccountId,
+    final sectionIds = {for (final s in sections) s.id!};
+    final courses = await _byId(
+      Course.db.find(
+        session,
+        where: (t) => t.id.inSet(<int>{for (final s in sections) s.courseId}),
+      ),
+      (c) => c.id!,
     );
+    final terms = await _byId(
+      AcademicTerm.db.find(
+        session,
+        where: (t) => t.id.inSet(<int>{for (final s in sections) s.termId}),
+      ),
+      (t) => t.id!,
+    );
+    final lecturers = await _byId(
+      Lecturer.db.find(
+        session,
+        where: (t) => t.id.inSet(<int>{for (final s in sections) s.lecturerId}),
+      ),
+      (l) => l.id!,
+    );
+    final accountIds = {for (final l in lecturers.values) l.userAccountId};
+    final accounts = await _byId(
+      UserAccount.db.find(session, where: (t) => t.id.inSet(accountIds)),
+      (a) => a.id!,
+    );
+    final slotsBySection = <int, List<TimetableSlotDto>>{};
     final slots = await TimetableSlot.db.find(
       session,
-      where: (t) => t.courseSectionId.equals(section.id!),
+      where: (t) => t.courseSectionId.inSet(sectionIds),
       orderByList: (t) => [
         Order(column: t.dayOfWeek),
         Order(column: t.startPeriod),
       ],
     );
-    final currentEnrollment = await countEnrolled(session, section.id!);
-    final timetable = <TimetableSlotDto>[];
     for (final slot in slots) {
-      timetable.add(
-        TimetableSlotDto(
-          id: slot.id,
-          dayOfWeek: slot.dayOfWeek,
-          startPeriod: slot.startPeriod,
-          endPeriod: slot.endPeriod,
-          room: slot.room,
-        ),
-      );
+      slotsBySection
+          .putIfAbsent(slot.courseSectionId, () => [])
+          .add(
+            TimetableSlotDto(
+              id: slot.id,
+              dayOfWeek: slot.dayOfWeek,
+              startPeriod: slot.startPeriod,
+              endPeriod: slot.endPeriod,
+              room: slot.room,
+            ),
+          );
     }
+    final enrolledCounts = await countEnrolledBySection(session, sectionIds);
+
+    return [
+      for (final section in sections)
+        _dto(
+          section,
+          course: courses[section.courseId],
+          term: terms[section.termId],
+          lecturer: lecturers[section.lecturerId],
+          accounts: accounts,
+          timetable: slotsBySection[section.id] ?? [],
+          currentEnrollment: enrolledCounts[section.id] ?? 0,
+        ),
+    ];
+  }
+
+  static Future<Map<int, T>> _byId<T>(
+    Future<List<T>> rows,
+    int Function(T row) id,
+  ) async => {for (final row in await rows) id(row): row};
+
+  static CourseSectionDto _dto(
+    CourseSection section, {
+    required Course? course,
+    required AcademicTerm? term,
+    required Lecturer? lecturer,
+    required Map<int, UserAccount> accounts,
+    required List<TimetableSlotDto> timetable,
+    required int currentEnrollment,
+  }) {
+    if (course == null || term == null || lecturer == null) {
+      throw StateError('Lớp học phần tham chiếu dữ liệu không tồn tại.');
+    }
+    final account = accounts[lecturer.userAccountId];
     return CourseSectionDto(
       id: section.id!,
       sectionCode: section.sectionCode,
