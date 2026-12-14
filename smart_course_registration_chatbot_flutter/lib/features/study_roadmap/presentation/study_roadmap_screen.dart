@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -54,7 +56,9 @@ class _StudyRoadmapScreenState extends State<StudyRoadmapScreen> {
   @override
   void didUpdateWidget(covariant StudyRoadmapScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(widget.repository, oldWidget.repository)) {
+    if (!identical(widget.repository, oldWidget.repository) ||
+        widget.studentDisplayName != oldWidget.studentDisplayName ||
+        widget.studentIdentifier != oldWidget.studentIdentifier) {
       _load();
     }
   }
@@ -125,6 +129,9 @@ class _StudyRoadmapScreenState extends State<StudyRoadmapScreen> {
   String _mapErrorMessage(Object error) {
     if (error is StudyRoadmapRpcUnavailableException) {
       return error.message;
+    }
+    if (error is TimeoutException) {
+      return 'Kết nối máy chủ quá thời gian chờ. Vui lòng kiểm tra mạng và thử lại.';
     }
     final upper = error.toString().toUpperCase();
     if (upper.contains('AUTH_REQUIRED') || upper.contains('UNAUTHENTICATED')) {

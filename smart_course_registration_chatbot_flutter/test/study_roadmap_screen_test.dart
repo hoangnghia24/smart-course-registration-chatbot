@@ -515,6 +515,114 @@ void main() {
     );
 
     testWidgets(
+      'renders full 8 semesters from response, handles TimeoutException with Retry, and reloads without keeping stale data on student identity change',
+      (tester) async {
+        final eightSemesterRoadmap = StudyRoadmap(
+          program: const StudyRoadmapProgramInfo(
+            curriculumId: 1,
+            curriculumCode: 'CNTT',
+            curriculumName: 'Kỹ sư Công nghệ Thông tin',
+            curriculumVersionCode: 'K23-CNTT',
+            totalCredits: 150,
+          ),
+          semesters: [
+            for (var sem = 1; sem <= 8; sem++)
+              StudyRoadmapSemesterInfo(
+                semesterNumber: sem,
+                semesterCode: 'HK$sem',
+                semesterTitle: 'Học kỳ $sem',
+                requiredCourses: [
+                  StudyRoadmapCourseInfo(
+                    courseId: sem * 100 + 1,
+                    courseCode: 'CNTT${sem}01',
+                    courseName: 'Môn học HK$sem',
+                    credits: 3,
+                  ),
+                ],
+              ),
+          ],
+        );
+
+        var failTimeout = true;
+        final repo = _FakeStudyRoadmapRepository(() async {
+          if (failTimeout) {
+            throw TimeoutException('Timed out');
+          }
+          return eightSemesterRoadmap;
+        });
+
+        await tester.pumpWidget(
+          _wrapStandalone(
+            repo,
+            size: const Size(1280, 900),
+            tester: tester,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('study-roadmap-error')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('quá thời gian chờ'), findsOneWidget);
+
+        // Retry succeeds and renders all 8 semesters
+        failTimeout = false;
+        await tester.tap(find.byKey(const ValueKey('study-roadmap-retry')));
+        await tester.pumpAndSettle();
+
+        for (var sem = 1; sem <= 8; sem++) {
+          expect(
+            find.byKey(ValueKey('study-roadmap-jump-semester-$sem')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(ValueKey('study-roadmap-semester-card-$sem')),
+            findsOneWidget,
+          );
+        }
+        expect(find.text('CNTT101'), findsOneWidget);
+        expect(find.text('Môn học HK8'), findsOneWidget);
+
+        // Changing student identity triggers reload and clears previous student's program
+        repo._loader = () async => const StudyRoadmap(
+          program: StudyRoadmapProgramInfo(
+            curriculumCode: 'KTDL',
+            curriculumName: 'Kỹ thuật dữ liệu',
+          ),
+          semesters: [
+            StudyRoadmapSemesterInfo(
+              semesterNumber: 1,
+              semesterTitle: 'Học kỳ 1',
+              requiredCourses: [
+                StudyRoadmapCourseInfo(
+                  courseId: 201,
+                  courseCode: 'DATA1301',
+                  courseName: 'Nhập môn KTDL',
+                  credits: 3,
+                ),
+              ],
+            ),
+          ],
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(),
+            home: StudyRoadmapScreen(
+              repository: repo,
+              studentDisplayName: 'Sinh viên B - 23110002',
+              studentIdentifier: 'Kỹ thuật dữ liệu',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Kỹ thuật dữ liệu'), findsAtLeastNWidgets(1));
+        expect(find.text('DATA1301'), findsOneWidget);
+        expect(find.text('CNTT101'), findsNothing);
+      },
+    );
+
+    testWidgets(
       'Drawer -> Lộ trình học tập opens StudyRoadmapScreen for Student, blocks Admin/Lecturer, triggers no write APIs, handles AUTH_REQUIRED, and keeps F23/F24 intact',
       (tester) async {
         tester.view.physicalSize = const Size(412, 915);

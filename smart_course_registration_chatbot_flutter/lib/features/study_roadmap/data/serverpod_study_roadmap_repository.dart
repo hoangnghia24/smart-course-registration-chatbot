@@ -1,15 +1,16 @@
+import 'dart:async';
+
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 import '../domain/study_roadmap_models.dart';
 import 'study_roadmap_repository.dart';
 
-/// Ngoại lệ báo rõ Backend/Generated Client chưa bàn giao RPC
-/// `student.getMyStudyRoadmap()` để UI hiển thị trạng thái lỗi an toàn,
-/// tuyệt đối không tạo DTO giả hoặc dữ liệu mẫu trong production.
+/// Ngoại lệ báo rõ Backend/Generated Client chưa hỗ trợ RPC
+/// `student.getMyStudyRoadmap()`.
 class StudyRoadmapRpcUnavailableException implements Exception {
   const StudyRoadmapRpcUnavailableException([
     this.message =
-        'API student.getMyStudyRoadmap() chưa được bàn giao trong Generated Client.',
+        'API student.getMyStudyRoadmap() chưa được hỗ trợ trên máy chủ.',
   ]);
 
   final String message;
@@ -18,37 +19,165 @@ class StudyRoadmapRpcUnavailableException implements Exception {
   String toString() => 'StudyRoadmapRpcUnavailableException: $message';
 }
 
-/// Repository kết nối Serverpod theo API Contract V1.1.
+/// Repository kết nối Serverpod thật qua RPC `client.student.getMyStudyRoadmap()`
+/// theo API Contract V1.1.
 ///
-/// - Không tạo DTO giả hoặc sửa Generated Client khi BE chưa bàn giao RPC.
-/// - Cung cấp bộ ánh xạ 1:1 `mapStudyRoadmapResponseJson` khớp hoàn toàn với
-///   cấu trúc JSON `.toJson()` của `StudyRoadmapResponse` theo API Contract V1.1,
-///   sẵn sàng nối trực tiếp `client.student.getMyStudyRoadmap()` ngay khi BE
-///   bàn giao Generated Client.
+/// - Không sử dụng dữ liệu giả trong production.
+/// - Không lưu cache giữa các phiên đăng nhập để tránh lộ dữ liệu khi đổi tài khoản.
+/// - Cung cấp cả ánh xạ trực tiếp từ DTO `StudyRoadmapResponse` lẫn từ JSON
+///   `mapStudyRoadmapResponseJson` khớp hoàn toàn với API Contract V1.1.
 class ServerpodStudyRoadmapRepository implements StudyRoadmapRepository {
-  ServerpodStudyRoadmapRepository(Client client)
-    : _loadJson = (() async {
-        // Khi BE bàn giao `client.student.getMyStudyRoadmap()` trong Generated
-        // Client, thay dòng dưới bằng:
-        //   final dto = await client.student.getMyStudyRoadmap();
-        //   return dto?.toJson();
-        // Giữ tham chiếu `client` để đảm bảo đúng kiến trúc DI một Client chung.
-        final _ = client;
-        throw const StudyRoadmapRpcUnavailableException();
-      });
+  ServerpodStudyRoadmapRepository(
+    Client client, {
+    Duration requestTimeout = const Duration(seconds: 20),
+  }) : _loadRoadmap = (() async {
+         final dto = await client.student.getMyStudyRoadmap().timeout(
+           requestTimeout,
+         );
+         if (dto == null) return null;
+         return mapStudyRoadmapResponseDto(dto);
+       });
+
+  /// Khởi tạo từ hàm gọi RPC trả về DTO [StudyRoadmapResponse] (phục vụ kiểm
+  /// thử ánh xạ DTO, timeout và xử lý lỗi).
+  ServerpodStudyRoadmapRepository.fromRpc(
+    Future<StudyRoadmapResponse?> Function() loadDto, {
+    Duration requestTimeout = const Duration(seconds: 20),
+  }) : _loadRoadmap = (() async {
+         final dto = await loadDto().timeout(requestTimeout);
+         if (dto == null) return null;
+         return mapStudyRoadmapResponseDto(dto);
+       });
 
   /// Khởi tạo từ hàm tải payload JSON của `StudyRoadmapResponse.toJson()`
   /// phục vụ kiểm thử hợp đồng API Contract V1.1 và ánh xạ 1:1.
-  const ServerpodStudyRoadmapRepository.fromContractJson(this._loadJson);
+  ServerpodStudyRoadmapRepository.fromContractJson(
+    Future<Map<String, dynamic>?> Function() loadJson, {
+    Duration requestTimeout = const Duration(seconds: 20),
+  }) : _loadRoadmap = (() async {
+         final json = await loadJson().timeout(requestTimeout);
+         if (json == null) return null;
+         return mapStudyRoadmapResponseJson(json);
+       });
 
-  final Future<Map<String, dynamic>?> Function() _loadJson;
+  final Future<StudyRoadmap?> Function() _loadRoadmap;
 
   @override
-  Future<StudyRoadmap?> getMyStudyRoadmap() async {
-    final json = await _loadJson();
-    if (json == null) return null;
-    return mapStudyRoadmapResponseJson(json);
+  Future<StudyRoadmap?> getMyStudyRoadmap() => _loadRoadmap();
+}
+
+/// Ánh xạ 1:1 DTO [StudyRoadmapResponse] từ Serverpod Generated Client sang
+/// domain model [StudyRoadmap] theo đúng API Contract V1.1.
+StudyRoadmap mapStudyRoadmapResponseDto(StudyRoadmapResponse dto) {
+  final programDto = dto.program;
+  final curriculumCode = _nonEmptyString(programDto.curriculumCode) ?? '';
+  final curriculumName = _nonEmptyString(programDto.curriculumName) ?? '';
+  if (curriculumCode.isEmpty && curriculumName.isEmpty) {
+    throw const FormatException(
+      'STUDY_ROADMAP_CONTRACT_INVALID: thiếu mã và tên chương trình đào tạo.',
+    );
   }
+
+  final program = StudyRoadmapProgramInfo(
+    curriculumId: programDto.curriculumId,
+    curriculumCode: curriculumCode,
+    curriculumName: curriculumName,
+    majorCode: _nonEmptyString(programDto.majorCode),
+    majorName: _nonEmptyString(programDto.majorName),
+    curriculumVersionId: programDto.curriculumVersionId,
+    curriculumVersionCode: _nonEmptyString(programDto.curriculumVersionCode),
+    effectiveYear: programDto.effectiveYear,
+    facultyName: _nonEmptyString(programDto.facultyName),
+    totalCredits: programDto.totalCredits,
+    specializationName: _nonEmptyString(programDto.specializationName),
+  );
+
+  final semesters = dto.semesters
+      .map(
+        (semester) => StudyRoadmapSemesterInfo(
+          semesterNumber: semester.semesterNumber,
+          semesterCode: _nonEmptyString(semester.semesterCode),
+          semesterTitle:
+              _nonEmptyString(semester.semesterTitle) ??
+              'Học kỳ ${semester.semesterNumber}',
+          requiredCourses: List.unmodifiable(
+            semester.requiredCourses.map(_mapCourseDto),
+          ),
+          electiveGroups: List.unmodifiable(
+            semester.electiveGroups.map(_mapElectiveGroupDto),
+          ),
+        ),
+      )
+      .toList(growable: false);
+
+  return StudyRoadmap(
+    program: program,
+    semesters: List.unmodifiable(semesters),
+  );
+}
+
+StudyRoadmapElectiveGroupInfo _mapElectiveGroupDto(
+  StudyRoadmapElectiveGroup group,
+) {
+  final groupCode = _nonEmptyString(group.groupCode);
+  final groupName =
+      _nonEmptyString(group.groupName) ?? groupCode ?? 'Nhóm tự chọn';
+  return StudyRoadmapElectiveGroupInfo(
+    groupId: group.groupId,
+    groupCode: groupCode,
+    groupName: groupName,
+    requiredCredits: group.requiredCredits,
+    minCourses: group.minCourses,
+    selectionNote: _nonEmptyString(group.selectionNote),
+    displayOrder: group.displayOrder,
+    courses: List.unmodifiable(group.courses.map(_mapCourseDto)),
+  );
+}
+
+StudyRoadmapCourseInfo _mapCourseDto(StudyRoadmapCourse course) {
+  final courseCode = _nonEmptyString(course.courseCode);
+  final courseName = _nonEmptyString(course.courseName);
+  final credits = course.credits;
+  if (courseCode == null || courseName == null || credits == null) {
+    throw const FormatException(
+      'STUDY_ROADMAP_CONTRACT_INVALID: học phần thiếu courseCode, courseName hoặc credits.',
+    );
+  }
+  return StudyRoadmapCourseInfo(
+    courseId: course.courseId,
+    courseCode: courseCode,
+    courseName: courseName,
+    credits: credits,
+    theoryPeriods: course.theoryPeriods,
+    practicePeriods: course.practicePeriods,
+    displayOrder: course.displayOrder,
+    prerequisiteCourses: List.unmodifiable(
+      _mapCourseRefDtos(course.prerequisiteCourses),
+    ),
+    priorCourses: List.unmodifiable(_mapCourseRefDtos(course.priorCourses)),
+    equivalentCourses: List.unmodifiable(
+      _mapCourseRefDtos(course.equivalentCourses),
+    ),
+  );
+}
+
+List<StudyRoadmapCourseRef> _mapCourseRefDtos(
+  List<StudyRoadmapCourseReference> refs,
+) {
+  final result = <StudyRoadmapCourseRef>[];
+  for (final ref in refs) {
+    final code = _nonEmptyString(ref.courseCode) ?? '';
+    final name = _nonEmptyString(ref.courseName) ?? '';
+    if (code.isEmpty && name.isEmpty) continue;
+    result.add(
+      StudyRoadmapCourseRef(
+        courseId: ref.courseId,
+        courseCode: code,
+        courseName: name,
+      ),
+    );
+  }
+  return result;
 }
 
 /// Ánh xạ 1:1 payload `StudyRoadmapResponse` theo đúng API Contract V1.1.
