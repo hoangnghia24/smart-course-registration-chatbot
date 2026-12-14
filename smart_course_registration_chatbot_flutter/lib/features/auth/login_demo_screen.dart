@@ -424,7 +424,9 @@ class _LoginCard extends StatelessWidget {
                 validator: (value) {
                   final trimmed = value?.trim() ?? '';
                   if (trimmed.isEmpty) {
-                    return 'Vui lòng nhập tài khoản';
+                    return isServerMode
+                        ? 'Vui lòng nhập email'
+                        : 'Vui lòng nhập tài khoản';
                   }
                   if (isServerMode && !_isValidSchoolEmail(trimmed)) {
                     return 'Vui lòng nhập địa chỉ email hợp lệ';

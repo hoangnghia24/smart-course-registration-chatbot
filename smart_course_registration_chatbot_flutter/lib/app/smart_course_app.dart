@@ -125,7 +125,11 @@ class _SmartCourseAppState extends State<SmartCourseApp>
     if (state == AppLifecycleState.resumed) {
       final controller = _realController;
       if (controller != null) {
-        unawaited(controller.revalidateSession());
+        if (controller.hasRestoreError) {
+          unawaited(controller.restoreSession());
+        } else {
+          unawaited(controller.revalidateSession());
+        }
       }
     }
   }
@@ -517,6 +521,17 @@ class _SmartCourseAppState extends State<SmartCourseApp>
       );
     }
     final user = auth.user;
+    if (user == null && auth.hasRestoreError) {
+      return _SessionRestoreRetryScreen(
+        message:
+            auth.error ??
+            'Chưa thể xác minh phiên đăng nhập. Vui lòng thử lại.',
+        onRetry: () {
+          unawaited(auth.restoreSession());
+        },
+        onUseLogin: auth.dismissRestoreError,
+      );
+    }
     if (user == null) {
       return LoginDemoScreen(
         externalError: auth.error,
@@ -546,6 +561,98 @@ class _SmartCourseAppState extends State<SmartCourseApp>
       DemoRole.lecturer => LecturerDashboard(onSignOut: auth.signOut),
       DemoRole.admin => AdminDashboard(onSignOut: auth.signOut),
     };
+  }
+}
+
+class _SessionRestoreRetryScreen extends StatelessWidget {
+  const _SessionRestoreRetryScreen({
+    required this.message,
+    required this.onRetry,
+    required this.onUseLogin,
+  });
+
+  final String message;
+  final VoidCallback onRetry;
+  final VoidCallback onUseLogin;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      key: const ValueKey('session-restore-retry-screen'),
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.10),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.wifi_off_rounded,
+                        color: AppColors.primary,
+                        size: 28,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Chưa thể xác minh phiên đăng nhập',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.text,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      message,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        height: 1.45,
+                        color: AppColors.mutedText,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        key: const ValueKey('session-restore-retry-button'),
+                        onPressed: onRetry,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Thử lại'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      key: const ValueKey('session-restore-login-button'),
+                      onPressed: onUseLogin,
+                      child: const Text('Về màn hình đăng nhập'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

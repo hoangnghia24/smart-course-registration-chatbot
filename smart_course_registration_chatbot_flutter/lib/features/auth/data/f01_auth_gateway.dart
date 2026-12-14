@@ -45,10 +45,18 @@ abstract interface class F01SessionListenableGateway implements F01AuthGateway {
   bool get isSessionAuthenticated;
 }
 
+/// Giao diện mở rộng tùy chọn cho gateway cần nạp dữ liệu phiên từ kho lưu cục
+/// bộ trước khi xác thực với máy chủ.
+abstract interface class F01SessionInitializableGateway
+    implements F01AuthGateway {
+  Future<void> restoreLocalSession();
+}
+
 /// Sử dụng đúng Dart client do Serverpod sinh ra; KHÔNG gọi REST tự đoán.
 ///
 /// Yêu cầu generated client chứa emailIdp.login() và account.me().
-class ServerpodF01AuthGateway implements F01SessionListenableGateway {
+class ServerpodF01AuthGateway
+    implements F01SessionListenableGateway, F01SessionInitializableGateway {
   const ServerpodF01AuthGateway(
     Client this.client, {
     this.requestTimeout = defaultRequestTimeout,
@@ -57,6 +65,7 @@ class ServerpodF01AuthGateway implements F01SessionListenableGateway {
        _isAuthenticatedReader = null,
        _getMeRpc = null,
        _signOutDeviceRpc = null,
+       _restoreLocalSessionRpc = null,
        _customAuthStateListenable = null;
 
   /// Cho phép kiểm thử đơn vị toàn bộ trình tự xác thực và rollback của
@@ -67,6 +76,7 @@ class ServerpodF01AuthGateway implements F01SessionListenableGateway {
     required bool Function() isAuthenticated,
     required Future<CurrentUserDto> Function() getMe,
     required Future<bool> Function() signOutDevice,
+    Future<void> Function()? restoreLocalSession,
     Listenable? authStateListenable,
     this.requestTimeout = defaultRequestTimeout,
   }) : client = null,
@@ -75,6 +85,7 @@ class ServerpodF01AuthGateway implements F01SessionListenableGateway {
        _isAuthenticatedReader = isAuthenticated,
        _getMeRpc = getMe,
        _signOutDeviceRpc = signOutDevice,
+       _restoreLocalSessionRpc = restoreLocalSession,
        _customAuthStateListenable = authStateListenable;
 
   static const Duration defaultRequestTimeout = Duration(seconds: 15);
@@ -87,7 +98,21 @@ class ServerpodF01AuthGateway implements F01SessionListenableGateway {
   final bool Function()? _isAuthenticatedReader;
   final Future<CurrentUserDto> Function()? _getMeRpc;
   final Future<bool> Function()? _signOutDeviceRpc;
+  final Future<void> Function()? _restoreLocalSessionRpc;
   final Listenable? _customAuthStateListenable;
+
+  @override
+  Future<void> restoreLocalSession() async {
+    final activeClient = client;
+    if (activeClient != null) {
+      await activeClient.auth.restore();
+      return;
+    }
+    final restoreRpc = _restoreLocalSessionRpc;
+    if (restoreRpc != null) {
+      await restoreRpc();
+    }
+  }
 
   @override
   Listenable? get authStateListenable =>
