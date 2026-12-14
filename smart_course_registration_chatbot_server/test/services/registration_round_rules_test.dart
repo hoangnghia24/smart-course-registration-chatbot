@@ -31,13 +31,16 @@ void main() {
     expect(studyYear(2027, term()), isNull);
   });
 
-  test('year 3 and above (including 5+) open early; missing data opens late', () {
-    expect(isSeniorGroup(1), isFalse);
-    expect(isSeniorGroup(2), isFalse);
-    expect(isSeniorGroup(3), isTrue);
-    expect(isSeniorGroup(5), isTrue);
-    expect(isSeniorGroup(null), isFalse);
-  });
+  test(
+    'year 3 and above (including 5+) open early; missing data opens late',
+    () {
+      expect(isSeniorGroup(1), isFalse);
+      expect(isSeniorGroup(2), isFalse);
+      expect(isSeniorGroup(3), isTrue);
+      expect(isSeniorGroup(5), isTrue);
+      expect(isSeniorGroup(null), isFalse);
+    },
+  );
 
   test('juniors open one day later and both groups end together', () {
     final firstDay = round1Senior.add(const Duration(hours: 2));

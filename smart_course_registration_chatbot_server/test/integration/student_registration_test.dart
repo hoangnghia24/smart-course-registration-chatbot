@@ -516,7 +516,8 @@ void main() {
       expect(course.attempts!.last.resultStatus, 'FAILED');
       expect(course.score, 7);
       expect(course.scoreStatus, 'AVAILABLE');
-      expect(progress.gpa, 3); // GPA chi dung ket qua PUBLISHED.
+      expect(progress.gpa, 3);
+      expect(progress.gpa4, 0);
       expect(progress.earnedCredits, 0);
 
       await Enrollment.db.updateRow(
@@ -538,6 +539,7 @@ void main() {
       expect(course.attempts!.map((a) => a.resultStatus), ['PASSED', 'FAILED']);
       expect(course.score, 7);
       expect(progress.gpa, 7);
+      expect(progress.gpa4, 3);
       expect(progress.earnedCredits, 3);
       await saveContractExample('academic_progress_retake_two_terms', progress);
 
@@ -613,6 +615,7 @@ void main() {
         expect(item.score, 2);
         expect(item.scoreStatus, 'AVAILABLE');
         expect(progress.gpa, 8);
+        expect(progress.gpa4, 3.5);
         expect(progress.earnedCredits, 3);
         await Enrollment.db.updateRow(
           session,

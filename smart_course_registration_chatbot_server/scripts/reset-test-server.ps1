@@ -3,8 +3,10 @@
 Recreate a disposable test database and migration, seed it, then run the server.
 .DESCRIPTION
 Every invocation deletes smart_course_registration_chatbot_reset_test on the
-dedicated Docker Compose service (localhost:9092). Stop the server with Ctrl+C
-before running again. The development database and tracked migrations are kept.
+dedicated Docker Compose service (localhost:9092), recreates it and seeds the
+full sample data set (lib/src/services/seed/app_seed.dart). A server left
+running by an earlier reset is stopped first. The development database and
+tracked migrations are kept.
 #>
 [CmdletBinding()]
 param()
@@ -57,9 +59,29 @@ try {
     # Validate without printing interpolated secrets or changing any containers.
     Invoke-ResetCommand -Command 'docker' -Arguments (@('compose') + $resetComposeArgs + @('config', '--quiet'))
     # These are the ports the development Flutter client already uses.
+    # A server left running by an earlier reset (started from the reset
+    # workspace) is stopped automatically; any other backend must be stopped
+    # by hand, so a development server is never killed.
+    $resetWorkspaceMarker = [IO.Path]::Combine('.dart_tool', 'reset-test')
     foreach ($port in @(8080, 8081, 8082)) {
+        $listeners = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
+        foreach ($listener in $listeners) {
+            $owner = Get-CimInstance Win32_Process -Filter "ProcessId = $($listener.OwningProcess)" -ErrorAction SilentlyContinue
+            if ($owner -and $owner.CommandLine -and
+                $owner.CommandLine.IndexOf($resetWorkspaceMarker, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                Write-Host "Stopping the previous reset test server (PID $($owner.ProcessId), port $port)..."
+                Stop-Process -Id $owner.ProcessId -Force -ErrorAction SilentlyContinue
+            } else {
+                throw "Port $port is in use by another program. Stop the running backend before resetting."
+            }
+        }
+    }
+    foreach ($port in @(8080, 8081, 8082)) {
+        for ($i = 0; $i -lt 20 -and (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue); $i++) {
+            Start-Sleep -Milliseconds 500
+        }
         if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
-            throw "Port $port is in use. Stop the running backend before resetting."
+            throw "Port $port is still in use. Stop the running backend before resetting."
         }
     }
 

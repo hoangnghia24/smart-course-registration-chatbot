@@ -1,6 +1,7 @@
 academic:
   - getMyTermAnalytics:
   - getMyProgress:
+  - getStudentProgress:
 academicTerm:
   - createTerm:
   - updateTerm:
@@ -36,6 +37,7 @@ courseSection:
   - downloadGradeTemplate:
   - validateGradeFile:
   - uploadGrades:
+  - getSectionGrades:
   - getRegisteredStudents:
   - createSection:
   - updateSection:
@@ -47,6 +49,7 @@ courseSection:
   - previewAutoAssignment:
   - confirmAutoAssignment:
   - getMyTeachingSections:
+  - browseSections:
   - getAvailableSections:
 curriculumAdmin:
   - listCurriculums:

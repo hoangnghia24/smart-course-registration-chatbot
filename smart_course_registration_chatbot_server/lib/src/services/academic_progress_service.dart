@@ -113,9 +113,16 @@ class AcademicProgressService {
       (a, b) => compareCurriculumOrder(_orderKey(a), _orderKey(b)),
     );
 
+    // F22: GPA tich luy thang 10 va thang 4 (quy doi HCMUTE).
     final gpa = calculateGpa(gpaCourses.values);
+    final gpa4 = calculateGpa4(gpaCourses.values);
+    final curriculum = await Curriculum.db.findById(
+      session,
+      version.curriculumId,
+    );
     final credits = _creditSummary(
       version,
+      defaultTotalCreditsFor(curriculum),
       groups,
       groupsById,
       items,
@@ -133,6 +140,7 @@ class AcademicProgressService {
       remainingCredits: credits.remaining,
       creditStatus: credits.status,
       gpa: gpa,
+      gpa4: gpa4,
       gpaStatus: gpa == null ? 'NO_DATA' : 'AVAILABLE',
       courses: progressCourses,
     );
@@ -277,11 +285,14 @@ class AcademicProgressService {
     );
   }
 
-  /// Tin chi: CTDT co tong tin chi tot nghiep va dinh muc khoi tu chon thi
-  /// tinh theo quy tac do; neu thieu, chi tinh khi moi mon deu bat buoc.
+  /// F22 - Tin chi: tong = tin chi toi thieu cua phien ban CTDT (PDF chinh
+  /// thuc); thieu thi lay muc chuan cua HCMUTE ([defaultTotalCreditsFor]).
+  /// Tin chi da dat chi tinh mon dat chinh thuc, tinh vao tot nghiep, moi mon
+  /// mot lan va khong vuot dinh muc khoi tu chon.
   static ({double? total, double? earned, double? remaining, String status})
   _creditSummary(
     CurriculumVersion version,
+    int defaultTotal,
     List<CurriculumGroup> groups,
     Map<int, CurriculumGroup> groupsById,
     List<CurriculumItem> items,
@@ -292,46 +303,18 @@ class AcademicProgressService {
     // F07: tin chi snapshot trong phien ban, khong doi theo Course.
     int creditsOf(CurriculumItem item) =>
         item.credits ?? coursesById[item.courseId]!.credits;
-    double remaining(num total, num earned) =>
-        total - earned < 0 ? 0 : (total - earned).toDouble();
-
-    final official = version.totalCreditsRequired;
-    if (official != null && groups.any((g) => g.requiredCredits != null)) {
-      final earned = earnedDegreeCredits(
-        items: items,
-        memberships: memberships,
-        groupsById: groupsById,
-        passedCourseIds: passedCourseIds,
-        creditsOf: creditsOf,
-      );
-      return (
-        total: official.toDouble(),
-        earned: earned.toDouble(),
-        remaining: remaining(official, earned),
-        status: 'CONFIRMED',
-      );
-    }
-    if (items.isEmpty || !items.every((e) => e.isRequired)) {
-      return (
-        total: null,
-        earned: null,
-        remaining: null,
-        status: 'POLICY_PENDING',
-      );
-    }
-    // Moi courseId chi tinh mot lan.
-    final unique = {
-      for (final item in items) item.courseId: creditsOf(item).toDouble(),
-    };
-    final total = unique.values.fold<double>(0, (a, b) => a + b);
-    final earned = passedCourseIds.fold<double>(
-      0,
-      (sum, id) => sum + (unique[id] ?? 0),
+    final total = version.totalCreditsRequired ?? defaultTotal;
+    final earned = earnedDegreeCredits(
+      items: items,
+      memberships: memberships,
+      groupsById: groupsById,
+      passedCourseIds: passedCourseIds,
+      creditsOf: creditsOf,
     );
     return (
-      total: total,
-      earned: earned,
-      remaining: remaining(total, earned),
+      total: total.toDouble(),
+      earned: earned.toDouble(),
+      remaining: total - earned < 0 ? 0 : (total - earned).toDouble(),
       status: 'CONFIRMED',
     );
   }
@@ -348,13 +331,50 @@ Future<List<CurriculumItemMembership>> loadItemMemberships(
         where: (t) => t.curriculumItemId.inSet({for (final i in items) i.id!}),
       );
 
-// 11. GPA tích lũy, thang 10 (cùng thang với điểm từng môn):
+// 11. GPA tích lũy (F22), thang 10 và thang 4 (quy đổi HCMUTE):
 // - Chỉ dùng điểm tổng kết đã công bố chính thức.
 // - Môn học nhiều lần (học lại, cải thiện) lấy điểm cao nhất.
 // - Bỏ môn không tính vào tốt nghiệp (GDTC, GDQP...): countsTowardDegree=false.
-// - Trung bình có trọng số tín chỉ; môn rớt vẫn tính cho tới khi học lại đạt.
+// - Trung bình có trọng số tín chỉ: Σ(điểm × tín chỉ) / Σ tín chỉ;
+//   môn rớt vẫn tính cho tới khi học lại đạt.
+
+/// Tin chi toi thieu chuan cua HCMUTE khi phien ban CTDT chua ghi tong:
+/// he ky su 150, chuong trinh Viet - Nhat 160.
+const int kEngineerTotalCredits = 150;
+const int kVietJapanTotalCredits = 160;
+
+int defaultTotalCreditsFor(Curriculum? curriculum) {
+  final code = curriculum?.code.toUpperCase() ?? '';
+  final type = (curriculum?.trainingType ?? '').toLowerCase();
+  final isVietJapan =
+      code.endsWith('-JP') || code.contains('_JP') || type.contains('nhật');
+  return isVietJapan ? kVietJapanTotalCredits : kEngineerTotalCredits;
+}
 
 typedef GpaCourse = ({double score, int credits});
+
+/// Quy đổi điểm học phần thang 10 sang thang 4 theo bảng mô tả điểm của
+/// HCMUTE: A+ 9.0-10 → 4.0, A 8.5-8.9 → 3.7, B+ 8.0-8.4 → 3.5,
+/// B 7.0-7.9 → 3.0, C+ 6.5-6.9 → 2.5, C 5.5-6.4 → 2.0, D+ 5.0-5.4 → 1.5,
+/// D 4.0-4.9 → 1.0, F < 4.0 → 0. Điểm làm tròn 1 chữ số trước khi quy đổi.
+double gradePoint4(double score10) {
+  final s = (score10 * 10).round() / 10;
+  if (s >= 9.0) return 4.0;
+  if (s >= 8.5) return 3.7;
+  if (s >= 8.0) return 3.5;
+  if (s >= 7.0) return 3.0;
+  if (s >= 6.5) return 2.5;
+  if (s >= 5.5) return 2.0;
+  if (s >= 5.0) return 1.5;
+  if (s >= 4.0) return 1.0;
+  return 0.0;
+}
+
+/// GPA tích lũy thang 4 = Σ(điểm hệ 4 × tín chỉ) / Σ tín chỉ, cùng tập môn
+/// với [calculateGpa]; làm tròn 2 chữ số, null khi chưa có điểm.
+double? calculateGpa4(Iterable<GpaCourse> courses) => calculateGpa([
+  for (final c in courses) (score: gradePoint4(c.score), credits: c.credits),
+]);
 
 /// GPA thang 10 làm tròn 2 chữ số; null khi chưa có môn nào có điểm.
 double? calculateGpa(Iterable<GpaCourse> courses) {

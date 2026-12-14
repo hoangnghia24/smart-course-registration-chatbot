@@ -8,6 +8,9 @@ import '../generated/protocol.dart';
 /// va luon mang gia tri nay.
 const double kMaxCreditsPerTerm = 28.0;
 
+/// Diem tong ket toi thieu de dat mon (thang 10).
+const double kPassingScore = 5.0;
+
 bool isOfficialResult(Enrollment enrollment) =>
     enrollment.gradeStatus == 'PUBLISHED' &&
     enrollment.publishedAt != null &&
@@ -153,14 +156,16 @@ typedef SectionRosterEntry = ({
   UserAccount? account,
 });
 
-/// Danh sach sinh vien dang hoc lop, sap xep theo thoi gian dang ky.
+/// Danh sach sinh vien cua lop theo trang thai luot hoc [statuses] (mac dinh
+/// chi sinh vien dang hoc), sap xep theo thoi gian dang ky.
 Future<List<SectionRosterEntry>> enrolledRoster(
   Session session,
-  int sectionId,
-) async {
+  int sectionId, {
+  Set<String> statuses = const {'ENROLLED'},
+}) async {
   final enrollments = await Enrollment.db.find(
     session,
-    where: (t) => t.sectionId.equals(sectionId) & t.status.equals('ENROLLED'),
+    where: (t) => t.sectionId.equals(sectionId) & t.status.inSet(statuses),
     orderBy: (t) => t.registeredAt,
   );
   if (enrollments.isEmpty) return [];

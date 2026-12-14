@@ -229,7 +229,8 @@ class CourseSectionEndpoint extends Endpoint {
     return GradeService.validateFile(session, section, fileBytes);
   }
 
-  /// Nhan bytes cua file .xlsx, tra ve so sinh vien da duoc cap nhat diem.
+  /// F19 - Nhan bytes cua file .xlsx; file hop le thi diem duoc luu va cong bo
+  /// ngay cho sinh vien. Tra ve so sinh vien da duoc cap nhat diem.
   Future<int> uploadGrades(
     Session session,
     int sectionId,
@@ -249,9 +250,20 @@ class CourseSectionEndpoint extends Endpoint {
     await AuditService.log(
       session,
       action: AuditService.gradesUploaded,
-      details: 'Lớp ${section.sectionCode}: cập nhật điểm $count sinh viên',
+      details:
+          'Lớp ${section.sectionCode}: cập nhật và công bố điểm '
+          '$count sinh viên',
     );
     return count;
+  }
+
+  /// F21 - Bang diem cua lop (Admin hoac giang vien phu trach).
+  Future<SectionGradeSheetDto> getSectionGrades(
+    Session session,
+    int sectionId,
+  ) async {
+    final section = await _findViewableSection(session, sectionId);
+    return GradeService.gradeSheet(session, section);
   }
 
   Future<List<RegisteredStudentDto>> getRegisteredStudents(
@@ -364,38 +376,27 @@ class CourseSectionEndpoint extends Endpoint {
       },
     );
     final section = await requireSection(session, sectionId);
+    if (account.role == AccountRole.admin) {
+      return CourseSectionService.toDto(session, section);
+    }
+    // F05: Student/Lecturer xem si so va lich cua lop da cong khai, khong phu
+    // thuoc dot dang ky. Lop nhap/da huy chi giang vien phu trach xem duoc.
+    var visible = _publicSectionStatuses.contains(section.status);
     if (account.role == AccountRole.lecturer) {
       final lecturer = await AccountGuard.findLecturerByAccount(
         session,
         account.id!,
       );
-      if (lecturer?.id != section.lecturerId) {
-        throw AppException(
-          code: 'FORBIDDEN',
-          message: 'Bạn không được xem lớp học phần này.',
-        );
-      }
-    } else if (account.role == AccountRole.student) {
-      final student = requireStudyingStudent(
-        await AccountGuard.findStudentByAccount(session, account.id!),
+      visible = visible || lecturer?.id == section.lecturerId;
+    } else {
+      final courseIds = await _studentCurriculumCourseIds(session, account);
+      visible = visible && courseIds.contains(section.courseId);
+    }
+    if (!visible) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Bạn không được xem lớp học phần này.',
       );
-      await StudentRegistrationService.requireOpenContext(
-        session,
-        student.id!,
-        termId: section.termId,
-      );
-      final curriculumItem = await CurriculumItem.db.findFirstRow(
-        session,
-        where: (t) =>
-            t.curriculumVersionId.equals(student.curriculumVersionId) &
-            t.courseId.equals(section.courseId),
-      );
-      if (section.status != 'OPEN' || curriculumItem == null) {
-        throw AppException(
-          code: 'FORBIDDEN',
-          message: 'Bạn không được xem lớp học phần này.',
-        );
-      }
     }
     return CourseSectionService.toDto(session, section);
   }
@@ -454,15 +455,89 @@ class CourseSectionEndpoint extends Endpoint {
     return result;
   }
 
-  Future<List<CourseSectionDto>> getMyTeachingSections(Session session) async {
+  /// F18 - Lop giang vien duoc phan cong (kem lich day); loc theo [termId]
+  /// neu co. Khong truyen [termId] thi tra ve moi hoc ky nhu truoc.
+  Future<List<CourseSectionDto>> getMyTeachingSections(
+    Session session, {
+    int? termId,
+  }) async {
     final lecturerId = await AccountGuard.requireLecturerId(session);
+    if (termId != null) await requireTerm(session, termId);
     final rows = await CourseSection.db.find(
       session,
-      where: (t) =>
-          t.lecturerId.equals(lecturerId) & t.status.notEquals('CANCELLED'),
+      where: (t) {
+        Expression where =
+            t.lecturerId.equals(lecturerId) & t.status.notEquals('CANCELLED');
+        if (termId != null) where &= t.termId.equals(termId);
+        return where;
+      },
       orderBy: (t) => t.sectionCode,
     );
     return CourseSectionService.toDtos(session, rows);
+  }
+
+  /// Lop da cong khai cho Student/Lecturer tra cuu (khong gom nhap, da huy).
+  static const _publicSectionStatuses = {
+    'OPEN',
+    'CLOSED',
+    'IN_PROGRESS',
+    'COMPLETED',
+  };
+
+  /// F05 - Tra cuu lop hoc phan cua mot hoc ky: si so, cho trong, lich hoc,
+  /// giang vien. Khong phu thuoc dot dang ky va khong tra danh sach sinh vien.
+  /// Student chi thay lop cua mon thuoc CTDT chinh thuc cua minh (F37);
+  /// Lecturer thay moi lop da cong khai.
+  Future<List<CourseSectionDto>> browseSections(
+    Session session,
+    int termId, {
+    int? courseId,
+  }) async {
+    final account = await AccountGuard.requireRole(
+      session,
+      allowedRoles: {AccountRole.student, AccountRole.lecturer},
+    );
+    await requireTerm(session, termId);
+    Set<int>? allowedCourseIds;
+    if (account.role == AccountRole.student) {
+      allowedCourseIds = await _studentCurriculumCourseIds(session, account);
+      if (allowedCourseIds.isEmpty) return [];
+    }
+    final rows = await CourseSection.db.find(
+      session,
+      where: (t) {
+        Expression where =
+            t.termId.equals(termId) & t.status.inSet(_publicSectionStatuses);
+        if (courseId != null) where &= t.courseId.equals(courseId);
+        if (allowedCourseIds != null) {
+          where &= t.courseId.inSet(allowedCourseIds);
+        }
+        return where;
+      },
+      orderBy: (t) => t.sectionCode,
+    );
+    return CourseSectionService.toDtos(session, rows);
+  }
+
+  /// Mon thuoc phien ban CTDT chinh thuc (PUBLISHED) cua sinh vien dang nhap;
+  /// rong neu chua duoc gan CTDT.
+  static Future<Set<int>> _studentCurriculumCourseIds(
+    Session session,
+    UserAccount account,
+  ) async {
+    final student = await AccountGuard.findStudentByAccount(
+      session,
+      account.id!,
+    );
+    final versionId = student?.curriculumVersionId;
+    if (versionId == null) return {};
+    final version = await CurriculumVersion.db.findById(session, versionId);
+    if (version?.status != 'PUBLISHED') return {};
+    final items = await CurriculumItem.db.find(
+      session,
+      where: (t) => t.curriculumVersionId.equals(versionId),
+    );
+    return {for (final item in items) item.courseId};
   }
 
   Future<List<CourseSectionDto>> getAvailableSections(

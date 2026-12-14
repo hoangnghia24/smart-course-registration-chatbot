@@ -1,0 +1,15 @@
+### F21 - Bang diem cua mot lop hoc phan (Admin hoac giang vien phu trach).
+### Diem duoc cong bo ngay khi giang vien tai file len (F19).
+### gradeState: NO_STUDENTS, NOT_ENTERED, PARTIAL, PUBLISHED
+class: SectionGradeSheetDto
+fields:
+  sectionId: int
+  sectionCode: String
+  courseCode: String
+  courseName: String
+  credits: int
+  termId: int
+  gradeState: String
+  ### Lan cong bo gan nhat
+  publishedAt: DateTime?
+  rows: List<SectionGradeRowDto>

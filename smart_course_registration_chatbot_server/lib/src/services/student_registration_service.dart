@@ -1094,7 +1094,8 @@ class StudentRegistrationService {
     Map<int, CourseSection> sections,
     int courseId,
   ) => enrollments.any(
-    (e) => e.status == 'COMPLETED' && sections[e.sectionId]?.courseId == courseId,
+    (e) =>
+        e.status == 'COMPLETED' && sections[e.sectionId]?.courseId == courseId,
   );
 
   /// Môn nằm đúng học kỳ kế hoạch của khóa sinh viên trong [term].

@@ -28,6 +28,7 @@ StudentAcademicContext context(
   Map<int, List<Map<String, Object?>>> availableSections = const {},
   List<GradeRecord> gradeRecords = const [],
   double? gpa,
+  double? gpa4,
 }) => StudentAcademicContext(
   student: Student(
     userAccountId: 1,
@@ -52,6 +53,7 @@ StudentAcademicContext context(
     curriculumVersionId: 1,
     creditStatus: 'POLICY_PENDING',
     gpa: gpa,
+    gpa4: gpa4,
     gpaStatus: gpa == null ? 'NO_DATA' : 'AVAILABLE',
     courses: courses,
   ),
@@ -501,6 +503,13 @@ void main() {
         'GPA của tôi là bao nhiêu?',
       )!;
       expect(answer, startsWith('GPA tích lũy: 7.85/10'));
+      expect(
+        AcademicAdvisoryService.quickGradeAnswer(
+          context([course(1, 1, 'PASSED')], gpa: 7.85, gpa4: 3.12),
+          'GPA của tôi là bao nhiêu?',
+        ),
+        startsWith('GPA tích lũy: 7.85/10 (hệ 4: 3.12/4)'),
+      );
       expect(answer, isNot(contains('C1')));
       expect(
         AcademicAdvisoryService.quickGradeAnswer(academic, 'Điểm trung bình?'),
@@ -561,6 +570,62 @@ void main() {
           reason: question,
         );
       }
+    });
+  });
+
+  group('HCMUTE 4-point scale', () {
+    test('converts every band boundary', () {
+      final bands = <double, double>{
+        10.0: 4.0,
+        9.0: 4.0,
+        8.9: 3.7,
+        8.5: 3.7,
+        8.4: 3.5,
+        8.0: 3.5,
+        7.9: 3.0,
+        7.0: 3.0,
+        6.9: 2.5,
+        6.5: 2.5,
+        6.4: 2.0,
+        5.5: 2.0,
+        5.4: 1.5,
+        5.0: 1.5,
+        4.9: 1.0,
+        4.0: 1.0,
+        3.9: 0.0,
+        0.0: 0.0,
+      };
+      bands.forEach((score, point) {
+        expect(gradePoint4(score), point, reason: 'score $score');
+      });
+      // 8.45 lam tron 8.5 truoc khi quy doi.
+      expect(gradePoint4(8.45), 3.7);
+    });
+
+    test('weights 4-point GPA by credits', () {
+      // (3.7*3 + 2.0*2) / 5 = 3.02
+      expect(
+        calculateGpa4([(score: 8.6, credits: 3), (score: 6.0, credits: 2)]),
+        3.02,
+      );
+      expect(calculateGpa4(const []), isNull);
+    });
+
+    test('default total credits: engineer 150, Viet-Japan 160', () {
+      Curriculum c(String code, [String? type]) => Curriculum(
+        code: code,
+        name: code,
+        majorCode: 'x',
+        status: 'ACTIVE',
+        trainingType: type,
+      );
+      expect(defaultTotalCreditsFor(c('CNTT')), 150);
+      expect(defaultTotalCreditsFor(c('CNTT-JP')), 160);
+      expect(
+        defaultTotalCreditsFor(c('CNTT', 'Chất lượng cao tiếng Nhật')),
+        160,
+      );
+      expect(defaultTotalCreditsFor(null), 150);
     });
   });
 
