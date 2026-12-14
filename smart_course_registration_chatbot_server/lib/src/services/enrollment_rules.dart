@@ -81,6 +81,39 @@ Future<int> countEnrolled(
   transaction: transaction,
 );
 
+/// So sinh vien dang dang ky (ENROLLED) cua tung lop, trong mot truy van.
+/// Lop khong co ai dang ky khong co trong ket qua.
+Future<Map<int, int>> countEnrolledBySection(
+  Session session,
+  Set<int> sectionIds, {
+  Transaction? transaction,
+}) async {
+  if (sectionIds.isEmpty) return {};
+  final rows = await session.db.unsafeQuery(
+    '''
+    SELECT "sectionId", COUNT(*) FROM app_enrollment
+    WHERE status = 'ENROLLED' AND "sectionId" = ANY(@ids)
+    GROUP BY "sectionId"
+  ''',
+    parameters: QueryParameters.named({'ids': sectionIds.toList()}),
+    transaction: transaction,
+  );
+  return {for (final row in rows) row[0] as int: row[1] as int};
+}
+
+/// Sinh vien dang co dang ky hieu luc cho mon [courseId] trong hoc ky [termId].
+bool hasActiveEnrollmentForCourse(
+  Iterable<Enrollment> enrollments,
+  Map<int, CourseSection> sections, {
+  required int courseId,
+  required int termId,
+}) => enrollments.any((e) {
+  final section = sections[e.sectionId];
+  return e.status == 'ENROLLED' &&
+      section?.courseId == courseId &&
+      section?.termId == termId;
+});
+
 typedef StudentEnrollmentHistory = ({
   List<Enrollment> enrollments,
   Map<int, CourseSection> sections,
@@ -130,17 +163,34 @@ Future<List<SectionRosterEntry>> enrolledRoster(
     where: (t) => t.sectionId.equals(sectionId) & t.status.equals('ENROLLED'),
     orderBy: (t) => t.registeredAt,
   );
-  final roster = <SectionRosterEntry>[];
-  for (final enrollment in enrollments) {
-    final student = await Student.db.findById(session, enrollment.studentId);
-    if (student == null) continue;
-    final account = await UserAccount.db.findById(
+  if (enrollments.isEmpty) return [];
+  final students = {
+    for (final s in await Student.db.find(
       session,
-      student.userAccountId,
-    );
-    roster.add((enrollment: enrollment, student: student, account: account));
-  }
-  return roster;
+      where: (t) => t.id.inSet(<int>{for (final e in enrollments) e.studentId}),
+    ))
+      s.id!: s,
+  };
+  final accounts = students.isEmpty
+      ? <int, UserAccount>{}
+      : {
+          for (final a in await UserAccount.db.find(
+            session,
+            where: (t) => t.id.inSet(<int>{
+              for (final s in students.values) s.userAccountId,
+            }),
+          ))
+            a.id!: a,
+        };
+  return [
+    for (final enrollment in enrollments)
+      if (students[enrollment.studentId] case final student?)
+        (
+          enrollment: enrollment,
+          student: student,
+          account: accounts[student.userAccountId],
+        ),
+  ];
 }
 
 Future<double> registeredCreditsForTerm(
@@ -150,19 +200,22 @@ Future<double> registeredCreditsForTerm(
   Map<int, CourseSection> sections,
   int termId,
 ) async {
-  var credits = 0.0;
-  for (final enrollment in enrollments) {
-    if (enrollment.status != 'ENROLLED') continue;
-    final section = sections[enrollment.sectionId];
-    if (section?.termId != termId || section?.status == 'CANCELLED') {
-      continue;
-    }
-    final course = await Course.db.findById(
+  // Moi luot dang ky tinh rieng (cung mon hai lop van cong hai lan).
+  final courseIds = [
+    for (final enrollment in enrollments)
+      if (enrollment.status == 'ENROLLED')
+        if (sections[enrollment.sectionId] case final section?)
+          if (section.termId == termId && section.status != 'CANCELLED')
+            section.courseId,
+  ];
+  if (courseIds.isEmpty) return 0;
+  final credits = {
+    for (final course in await Course.db.find(
       session,
-      section!.courseId,
+      where: (t) => t.id.inSet(courseIds.toSet()),
       transaction: transaction,
-    );
-    credits += course?.credits ?? 0;
-  }
-  return credits;
+    ))
+      course.id!: course.credits,
+  };
+  return courseIds.fold<double>(0, (sum, id) => sum + (credits[id] ?? 0));
 }

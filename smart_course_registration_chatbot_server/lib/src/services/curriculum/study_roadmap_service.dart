@@ -2,7 +2,11 @@ import 'package:serverpod/serverpod.dart';
 
 import '../../generated/protocol.dart';
 import '../academic_progress_service.dart'
-    show belongsToSpecialization, groupSpecialization, itemGroupIds;
+    show
+        belongsToSpecialization,
+        groupSpecialization,
+        itemGroupIds,
+        loadItemMemberships;
 import 'curriculum_read_service.dart';
 
 /// Read-only mapping of the assigned curriculum. The endpoint checks access.
@@ -54,13 +58,7 @@ class StudyRoadmapService {
       }
     }
 
-    final itemIds = snapshot.items.map((i) => i.id!).toSet();
-    final memberships = itemIds.isEmpty
-        ? <CurriculumItemMembership>[]
-        : await CurriculumItemMembership.db.find(
-            session,
-            where: (t) => t.curriculumItemId.inSet(itemIds),
-          );
+    final memberships = await loadItemMemberships(session, snapshot.items);
     for (final item in snapshot.items) {
       if (itemGroupIds(
         item,

@@ -3,6 +3,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import 'enrollment_rules.dart';
+import 'app_errors.dart';
 
 /// Nhap diem bang file XLSX va quan ly thoi han nhap diem cua mot lop.
 ///
@@ -162,7 +163,7 @@ class GradeService {
 
     final bytes = excel.encode();
     if (bytes == null || bytes.length > maxBytes) {
-      _fail('FILE_TOO_LARGE', 'Danh sách lớp vượt giới hạn 100 KB.');
+      failWith('FILE_TOO_LARGE', 'Danh sách lớp vượt giới hạn 100 KB.');
     }
     return bytes;
   }
@@ -187,15 +188,15 @@ class GradeService {
   ) async {
     final now = DateTime.now().toUtc();
     if (!windowStatus(section, now).canUpload) {
-      _fail('GRADE_WINDOW_CLOSED', 'Đã ngoài thời gian nhập điểm.');
+      failWith('GRADE_WINDOW_CLOSED', 'Đã ngoài thời gian nhập điểm.');
     }
     final roster = await _roster(session, section.id!);
     final preview = _validate(section.sectionCode, roster, bytes);
     if (!preview.isValid) {
-      _fail('INVALID_GRADE_FILE', preview.errors.first.message);
+      failWith('INVALID_GRADE_FILE', preview.errors.first.message);
     }
     if (roster.any((m) => m.enrollment.gradeStatus == 'PUBLISHED')) {
-      _fail('GRADE_PUBLISHED', 'Điểm đã công bố không thể thay đổi.');
+      failWith('GRADE_PUBLISHED', 'Điểm đã công bố không thể thay đổi.');
     }
 
     final byCode = {for (final m in roster) m.studentCode: m.enrollment};
@@ -368,9 +369,6 @@ class GradeService {
       _ => value.toString().trim(),
     };
   }
-
-  static Never _fail(String code, String message) =>
-      throw AppException(code: code, message: message);
 }
 
 class _Member {

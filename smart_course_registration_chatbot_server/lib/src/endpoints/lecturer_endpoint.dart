@@ -5,6 +5,7 @@ import '../security/account_guard.dart';
 import '../services/db_utils.dart';
 import '../services/dashboard_rules.dart';
 import '../services/grade_service.dart';
+import '../services/app_errors.dart';
 
 class LecturerEndpoint extends Endpoint {
   @override
@@ -16,12 +17,7 @@ class LecturerEndpoint extends Endpoint {
     required int termId,
   }) async {
     final lecturerId = await AccountGuard.requireLecturerId(session);
-    if (await AcademicTerm.db.findById(session, termId) == null) {
-      throw AppException(
-        code: 'TERM_NOT_FOUND',
-        message: 'Không tìm thấy học kỳ.',
-      );
-    }
+    await requireTerm(session, termId);
     final sections = await CourseSection.db.find(
       session,
       where: (t) =>
@@ -105,12 +101,7 @@ class LecturerEndpoint extends Endpoint {
     int pageSize,
   ) async {
     await AccountGuard.requireAdminId(session);
-    if (page < 1 || pageSize < 1 || pageSize > 100) {
-      throw AppException(
-        code: 'INVALID_PAGINATION',
-        message: 'Phân trang không hợp lệ.',
-      );
-    }
+    requireValidPage(page, pageSize);
 
     // JOIN de tim theo ma, ten, email va phan trang ngay tai database.
     const from = '''
