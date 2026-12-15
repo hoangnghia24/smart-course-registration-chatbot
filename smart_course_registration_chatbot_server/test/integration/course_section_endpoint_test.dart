@@ -7,6 +7,7 @@ import 'package:smart_course_registration_chatbot_server/src/endpoints/academic_
 import 'package:smart_course_registration_chatbot_server/src/endpoints/lecturer_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/academic_progress_service.dart';
+import 'package:smart_course_registration_chatbot_server/src/services/audit_service.dart';
 import 'package:test/test.dart';
 
 import 'test_tools/serverpod_test_tools.dart';
@@ -466,6 +467,14 @@ void main() {
       );
       expect(preview.assignedStudents, 1);
       expect(preview.sections.single.remainingAutoCapacity, 0);
+      term = await AcademicTerm.db.updateRow(
+        setup,
+        term.copyWith(
+          round1SeniorStartAt: DateTime.now().toUtc().add(
+            const Duration(days: 1),
+          ),
+        ),
+      );
       final confirmed = await sectionEndpoint.confirmAutoAssignment(
         adminSession,
         request,
@@ -606,8 +615,9 @@ void main() {
         term = await AcademicTerm.db.updateRow(
           setup,
           term.copyWith(
-            registrationStartAt: now.subtract(const Duration(days: 1)),
-            registrationEndAt: now.add(const Duration(days: 1)),
+            round1SeniorStartAt: now.subtract(const Duration(days: 1)),
+            round1JuniorStartAt: now.subtract(const Duration(days: 1)),
+            round1EndAt: now.add(const Duration(days: 1)),
           ),
         );
         final created = await sectionEndpoint.createSection(
@@ -647,6 +657,126 @@ void main() {
     );
 
     test(
+      'F05/F18: browse sections outside registration rounds, by curriculum',
+      () async {
+        // Hoc ky mac dinh co dot dang ky trong qua khu (thang 8/2026):
+        // ngoai dot dang ky van tra cuu duoc lop.
+        final fixture = await _studentFixture(setup, course);
+        final otherCourse = await Course.db.insertRow(
+          setup,
+          Course(code: 'XX900', name: 'Ngoài CTĐT', credits: 2, isActive: true),
+        );
+        term = await termEndpoint
+            .saveTermCourses(adminSession, term.id!, [
+              course.id!,
+              otherCourse.id!,
+            ])
+            .then((_) => term);
+        final open = await sectionEndpoint.createSection(
+          adminSession,
+          _sectionInput(course, term, lecturer, 'CS101-B1'),
+        );
+        await sectionEndpoint.openSection(adminSession, open.id);
+        final draft = await sectionEndpoint.createSection(
+          adminSession,
+          _sectionInput(course, term, lecturer, 'CS101-B2', day: 3),
+        );
+        final outside = await sectionEndpoint.createSection(
+          adminSession,
+          _sectionInput(otherCourse, term, lecturer, 'XX900-B1', day: 4),
+        );
+        await sectionEndpoint.openSection(adminSession, outside.id);
+
+        Session sessionOf(String authId) => sessionBuilder
+            .copyWith(
+              authentication: AuthenticationOverride.authenticationInfo(
+                authId,
+                <Scope>{},
+              ),
+            )
+            .build();
+        final studentSession = sessionOf(fixture.authUserId);
+        final lecturerSession = sessionOf('lecturer-course-section');
+
+        // Ngoai dot dang ky, lop "dang ky" khong mo nhung tra cuu van duoc.
+        await expectLater(
+          sectionEndpoint.getAvailableSections(studentSession),
+          throwsA(isA<AppException>()),
+        );
+        final seen = await sectionEndpoint.browseSections(
+          studentSession,
+          term.id!,
+        );
+        // Chi lop cong khai cua mon thuoc CTDT; khong co lop nhap/ngoai CTDT.
+        expect(seen.map((s) => s.sectionCode).toList(), ['CS101-B1']);
+        expect(seen.single.capacity, 30);
+        expect(seen.single.availableSeats, isNonNegative);
+        expect(seen.single.timetable, isNotEmpty);
+        expect(
+          (await sectionEndpoint.getSectionDetails(
+            studentSession,
+            open.id,
+          )).sectionCode,
+          'CS101-B1',
+        );
+        for (final hidden in [draft.id, outside.id]) {
+          await expectLater(
+            sectionEndpoint.getSectionDetails(studentSession, hidden),
+            throwsA(
+              isA<AppException>().having((e) => e.code, 'code', 'FORBIDDEN'),
+            ),
+          );
+        }
+        // Student khong xem duoc danh sach sinh vien cua lop.
+        await expectLater(
+          sectionEndpoint.getRegisteredStudents(studentSession, open.id),
+          throwsA(isA<AppException>()),
+        );
+
+        // Lecturer tra cuu moi lop cong khai, loc theo mon.
+        expect(
+          (await sectionEndpoint.browseSections(
+            lecturerSession,
+            term.id!,
+          )).map((s) => s.sectionCode).toSet(),
+          {'CS101-B1', 'XX900-B1'},
+        );
+        expect(
+          (await sectionEndpoint.browseSections(
+            lecturerSession,
+            term.id!,
+            courseId: otherCourse.id,
+          )).single.sectionCode,
+          'XX900-B1',
+        );
+
+        // F18: thoi khoa bieu giang vien theo hoc ky.
+        final nextTerm = await termEndpoint.createTerm(
+          adminSession,
+          _termInput().copyWith(
+            academicYear: '2027-2028',
+            courseIds: [course.id!],
+          ),
+        );
+        await sectionEndpoint.createSection(
+          adminSession,
+          _sectionInput(course, nextTerm, lecturer, 'CS101-NEXT', day: 5),
+        );
+        expect(
+          (await sectionEndpoint.getMyTeachingSections(lecturerSession)).length,
+          4,
+        );
+        expect(
+          (await sectionEndpoint.getMyTeachingSections(
+            lecturerSession,
+            termId: nextTerm.id,
+          )).map((s) => s.sectionCode).toList(),
+          ['CS101-NEXT'],
+        );
+      },
+    );
+
+    test(
       'student registers, switches, cancels and sees official timetable',
       () async {
         final fixture = await _studentFixture(setup, course);
@@ -654,8 +784,9 @@ void main() {
         term = await AcademicTerm.db.updateRow(
           setup,
           term.copyWith(
-            registrationStartAt: now.subtract(const Duration(days: 1)),
-            registrationEndAt: now.add(const Duration(days: 1)),
+            round1SeniorStartAt: now.subtract(const Duration(days: 1)),
+            round1JuniorStartAt: now.subtract(const Duration(days: 1)),
+            round1EndAt: now.add(const Duration(days: 1)),
           ),
         );
         final first = await sectionEndpoint.createSection(
@@ -838,10 +969,12 @@ void main() {
         term = await AcademicTerm.db.updateRow(
           setup,
           term.copyWith(
-            registrationStartAt: now.add(const Duration(days: 2)),
-            registrationEndAt: now.add(const Duration(days: 3)),
-            adjustmentStartAt: now.add(const Duration(days: 4)),
-            adjustmentEndAt: now.add(const Duration(days: 5)),
+            round1SeniorStartAt: now.add(const Duration(days: 2)),
+            round1JuniorStartAt: now.add(const Duration(days: 2)),
+            round1EndAt: now.add(const Duration(days: 3)),
+            round2SeniorStartAt: now.add(const Duration(days: 4)),
+            round2JuniorStartAt: now.add(const Duration(days: 4)),
+            round2EndAt: now.add(const Duration(days: 5)),
           ),
         );
         await expectLater(
@@ -857,8 +990,9 @@ void main() {
         term = await AcademicTerm.db.updateRow(
           setup,
           term.copyWith(
-            registrationStartAt: now.subtract(const Duration(days: 1)),
-            registrationEndAt: now.add(const Duration(days: 1)),
+            round1SeniorStartAt: now.subtract(const Duration(days: 1)),
+            round1JuniorStartAt: now.subtract(const Duration(days: 1)),
+            round1EndAt: now.add(const Duration(days: 1)),
           ),
         );
         await expectLater(
@@ -936,8 +1070,9 @@ void main() {
         term = await AcademicTerm.db.updateRow(
           setup,
           term.copyWith(
-            registrationStartAt: now.subtract(const Duration(days: 1)),
-            registrationEndAt: now.add(const Duration(days: 1)),
+            round1SeniorStartAt: now.subtract(const Duration(days: 1)),
+            round1JuniorStartAt: now.subtract(const Duration(days: 1)),
+            round1EndAt: now.add(const Duration(days: 1)),
           ),
         );
         final candidate = await sectionEndpoint.createSection(
@@ -1094,9 +1229,10 @@ void main() {
           fixture.student,
         ))!;
         expect(progress.courses.single.status, 'NOT_STARTED');
-        expect(progress.totalCredits, 3);
+        // F22: tong = tin chi toi thieu cua phien ban CTDT (fixture: 120).
+        expect(progress.totalCredits, 120);
         expect(progress.earnedCredits, 0);
-        expect(progress.remainingCredits, 3);
+        expect(progress.remainingCredits, 120);
 
         var enrollment = await Enrollment.db.insertRow(
           setup,
@@ -1156,7 +1292,10 @@ void main() {
         expect(progress.courses.single.score, 8);
         expect(progress.courses.single.scoreStatus, 'AVAILABLE');
         expect(progress.earnedCredits, 3);
-        expect(progress.remainingCredits, 0);
+        expect(
+          progress.remainingCredits,
+          117,
+        ); // 120 - 3 tin chi chot trong CTDT
 
         final failedAttempt = await Enrollment.db.insertRow(
           setup,
@@ -1217,10 +1356,12 @@ void main() {
           setup,
           fixture.student,
         ))!;
-        expect(progress.creditStatus, 'POLICY_PENDING');
-        expect(progress.totalCredits, isNull);
-        expect(progress.earnedCredits, isNull);
-        expect(progress.remainingCredits, isNull);
+        // F22: tong tin chi lay tu phien ban CTDT (fixture: 120) ke ca khi
+        // co mon tu chon; chua dat mon nao nen con thieu ca 120.
+        expect(progress.creditStatus, 'CONFIRMED');
+        expect(progress.totalCredits, 120);
+        expect(progress.earnedCredits, 0);
+        expect(progress.remainingCredits, 120);
       },
     );
 
@@ -1231,8 +1372,9 @@ void main() {
         setup,
         term.copyWith(
           maxCreditsPerTerm: 40,
-          registrationStartAt: now.subtract(const Duration(days: 1)),
-          registrationEndAt: now.add(const Duration(days: 1)),
+          round1SeniorStartAt: now.subtract(const Duration(days: 1)),
+          round1JuniorStartAt: now.subtract(const Duration(days: 1)),
+          round1EndAt: now.add(const Duration(days: 1)),
         ),
       );
       final candidate = await sectionEndpoint.createSection(
@@ -1304,8 +1446,9 @@ void main() {
         term = await AcademicTerm.db.updateRow(
           setup,
           term.copyWith(
-            registrationStartAt: now.subtract(const Duration(days: 1)),
-            registrationEndAt: now.add(const Duration(days: 1)),
+            round1SeniorStartAt: now.subtract(const Duration(days: 1)),
+            round1JuniorStartAt: now.subtract(const Duration(days: 1)),
+            round1EndAt: now.add(const Duration(days: 1)),
           ),
         );
         final requiredSection = await sectionEndpoint.createSection(
@@ -1541,7 +1684,11 @@ void main() {
         );
         final saved = await Enrollment.db.findById(setup, enrollment.id!);
         expect(saved!.score, 8.5);
-        expect(saved.gradeStatus, 'FINALIZED');
+        // F19: tai len la cong bo ngay, khong can xac nhan thu cong.
+        expect(saved.gradeStatus, 'PUBLISHED');
+        expect(saved.status, 'COMPLETED');
+        expect(saved.resultStatus, 'PASSED');
+        expect(saved.publishedAt, saved.submittedAt);
         expect(saved.processScore, 8);
         expect(saved.finalExamScore, 9);
         expect(saved.enteredByLecturerId, lecturer.id);
@@ -1560,12 +1707,13 @@ void main() {
         expect(result.processScore, 8);
         expect(result.finalExamScore, 9);
         expect(result.totalScore, 8.5);
-        expect(result.gradeStatus, 'FINALIZED');
+        expect(result.gradeStatus, 'PUBLISHED');
         expect(result.submittedAt, saved.submittedAt);
         expect(result.score, 8.5);
-        expect(result.status, 'IN_PROGRESS');
-        expect(progress.gpa, isNull);
-        expect(progress.earnedCredits, 0);
+        expect(result.status, 'PASSED');
+        expect(progress.gpa, 8.5);
+        expect(progress.gpa4, 3.7);
+        expect(progress.earnedCredits, 3);
         final history = await sectionEndpoint.getGradeHistory(
           adminSession,
           section.id,
@@ -1575,6 +1723,203 @@ void main() {
           'EXTENSION_ACTIVATED',
           'GRADES_UPLOADED',
         });
+      },
+    );
+
+    test(
+      'F19/F21: uploading grades publishes them, re-upload updates in window',
+      () async {
+        final passing = await _studentFixture(setup, course);
+        final failing = await _studentFixture(setup, course, required: false);
+        final section = await sectionEndpoint.createSection(
+          adminSession,
+          _sectionInput(course, term, lecturer, 'CS101-PUBLISH'),
+        );
+        final enrollmentIds = <int>[];
+        for (final student in [passing.student, failing.student]) {
+          final e = await Enrollment.db.insertRow(
+            setup,
+            Enrollment(
+              studentId: student.id!,
+              sectionId: section.id,
+              enrollmentType: 'REGULAR',
+              status: 'ENROLLED',
+              registrationOrigin: RegistrationOrigin.initial,
+              registeredAt: DateTime.now().toUtc(),
+              gradeStatus: 'NOT_ENTERED',
+              resultStatus: 'PENDING',
+            ),
+          );
+          enrollmentIds.add(e.id!);
+        }
+        Session sessionOf(String authId) => sessionBuilder
+            .copyWith(
+              authentication: AuthenticationOverride.authenticationInfo(
+                authId,
+                <Scope>{},
+              ),
+            )
+            .build();
+        final lecturerSession = sessionOf('lecturer-course-section');
+        final studentSession = sessionOf(passing.authUserId);
+        Matcher fails(String code) => throwsA(
+          isA<AppException>().having((e) => e.code, 'code', code),
+        );
+
+        // Sinh vien khong duoc xem bang diem cua lop.
+        await expectLater(
+          sectionEndpoint.getSectionGrades(studentSession, section.id),
+          fails('FORBIDDEN'),
+        );
+        var sheet = await sectionEndpoint.getSectionGrades(
+          lecturerSession,
+          section.id,
+        );
+        expect(sheet.gradeState, 'NOT_ENTERED');
+        expect(sheet.publishedAt, isNull);
+        expect(sheet.rows.map((r) => r.studentCode).toList(), [
+          'SV-elective',
+          'SV-required',
+        ]);
+
+        final now = DateTime.now().toUtc();
+        await sectionEndpoint.setGradeEntryWindow(
+          adminSession,
+          section.id,
+          now.subtract(const Duration(days: 1)),
+          now.add(const Duration(days: 1)),
+        );
+        Future<List<int>> fileWith(Map<String, double> totals) async {
+          final excel = Excel.decodeBytes(
+            await sectionEndpoint.downloadGradeTemplate(
+              lecturerSession,
+              section.id,
+            ),
+          );
+          final grades = excel['Grades'];
+          for (var row = 1; row < grades.maxRows; row++) {
+            final cell = grades
+                .cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: row))
+                .value;
+            final code = cell is TextCellValue ? cell.value.toString() : '';
+            for (var col = 2; col <= 4; col++) {
+              grades.updateCell(
+                CellIndex.indexByColumnRow(columnIndex: col, rowIndex: row),
+                DoubleCellValue(totals[code]!),
+              );
+            }
+          }
+          return excel.encode()!;
+        }
+
+        // Tai file len: diem duoc cong bo ngay, khong can xac nhan.
+        expect(
+          await sectionEndpoint.uploadGrades(
+            lecturerSession,
+            section.id,
+            await fileWith({'SV-required': 8.5, 'SV-elective': 3}),
+          ),
+          2,
+        );
+        var saved = await Enrollment.db.find(
+          setup,
+          where: (t) => t.id.inSet(enrollmentIds.toSet()),
+        );
+        expect(saved.map((e) => e.status).toSet(), {'COMPLETED'});
+        expect(saved.map((e) => e.gradeStatus).toSet(), {'PUBLISHED'});
+        expect(saved.every((e) => e.publishedAt != null), isTrue);
+        expect(
+          {for (final e in saved) e.studentId: e.resultStatus},
+          {passing.student.id!: 'PASSED', failing.student.id!: 'FAILED'},
+        );
+        sheet = await sectionEndpoint.getSectionGrades(
+          adminSession,
+          section.id,
+        );
+        expect(sheet.gradeState, 'PUBLISHED');
+        expect(sheet.publishedAt, isNotNull);
+        expect(sheet.courseCode, 'CS101');
+        expect(
+          {for (final r in sheet.rows) r.studentCode: r.score},
+          {'SV-required': 8.5, 'SV-elective': 3.0},
+        );
+
+        // Sinh vien thay ket qua chinh thuc ngay.
+        final own = (await AcademicEndpoint().getMyProgress(studentSession))!;
+        expect(own.earnedCredits, 3);
+        // Admin xem bang diem cua sinh vien theo MSSV.
+        final viewed = (await AcademicEndpoint().getStudentProgress(
+          adminSession,
+          'SV-required',
+        ))!;
+        expect(viewed.earnedCredits, 3);
+        expect(viewed.courses.single.totalScore, 8.5);
+        await expectLater(
+          AcademicEndpoint().getStudentProgress(lecturerSession, 'SV-required'),
+          fails('FORBIDDEN'),
+        );
+        await expectLater(
+          AcademicEndpoint().getStudentProgress(adminSession, 'SV-none'),
+          fails('STUDENT_NOT_FOUND'),
+        );
+
+        // Trong thoi han, tai lai file de sua diem: cap nhat ngay.
+        expect(
+          await sectionEndpoint.uploadGrades(
+            lecturerSession,
+            section.id,
+            await fileWith({'SV-required': 8.5, 'SV-elective': 6}),
+          ),
+          2,
+        );
+        saved = await Enrollment.db.find(
+          setup,
+          where: (t) => t.id.inSet(enrollmentIds.toSet()),
+        );
+        expect(saved.map((e) => e.resultStatus).toSet(), {'PASSED'});
+        final failingRow = saved.singleWhere(
+          (e) => e.studentId == failing.student.id,
+        );
+        expect(failingRow.score, 6);
+        expect(saved.length, 2);
+
+        // Het han thi khong sua duoc nua.
+        await sectionEndpoint.setGradeEntryWindow(
+          adminSession,
+          section.id,
+          now.subtract(const Duration(days: 3)),
+          now.subtract(const Duration(days: 2)),
+        );
+        await expectLater(
+          sectionEndpoint.uploadGrades(
+            lecturerSession,
+            section.id,
+            await fileWith({'SV-required': 1, 'SV-elective': 1}),
+          ),
+          fails('GRADE_WINDOW_CLOSED'),
+        );
+        // Lop da co diem nen giang vien khong duoc tu gia han.
+        expect(
+          (await sectionEndpoint.getGradeWindowStatus(
+            lecturerSession,
+            section.id,
+          )).canExtend,
+          isFalse,
+        );
+
+        final history = await sectionEndpoint.getGradeHistory(
+          adminSession,
+          section.id,
+        );
+        expect(
+          history.where((e) => e.action == 'GRADES_UPLOADED').length,
+          2,
+        );
+        final audit = await AuditLog.db.find(
+          setup,
+          where: (t) => t.action.equals(AuditService.gradesUploaded),
+        );
+        expect(audit.length, 2);
       },
     );
   });
@@ -1591,10 +1936,12 @@ AcademicTermInput _termInput() => AcademicTermInput(
   phase1EndAt: DateTime.utc(2026, 10, 31),
   phase2StartAt: DateTime.utc(2026, 11, 1),
   phase2EndAt: DateTime.utc(2027, 1, 31),
-  registrationStartAt: DateTime.utc(2026, 8, 1),
-  registrationEndAt: DateTime.utc(2026, 8, 15),
-  adjustmentStartAt: DateTime.utc(2026, 8, 16),
-  adjustmentEndAt: DateTime.utc(2026, 8, 31),
+  round1SeniorStartAt: DateTime.utc(2026, 8, 1),
+  round1JuniorStartAt: DateTime.utc(2026, 8, 1),
+  round1EndAt: DateTime.utc(2026, 8, 15),
+  round2SeniorStartAt: DateTime.utc(2026, 8, 16),
+  round2JuniorStartAt: DateTime.utc(2026, 8, 16),
+  round2EndAt: DateTime.utc(2026, 8, 31),
 );
 
 CourseSectionInput _sectionInput(

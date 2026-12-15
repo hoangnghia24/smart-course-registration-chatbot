@@ -28,8 +28,11 @@ class StudentEndpoint extends Endpoint {
   }
 
   Future<RegistrationContextDto> getRegistrationContext(Session session) async {
-    await AccountGuard.requireStudentId(session);
-    return StudentRegistrationService.getRegistrationContext(session);
+    final studentId = await AccountGuard.requireStudentId(session);
+    return StudentRegistrationService.getRegistrationContext(
+      session,
+      studentId,
+    );
   }
 
   // Serverpod 3.4 generates non-nullable named parameters as required even

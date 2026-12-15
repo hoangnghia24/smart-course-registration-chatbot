@@ -684,10 +684,12 @@ AcademicTermInput _termInput(String name) => AcademicTermInput(
   phase1EndAt: DateTime.utc(2026, 10, 31),
   phase2StartAt: DateTime.utc(2026, 11, 1),
   phase2EndAt: DateTime.utc(2027, 1, 31),
-  registrationStartAt: DateTime.utc(2026, 8, 1),
-  registrationEndAt: DateTime.utc(2026, 8, 15),
-  adjustmentStartAt: DateTime.utc(2026, 8, 16),
-  adjustmentEndAt: DateTime.utc(2026, 8, 31),
+  round1SeniorStartAt: DateTime.utc(2026, 8, 1),
+  round1JuniorStartAt: DateTime.utc(2026, 8, 1),
+  round1EndAt: DateTime.utc(2026, 8, 15),
+  round2SeniorStartAt: DateTime.utc(2026, 8, 16),
+  round2JuniorStartAt: DateTime.utc(2026, 8, 16),
+  round2EndAt: DateTime.utc(2026, 8, 31),
 );
 
 CourseSectionInput _sectionInput(

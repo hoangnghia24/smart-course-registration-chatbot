@@ -22,18 +22,22 @@ abstract class RegistrationContextDto
     required this.status,
     this.term,
     required this.serverTime,
-    this.windowType,
+    this.roundNumber,
     this.windowStartAt,
     this.windowEndAt,
+    this.editablePhases,
+    this.studyYear,
   });
 
   factory RegistrationContextDto({
     required String status,
     _i2.AcademicTerm? term,
     required DateTime serverTime,
-    String? windowType,
+    int? roundNumber,
     DateTime? windowStartAt,
     DateTime? windowEndAt,
+    List<int>? editablePhases,
+    int? studyYear,
   }) = _RegistrationContextDtoImpl;
 
   factory RegistrationContextDto.fromJson(
@@ -49,7 +53,7 @@ abstract class RegistrationContextDto
       serverTime: _i1.DateTimeJsonExtension.fromJson(
         jsonSerialization['serverTime'],
       ),
-      windowType: jsonSerialization['windowType'] as String?,
+      roundNumber: jsonSerialization['roundNumber'] as int?,
       windowStartAt: jsonSerialization['windowStartAt'] == null
           ? null
           : _i1.DateTimeJsonExtension.fromJson(
@@ -60,22 +64,35 @@ abstract class RegistrationContextDto
           : _i1.DateTimeJsonExtension.fromJson(
               jsonSerialization['windowEndAt'],
             ),
+      editablePhases: jsonSerialization['editablePhases'] == null
+          ? null
+          : _i3.Protocol().deserialize<List<int>>(
+              jsonSerialization['editablePhases'],
+            ),
+      studyYear: jsonSerialization['studyYear'] as int?,
     );
   }
 
-  /// OPEN, CLOSED, MULTIPLE_OPEN_TERMS.
+  /// OPEN, NOT_YET_OPEN, CLOSED, MULTIPLE_OPEN_TERMS.
   String status;
 
   _i2.AcademicTerm? term;
 
   DateTime serverTime;
 
-  /// INITIAL or ADJUSTMENT when OPEN.
-  String? windowType;
+  /// 1 hoac 2 khi OPEN hoac NOT_YET_OPEN.
+  int? roundNumber;
 
+  /// Gio mo rieng cua sinh vien (theo nhom nam) va gio ket thuc chung cua dot.
   DateTime? windowStartAt;
 
   DateTime? windowEndAt;
+
+  /// Dot giang day duoc dang ky/huy/doi lop: [1, 2] o dot 1, [2] o dot 2.
+  List<int>? editablePhases;
+
+  /// Nam hoc cua sinh vien trong hoc ky (null neu thieu nam nhap hoc).
+  int? studyYear;
 
   /// Returns a shallow copy of this [RegistrationContextDto]
   /// with some or all fields replaced by the given arguments.
@@ -84,9 +101,11 @@ abstract class RegistrationContextDto
     String? status,
     _i2.AcademicTerm? term,
     DateTime? serverTime,
-    String? windowType,
+    int? roundNumber,
     DateTime? windowStartAt,
     DateTime? windowEndAt,
+    List<int>? editablePhases,
+    int? studyYear,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -95,9 +114,11 @@ abstract class RegistrationContextDto
       'status': status,
       if (term != null) 'term': term?.toJson(),
       'serverTime': serverTime.toJson(),
-      if (windowType != null) 'windowType': windowType,
+      if (roundNumber != null) 'roundNumber': roundNumber,
       if (windowStartAt != null) 'windowStartAt': windowStartAt?.toJson(),
       if (windowEndAt != null) 'windowEndAt': windowEndAt?.toJson(),
+      if (editablePhases != null) 'editablePhases': editablePhases?.toJson(),
+      if (studyYear != null) 'studyYear': studyYear,
     };
   }
 
@@ -108,9 +129,11 @@ abstract class RegistrationContextDto
       'status': status,
       if (term != null) 'term': term?.toJsonForProtocol(),
       'serverTime': serverTime.toJson(),
-      if (windowType != null) 'windowType': windowType,
+      if (roundNumber != null) 'roundNumber': roundNumber,
       if (windowStartAt != null) 'windowStartAt': windowStartAt?.toJson(),
       if (windowEndAt != null) 'windowEndAt': windowEndAt?.toJson(),
+      if (editablePhases != null) 'editablePhases': editablePhases?.toJson(),
+      if (studyYear != null) 'studyYear': studyYear,
     };
   }
 
@@ -127,16 +150,20 @@ class _RegistrationContextDtoImpl extends RegistrationContextDto {
     required String status,
     _i2.AcademicTerm? term,
     required DateTime serverTime,
-    String? windowType,
+    int? roundNumber,
     DateTime? windowStartAt,
     DateTime? windowEndAt,
+    List<int>? editablePhases,
+    int? studyYear,
   }) : super._(
          status: status,
          term: term,
          serverTime: serverTime,
-         windowType: windowType,
+         roundNumber: roundNumber,
          windowStartAt: windowStartAt,
          windowEndAt: windowEndAt,
+         editablePhases: editablePhases,
+         studyYear: studyYear,
        );
 
   /// Returns a shallow copy of this [RegistrationContextDto]
@@ -147,19 +174,25 @@ class _RegistrationContextDtoImpl extends RegistrationContextDto {
     String? status,
     Object? term = _Undefined,
     DateTime? serverTime,
-    Object? windowType = _Undefined,
+    Object? roundNumber = _Undefined,
     Object? windowStartAt = _Undefined,
     Object? windowEndAt = _Undefined,
+    Object? editablePhases = _Undefined,
+    Object? studyYear = _Undefined,
   }) {
     return RegistrationContextDto(
       status: status ?? this.status,
       term: term is _i2.AcademicTerm? ? term : this.term?.copyWith(),
       serverTime: serverTime ?? this.serverTime,
-      windowType: windowType is String? ? windowType : this.windowType,
+      roundNumber: roundNumber is int? ? roundNumber : this.roundNumber,
       windowStartAt: windowStartAt is DateTime?
           ? windowStartAt
           : this.windowStartAt,
       windowEndAt: windowEndAt is DateTime? ? windowEndAt : this.windowEndAt,
+      editablePhases: editablePhases is List<int>?
+          ? editablePhases
+          : this.editablePhases?.map((e0) => e0).toList(),
+      studyYear: studyYear is int? ? studyYear : this.studyYear,
     );
   }
 }

@@ -142,4 +142,25 @@ class AcademicEndpoint extends Endpoint {
       student,
     );
   }
+
+  /// F21 - Admin xem bang diem / tien do cua mot sinh vien theo MSSV.
+  /// Tra ve null neu sinh vien chua duoc gan CTDT.
+  Future<AcademicProgressDto?> getStudentProgress(
+    Session session,
+    String studentCode,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    final code = studentCode.trim();
+    if (code.isEmpty) {
+      failWith('INVALID_STUDENT_CODE', 'Vui lòng nhập MSSV.');
+    }
+    final student = await Student.db.findFirstRow(
+      session,
+      where: (t) => t.studentCode.equals(code),
+    );
+    if (student == null) {
+      failWith('STUDENT_NOT_FOUND', 'Không tìm thấy sinh viên.');
+    }
+    return AcademicProgressService.getProgress(session, student);
+  }
 }

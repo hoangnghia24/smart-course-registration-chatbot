@@ -8,6 +8,7 @@ import '../../generated/protocol.dart';
 import '../academic_progress_service.dart';
 import '../auth/school_account_provisioner.dart';
 import '../curriculum/curriculum_rules.dart';
+import '../grade_service.dart';
 import '../teaching_schedule_rules.dart';
 import '../term_course_service.dart';
 
@@ -766,9 +767,13 @@ class _CatalogSeed {
     }
     final start = DateTime.utc(2026, 9, 1);
     final end = DateTime.utc(2027, 1, 31, 23, 59, 59);
-    final registrationStart = start.subtract(const Duration(days: 21));
-    final registrationEnd = end.subtract(const Duration(days: 7));
-    final adjustmentStart = end.subtract(const Duration(days: 6));
+    // Dot 1 truoc khi hoc ky bat dau; dot 2 de mo den gan cuoi ky cho moi
+    // truong dev. Nam 1, 2 mo sau nam 3+ mot ngay, cung ket thuc.
+    final round1Senior = start.subtract(const Duration(days: 21));
+    final round1End = start.subtract(const Duration(days: 8));
+    final round2Senior = start.add(const Duration(days: 56));
+    final round2End = end.subtract(const Duration(days: 7));
+    const oneDay = Duration(days: 1);
     if (existing != null) {
       if (existing.startAt != start ||
           existing.endAt != end ||
@@ -779,16 +784,21 @@ class _CatalogSeed {
           existing.phase2EndAt != end) {
         throw StateError('Conflicting PDF dev academic term.');
       }
-      if (existing.registrationEndAt != registrationEnd ||
-          existing.adjustmentStartAt != adjustmentStart ||
-          existing.adjustmentEndAt != end) {
+      if (existing.round1SeniorStartAt != round1Senior ||
+          existing.round1JuniorStartAt != round1Senior.add(oneDay) ||
+          existing.round1EndAt != round1End ||
+          existing.round2SeniorStartAt != round2Senior ||
+          existing.round2JuniorStartAt != round2Senior.add(oneDay) ||
+          existing.round2EndAt != round2End) {
         return AcademicTerm.db.updateRow(
           session,
           existing.copyWith(
-            registrationStartAt: registrationStart,
-            registrationEndAt: registrationEnd,
-            adjustmentStartAt: adjustmentStart,
-            adjustmentEndAt: end,
+            round1SeniorStartAt: round1Senior,
+            round1JuniorStartAt: round1Senior.add(oneDay),
+            round1EndAt: round1End,
+            round2SeniorStartAt: round2Senior,
+            round2JuniorStartAt: round2Senior.add(oneDay),
+            round2EndAt: round2End,
           ),
         );
       }
@@ -817,10 +827,12 @@ class _CatalogSeed {
         phase1EndAt: start.add(const Duration(days: 69)),
         phase2StartAt: start.add(const Duration(days: 70)),
         phase2EndAt: end,
-        registrationStartAt: registrationStart,
-        registrationEndAt: registrationEnd,
-        adjustmentStartAt: adjustmentStart,
-        adjustmentEndAt: end,
+        round1SeniorStartAt: round1Senior,
+        round1JuniorStartAt: round1Senior.add(oneDay),
+        round1EndAt: round1End,
+        round2SeniorStartAt: round2Senior,
+        round2JuniorStartAt: round2Senior.add(oneDay),
+        round2EndAt: round2End,
       ),
     );
   }
@@ -1349,10 +1361,12 @@ class _CatalogSeed {
         phase1EndAt: phase1End,
         phase2StartAt: phase1End.add(const Duration(days: 1)),
         phase2EndAt: end,
-        registrationStartAt: start.subtract(const Duration(days: 21)),
-        registrationEndAt: start.subtract(const Duration(days: 7)),
-        adjustmentStartAt: start.subtract(const Duration(days: 6)),
-        adjustmentEndAt: start.add(const Duration(days: 7)),
+        round1SeniorStartAt: start.subtract(const Duration(days: 21)),
+        round1JuniorStartAt: start.subtract(const Duration(days: 20)),
+        round1EndAt: start.subtract(const Duration(days: 14)),
+        round2SeniorStartAt: start.subtract(const Duration(days: 7)),
+        round2JuniorStartAt: start.subtract(const Duration(days: 6)),
+        round2EndAt: start.add(const Duration(days: 7)),
       ),
     );
   }
@@ -1429,10 +1443,12 @@ class _CatalogSeed {
         phase1EndAt: start.add(const Duration(days: 69)),
         phase2StartAt: start.add(const Duration(days: 70)),
         phase2EndAt: end,
-        registrationStartAt: DateTime.utc(2027, 2, 1),
-        registrationEndAt: DateTime.utc(2027, 2, 7, 23, 59, 59),
-        adjustmentStartAt: DateTime.utc(2027, 2, 8),
-        adjustmentEndAt: DateTime.utc(2027, 2, 14, 23, 59, 59),
+        round1SeniorStartAt: DateTime.utc(2027, 2, 1),
+        round1JuniorStartAt: DateTime.utc(2027, 2, 2),
+        round1EndAt: DateTime.utc(2027, 2, 7, 23, 59, 59),
+        round2SeniorStartAt: DateTime.utc(2027, 2, 8),
+        round2JuniorStartAt: DateTime.utc(2027, 2, 9),
+        round2EndAt: DateTime.utc(2027, 2, 14, 23, 59, 59),
       ),
     );
     final curriculum = await Curriculum.db.findFirstRow(
@@ -1683,8 +1699,30 @@ const _personas = [
     program: 'CNTT',
     admissionYear: 2025,
     completedSemesters: 2,
+    // CTĐT 2023: DIGR240485 cần INPR140285 (rớt), OOPR230279 cần
+    // PRTE230385 (chưa học) -> PREREQUISITE_NOT_MET cho cả hai lớp đợt 2.
     history: [_Result('INPR140285', 3.5)],
-    skip: {'PRTE230385'},
+    skip: {'PRTE230385', 'DIGR240485'},
+  ),
+  _Persona(
+    key: 'GPA',
+    sequence: 4,
+    name: 'SV UI – Mốc quy đổi điểm hệ 4',
+    program: 'CNTT',
+    admissionYear: 2025,
+    completedSemesters: 1,
+    // Mỗi môn rơi đúng một mốc HCMUTE (thang 10 -> thang 4), có 2 môn rớt.
+    history: [
+      _Result('INIT130185', 9.0), // A+ 4.0
+      _Result('INPR140285', 8.5), // A  3.7
+      _Result('LLCT120205', 8.0), // B+ 3.5
+      _Result('LLCT130105', 7.0), // B  3.0
+      _Result('MATH132401', 6.5), // C+ 2.5
+      _Result('MATH143001', 5.5), // C  2.0
+      _Result('PHYS130902', 5.0), // D+ 1.5 (đạt, ngưỡng 5.0)
+      _Result('EEEN234162', 4.0, year: 2025, half: 2), // D 1.0, chưa đạt
+      _Result('MATH132501', 3.9, year: 2025, half: 2), // F 0, chưa đạt
+    ],
   ),
   _Persona(
     key: 'GRADE',
@@ -1724,7 +1762,17 @@ const _personas = [
 
 typedef _Slot = ({int day, int start, int end});
 
-enum _GradeWindow { none, open, expiredPendingExtension }
+/// Trạng thái thời hạn nhập điểm (GradeService.windowStatus) tại HK1 2026.
+enum _GradeWindow {
+  none, // unconfigured
+  upcoming, // chưa đến hạn
+  open, // đang mở
+  expired, // hết hạn, GV còn lượt tự gia hạn (canExtend)
+  expiredPendingExtension, // hết hạn, GV đã gửi yêu cầu, có điểm -> chỉ Admin
+  extension, // đang trong lượt gia hạn
+  awaitingAdmin, // đã hết gia hạn, chờ Admin mở lại
+  reopened, // Admin đã mở lại
+}
 
 class _SectionSpec {
   const _SectionSpec(
@@ -1738,6 +1786,7 @@ class _SectionSpec {
     this.reserved = 4,
     this.lecturer,
     this.gradeWindow = _GradeWindow.none,
+    this.minimum = 1,
   });
   final String code;
   final String courseCode;
@@ -1751,6 +1800,7 @@ class _SectionSpec {
   /// Fixed lecturer number; null = first free of GV01, GV03, GV02.
   final int? lecturer;
   final _GradeWindow gradeWindow;
+  final int minimum;
 }
 
 // Days follow the app: 1 = Monday ... 6 = Saturday, 7 = Sunday. Periods 1-12.
@@ -1841,6 +1891,59 @@ const _sections = [
   _SectionSpec('DEV-UI-PRTE230385-01', 'PRTE230385', 2, [
     (day: 4, start: 1, end: 3),
   ]),
+  // PREREQ: DIGR240485 cần INPR140285 đã đạt.
+  _SectionSpec('DEV-UI-DIGR240485-01', 'DIGR240485', 2, [
+    (day: 1, start: 7, end: 9),
+  ]),
+  // GV02: mỗi trạng thái thời hạn nhập điểm một lớp.
+  _SectionSpec(
+    'DEV-UI-NEES330380-GH',
+    'NEES330380',
+    1,
+    [(day: 2, start: 7, end: 9)],
+    lecturer: 2,
+    gradeWindow: _GradeWindow.extension,
+  ),
+  _SectionSpec(
+    'DEV-UI-LLCT220514-CHO',
+    'LLCT220514',
+    1,
+    [(day: 4, start: 7, end: 8)],
+    lecturer: 2,
+    gradeWindow: _GradeWindow.awaitingAdmin,
+  ),
+  _SectionSpec(
+    'DEV-UI-GELA220405-HH',
+    'GELA220405',
+    1,
+    [(day: 6, start: 7, end: 8)],
+    lecturer: 2,
+    gradeWindow: _GradeWindow.expired,
+  ),
+  _SectionSpec(
+    'DEV-UI-PRBE214262-ML',
+    'PRBE214262',
+    2,
+    [(day: 2, start: 1, end: 2)],
+    lecturer: 2,
+    gradeWindow: _GradeWindow.reopened,
+  ),
+  _SectionSpec(
+    'DEV-UI-OOPR230279-SAP',
+    'OOPR230279',
+    2,
+    [(day: 5, start: 7, end: 9)],
+    lecturer: 2,
+    gradeWindow: _GradeWindow.upcoming,
+  ),
+  // Admin: lớp chưa đủ sĩ số tối thiểu (1/15).
+  _SectionSpec(
+    'DEV-UI-ARIN330585-MIN',
+    'ARIN330585',
+    2,
+    [(day: 6, start: 10, end: 12)],
+    minimum: 15,
+  ),
   // CONFLICT + NEW: full section and an overlapping section.
   _SectionSpec(
     'DEV-UI-LLCT130105-FULL',
@@ -1955,6 +2058,24 @@ const _enrollments = [
   ),
   // CONFLICT: takes the only seat; MATH132101-01 overlaps it on Tuesday.
   _EnrollmentSpec('CONFLICT', 'DEV-UI-LLCT130105-FULL'),
+  // Lớp GV02 theo trạng thái thời hạn nhập điểm.
+  _EnrollmentSpec('PREREQ', 'DEV-UI-NEES330380-GH'),
+  _EnrollmentSpec('GRADE', 'DEV-UI-NEES330380-GH'),
+  _EnrollmentSpec('GPA', 'DEV-UI-NEES330380-GH'),
+  _EnrollmentSpec('PREREQ', 'DEV-UI-LLCT220514-CHO'),
+  _EnrollmentSpec('GRADE', 'DEV-UI-LLCT220514-CHO'),
+  _EnrollmentSpec('GPA', 'DEV-UI-GELA220405-HH'),
+  // Đã công bố một phần (bảng điểm PARTIAL), Admin mở lại để sửa.
+  _EnrollmentSpec(
+    'GRADE',
+    'DEV-UI-PRBE214262-ML',
+    gradeStatus: 'PUBLISHED',
+    score: 6.0,
+  ),
+  _EnrollmentSpec('GPA', 'DEV-UI-PRBE214262-ML'),
+  _EnrollmentSpec('GRADE', 'DEV-UI-OOPR230279-SAP'),
+  _EnrollmentSpec('GPA', 'DEV-UI-OOPR230279-SAP'),
+  _EnrollmentSpec('RETAKE', 'DEV-UI-ARIN330585-MIN'),
 ];
 
 const _chats = <String, List<(String title, List<(String q, String a)>)>>{
@@ -2333,9 +2454,7 @@ class _Seeder {
           throw StateError('Seed: no free lecturer for ${spec.code}.');
         }
         final now = DateTime.now().toUtc();
-        final open = spec.gradeWindow == _GradeWindow.open;
-        final expired =
-            spec.gradeWindow == _GradeWindow.expiredPendingExtension;
+        final window = _gradeWindowDates(spec.gradeWindow, t);
         section = await CourseSection.db.insertRow(
           session,
           CourseSection(
@@ -2345,20 +2464,18 @@ class _Seeder {
             lecturerId: chosen.id!,
             sectionCode: spec.code,
             capacity: spec.capacity,
-            minimumEnrollment: 1,
+            minimumEnrollment: spec.minimum,
             reservedSeats: spec.reserved,
             status: spec.status,
             createdAt: t.startAt.subtract(const Duration(days: 30)),
             updatedAt: now,
-            gradeEntryStartAt: open || expired ? t.startAt : null,
-            gradeEntryEndAt: open
-                ? t.endAt.add(const Duration(days: 30))
-                : expired
-                ? t.startAt.add(const Duration(days: 30))
-                : null,
-            gradeExtensionRequestedAt: expired
-                ? t.startAt.add(const Duration(days: 35))
-                : null,
+            gradeEntryStartAt: window.start,
+            gradeEntryEndAt: window.end,
+            gradeExtensionRequestedAt: window.requested,
+            gradeExtensionActivatedAt: window.activated,
+            gradeExtensionEndAt: window.extensionEnd,
+            gradeReopenStartAt: window.reopenStart,
+            gradeReopenEndAt: window.reopenEnd,
           ),
         );
         for (var i = 0; i < spec.slots.length; i++) {
@@ -2386,6 +2503,98 @@ class _Seeder {
     }
   }
 
+  /// Mốc nhập điểm theo học kỳ [t]; "đang mở" kéo dài tới 30 ngày sau HK.
+  static ({
+    DateTime? start,
+    DateTime? end,
+    DateTime? requested,
+    DateTime? activated,
+    DateTime? extensionEnd,
+    DateTime? reopenStart,
+    DateTime? reopenEnd,
+  })
+  _gradeWindowDates(_GradeWindow window, AcademicTerm t) {
+    Duration days(int n) => Duration(days: n);
+    final start = t.startAt;
+    final lateEnd = t.endAt.add(days(30));
+    final shortEnd = start.add(days(30));
+    final used = start.add(days(35)); // lượt gia hạn đã kích hoạt
+    return switch (window) {
+      _GradeWindow.none => (
+        start: null,
+        end: null,
+        requested: null,
+        activated: null,
+        extensionEnd: null,
+        reopenStart: null,
+        reopenEnd: null,
+      ),
+      _GradeWindow.upcoming => (
+        start: t.endAt,
+        end: lateEnd,
+        requested: null,
+        activated: null,
+        extensionEnd: null,
+        reopenStart: null,
+        reopenEnd: null,
+      ),
+      _GradeWindow.open => (
+        start: start,
+        end: lateEnd,
+        requested: null,
+        activated: null,
+        extensionEnd: null,
+        reopenStart: null,
+        reopenEnd: null,
+      ),
+      _GradeWindow.expired => (
+        start: start,
+        end: shortEnd,
+        requested: null,
+        activated: null,
+        extensionEnd: null,
+        reopenStart: null,
+        reopenEnd: null,
+      ),
+      _GradeWindow.expiredPendingExtension => (
+        start: start,
+        end: shortEnd,
+        requested: used,
+        activated: null,
+        extensionEnd: null,
+        reopenStart: null,
+        reopenEnd: null,
+      ),
+      _GradeWindow.extension => (
+        start: start,
+        end: shortEnd,
+        requested: null,
+        activated: used,
+        extensionEnd: lateEnd,
+        reopenStart: null,
+        reopenEnd: null,
+      ),
+      _GradeWindow.awaitingAdmin => (
+        start: start,
+        end: shortEnd,
+        requested: start.add(days(40)),
+        activated: used,
+        extensionEnd: used.add(days(3)),
+        reopenStart: null,
+        reopenEnd: null,
+      ),
+      _GradeWindow.reopened => (
+        start: start,
+        end: shortEnd,
+        requested: null,
+        activated: used,
+        extensionEnd: used.add(days(3)),
+        reopenStart: start.add(days(60)),
+        reopenEnd: lateEnd,
+      ),
+    };
+  }
+
   Future<void> ensureEnrollments() async {
     for (final spec in _enrollments) {
       final student = students[spec.persona]!;
@@ -2398,18 +2607,21 @@ class _Seeder {
       if (existing != null) continue;
       final t = terms.values.firstWhere((x) => x.id == section.termId);
       final registeredAt = switch (spec.origin) {
-        RegistrationOrigin.initial => t.registrationStartAt ?? t.startAt,
-        _ => t.adjustmentStartAt ?? t.startAt,
+        RegistrationOrigin.initial ||
+        RegistrationOrigin.round_1 => t.round1SeniorStartAt ?? t.startAt,
+        _ => t.round2SeniorStartAt ?? t.startAt,
       };
       final cancelled =
           spec.status == 'CANCELLED' || spec.status == 'SECTION_CANCELLED';
+      final published = spec.gradeStatus == 'PUBLISHED' && spec.score != null;
+      final gradedAt = DateTime.now().toUtc();
       await Enrollment.db.insertRow(
         session,
         Enrollment(
           studentId: student.id!,
           sectionId: section.id!,
           enrollmentType: spec.type,
-          status: spec.status,
+          status: published ? 'COMPLETED' : spec.status,
           registrationOrigin: spec.origin,
           source: spec.source,
           registeredAt: registeredAt.add(const Duration(days: 1)),
@@ -2417,11 +2629,16 @@ class _Seeder {
               ? registeredAt.add(const Duration(days: 5))
               : null,
           score: spec.score,
+          processScore: published ? spec.score : null,
+          finalExamScore: published ? spec.score : null,
           gradeStatus: spec.gradeStatus,
-          submittedAt: spec.gradeStatus == 'FINALIZED'
-              ? DateTime.now().toUtc()
+          submittedAt: spec.gradeStatus == 'FINALIZED' || published
+              ? gradedAt
               : null,
-          resultStatus: 'PENDING',
+          publishedAt: published ? gradedAt : null,
+          resultStatus: published
+              ? GradeService.resultFor(spec.score!)
+              : 'PENDING',
           enteredByLecturerId: spec.score == null ? null : section.lecturerId,
         ),
       );
@@ -2521,7 +2738,9 @@ class _Seeder {
     final bySpec = {for (final s in _sections) s.code: s};
     for (final persona in _personas) {
       final active = _enrollments
-          .where((e) => e.persona == persona.key && e.status == 'ENROLLED')
+          .where(
+            (e) => e.persona == persona.key && e.status == 'ENROLLED',
+          )
           .map((e) => bySpec[e.section]!)
           .toList();
       for (var i = 0; i < active.length; i++) {

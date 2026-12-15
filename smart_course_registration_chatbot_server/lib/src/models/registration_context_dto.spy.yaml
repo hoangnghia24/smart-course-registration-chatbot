@@ -1,10 +1,15 @@
 class: RegistrationContextDto
 fields:
-  ### OPEN, CLOSED, MULTIPLE_OPEN_TERMS.
+  ### OPEN, NOT_YET_OPEN, CLOSED, MULTIPLE_OPEN_TERMS.
   status: String
   term: AcademicTerm?
   serverTime: DateTime
-  ### INITIAL or ADJUSTMENT when OPEN.
-  windowType: String?
+  ### 1 hoac 2 khi OPEN hoac NOT_YET_OPEN.
+  roundNumber: int?
+  ### Gio mo rieng cua sinh vien (theo nhom nam) va gio ket thuc chung cua dot.
   windowStartAt: DateTime?
   windowEndAt: DateTime?
+  ### Dot giang day duoc dang ky/huy/doi lop: [1, 2] o dot 1, [2] o dot 2.
+  editablePhases: List<int>?
+  ### Nam hoc cua sinh vien trong hoc ky (null neu thieu nam nhap hoc).
+  studyYear: int?

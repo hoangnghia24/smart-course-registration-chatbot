@@ -25,10 +25,12 @@ void main() {
       maxCreditsPerTerm: 28,
       startAt: now,
       endAt: now.add(const Duration(days: 90)),
-      registrationStartAt: start,
-      registrationEndAt: end,
-      adjustmentStartAt: adjustmentStart,
-      adjustmentEndAt: adjustmentEnd,
+      round1SeniorStartAt: start,
+      round1JuniorStartAt: start,
+      round1EndAt: end,
+      round2SeniorStartAt: adjustmentStart,
+      round2JuniorStartAt: adjustmentStart,
+      round2EndAt: adjustmentEnd,
     );
 
     expect(registrationWindow(term(), now).status, 'NOT_CONFIGURED');

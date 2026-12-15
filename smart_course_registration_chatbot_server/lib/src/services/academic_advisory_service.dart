@@ -787,7 +787,8 @@ class AcademicAdvisoryService {
 
   static String _gpaLine(AcademicProgressDto progress) => progress.gpa == null
       ? 'GPA: chưa có điểm tổng kết nào được công bố để tính.'
-      : 'GPA tích lũy: ${progress.gpa!.toStringAsFixed(2)}/10 '
+      : 'GPA tích lũy: ${progress.gpa!.toStringAsFixed(2)}/10'
+            '${progress.gpa4 == null ? '' : ' (hệ 4: ${progress.gpa4!.toStringAsFixed(2)}/4)'} '
             '(điểm cao nhất mỗi môn, trọng số tín chỉ, không tính GDTC/GDQP).';
 
   static String _recordLine(
@@ -864,6 +865,7 @@ class AcademicAdvisoryService {
       'failedThenPassed': retakenPassed.toList(),
       'pendingGrade': pending,
       'gpa': context.progress.gpa,
+      'gpa4': context.progress.gpa4,
       'gpaStatus': context.progress.gpaStatus,
     };
   }
@@ -1059,7 +1061,7 @@ class AcademicAdvisoryService {
         'Điểm chỉ gồm kết quả đã công bố chính thức; lượt PENDING là đang học hoặc chờ công bố điểm.',
         context.progress.gpa == null
             ? 'Chưa có điểm tổng kết đã công bố nên chưa có GPA; không tự tính.'
-            : 'gpa là GPA tích lũy thang 10 (cùng thang với điểm từng môn) do backend tính (điểm cao nhất mỗi môn, trọng số tín chỉ, bỏ GDTC/GDQP); dùng đúng giá trị này, không tự tính lại.',
+            : 'gpa là GPA tích lũy thang 10, gpa4 là GPA thang 4 (quy đổi từng môn theo bảng HCMUTE), đều do backend tính (điểm cao nhất mỗi môn, trọng số tín chỉ, bỏ GDTC/GDQP); dùng đúng giá trị này, không tự tính lại.',
         'Chưa có định mức từng nhóm tự chọn nên chưa xác định được nhóm tự chọn còn thiếu.',
         'Chỉ kiểm tra quan hệ tiên quyết đã khai báo; chưa xác nhận dữ liệu tiên quyết đã đầy đủ cho các môn không có khai báo.',
         'Học kỳ CTĐT và học kỳ lịch chưa có ánh xạ chính thức; thông tin lớp của kỳ lịch tiếp theo chỉ để tham khảo.',

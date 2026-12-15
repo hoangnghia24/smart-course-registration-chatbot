@@ -18,8 +18,11 @@ fields:
   ### CONFIRMED, POLICY_PENDING
   creditStatus: String
 
-  ### Diem trung binh tich luy
+  ### Diem trung binh tich luy thang 10 (trong so tin chi)
   gpa: double?
+
+  ### Diem trung binh tich luy thang 4, quy doi tung mon theo bang HCMUTE
+  gpa4: double?
 
   ### AVAILABLE, NO_DATA, POLICY_PENDING
   gpaStatus: String
