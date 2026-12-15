@@ -167,6 +167,25 @@ class FakeSwitchRepository implements StudentRegistrationRepository {
   }
 
   @override
+  Future<StudentRegistrationPlanDto> getRegistrationPlan(int termId) async =>
+      StudentRegistrationPlanDto(
+        term: _openContext(termId).term!,
+        plannedSemester: 1,
+        planResolutionStatus: 'RESOLVED',
+        registrationOpen: true,
+        maxAllowedCredits: 28,
+        registeredCredits: 0,
+        courses: const [],
+      );
+
+  @override
+  Future<List<CourseDto>> searchCatalogCourses(
+    String query, {
+    int page = 1,
+    int pageSize = 50,
+  }) async => const [];
+
+  @override
   Future<StudentEnrollmentDto> switchSection(
     int enrollmentId,
     int targetSectionId,

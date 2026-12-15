@@ -112,6 +112,17 @@ class _SpyRegistrationRepository implements StudentRegistrationRepository {
   @override
   Future<List<CourseSectionDto>> getAvailableSections(int termId) async =>
       const [];
+
+  @override
+  Future<StudentRegistrationPlanDto> getRegistrationPlan(int termId) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<CourseDto>> searchCatalogCourses(
+    String query, {
+    int page = 1,
+    int pageSize = 50,
+  }) async => const [];
 }
 
 class _StubProgressRepo implements AcademicProgressRepository {

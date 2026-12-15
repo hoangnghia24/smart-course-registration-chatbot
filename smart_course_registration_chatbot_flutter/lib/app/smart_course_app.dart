@@ -924,6 +924,19 @@ class _AuthObservingStudentRegistrationRepository
       _run(() => _delegate.getMyRegistrations(termId));
 
   @override
+  Future<StudentRegistrationPlanDto> getRegistrationPlan(int termId) =>
+      _run(() => _delegate.getRegistrationPlan(termId));
+
+  @override
+  Future<List<CourseDto>> searchCatalogCourses(
+    String query, {
+    int page = 1,
+    int pageSize = 50,
+  }) => _run(
+    () => _delegate.searchCatalogCourses(query, page: page, pageSize: pageSize),
+  );
+
+  @override
   Future<List<CourseSectionDto>> getAvailableSections(int termId) =>
       _run(() => _delegate.getAvailableSections(termId));
 

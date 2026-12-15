@@ -229,6 +229,25 @@ class _RegistrationWidgetRepository implements StudentRegistrationRepository {
       openContext(1, 'Học kỳ 1');
 
   @override
+  Future<StudentRegistrationPlanDto> getRegistrationPlan(int termId) async =>
+      StudentRegistrationPlanDto(
+        term: openContext(termId, 'Học kỳ 1').term!,
+        plannedSemester: 1,
+        planResolutionStatus: 'RESOLVED',
+        registrationOpen: true,
+        maxAllowedCredits: 28,
+        registeredCredits: 0,
+        courses: const [],
+      );
+
+  @override
+  Future<List<CourseDto>> searchCatalogCourses(
+    String query, {
+    int page = 1,
+    int pageSize = 50,
+  }) async => const [];
+
+  @override
   Future<RegistrationEligibilityDto> checkRegistrationEligibility(
     int sectionId, {
     String? enrollmentType,

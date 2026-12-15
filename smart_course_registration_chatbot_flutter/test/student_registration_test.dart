@@ -155,8 +155,11 @@ class FakeRegistrationRepository implements StudentRegistrationRepository {
   Future<List<StudentEnrollmentDto>> Function(int) resultLoader;
   Future<RegistrationEligibilityDto> Function(int)? eligibilityLoader;
   Future<StudentEnrollmentDto> Function(int)? registerLoader;
+  Future<StudentRegistrationPlanDto> Function(int)? planLoader;
+  Future<List<CourseDto>> Function(String, int, int)? catalogSearchLoader;
   int contextCalls = 0;
   final requestedTerms = <int>[];
+  final requestedPlanTerms = <int>[];
 
   @override
   Future<RegistrationContextDto> getRegistrationContext() {
@@ -189,6 +192,32 @@ class FakeRegistrationRepository implements StudentRegistrationRepository {
   @override
   Future<List<CourseSectionDto>> getAvailableSections(int termId) async =>
       const [];
+
+  @override
+  Future<StudentRegistrationPlanDto> getRegistrationPlan(int termId) {
+    requestedPlanTerms.add(termId);
+    if (planLoader != null) return planLoader!(termId);
+    return Future<StudentRegistrationPlanDto>.value(
+      StudentRegistrationPlanDto(
+        term: term(termId),
+        plannedSemester: 1,
+        planResolutionStatus: 'RESOLVED',
+        registrationOpen: true,
+        maxAllowedCredits: 28,
+        registeredCredits: 0,
+        courses: const [],
+      ),
+    );
+  }
+
+  @override
+  Future<List<CourseDto>> searchCatalogCourses(
+    String query, {
+    int page = 1,
+    int pageSize = 50,
+  }) =>
+      catalogSearchLoader?.call(query, page, pageSize) ??
+      Future<List<CourseDto>>.value(const []);
 
   @override
   Future<StudentEnrollmentDto> switchSection(
