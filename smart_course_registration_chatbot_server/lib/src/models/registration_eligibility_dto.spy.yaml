@@ -1,0 +1,8 @@
+class: RegistrationEligibilityDto
+fields:
+  eligible: bool
+  registeredCredits: double
+  requestedCredits: double
+  projectedCredits: double
+  maxAllowedCredits: double
+  checks: List<RegistrationConditionDto>

@@ -70,15 +70,7 @@ class AccountGuard {
 
   /// Xác định ID sinh viên đang đăng nhập
   static Future<int> requireStudentId(Session session) async {
-    final account = await requireRole(
-      session,
-      allowedRoles: {AccountRole.student},
-    );
-
-    final student = await Student.db.findFirstRow(
-      session,
-      where: (t) => t.userAccountId.equals(account.id!),
-    );
+    final student = await findCurrentStudent(session);
 
     if (student?.id == null) {
       throw AppException(
@@ -90,6 +82,15 @@ class AccountGuard {
     return student!.id!;
   }
 
+  /// Hồ sơ sinh viên của tài khoản đang đăng nhập; null nếu chưa được tạo.
+  static Future<Student?> findCurrentStudent(Session session) async {
+    final account = await requireRole(
+      session,
+      allowedRoles: {AccountRole.student},
+    );
+    return findStudentByAccount(session, account.id!);
+  }
+
   /// Xác định ID giảng viên đang đăng nhập
   static Future<int> requireLecturerId(Session session) async {
     final account = await requireRole(
@@ -97,10 +98,7 @@ class AccountGuard {
       allowedRoles: {AccountRole.lecturer},
     );
 
-    final lecturer = await Lecturer.db.findFirstRow(
-      session,
-      where: (t) => t.userAccountId.equals(account.id!),
-    );
+    final lecturer = await findLecturerByAccount(session, account.id!);
 
     if (lecturer?.id == null) {
       throw AppException(
@@ -112,20 +110,30 @@ class AccountGuard {
     return lecturer!.id!;
   }
 
-  /// Xác định ID quản trị viên đang đăng nhập
+  /// Hồ sơ sinh viên gắn với tài khoản [accountId]; null nếu chưa có.
+  static Future<Student?> findStudentByAccount(
+    Session session,
+    int accountId,
+  ) => Student.db.findFirstRow(
+    session,
+    where: (t) => t.userAccountId.equals(accountId),
+  );
+
+  /// Hồ sơ giảng viên gắn với tài khoản [accountId]; null nếu chưa có.
+  static Future<Lecturer?> findLecturerByAccount(
+    Session session,
+    int accountId,
+  ) => Lecturer.db.findFirstRow(
+    session,
+    where: (t) => t.userAccountId.equals(accountId),
+  );
+
+  /// Xác định ID tài khoản của quản trị viên đang đăng nhập.
   static Future<int> requireAdminId(Session session) async {
     final account = await requireRole(
       session,
       allowedRoles: {AccountRole.admin},
     );
-
-    if (account.id == null) {
-      throw AppException(
-        code: 'ADMIN_NOT_FOUND',
-        message: 'Không tìm thấy tài khoản quản trị viên.',
-      );
-    }
-
     return account.id!;
   }
 }

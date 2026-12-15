@@ -1,0 +1,13 @@
+### Học kỳ trong CTĐT, kể cả học kỳ chưa có học phần.
+class: CurriculumSemester
+table: app_curriculum_semester
+serverOnly: true
+fields:
+  curriculumVersionId: int, relation(parent=app_curriculum_version, onDelete=Cascade)
+  semesterNumber: int
+  semesterCode: String?
+  semesterTitle: String?
+indexes:
+  curriculum_semester_unique:
+    fields: curriculumVersionId, semesterNumber
+    unique: true

@@ -1,0 +1,8 @@
+class: GradePreviewRowDto
+fields:
+  rowNumber: int
+  studentCode: String
+  studentName: String
+  processScore: double?
+  finalExamScore: double?
+  totalScore: double?

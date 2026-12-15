@@ -13,9 +13,9 @@ class AcademicProgressDetails {
   });
 
   final int? curriculumVersionId;
-  final int? totalCredits;
-  final int? earnedCredits;
-  final int? remainingCredits;
+  final double? totalCredits;
+  final double? earnedCredits;
+  final double? remainingCredits;
   final String creditStatus;
   final double? gpa;
   final String gpaStatus;
@@ -24,6 +24,7 @@ class AcademicProgressDetails {
 
 class AcademicCourseProgress {
   const AcademicCourseProgress({
+    this.courseId,
     required this.code,
     required this.name,
     required this.credits,
@@ -37,8 +38,15 @@ class AcademicCourseProgress {
     this.statusDetail,
     this.score,
     required this.scoreStatus,
+    this.processScore,
+    this.finalExamScore,
+    this.totalScore,
+    this.gradeStatus,
+    this.submittedAt,
+    this.attempts = const [],
   });
 
+  final int? courseId;
   final String code;
   final String name;
   final int credits;
@@ -56,6 +64,53 @@ class AcademicCourseProgress {
 
   /// AVAILABLE / NOT_PUBLISHED / NO_DATA / POLICY_PENDING.
   final String scoreStatus;
+
+  /// Ba thành phần điểm khi giảng viên đã nhập (FINALIZED) hoặc đã công bố (PUBLISHED).
+  final double? processScore;
+  final double? finalExamScore;
+  final double? totalScore;
+
+  /// FINALIZED / PUBLISHED (null nếu chưa nhập hoặc nháp).
+  final String? gradeStatus;
+  final DateTime? submittedAt;
+  final List<AcademicCourseAttempt> attempts;
+
+  bool get hasComponentGrades =>
+      (gradeStatus == 'FINALIZED' || gradeStatus == 'PUBLISHED') &&
+      (processScore != null || finalExamScore != null || totalScore != null);
+}
+
+/// Một lần học của chính sinh viên, gắn với lớp và học kỳ thực tế.
+class AcademicCourseAttempt {
+  const AcademicCourseAttempt({
+    required this.enrollmentId,
+    required this.sectionId,
+    required this.sectionCode,
+    required this.termId,
+    required this.academicYear,
+    required this.termName,
+    required this.termStartAt,
+    this.processScore,
+    this.finalExamScore,
+    this.totalScore,
+    required this.gradeStatus,
+    required this.resultStatus,
+    this.submittedAt,
+  });
+
+  final int enrollmentId;
+  final int sectionId;
+  final String sectionCode;
+  final int termId;
+  final String academicYear;
+  final String termName;
+  final DateTime termStartAt;
+  final double? processScore;
+  final double? finalExamScore;
+  final double? totalScore;
+  final String gradeStatus;
+  final String resultStatus;
+  final DateTime? submittedAt;
 }
 
 abstract class AcademicProgressRepository {

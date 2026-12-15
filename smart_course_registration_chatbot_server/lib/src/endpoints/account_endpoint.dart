@@ -14,23 +14,26 @@ class AccountEndpoint extends Endpoint {
     final account = await AccountGuard.requireAuthenticatedAccount(session);
 
     String? studentCode;
+    int? admissionYear;
     String? lecturerCode;
 
     // Lấy thông tin Student.
     if (account.role == AccountRole.student) {
-      final student = await Student.db.findFirstRow(
+      final student = await AccountGuard.findStudentByAccount(
         session,
-        where: (t) => t.userAccountId.equals(account.id!),
+        account.id!,
       );
 
       studentCode = student?.studentCode;
+      // Nam nhap hoc lay truc tiep tu ho so, khong suy ra tu CTDT.
+      admissionYear = student?.admissionYear;
     }
 
     // Lấy thông tin Lecturer.
     if (account.role == AccountRole.lecturer) {
-      final lecturer = await Lecturer.db.findFirstRow(
+      final lecturer = await AccountGuard.findLecturerByAccount(
         session,
-        where: (t) => t.userAccountId.equals(account.id!),
+        account.id!,
       );
 
       lecturerCode = lecturer?.lecturerCode;
@@ -38,9 +41,11 @@ class AccountEndpoint extends Endpoint {
 
     return CurrentUserDto(
       accountId: account.id!,
+      name: account.name,
       role: account.role,
       status: account.status,
       studentCode: studentCode,
+      admissionYear: admissionYear,
       lecturerCode: lecturerCode,
     );
   }

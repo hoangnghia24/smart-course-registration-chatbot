@@ -1,0 +1,6 @@
+class: GradeValidationErrorDto
+fields:
+  ### null khi loi chung cua ca file
+  rowNumber: int?
+  studentCode: String?
+  message: String

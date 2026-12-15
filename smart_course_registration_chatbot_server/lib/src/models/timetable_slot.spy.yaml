@@ -1,0 +1,15 @@
+class: TimetableSlot
+table: app_timetable_slot
+
+fields:
+  courseSectionId: int, relation(parent=app_course_section, onDelete=Cascade)
+  dayOfWeek: int
+  startPeriod: int
+  endPeriod: int
+  room: String
+
+indexes:
+  timetable_slot_section_idx:
+    fields: courseSectionId
+  timetable_slot_section_time_idx:
+    fields: courseSectionId, dayOfWeek, startPeriod, endPeriod

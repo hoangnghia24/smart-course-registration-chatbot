@@ -3,6 +3,7 @@ import 'package:serverpod_auth_idp_server/core.dart';
 
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
+import '../services/audit_service.dart';
 
 /// API quản trị tài khoản.
 /// Chỉ tài khoản Admin mới được thực hiện các thao tác.
@@ -91,7 +92,17 @@ class AdminAccountEndpoint extends Endpoint {
       },
     );
 
-    // 6. Thu hồi các session cũ khi khóa tài khoản.
+    // 6. Ghi nhật ký quản trị.
+    await AuditService.log(
+      session,
+      action: active
+          ? AuditService.accountActivated
+          : AuditService.accountLocked,
+      details: active ? 'Mở khóa tài khoản' : 'Khóa tài khoản',
+      targetUserAccountId: accountId,
+    );
+
+    // 7. Thu hồi các session cũ khi khóa tài khoản.
     if (!active) {
       await AuthServices.instance.tokenManager.revokeAllTokens(
         session,

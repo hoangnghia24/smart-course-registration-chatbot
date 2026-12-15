@@ -1,0 +1,16 @@
+### Chuyên ngành của một phiên bản CTĐT (CNTT: CNPM, HTTT, TTNT).
+### Sinh viên chọn chuyên ngành từ học kỳ startSemester (năm 3).
+class: Specialization
+table: app_specialization
+serverOnly: true
+
+fields:
+  curriculumVersionId: int, relation(parent=app_curriculum_version, onDelete=Cascade)
+  code: String
+  name: String
+  startSemester: int
+
+indexes:
+  app_specialization_version_code_unique:
+    fields: curriculumVersionId, code
+    unique: true

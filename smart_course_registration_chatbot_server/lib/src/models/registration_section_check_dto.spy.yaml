@@ -1,0 +1,7 @@
+class: RegistrationSectionCheckDto
+fields:
+  sectionId: int
+  ### ELIGIBLE, INELIGIBLE, UNKNOWN (thieu lich hoc/cau hinh dot hoc).
+  eligibilityStatus: String
+  ### Ket qua kiem tra REGULAR; eligible=false van chan dang ky khi UNKNOWN.
+  result: RegistrationEligibilityDto

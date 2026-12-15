@@ -12,7 +12,8 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 
 import 'package:serverpod/serverpod.dart' as _i1;
-import 'registration_origin.dart' as _i2;
+import 'enrollment_source.dart' as _i2;
+import 'registration_origin.dart' as _i3;
 
 abstract class Enrollment
     implements _i1.TableRow<int?>, _i1.ProtocolSerialization {
@@ -23,15 +24,18 @@ abstract class Enrollment
     required this.enrollmentType,
     required this.status,
     required this.registrationOrigin,
+    _i2.EnrollmentSource? source,
     required this.registeredAt,
     this.cancelledAt,
     this.submittedAt,
     this.score,
+    this.processScore,
+    this.finalExamScore,
     required this.gradeStatus,
     required this.resultStatus,
     this.publishedAt,
     this.enteredByLecturerId,
-  });
+  }) : source = source ?? _i2.EnrollmentSource.selfRegistered;
 
   factory Enrollment({
     int? id,
@@ -39,11 +43,14 @@ abstract class Enrollment
     required int sectionId,
     required String enrollmentType,
     required String status,
-    required _i2.RegistrationOrigin registrationOrigin,
+    required _i3.RegistrationOrigin registrationOrigin,
+    _i2.EnrollmentSource? source,
     required DateTime registeredAt,
     DateTime? cancelledAt,
     DateTime? submittedAt,
     double? score,
+    double? processScore,
+    double? finalExamScore,
     required String gradeStatus,
     required String resultStatus,
     DateTime? publishedAt,
@@ -57,9 +64,14 @@ abstract class Enrollment
       sectionId: jsonSerialization['sectionId'] as int,
       enrollmentType: jsonSerialization['enrollmentType'] as String,
       status: jsonSerialization['status'] as String,
-      registrationOrigin: _i2.RegistrationOrigin.fromJson(
+      registrationOrigin: _i3.RegistrationOrigin.fromJson(
         (jsonSerialization['registrationOrigin'] as String),
       ),
+      source: jsonSerialization['source'] == null
+          ? null
+          : _i2.EnrollmentSource.fromJson(
+              (jsonSerialization['source'] as String),
+            ),
       registeredAt: _i1.DateTimeJsonExtension.fromJson(
         jsonSerialization['registeredAt'],
       ),
@@ -74,6 +86,8 @@ abstract class Enrollment
               jsonSerialization['submittedAt'],
             ),
       score: (jsonSerialization['score'] as num?)?.toDouble(),
+      processScore: (jsonSerialization['processScore'] as num?)?.toDouble(),
+      finalExamScore: (jsonSerialization['finalExamScore'] as num?)?.toDouble(),
       gradeStatus: jsonSerialization['gradeStatus'] as String,
       resultStatus: jsonSerialization['resultStatus'] as String,
       publishedAt: jsonSerialization['publishedAt'] == null
@@ -107,7 +121,10 @@ abstract class Enrollment
   String status;
 
   /// Thời điểm đăng ký
-  _i2.RegistrationOrigin registrationOrigin;
+  _i3.RegistrationOrigin registrationOrigin;
+
+  /// Nguon tao dang ky: phan lop tu dong hoac sinh vien tu dang ky.
+  _i2.EnrollmentSource source;
 
   /// Thoi gian dang ky
   DateTime registeredAt;
@@ -120,6 +137,11 @@ abstract class Enrollment
 
   /// Diem so
   double? score;
+
+  /// Diem qua trinh va cuoi ky; score la diem tong ket
+  double? processScore;
+
+  double? finalExamScore;
 
   /// Trang thai cong bo diem
   /// NOT_ENTERED, DRAFT, FINALIZED, PUBLISHED
@@ -147,11 +169,14 @@ abstract class Enrollment
     int? sectionId,
     String? enrollmentType,
     String? status,
-    _i2.RegistrationOrigin? registrationOrigin,
+    _i3.RegistrationOrigin? registrationOrigin,
+    _i2.EnrollmentSource? source,
     DateTime? registeredAt,
     DateTime? cancelledAt,
     DateTime? submittedAt,
     double? score,
+    double? processScore,
+    double? finalExamScore,
     String? gradeStatus,
     String? resultStatus,
     DateTime? publishedAt,
@@ -167,10 +192,13 @@ abstract class Enrollment
       'enrollmentType': enrollmentType,
       'status': status,
       'registrationOrigin': registrationOrigin.toJson(),
+      'source': source.toJson(),
       'registeredAt': registeredAt.toJson(),
       if (cancelledAt != null) 'cancelledAt': cancelledAt?.toJson(),
       if (submittedAt != null) 'submittedAt': submittedAt?.toJson(),
       if (score != null) 'score': score,
+      if (processScore != null) 'processScore': processScore,
+      if (finalExamScore != null) 'finalExamScore': finalExamScore,
       'gradeStatus': gradeStatus,
       'resultStatus': resultStatus,
       if (publishedAt != null) 'publishedAt': publishedAt?.toJson(),
@@ -223,11 +251,14 @@ class _EnrollmentImpl extends Enrollment {
     required int sectionId,
     required String enrollmentType,
     required String status,
-    required _i2.RegistrationOrigin registrationOrigin,
+    required _i3.RegistrationOrigin registrationOrigin,
+    _i2.EnrollmentSource? source,
     required DateTime registeredAt,
     DateTime? cancelledAt,
     DateTime? submittedAt,
     double? score,
+    double? processScore,
+    double? finalExamScore,
     required String gradeStatus,
     required String resultStatus,
     DateTime? publishedAt,
@@ -239,10 +270,13 @@ class _EnrollmentImpl extends Enrollment {
          enrollmentType: enrollmentType,
          status: status,
          registrationOrigin: registrationOrigin,
+         source: source,
          registeredAt: registeredAt,
          cancelledAt: cancelledAt,
          submittedAt: submittedAt,
          score: score,
+         processScore: processScore,
+         finalExamScore: finalExamScore,
          gradeStatus: gradeStatus,
          resultStatus: resultStatus,
          publishedAt: publishedAt,
@@ -259,11 +293,14 @@ class _EnrollmentImpl extends Enrollment {
     int? sectionId,
     String? enrollmentType,
     String? status,
-    _i2.RegistrationOrigin? registrationOrigin,
+    _i3.RegistrationOrigin? registrationOrigin,
+    _i2.EnrollmentSource? source,
     DateTime? registeredAt,
     Object? cancelledAt = _Undefined,
     Object? submittedAt = _Undefined,
     Object? score = _Undefined,
+    Object? processScore = _Undefined,
+    Object? finalExamScore = _Undefined,
     String? gradeStatus,
     String? resultStatus,
     Object? publishedAt = _Undefined,
@@ -276,10 +313,15 @@ class _EnrollmentImpl extends Enrollment {
       enrollmentType: enrollmentType ?? this.enrollmentType,
       status: status ?? this.status,
       registrationOrigin: registrationOrigin ?? this.registrationOrigin,
+      source: source ?? this.source,
       registeredAt: registeredAt ?? this.registeredAt,
       cancelledAt: cancelledAt is DateTime? ? cancelledAt : this.cancelledAt,
       submittedAt: submittedAt is DateTime? ? submittedAt : this.submittedAt,
       score: score is double? ? score : this.score,
+      processScore: processScore is double? ? processScore : this.processScore,
+      finalExamScore: finalExamScore is double?
+          ? finalExamScore
+          : this.finalExamScore,
       gradeStatus: gradeStatus ?? this.gradeStatus,
       resultStatus: resultStatus ?? this.resultStatus,
       publishedAt: publishedAt is DateTime? ? publishedAt : this.publishedAt,
@@ -314,9 +356,16 @@ class EnrollmentUpdateTable extends _i1.UpdateTable<EnrollmentTable> {
     value,
   );
 
-  _i1.ColumnValue<_i2.RegistrationOrigin, _i2.RegistrationOrigin>
-  registrationOrigin(_i2.RegistrationOrigin value) => _i1.ColumnValue(
+  _i1.ColumnValue<_i3.RegistrationOrigin, _i3.RegistrationOrigin>
+  registrationOrigin(_i3.RegistrationOrigin value) => _i1.ColumnValue(
     table.registrationOrigin,
+    value,
+  );
+
+  _i1.ColumnValue<_i2.EnrollmentSource, _i2.EnrollmentSource> source(
+    _i2.EnrollmentSource value,
+  ) => _i1.ColumnValue(
+    table.source,
     value,
   );
 
@@ -342,6 +391,18 @@ class EnrollmentUpdateTable extends _i1.UpdateTable<EnrollmentTable> {
     table.score,
     value,
   );
+
+  _i1.ColumnValue<double, double> processScore(double? value) =>
+      _i1.ColumnValue(
+        table.processScore,
+        value,
+      );
+
+  _i1.ColumnValue<double, double> finalExamScore(double? value) =>
+      _i1.ColumnValue(
+        table.finalExamScore,
+        value,
+      );
 
   _i1.ColumnValue<String, String> gradeStatus(String value) => _i1.ColumnValue(
     table.gradeStatus,
@@ -389,6 +450,12 @@ class EnrollmentTable extends _i1.Table<int?> {
       this,
       _i1.EnumSerialization.byName,
     );
+    source = _i1.ColumnEnum(
+      'source',
+      this,
+      _i1.EnumSerialization.byName,
+      hasDefault: true,
+    );
     registeredAt = _i1.ColumnDateTime(
       'registeredAt',
       this,
@@ -403,6 +470,14 @@ class EnrollmentTable extends _i1.Table<int?> {
     );
     score = _i1.ColumnDouble(
       'score',
+      this,
+    );
+    processScore = _i1.ColumnDouble(
+      'processScore',
+      this,
+    );
+    finalExamScore = _i1.ColumnDouble(
+      'finalExamScore',
       this,
     );
     gradeStatus = _i1.ColumnString(
@@ -440,7 +515,10 @@ class EnrollmentTable extends _i1.Table<int?> {
   late final _i1.ColumnString status;
 
   /// Thời điểm đăng ký
-  late final _i1.ColumnEnum<_i2.RegistrationOrigin> registrationOrigin;
+  late final _i1.ColumnEnum<_i3.RegistrationOrigin> registrationOrigin;
+
+  /// Nguon tao dang ky: phan lop tu dong hoac sinh vien tu dang ky.
+  late final _i1.ColumnEnum<_i2.EnrollmentSource> source;
 
   /// Thoi gian dang ky
   late final _i1.ColumnDateTime registeredAt;
@@ -453,6 +531,11 @@ class EnrollmentTable extends _i1.Table<int?> {
 
   /// Diem so
   late final _i1.ColumnDouble score;
+
+  /// Diem qua trinh va cuoi ky; score la diem tong ket
+  late final _i1.ColumnDouble processScore;
+
+  late final _i1.ColumnDouble finalExamScore;
 
   /// Trang thai cong bo diem
   /// NOT_ENTERED, DRAFT, FINALIZED, PUBLISHED
@@ -476,10 +559,13 @@ class EnrollmentTable extends _i1.Table<int?> {
     enrollmentType,
     status,
     registrationOrigin,
+    source,
     registeredAt,
     cancelledAt,
     submittedAt,
     score,
+    processScore,
+    finalExamScore,
     gradeStatus,
     resultStatus,
     publishedAt,

@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/dashboard_widgets.dart';
 import '../../data/mock/mock_auth.dart';
+import 'forgot_password_screen.dart';
 
 class LoginDemoScreen extends StatefulWidget {
   const LoginDemoScreen({
     super.key,
     this.authController,
     this.onServerSignIn,
+    this.externalError,
+    this.externalBusy = false,
   }) : assert(authController != null || onServerSignIn != null);
 
   /// Giữ lại chế độ demo để không làm hỏng widget tests Tuần 5.
@@ -17,6 +19,13 @@ class LoginDemoScreen extends StatefulWidget {
   /// F01: form Figma giữ nguyên, chỉ thay nơi thực hiện đăng nhập.
   /// Trả null nếu thành công hoặc một thông báo lỗi để hiển thị.
   final Future<String?> Function(String email, String password)? onServerSignIn;
+
+  /// Thông báo lỗi từ trạng thái phiên (ví dụ phiên hết hạn, tài khoản bị khóa
+  /// hoặc cảnh báo khi thu hồi phiên trên máy chủ chưa thành công).
+  final String? externalError;
+
+  /// Trạng thái bận từ controller bên ngoài để chống gửi trùng yêu cầu.
+  final bool externalBusy;
 
   @override
   State<LoginDemoScreen> createState() => _LoginDemoScreenState();
@@ -31,6 +40,17 @@ class _LoginDemoScreenState extends State<LoginDemoScreen> {
   bool _obscurePassword = true;
   String? _authError;
   bool _submitting = false;
+  bool _ignoreExternalError = false;
+  bool _openingForgotPassword = false;
+
+  @override
+  void didUpdateWidget(covariant LoginDemoScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.externalError != oldWidget.externalError &&
+        widget.externalError != null) {
+      _ignoreExternalError = false;
+    }
+  }
 
   @override
   void dispose() {
@@ -40,9 +60,12 @@ class _LoginDemoScreenState extends State<LoginDemoScreen> {
   }
 
   Future<void> _submit() async {
-    if (_submitting) return;
+    if (_submitting || widget.externalBusy) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _authError = null);
+    setState(() {
+      _authError = null;
+      _ignoreExternalError = true;
+    });
 
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
@@ -56,7 +79,10 @@ class _LoginDemoScreenState extends State<LoginDemoScreen> {
         if (mounted) setState(() => _authError = issue);
       } catch (_) {
         if (mounted) {
-          setState(() => _authError = 'Không thể kết nối máy chủ.');
+          setState(
+            () => _authError =
+                'Không có kết nối mạng hoặc không thể kết nối tới máy chủ. Vui lòng kiểm tra mạng và thử lại.',
+          );
         }
       } finally {
         if (mounted) setState(() => _submitting = false);
@@ -71,8 +97,25 @@ class _LoginDemoScreenState extends State<LoginDemoScreen> {
     if (!result.success) setState(() => _authError = result.message);
   }
 
+  Future<void> _openForgotPassword() async {
+    if (_openingForgotPassword || _submitting || widget.externalBusy) return;
+    final currentRoute = ModalRoute.of(context);
+    if (currentRoute != null && !currentRoute.isCurrent) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+    _openingForgotPassword = true;
+    try {
+      await Navigator.of(context).push<void>(ForgotPasswordScreen.route());
+    } finally {
+      _openingForgotPassword = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final effectiveError =
+        _authError ?? (_ignoreExternalError ? null : widget.externalError);
+    final effectiveBusy = _submitting || widget.externalBusy;
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -89,21 +132,16 @@ class _LoginDemoScreenState extends State<LoginDemoScreen> {
                   passwordController: _passwordController,
                   rememberLogin: _rememberLogin,
                   obscurePassword: _obscurePassword,
-                  authError: _authError,
+                  authError: effectiveError,
                   isServerMode: widget.onServerSignIn != null,
-                  isBusy: _submitting,
+                  isBusy: effectiveBusy,
                   onRememberChanged: (value) {
                     setState(() => _rememberLogin = value ?? false);
                   },
                   onTogglePassword: () {
                     setState(() => _obscurePassword = !_obscurePassword);
                   },
-                  onForgotPassword: () => showPreviewMessage(
-                    context,
-                    widget.onServerSignIn != null
-                        ? 'Chưa có xác nhận API đặt lại mật khẩu. Vui lòng liên hệ quản trị viên.'
-                        : 'Quên mật khẩu sẽ được triển khai sau; demo không gửi email thật.',
-                  ),
+                  onForgotPassword: _openForgotPassword,
                   onSubmit: _submit,
                 ),
               ),
@@ -302,6 +340,15 @@ class _AcademicLogo extends StatelessWidget {
 }
 
 class _LoginCard extends StatelessWidget {
+  static final RegExp _emailFormatRegex = RegExp(
+    r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$',
+  );
+
+  static bool _isValidSchoolEmail(String email) {
+    if (email.contains(' ') || email.contains('..')) return false;
+    return _emailFormatRegex.hasMatch(email);
+  }
+
   const _LoginCard({
     required this.formKey,
     required this.usernameController,
@@ -375,8 +422,14 @@ class _LoginCard extends StatelessWidget {
                   prefixIcon: Icon(Icons.mail_outline_rounded),
                 ),
                 validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Vui lòng nhập tài khoản';
+                  final trimmed = value?.trim() ?? '';
+                  if (trimmed.isEmpty) {
+                    return isServerMode
+                        ? 'Vui lòng nhập email'
+                        : 'Vui lòng nhập tài khoản';
+                  }
+                  if (isServerMode && !_isValidSchoolEmail(trimmed)) {
+                    return 'Vui lòng nhập địa chỉ email hợp lệ';
                   }
                   return null;
                 },
@@ -453,11 +506,12 @@ class _LoginCard extends StatelessWidget {
                       ),
                     ),
                   TextButton(
-                    onPressed: onForgotPassword,
+                    key: const ValueKey('login-forgot-password'),
+                    onPressed: isBusy ? null : onForgotPassword,
                     style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size(0, 36),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      minimumSize: const Size(48, 48),
+                      tapTargetSize: MaterialTapTargetSize.padded,
                     ),
                     child: const Text(
                       'Quên mật khẩu?',

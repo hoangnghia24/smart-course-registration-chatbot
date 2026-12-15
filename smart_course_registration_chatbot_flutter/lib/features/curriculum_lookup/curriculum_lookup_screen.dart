@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/app_scaffold.dart';
 import 'data/curriculum_lookup_repository.dart';
 import '../../core/widgets/shared_app_header.dart';
 
@@ -86,7 +87,7 @@ class _CurriculumLookupScreenState extends State<CurriculumLookupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AppScaffold(
       backgroundColor: _Palette.background,
       body: Column(
         children: [

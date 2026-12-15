@@ -20,7 +20,13 @@ abstract class CurriculumGroup implements _i1.SerializableModel {
     required this.groupCode,
     required this.groupName,
     required this.groupOrder,
-  });
+    this.parentGroupId,
+    String? groupType,
+    this.requiredCredits,
+    this.minCourses,
+    this.selectionNote,
+    this.specializationId,
+  }) : groupType = groupType ?? 'REQUIRED';
 
   factory CurriculumGroup({
     int? id,
@@ -28,6 +34,12 @@ abstract class CurriculumGroup implements _i1.SerializableModel {
     required String groupCode,
     required String groupName,
     required int groupOrder,
+    int? parentGroupId,
+    String? groupType,
+    int? requiredCredits,
+    int? minCourses,
+    String? selectionNote,
+    int? specializationId,
   }) = _CurriculumGroupImpl;
 
   factory CurriculumGroup.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -37,6 +49,12 @@ abstract class CurriculumGroup implements _i1.SerializableModel {
       groupCode: jsonSerialization['groupCode'] as String,
       groupName: jsonSerialization['groupName'] as String,
       groupOrder: jsonSerialization['groupOrder'] as int,
+      parentGroupId: jsonSerialization['parentGroupId'] as int?,
+      groupType: jsonSerialization['groupType'] as String?,
+      requiredCredits: jsonSerialization['requiredCredits'] as int?,
+      minCourses: jsonSerialization['minCourses'] as int?,
+      selectionNote: jsonSerialization['selectionNote'] as String?,
+      specializationId: jsonSerialization['specializationId'] as int?,
     );
   }
 
@@ -53,6 +71,25 @@ abstract class CurriculumGroup implements _i1.SerializableModel {
 
   int groupOrder;
 
+  /// Khối cha theo cách đánh số của PDF (II.3.2 thuộc II.3); null = khối gốc
+  int? parentGroupId;
+
+  /// REQUIRED (bắt buộc), ELECTIVE (tự chọn), NON_DEGREE (không tính tín chỉ
+  /// tốt nghiệp: GDTC, GDQP, chuyên đề bổ trợ)
+  String groupType;
+
+  /// Số tín chỉ cần tích lũy trong khối
+  int? requiredCredits;
+
+  /// Số học phần phải chọn (khối tự chọn), ví dụ "chọn 3"
+  int? minCourses;
+
+  /// Ghi chú cách chọn, ví dụ "chọn 2 học phần trong cùng một nhóm"
+  String? selectionNote;
+
+  /// Khối riêng của một chuyên ngành; null = chung cho mọi sinh viên
+  int? specializationId;
+
   /// Returns a shallow copy of this [CurriculumGroup]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -62,6 +99,12 @@ abstract class CurriculumGroup implements _i1.SerializableModel {
     String? groupCode,
     String? groupName,
     int? groupOrder,
+    int? parentGroupId,
+    String? groupType,
+    int? requiredCredits,
+    int? minCourses,
+    String? selectionNote,
+    int? specializationId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -72,6 +115,12 @@ abstract class CurriculumGroup implements _i1.SerializableModel {
       'groupCode': groupCode,
       'groupName': groupName,
       'groupOrder': groupOrder,
+      if (parentGroupId != null) 'parentGroupId': parentGroupId,
+      'groupType': groupType,
+      if (requiredCredits != null) 'requiredCredits': requiredCredits,
+      if (minCourses != null) 'minCourses': minCourses,
+      if (selectionNote != null) 'selectionNote': selectionNote,
+      if (specializationId != null) 'specializationId': specializationId,
     };
   }
 
@@ -90,12 +139,24 @@ class _CurriculumGroupImpl extends CurriculumGroup {
     required String groupCode,
     required String groupName,
     required int groupOrder,
+    int? parentGroupId,
+    String? groupType,
+    int? requiredCredits,
+    int? minCourses,
+    String? selectionNote,
+    int? specializationId,
   }) : super._(
          id: id,
          curriculumVersionId: curriculumVersionId,
          groupCode: groupCode,
          groupName: groupName,
          groupOrder: groupOrder,
+         parentGroupId: parentGroupId,
+         groupType: groupType,
+         requiredCredits: requiredCredits,
+         minCourses: minCourses,
+         selectionNote: selectionNote,
+         specializationId: specializationId,
        );
 
   /// Returns a shallow copy of this [CurriculumGroup]
@@ -108,6 +169,12 @@ class _CurriculumGroupImpl extends CurriculumGroup {
     String? groupCode,
     String? groupName,
     int? groupOrder,
+    Object? parentGroupId = _Undefined,
+    String? groupType,
+    Object? requiredCredits = _Undefined,
+    Object? minCourses = _Undefined,
+    Object? selectionNote = _Undefined,
+    Object? specializationId = _Undefined,
   }) {
     return CurriculumGroup(
       id: id is int? ? id : this.id,
@@ -115,6 +182,18 @@ class _CurriculumGroupImpl extends CurriculumGroup {
       groupCode: groupCode ?? this.groupCode,
       groupName: groupName ?? this.groupName,
       groupOrder: groupOrder ?? this.groupOrder,
+      parentGroupId: parentGroupId is int? ? parentGroupId : this.parentGroupId,
+      groupType: groupType ?? this.groupType,
+      requiredCredits: requiredCredits is int?
+          ? requiredCredits
+          : this.requiredCredits,
+      minCourses: minCourses is int? ? minCourses : this.minCourses,
+      selectionNote: selectionNote is String?
+          ? selectionNote
+          : this.selectionNote,
+      specializationId: specializationId is int?
+          ? specializationId
+          : this.specializationId,
     );
   }
 }

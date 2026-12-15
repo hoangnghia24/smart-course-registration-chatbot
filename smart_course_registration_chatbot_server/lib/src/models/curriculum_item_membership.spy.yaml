@@ -1,0 +1,17 @@
+### Một học phần có thể thuộc nhiều khối/nhóm trong cùng phiên bản
+### (ví dụ Lập trình di động thuộc cả chuyên ngành CNPM và TTNT).
+### CurriculumItem.groupId là nhóm chính; bảng này liệt kê đủ mọi nhóm.
+class: CurriculumItemMembership
+table: app_curriculum_item_membership
+serverOnly: true
+
+fields:
+  curriculumItemId: int, relation(parent=app_curriculum_item, onDelete=Cascade)
+  groupId: int, relation(parent=app_curriculum_group, onDelete=Cascade)
+
+indexes:
+  app_curriculum_item_membership_unique:
+    fields: curriculumItemId, groupId
+    unique: true
+  app_curriculum_item_membership_group_idx:
+    fields: groupId

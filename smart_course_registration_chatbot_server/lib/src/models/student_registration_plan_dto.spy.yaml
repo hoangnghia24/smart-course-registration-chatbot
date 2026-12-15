@@ -1,0 +1,10 @@
+class: StudentRegistrationPlanDto
+fields:
+  term: AcademicTerm
+  plannedSemester: int?
+  planResolutionStatus: String
+  planResolutionMessage: String?
+  registrationOpen: bool
+  maxAllowedCredits: double
+  registeredCredits: double
+  courses: List<RegistrationPlanCourseDto>

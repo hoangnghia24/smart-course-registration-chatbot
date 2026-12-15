@@ -9,10 +9,19 @@ fields:
   ### môn học tiên quyết
   prerequisiteCourseId: int, relation(parent=app_course, onDelete=Restrict)
 
+  ### Phiên bản CTĐT áp dụng; null = áp dụng cho mọi phiên bản
+  curriculumVersionId: int?, relation(parent=app_curriculum_version, onDelete=Cascade)
+
+  ### PREREQUISITE (học trước / tiên quyết) hoặc COREQUISITE (song hành)
+  relationType: String, default='PREREQUISITE'
+
 indexes:
   prerequisite_course_pair_unique_idx:
-    fields: courseId, prerequisiteCourseId
+    fields: courseId, prerequisiteCourseId, curriculumVersionId
     unique: true
+
+  prerequisite_version_course_idx:
+    fields: curriculumVersionId, courseId
 
   prerequisite_reverse_lookup_idx:
     fields: prerequisiteCourseId

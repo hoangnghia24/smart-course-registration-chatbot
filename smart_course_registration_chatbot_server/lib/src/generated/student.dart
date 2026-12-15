@@ -19,16 +19,20 @@ abstract class Student
     this.id,
     required this.userAccountId,
     required this.studentCode,
-    required this.curriculumVersionId,
+    this.curriculumVersionId,
     required this.academicStatus,
+    this.admissionYear,
+    this.specializationId,
   });
 
   factory Student({
     int? id,
     required int userAccountId,
     required String studentCode,
-    required int curriculumVersionId,
+    int? curriculumVersionId,
     required String academicStatus,
+    int? admissionYear,
+    int? specializationId,
   }) = _StudentImpl;
 
   factory Student.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -36,8 +40,10 @@ abstract class Student
       id: jsonSerialization['id'] as int?,
       userAccountId: jsonSerialization['userAccountId'] as int,
       studentCode: jsonSerialization['studentCode'] as String,
-      curriculumVersionId: jsonSerialization['curriculumVersionId'] as int,
+      curriculumVersionId: jsonSerialization['curriculumVersionId'] as int?,
       academicStatus: jsonSerialization['academicStatus'] as String,
+      admissionYear: jsonSerialization['admissionYear'] as int?,
+      specializationId: jsonSerialization['specializationId'] as int?,
     );
   }
 
@@ -52,9 +58,18 @@ abstract class Student
 
   String studentCode;
 
-  int curriculumVersionId;
+  /// null = sinh viên chưa được phân công CTĐT; mỗi hồ sơ có tối đa một phiên bản.
+  int? curriculumVersionId;
 
+  /// STUDYING is the canonical status eligible for registration.
   String academicStatus;
+
+  /// F07 - Nam nhap hoc. Dung de tu dong chon phien ban CTDT theo nam
+  /// hieu luc (hoc che tin chi). Nullable de tuong thich du lieu cu.
+  int? admissionYear;
+
+  /// Chuyên ngành đã chọn (từ năm 3); null nếu chưa chọn hoặc ngành không có
+  int? specializationId;
 
   @override
   _i1.Table<int?> get table => t;
@@ -68,6 +83,8 @@ abstract class Student
     String? studentCode,
     int? curriculumVersionId,
     String? academicStatus,
+    int? admissionYear,
+    int? specializationId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -76,8 +93,11 @@ abstract class Student
       if (id != null) 'id': id,
       'userAccountId': userAccountId,
       'studentCode': studentCode,
-      'curriculumVersionId': curriculumVersionId,
+      if (curriculumVersionId != null)
+        'curriculumVersionId': curriculumVersionId,
       'academicStatus': academicStatus,
+      if (admissionYear != null) 'admissionYear': admissionYear,
+      if (specializationId != null) 'specializationId': specializationId,
     };
   }
 
@@ -123,14 +143,18 @@ class _StudentImpl extends Student {
     int? id,
     required int userAccountId,
     required String studentCode,
-    required int curriculumVersionId,
+    int? curriculumVersionId,
     required String academicStatus,
+    int? admissionYear,
+    int? specializationId,
   }) : super._(
          id: id,
          userAccountId: userAccountId,
          studentCode: studentCode,
          curriculumVersionId: curriculumVersionId,
          academicStatus: academicStatus,
+         admissionYear: admissionYear,
+         specializationId: specializationId,
        );
 
   /// Returns a shallow copy of this [Student]
@@ -141,15 +165,23 @@ class _StudentImpl extends Student {
     Object? id = _Undefined,
     int? userAccountId,
     String? studentCode,
-    int? curriculumVersionId,
+    Object? curriculumVersionId = _Undefined,
     String? academicStatus,
+    Object? admissionYear = _Undefined,
+    Object? specializationId = _Undefined,
   }) {
     return Student(
       id: id is int? ? id : this.id,
       userAccountId: userAccountId ?? this.userAccountId,
       studentCode: studentCode ?? this.studentCode,
-      curriculumVersionId: curriculumVersionId ?? this.curriculumVersionId,
+      curriculumVersionId: curriculumVersionId is int?
+          ? curriculumVersionId
+          : this.curriculumVersionId,
       academicStatus: academicStatus ?? this.academicStatus,
+      admissionYear: admissionYear is int? ? admissionYear : this.admissionYear,
+      specializationId: specializationId is int?
+          ? specializationId
+          : this.specializationId,
     );
   }
 }
@@ -167,7 +199,7 @@ class StudentUpdateTable extends _i1.UpdateTable<StudentTable> {
     value,
   );
 
-  _i1.ColumnValue<int, int> curriculumVersionId(int value) => _i1.ColumnValue(
+  _i1.ColumnValue<int, int> curriculumVersionId(int? value) => _i1.ColumnValue(
     table.curriculumVersionId,
     value,
   );
@@ -177,6 +209,16 @@ class StudentUpdateTable extends _i1.UpdateTable<StudentTable> {
         table.academicStatus,
         value,
       );
+
+  _i1.ColumnValue<int, int> admissionYear(int? value) => _i1.ColumnValue(
+    table.admissionYear,
+    value,
+  );
+
+  _i1.ColumnValue<int, int> specializationId(int? value) => _i1.ColumnValue(
+    table.specializationId,
+    value,
+  );
 }
 
 class StudentTable extends _i1.Table<int?> {
@@ -198,6 +240,14 @@ class StudentTable extends _i1.Table<int?> {
       'academicStatus',
       this,
     );
+    admissionYear = _i1.ColumnInt(
+      'admissionYear',
+      this,
+    );
+    specializationId = _i1.ColumnInt(
+      'specializationId',
+      this,
+    );
   }
 
   late final StudentUpdateTable updateTable;
@@ -206,9 +256,18 @@ class StudentTable extends _i1.Table<int?> {
 
   late final _i1.ColumnString studentCode;
 
+  /// null = sinh viên chưa được phân công CTĐT; mỗi hồ sơ có tối đa một phiên bản.
   late final _i1.ColumnInt curriculumVersionId;
 
+  /// STUDYING is the canonical status eligible for registration.
   late final _i1.ColumnString academicStatus;
+
+  /// F07 - Nam nhap hoc. Dung de tu dong chon phien ban CTDT theo nam
+  /// hieu luc (hoc che tin chi). Nullable de tuong thich du lieu cu.
+  late final _i1.ColumnInt admissionYear;
+
+  /// Chuyên ngành đã chọn (từ năm 3); null nếu chưa chọn hoặc ngành không có
+  late final _i1.ColumnInt specializationId;
 
   @override
   List<_i1.Column> get columns => [
@@ -217,6 +276,8 @@ class StudentTable extends _i1.Table<int?> {
     studentCode,
     curriculumVersionId,
     academicStatus,
+    admissionYear,
+    specializationId,
   ];
 }
 

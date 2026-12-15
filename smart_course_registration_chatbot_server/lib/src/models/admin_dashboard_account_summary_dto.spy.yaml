@@ -1,0 +1,5 @@
+class: AdminDashboardAccountSummaryDto
+fields:
+  studentCount: int
+  lecturerCount: int
+  adminCount: int

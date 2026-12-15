@@ -1,0 +1,11 @@
+### Mon du kien mo trong hoc ky (F10). hasSections = true neu da co bat ky
+### lop hoc phan nao cua mon trong hoc ky, ke ca lop da huy.
+class: AcademicTermCourseDto
+
+fields:
+  courseId: int
+  code: String
+  name: String
+  credits: int
+  isActive: bool
+  hasSections: bool

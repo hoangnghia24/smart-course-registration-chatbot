@@ -74,6 +74,67 @@ ServerpodRecommendationRepository _repo(
 );
 
 void main() {
+  test('F24 giữ tín chỉ CONFIRMED dạng thập phân và số nguyên', () async {
+    for (final (earned, total) in [
+      (86.5, 150.5),
+      (86.0, 150.0),
+      (86.25, 150.5),
+    ]) {
+      final data = await _repo(
+        () async => _curriculum,
+        () async => AcademicProgressDetails(
+          earnedCredits: earned,
+          totalCredits: total,
+          creditStatus: 'CONFIRMED',
+          gpaStatus: 'NO_DATA',
+          courses: const [],
+        ),
+      ).getOverview();
+      expect(data?.earnedCredits, earned);
+      expect(data?.totalCredits, total);
+    }
+  });
+
+  test('F24 giữ null từng trường tín chỉ, không thay bằng 0', () async {
+    for (final (earned, total) in [
+      (null, 150.5),
+      (86.5, null),
+    ]) {
+      final data = await _repo(
+        () async => _curriculum,
+        () async => AcademicProgressDetails(
+          earnedCredits: earned,
+          totalCredits: total,
+          creditStatus: 'CONFIRMED',
+          gpaStatus: 'NO_DATA',
+          courses: const [],
+        ),
+      ).getOverview();
+      expect(data?.earnedCredits, earned);
+      expect(data?.totalCredits, total);
+    }
+  });
+
+  test(
+    'F24 không nhận tín chỉ chính thức khi trạng thái chưa xác nhận',
+    () async {
+      for (final status in ['POLICY_PENDING', 'NO_DATA', 'UNKNOWN']) {
+        final data = await _repo(
+          () async => _curriculum,
+          () async => AcademicProgressDetails(
+            earnedCredits: 86.5,
+            totalCredits: 150.5,
+            creditStatus: status,
+            gpaStatus: 'NO_DATA',
+            courses: const [],
+          ),
+        ).getOverview();
+        expect(data?.earnedCredits, isNull);
+        expect(data?.totalCredits, isNull);
+      }
+    },
+  );
+
   test(
     'Có F04 và F23: ghép đúng trạng thái, không gán eligibility/priority',
     () async {

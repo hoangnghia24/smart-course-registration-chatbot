@@ -18,39 +18,49 @@ import 'account_status.dart' as _i3;
 abstract class CurrentUserDto implements _i1.SerializableModel {
   CurrentUserDto._({
     required this.accountId,
+    this.name,
     required this.role,
     required this.status,
     this.studentCode,
+    this.admissionYear,
     this.lecturerCode,
   });
 
   factory CurrentUserDto({
     required int accountId,
+    String? name,
     required _i2.AccountRole role,
     required _i3.AccountStatus status,
     String? studentCode,
+    int? admissionYear,
     String? lecturerCode,
   }) = _CurrentUserDtoImpl;
 
   factory CurrentUserDto.fromJson(Map<String, dynamic> jsonSerialization) {
     return CurrentUserDto(
       accountId: jsonSerialization['accountId'] as int,
+      name: jsonSerialization['name'] as String?,
       role: _i2.AccountRole.fromJson((jsonSerialization['role'] as String)),
       status: _i3.AccountStatus.fromJson(
         (jsonSerialization['status'] as String),
       ),
       studentCode: jsonSerialization['studentCode'] as String?,
+      admissionYear: jsonSerialization['admissionYear'] as int?,
       lecturerCode: jsonSerialization['lecturerCode'] as String?,
     );
   }
 
   int accountId;
 
+  String? name;
+
   _i2.AccountRole role;
 
   _i3.AccountStatus status;
 
   String? studentCode;
+
+  int? admissionYear;
 
   String? lecturerCode;
 
@@ -59,9 +69,11 @@ abstract class CurrentUserDto implements _i1.SerializableModel {
   @_i1.useResult
   CurrentUserDto copyWith({
     int? accountId,
+    String? name,
     _i2.AccountRole? role,
     _i3.AccountStatus? status,
     String? studentCode,
+    int? admissionYear,
     String? lecturerCode,
   });
   @override
@@ -69,9 +81,11 @@ abstract class CurrentUserDto implements _i1.SerializableModel {
     return {
       '__className__': 'CurrentUserDto',
       'accountId': accountId,
+      if (name != null) 'name': name,
       'role': role.toJson(),
       'status': status.toJson(),
       if (studentCode != null) 'studentCode': studentCode,
+      if (admissionYear != null) 'admissionYear': admissionYear,
       if (lecturerCode != null) 'lecturerCode': lecturerCode,
     };
   }
@@ -87,15 +101,19 @@ class _Undefined {}
 class _CurrentUserDtoImpl extends CurrentUserDto {
   _CurrentUserDtoImpl({
     required int accountId,
+    String? name,
     required _i2.AccountRole role,
     required _i3.AccountStatus status,
     String? studentCode,
+    int? admissionYear,
     String? lecturerCode,
   }) : super._(
          accountId: accountId,
+         name: name,
          role: role,
          status: status,
          studentCode: studentCode,
+         admissionYear: admissionYear,
          lecturerCode: lecturerCode,
        );
 
@@ -105,16 +123,20 @@ class _CurrentUserDtoImpl extends CurrentUserDto {
   @override
   CurrentUserDto copyWith({
     int? accountId,
+    Object? name = _Undefined,
     _i2.AccountRole? role,
     _i3.AccountStatus? status,
     Object? studentCode = _Undefined,
+    Object? admissionYear = _Undefined,
     Object? lecturerCode = _Undefined,
   }) {
     return CurrentUserDto(
       accountId: accountId ?? this.accountId,
+      name: name is String? ? name : this.name,
       role: role ?? this.role,
       status: status ?? this.status,
       studentCode: studentCode is String? ? studentCode : this.studentCode,
+      admissionYear: admissionYear is int? ? admissionYear : this.admissionYear,
       lecturerCode: lecturerCode is String? ? lecturerCode : this.lecturerCode,
     );
   }

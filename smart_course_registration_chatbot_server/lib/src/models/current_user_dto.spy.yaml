@@ -1,7 +1,9 @@
 class: CurrentUserDto
 fields:
   accountId: int
+  name: String?
   role: AccountRole
   status: AccountStatus
   studentCode: String?
+  admissionYear: int?
   lecturerCode: String?

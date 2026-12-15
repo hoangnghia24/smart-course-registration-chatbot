@@ -1,0 +1,7 @@
+class: RegistrationEvidenceDto
+fields:
+  ### CURRICULUM_REQUIREMENT, ACADEMIC_STATUS, CREDIT_LIMIT.
+  code: String
+  value: String
+  ### Co gia tri khi du kien thuoc mot lop cu the.
+  sectionId: int?

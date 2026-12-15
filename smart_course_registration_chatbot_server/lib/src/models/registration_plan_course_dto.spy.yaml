@@ -1,0 +1,14 @@
+class: RegistrationPlanCourseDto
+fields:
+  courseId: int
+  courseCode: String
+  courseName: String
+  credits: int
+  curriculumSemester: int
+  isInCurrentPlan: bool?
+  isRequired: bool
+  status: String
+  registrationCategory: String?
+  reasonCode: String?
+  reason: String?
+  sections: List<CourseSectionDto>

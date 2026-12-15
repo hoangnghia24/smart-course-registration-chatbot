@@ -80,8 +80,8 @@ RecommendationOverview parseRecommendationContract(
     semesterId: _int(response['semesterId']),
     policyVersion: _string(response['policyVersion']),
     calculatedAt: _dateTime(response['calculatedAt']),
-    earnedCredits: _int(response['earnedCredits']),
-    totalCredits: _int(response['totalCredits']),
+    earnedCredits: _credit(response['earnedCredits']),
+    totalCredits: _credit(response['totalCredits']),
     failedCourseCount: _int(response['failedCourseCount']),
     curriculumName: _string(response['curriculumName']),
     partialMessage: invalidItems == 0
@@ -94,6 +94,8 @@ String? _string(Object? value) =>
     value is String && value.trim().isNotEmpty ? value.trim() : null;
 
 int? _int(Object? value) => value is int ? value : null;
+
+double? _credit(Object? value) => value is num ? value.toDouble() : null;
 
 List<String> _strings(Object? value) => value is List
     ? value.map(_string).whereType<String>().toList(growable: false)

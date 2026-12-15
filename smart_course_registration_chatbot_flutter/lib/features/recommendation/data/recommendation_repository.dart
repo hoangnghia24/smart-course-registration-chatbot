@@ -70,6 +70,7 @@ class RecommendationOverview {
     this.curriculumVersion,
     this.partialMessage,
     this.isOfficialRecommendation = false,
+    this.registrationWindowClosed = false,
     this.semesterId,
     this.policyVersion,
     this.calculatedAt,
@@ -87,13 +88,16 @@ class RecommendationOverview {
 
   /// Chỉ true khi nguồn là API Rule Engine F24/F27 thật.
   final bool isOfficialRecommendation;
+
+  /// The official registration context has no open term for suggestions.
+  final bool registrationWindowClosed;
   final int? semesterId;
   final String? policyVersion;
   final DateTime? calculatedAt;
 
   /// Tín chỉ do F23 cung cấp; nếu không tính được, giữ null.
-  final int? earnedCredits;
-  final int? totalCredits;
+  final double? earnedCredits;
+  final double? totalCredits;
 
   /// Tổng số môn chưa đạt từ F23/BE; không suy ra từ F24 danh sách gợi ý.
   final int? failedCourseCount;
@@ -112,4 +116,9 @@ class RecommendationOverview {
 
 abstract class RecommendationRepository {
   Future<RecommendationOverview?> getOverview();
+}
+
+/// Optional capability for a user-initiated refresh of shared progress data.
+abstract interface class RefreshableRecommendationRepository {
+  Future<RecommendationOverview?> refreshOverview();
 }

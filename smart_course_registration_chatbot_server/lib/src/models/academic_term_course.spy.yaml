@@ -1,0 +1,16 @@
+### F10: mon hoc du kien mo trong hoc ky. Khong thay the CourseSection hay
+### CurriculumItem. F11 chi duoc tao lop cho cap (termId, courseId) co o day.
+class: AcademicTermCourse
+table: app_academic_term_course
+serverOnly: true
+
+fields:
+  termId: int, relation(parent=app_academic_term, onDelete=Restrict)
+  courseId: int, relation(parent=app_course, onDelete=Restrict)
+
+indexes:
+  academic_term_course_unique_idx:
+    fields: termId, courseId
+    unique: true
+  academic_term_course_course_idx:
+    fields: courseId

@@ -1,0 +1,106 @@
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
+
+/// UI review data only. Every section code belongs to its own course code.
+List<StudentEnrollmentDto> f17CardFixtures() => [
+  _record(
+    enrollmentId: 101,
+    sectionId: 1001,
+    courseId: 431179,
+    courseCode: 'MTSE431179',
+    courseName: 'Các công nghệ phần mềm mới',
+    sectionCode: 'MTSE431179_02CLC',
+    source: EnrollmentSource.autoAssigned,
+    lecturerName: 'teacher@hcmute.edu.vn',
+    timetable: [_slot(5, 1, 4, 'A403')],
+  ),
+  _record(
+    enrollmentId: 102,
+    sectionId: 1002,
+    courseId: 331279,
+    courseCode: 'MOBI331279',
+    courseName: 'Lập trình di động',
+    sectionCode: 'MOBI331279_01CLC',
+    source: EnrollmentSource.selfRegistered,
+    lecturerName: 'TS. Nguyễn Văn An',
+    timetable: [_slot(2, 5, 8, 'B203')],
+  ),
+  _record(
+    enrollmentId: 103,
+    sectionId: 1003,
+    courseId: 321045,
+    courseCode: 'MATH321045',
+    courseName: 'Xác suất thống kê',
+    sectionCode: 'MATH321045_03',
+    source: EnrollmentSource.selfRegistered,
+    enrollmentType: 'IMPROVEMENT',
+    lecturerName: null,
+    timetable: [_slot(4, 1, 3, 'C101')],
+  ),
+  _record(
+    enrollmentId: 104,
+    sectionId: 1004,
+    courseId: 431180,
+    courseCode: 'SE431180',
+    courseName:
+        'Thiết kế và phát triển hệ thống phần mềm thông minh cho môi trường học tập đại học',
+    sectionCode: 'SE431180_01CLC',
+    source: EnrollmentSource.autoAssigned,
+    lecturerName: 'giangvien.phutrach.lophocphan.daihoc@hcmute.edu.vn',
+    timetable: [
+      _slot(3, 1, 4, 'D401'),
+      _slot(6, 7, 10, 'E205'),
+    ],
+  ),
+];
+
+StudentEnrollmentDto _record({
+  required int enrollmentId,
+  required int sectionId,
+  required int courseId,
+  required String courseCode,
+  required String courseName,
+  required String sectionCode,
+  required EnrollmentSource source,
+  required String? lecturerName,
+  required List<TimetableSlotDto> timetable,
+  String enrollmentType = 'REGULAR',
+}) => StudentEnrollmentDto(
+  enrollmentId: enrollmentId,
+  section: CourseSectionDto(
+    id: sectionId,
+    sectionCode: sectionCode,
+    courseId: courseId,
+    courseCode: courseCode,
+    courseName: courseName,
+    credits: 3,
+    termId: 1,
+    academicYear: '2026-2027',
+    termName: 'Học kỳ 1',
+    teachingPhase: 2,
+    lecturerId: enrollmentId,
+    lecturerCode: 'GV$enrollmentId',
+    lecturerName: lecturerName,
+    capacity: 50,
+    minimumEnrollment: 1,
+    reservedSeats: 0,
+    currentEnrollment: 10,
+    availableSeats: 40,
+    autoAssignmentCapacity: 0,
+    status: 'OPEN',
+    timetable: timetable,
+  ),
+  status: 'ENROLLED',
+  isOfficial: true,
+  enrollmentType: enrollmentType,
+  source: source,
+  registrationOrigin: RegistrationOrigin.initial,
+  registeredAt: DateTime.utc(2026, 12, 2, 12),
+);
+
+TimetableSlotDto _slot(int day, int start, int end, String room) =>
+    TimetableSlotDto(
+      dayOfWeek: day,
+      startPeriod: start,
+      endPeriod: end,
+      room: room,
+    );

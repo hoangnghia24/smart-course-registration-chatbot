@@ -1,0 +1,6 @@
+class: LecturerGradeSummaryDto
+fields:
+  notStartedCount: int
+  inProgressCount: int
+  completedCount: int
+  sections: List<LecturerSectionGradeSummaryDto>
