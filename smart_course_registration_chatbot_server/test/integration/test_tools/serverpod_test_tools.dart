@@ -54,36 +54,38 @@ import 'package:smart_course_registration_chatbot_server/src/generated/auto_assi
     as _i22;
 import 'package:smart_course_registration_chatbot_server/src/generated/auto_assignment_request.dart'
     as _i23;
-import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/registration_section_search_page_dto.dart'
     as _i24;
-import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_version_detail_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_dto.dart'
     as _i25;
-import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_version_summary_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_version_detail_dto.dart'
     as _i26;
-import 'package:smart_course_registration_chatbot_server/src/generated/student_curriculum_assignment_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_version_summary_dto.dart'
     as _i27;
-import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/student_curriculum_assignment_dto.dart'
     as _i28;
-import 'package:smart_course_registration_chatbot_server/src/generated/lecturer_grade_summary_dto.dart'
+import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
     as _i29;
-import 'package:smart_course_registration_chatbot_server/src/generated/lecturer_page_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/lecturer_grade_summary_dto.dart'
     as _i30;
-import 'package:smart_course_registration_chatbot_server/src/generated/study_roadmap_response.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/lecturer_page_dto.dart'
     as _i31;
-import 'package:smart_course_registration_chatbot_server/src/generated/registration_context_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/study_roadmap_response.dart'
     as _i32;
-import 'package:smart_course_registration_chatbot_server/src/generated/student_enrollment_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/registration_context_dto.dart'
     as _i33;
-import 'package:smart_course_registration_chatbot_server/src/generated/student_registration_plan_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/student_enrollment_dto.dart'
     as _i34;
-import 'package:smart_course_registration_chatbot_server/src/generated/registration_eligibility_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/student_registration_plan_dto.dart'
     as _i35;
-import 'package:smart_course_registration_chatbot_server/src/generated/registration_recommendation_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/registration_eligibility_dto.dart'
     as _i36;
-import 'package:smart_course_registration_chatbot_server/src/generated/registration_advisory_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/registration_recommendation_dto.dart'
     as _i37;
-import 'package:smart_course_registration_chatbot_server/src/generated/curriculum_details_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/registration_advisory_dto.dart'
     as _i38;
+import 'package:smart_course_registration_chatbot_server/src/generated/curriculum_details_dto.dart'
+    as _i39;
 import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart';
 import 'package:smart_course_registration_chatbot_server/src/generated/endpoints.dart';
 export 'package:serverpod_test/serverpod_test_public_exports.dart';
@@ -1817,6 +1819,47 @@ class _CourseSectionEndpoint {
       }
     });
   }
+
+  _i3.Future<_i24.RegistrationSectionSearchPageDto> searchAvailableSections(
+    _i1.TestSessionBuilder sessionBuilder, {
+    required int termId,
+    required String query,
+    required String scope,
+    required int page,
+    required int pageSize,
+  }) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'courseSection',
+            method: 'searchAvailableSections',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'courseSection',
+          methodName: 'searchAvailableSections',
+          parameters: _i1.testObjectToJson({
+            'termId': termId,
+            'query': query,
+            'scope': scope,
+            'page': page,
+            'pageSize': pageSize,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<_i24.RegistrationSectionSearchPageDto>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
 }
 
 class _CurriculumAdminEndpoint {
@@ -1829,7 +1872,7 @@ class _CurriculumAdminEndpoint {
 
   final _i2.SerializationManager _serializationManager;
 
-  _i3.Future<List<_i24.AdminCurriculumDto>> listCurriculums(
+  _i3.Future<List<_i25.AdminCurriculumDto>> listCurriculums(
     _i1.TestSessionBuilder sessionBuilder,
     String query,
   ) async {
@@ -1852,7 +1895,7 @@ class _CurriculumAdminEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<List<_i24.AdminCurriculumDto>>);
+                as _i3.Future<List<_i25.AdminCurriculumDto>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -1860,7 +1903,7 @@ class _CurriculumAdminEndpoint {
     });
   }
 
-  _i3.Future<_i25.AdminCurriculumVersionDetailDto> getVersion(
+  _i3.Future<_i26.AdminCurriculumVersionDetailDto> getVersion(
     _i1.TestSessionBuilder sessionBuilder,
     int versionId,
   ) async {
@@ -1883,7 +1926,7 @@ class _CurriculumAdminEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i25.AdminCurriculumVersionDetailDto>);
+                as _i3.Future<_i26.AdminCurriculumVersionDetailDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -1891,7 +1934,7 @@ class _CurriculumAdminEndpoint {
     });
   }
 
-  _i3.Future<_i26.AdminCurriculumVersionSummaryDto?> previewVersionForAdmission(
+  _i3.Future<_i27.AdminCurriculumVersionSummaryDto?> previewVersionForAdmission(
     _i1.TestSessionBuilder sessionBuilder,
     String curriculumCode,
     int admissionYear,
@@ -1918,7 +1961,7 @@ class _CurriculumAdminEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i26.AdminCurriculumVersionSummaryDto?>);
+                as _i3.Future<_i27.AdminCurriculumVersionSummaryDto?>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -1926,7 +1969,7 @@ class _CurriculumAdminEndpoint {
     });
   }
 
-  _i3.Future<_i27.StudentCurriculumAssignmentDto> getStudentAssignment(
+  _i3.Future<_i28.StudentCurriculumAssignmentDto> getStudentAssignment(
     _i1.TestSessionBuilder sessionBuilder,
     String studentCode,
   ) async {
@@ -1949,7 +1992,7 @@ class _CurriculumAdminEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i27.StudentCurriculumAssignmentDto>);
+                as _i3.Future<_i28.StudentCurriculumAssignmentDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2034,7 +2077,7 @@ class _EmailIdpEndpoint {
     });
   }
 
-  _i3.Future<_i28.AuthSuccess> finishRegistration(
+  _i3.Future<_i29.AuthSuccess> finishRegistration(
     _i1.TestSessionBuilder sessionBuilder, {
     required String registrationToken,
     required String password,
@@ -2061,7 +2104,7 @@ class _EmailIdpEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i28.AuthSuccess>);
+                as _i3.Future<_i29.AuthSuccess>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2170,7 +2213,7 @@ class _EmailIdpEndpoint {
     });
   }
 
-  _i3.Future<_i28.AuthSuccess> login(
+  _i3.Future<_i29.AuthSuccess> login(
     _i1.TestSessionBuilder sessionBuilder, {
     required String email,
     required String password,
@@ -2197,7 +2240,7 @@ class _EmailIdpEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i28.AuthSuccess>);
+                as _i3.Future<_i29.AuthSuccess>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2244,7 +2287,7 @@ class _LecturerEndpoint {
 
   final _i2.SerializationManager _serializationManager;
 
-  _i3.Future<_i29.LecturerGradeSummaryDto> getMyGradeSummary(
+  _i3.Future<_i30.LecturerGradeSummaryDto> getMyGradeSummary(
     _i1.TestSessionBuilder sessionBuilder, {
     required int termId,
   }) async {
@@ -2267,7 +2310,7 @@ class _LecturerEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i29.LecturerGradeSummaryDto>);
+                as _i3.Future<_i30.LecturerGradeSummaryDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2275,7 +2318,7 @@ class _LecturerEndpoint {
     });
   }
 
-  _i3.Future<_i30.LecturerPageDto> getLecturersPage(
+  _i3.Future<_i31.LecturerPageDto> getLecturersPage(
     _i1.TestSessionBuilder sessionBuilder,
     String? query,
     int page,
@@ -2304,7 +2347,7 @@ class _LecturerEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i30.LecturerPageDto>);
+                as _i3.Future<_i31.LecturerPageDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2323,7 +2366,7 @@ class _StudentEndpoint {
 
   final _i2.SerializationManager _serializationManager;
 
-  _i3.Future<_i31.StudyRoadmapResponse?> getMyStudyRoadmap(
+  _i3.Future<_i32.StudyRoadmapResponse?> getMyStudyRoadmap(
     _i1.TestSessionBuilder sessionBuilder,
   ) async {
     return _i1.callAwaitableFunctionAndHandleExceptions(() async {
@@ -2345,7 +2388,7 @@ class _StudentEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i31.StudyRoadmapResponse?>);
+                as _i3.Future<_i32.StudyRoadmapResponse?>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2353,7 +2396,7 @@ class _StudentEndpoint {
     });
   }
 
-  _i3.Future<_i32.RegistrationContextDto> getRegistrationContext(
+  _i3.Future<_i33.RegistrationContextDto> getRegistrationContext(
     _i1.TestSessionBuilder sessionBuilder,
   ) async {
     return _i1.callAwaitableFunctionAndHandleExceptions(() async {
@@ -2375,7 +2418,7 @@ class _StudentEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i32.RegistrationContextDto>);
+                as _i3.Future<_i33.RegistrationContextDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2383,7 +2426,7 @@ class _StudentEndpoint {
     });
   }
 
-  _i3.Future<_i33.StudentEnrollmentDto> registerSection(
+  _i3.Future<_i34.StudentEnrollmentDto> registerSection(
     _i1.TestSessionBuilder sessionBuilder,
     int sectionId, {
     String? enrollmentType,
@@ -2410,7 +2453,7 @@ class _StudentEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i33.StudentEnrollmentDto>);
+                as _i3.Future<_i34.StudentEnrollmentDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2418,7 +2461,7 @@ class _StudentEndpoint {
     });
   }
 
-  _i3.Future<_i34.StudentRegistrationPlanDto> getRegistrationPlan(
+  _i3.Future<_i35.StudentRegistrationPlanDto> getRegistrationPlan(
     _i1.TestSessionBuilder sessionBuilder,
     int termId,
   ) async {
@@ -2441,7 +2484,7 @@ class _StudentEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i34.StudentRegistrationPlanDto>);
+                as _i3.Future<_i35.StudentRegistrationPlanDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2449,7 +2492,7 @@ class _StudentEndpoint {
     });
   }
 
-  _i3.Future<_i35.RegistrationEligibilityDto> checkRegistrationEligibility(
+  _i3.Future<_i36.RegistrationEligibilityDto> checkRegistrationEligibility(
     _i1.TestSessionBuilder sessionBuilder,
     int sectionId, {
     String? enrollmentType,
@@ -2476,7 +2519,7 @@ class _StudentEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i35.RegistrationEligibilityDto>);
+                as _i3.Future<_i36.RegistrationEligibilityDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2484,7 +2527,7 @@ class _StudentEndpoint {
     });
   }
 
-  _i3.Future<_i33.StudentEnrollmentDto> cancelRegistration(
+  _i3.Future<_i34.StudentEnrollmentDto> cancelRegistration(
     _i1.TestSessionBuilder sessionBuilder,
     int enrollmentId,
   ) async {
@@ -2507,7 +2550,7 @@ class _StudentEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i33.StudentEnrollmentDto>);
+                as _i3.Future<_i34.StudentEnrollmentDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2515,7 +2558,7 @@ class _StudentEndpoint {
     });
   }
 
-  _i3.Future<_i33.StudentEnrollmentDto> switchSection(
+  _i3.Future<_i34.StudentEnrollmentDto> switchSection(
     _i1.TestSessionBuilder sessionBuilder,
     int enrollmentId,
     int targetSectionId,
@@ -2542,7 +2585,7 @@ class _StudentEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i33.StudentEnrollmentDto>);
+                as _i3.Future<_i34.StudentEnrollmentDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2550,7 +2593,7 @@ class _StudentEndpoint {
     });
   }
 
-  _i3.Future<List<_i33.StudentEnrollmentDto>> getMyRegistrations(
+  _i3.Future<List<_i34.StudentEnrollmentDto>> getMyRegistrations(
     _i1.TestSessionBuilder sessionBuilder, {
     int? termId,
   }) async {
@@ -2573,7 +2616,7 @@ class _StudentEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<List<_i33.StudentEnrollmentDto>>);
+                as _i3.Future<List<_i34.StudentEnrollmentDto>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2581,7 +2624,7 @@ class _StudentEndpoint {
     });
   }
 
-  _i3.Future<List<_i33.StudentEnrollmentDto>> getMyTimetable(
+  _i3.Future<List<_i34.StudentEnrollmentDto>> getMyTimetable(
     _i1.TestSessionBuilder sessionBuilder,
     int termId,
   ) async {
@@ -2604,7 +2647,7 @@ class _StudentEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<List<_i33.StudentEnrollmentDto>>);
+                as _i3.Future<List<_i34.StudentEnrollmentDto>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2612,7 +2655,7 @@ class _StudentEndpoint {
     });
   }
 
-  _i3.Future<List<_i36.RegistrationRecommendationDto>>
+  _i3.Future<List<_i37.RegistrationRecommendationDto>>
   getRegistrationRecommendations(
     _i1.TestSessionBuilder sessionBuilder,
     int termId,
@@ -2636,7 +2679,7 @@ class _StudentEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<List<_i36.RegistrationRecommendationDto>>);
+                as _i3.Future<List<_i37.RegistrationRecommendationDto>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2644,7 +2687,7 @@ class _StudentEndpoint {
     });
   }
 
-  _i3.Future<_i37.RegistrationAdvisoryDto> getRegistrationAdvisory(
+  _i3.Future<_i38.RegistrationAdvisoryDto> getRegistrationAdvisory(
     _i1.TestSessionBuilder sessionBuilder,
     int termId,
   ) async {
@@ -2667,7 +2710,7 @@ class _StudentEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i37.RegistrationAdvisoryDto>);
+                as _i3.Future<_i38.RegistrationAdvisoryDto>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -2675,7 +2718,7 @@ class _StudentEndpoint {
     });
   }
 
-  _i3.Future<_i38.CurriculumDetailsDto?> getMyCurriculum(
+  _i3.Future<_i39.CurriculumDetailsDto?> getMyCurriculum(
     _i1.TestSessionBuilder sessionBuilder,
   ) async {
     return _i1.callAwaitableFunctionAndHandleExceptions(() async {
@@ -2697,7 +2740,7 @@ class _StudentEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _i3.Future<_i38.CurriculumDetailsDto?>);
+                as _i3.Future<_i39.CurriculumDetailsDto?>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

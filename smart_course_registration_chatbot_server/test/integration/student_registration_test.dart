@@ -95,6 +95,122 @@ void main() {
     );
 
     test(
+      'outside curriculum: search by scope/query/page then register and cancel',
+      () async {
+        Future<CourseSection> outsideSection(String code) async {
+          final course = await Course.db.insertRow(
+            session,
+            Course(
+              code: '${f.authId}-$code',
+              name: 'Điện tử $code',
+              credits: 3,
+              isActive: true,
+            ),
+          );
+          final section = await f.addSection(session, code, course: course);
+          // Không trùng lịch với lớp TARGET (thứ 2, tiết 1-3).
+          await TimetableSlot.db.updateRow(
+            session,
+            (await TimetableSlot.db.findFirstRow(
+              session,
+              where: (t) => t.courseSectionId.equals(section.id!),
+            ))!.copyWith(dayOfWeek: code == 'OUT-A' ? 3 : 4),
+          );
+          return section;
+        }
+
+        final a = await outsideSection('OUT-A');
+        final b = await outsideSection('OUT-B');
+        final endpoint = CourseSectionEndpoint();
+
+        final outside = await endpoint.searchAvailableSections(
+          studentSession,
+          termId: f.term.id!,
+          query: '  ĐIỆN TỬ ',
+        );
+        expect(outside.items.map((i) => i.section.id), [a.id, b.id]);
+        expect(outside.items.every((i) => !i.isInCurriculum), isTrue);
+        expect(outside.items.every((i) => i.canAttemptRegistration), isTrue);
+        expect(outside.totalItems, 2);
+        expect(outside.hasMore, isFalse);
+
+        final page1 = await endpoint.searchAvailableSections(
+          studentSession,
+          termId: f.term.id!,
+          query: '',
+          pageSize: 1,
+        );
+        final page2 = await endpoint.searchAvailableSections(
+          studentSession,
+          termId: f.term.id!,
+          query: '',
+          page: 2,
+          pageSize: 1,
+        );
+        expect(page1.hasMore, isTrue);
+        expect(page2.hasMore, isFalse);
+        expect(
+          [page1.items.single.section.id, page2.items.single.section.id],
+          [
+            a.id,
+            b.id,
+          ],
+        );
+
+        final inside = await endpoint.searchAvailableSections(
+          studentSession,
+          termId: f.term.id!,
+          query: f.course.code,
+          scope: 'IN_CURRICULUM',
+        );
+        expect(inside.items.single.section.id, f.section.id);
+        expect(inside.items.single.isInCurriculum, isTrue);
+
+        final student = StudentEndpoint();
+        final check = await student.checkRegistrationEligibility(
+          studentSession,
+          a.id!,
+        );
+        expect(check.eligible, isTrue);
+        final enrollment = await student.registerSection(
+          studentSession,
+          a.id!,
+        );
+        expect(
+          (await student.getMyTimetable(
+            studentSession,
+            f.term.id!,
+          )).map((e) => e.section.id),
+          contains(a.id),
+        );
+
+        final full = await endpoint.searchAvailableSections(
+          studentSession,
+          termId: f.term.id!,
+          query: 'OUT-A',
+        );
+        expect(full.items.single.canAttemptRegistration, isFalse);
+        expect(full.items.single.reasonCode, 'SECTION_FULL');
+
+        await student.cancelRegistration(
+          studentSession,
+          enrollment.enrollmentId,
+        );
+        await expectLater(
+          endpoint.searchAvailableSections(
+            studentSession,
+            termId: f.term.id!,
+            query: '',
+            scope: 'BAD',
+          ),
+          throwsA(
+            isA<AppException>().having((e) => e.code, 'code', 'INVALID_SCOPE'),
+          ),
+        );
+      },
+    );
+
+    test(
       'unassigned student cannot register and gets no invented curriculum',
       () async {
         await Student.db.updateRow(

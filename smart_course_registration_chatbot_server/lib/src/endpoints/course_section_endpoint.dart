@@ -579,6 +579,131 @@ class CourseSectionEndpoint extends Endpoint {
     return CourseSectionService.toDtos(session, rows);
   }
 
+  /// Tìm lớp đang mở đăng ký của học kỳ [termId] theo mã/tên học phần hoặc
+  /// mã lớp. [scope]: IN_CURRICULUM, OUTSIDE_CURRICULUM (mặc định) hoặc ALL.
+  /// Chỉ trả lớp OPEN, thuộc đợt giảng dạy được sửa trong đợt đăng ký hiện
+  /// tại. Lớp đầy vẫn trả để tham khảo nhưng canAttemptRegistration = false.
+  Future<RegistrationSectionSearchPageDto> searchAvailableSections(
+    Session session, {
+    required int termId,
+    required String query,
+    String scope = 'OUTSIDE_CURRICULUM',
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    if (!{'IN_CURRICULUM', 'OUTSIDE_CURRICULUM', 'ALL'}.contains(scope)) {
+      failWith('INVALID_SCOPE', 'Phạm vi tìm kiếm không hợp lệ.');
+    }
+    if (page < 1 || pageSize < 1 || pageSize > 100) {
+      failWith('INVALID_PAGE', 'Thông tin phân trang không hợp lệ.');
+    }
+    final studentId = await AccountGuard.requireStudentId(session);
+    final context = await StudentRegistrationService.requireOpenContext(
+      session,
+      studentId,
+      termId: termId,
+    );
+    final student = requireStudyingStudent(
+      await Student.db.findById(session, studentId),
+    );
+    final curriculumIds = await _publishedCurriculumCourseIds(
+      session,
+      student.curriculumVersionId,
+    );
+
+    final sections = await CourseSection.db.find(
+      session,
+      where: (t) =>
+          t.status.equals('OPEN') &
+          t.termId.equals(context.term!.id!) &
+          t.teachingPhase.inSet(context.editablePhases!.toSet()),
+    );
+    final courses = sections.isEmpty
+        ? <Course>[]
+        : await Course.db.find(
+            session,
+            where: (t) =>
+                t.id.inSet(<int>{for (final s in sections) s.courseId}) &
+                t.isActive.equals(true),
+          );
+    final courseById = {for (final c in courses) c.id!: c};
+
+    final keyword = query.trim().toLowerCase();
+    final matched = sections.where((s) {
+      final course = courseById[s.courseId];
+      if (course == null) return false;
+      final inCurriculum = curriculumIds.contains(s.courseId);
+      if (scope == 'IN_CURRICULUM' && !inCurriculum) return false;
+      if (scope == 'OUTSIDE_CURRICULUM' && inCurriculum) return false;
+      return keyword.isEmpty ||
+          course.code.toLowerCase().contains(keyword) ||
+          course.name.toLowerCase().contains(keyword) ||
+          s.sectionCode.toLowerCase().contains(keyword);
+    }).toList();
+    // Thứ tự ổn định cho phân trang: mã môn, mã lớp, id.
+    matched.sort((a, b) {
+      final byCourse = courseById[a.courseId]!.code.compareTo(
+        courseById[b.courseId]!.code,
+      );
+      if (byCourse != 0) return byCourse;
+      final bySection = a.sectionCode.compareTo(b.sectionCode);
+      return bySection != 0 ? bySection : a.id!.compareTo(b.id!);
+    });
+
+    final start = (page - 1) * pageSize;
+    final pageRows = matched.skip(start).take(pageSize).toList();
+    final dtos = await CourseSectionService.toDtos(session, pageRows);
+    return RegistrationSectionSearchPageDto(
+      items: [for (final dto in dtos) _searchItem(dto, curriculumIds)],
+      page: page,
+      pageSize: pageSize,
+      totalItems: matched.length,
+      hasMore: start + pageRows.length < matched.length,
+    );
+  }
+
+  static RegistrationSectionSearchItemDto _searchItem(
+    CourseSectionDto dto,
+    Set<int> curriculumIds,
+  ) {
+    final inCurriculum = curriculumIds.contains(dto.courseId);
+    String? code;
+    String? reason;
+    if (curriculumIds.isEmpty) {
+      code = 'COURSE_NOT_IN_CURRICULUM';
+      reason = 'Sinh viên chưa được gán CTĐT chính thức.';
+    } else if (!inCurriculum &&
+        !StudentRegistrationService.outsideCurriculumAllowed) {
+      code = 'COURSE_NOT_IN_CURRICULUM';
+      reason = 'Môn học không thuộc CTĐT chính thức.';
+    } else if (dto.currentEnrollment >= dto.capacity) {
+      code = 'SECTION_FULL';
+      reason = 'Lớp học phần đã hết chỗ.';
+    }
+    return RegistrationSectionSearchItemDto(
+      section: dto,
+      isInCurriculum: inCurriculum,
+      canAttemptRegistration: code == null,
+      reasonCode: code,
+      reason: reason,
+    );
+  }
+
+  /// Môn thuộc phiên bản CTĐT PUBLISHED [versionId]; rỗng nếu chưa có.
+  static Future<Set<int>> _publishedCurriculumCourseIds(
+    Session session,
+    int? versionId,
+  ) async {
+    if (versionId == null) return {};
+    final version = await CurriculumVersion.db.findById(session, versionId);
+    if (version?.status != 'PUBLISHED') return {};
+    final items = await CurriculumItem.db.find(
+      session,
+      where: (t) => t.curriculumVersionId.equals(versionId),
+    );
+    return {for (final item in items) item.courseId};
+  }
+
   // ---------------------------------------------------------------------------
   // Helpers cho F19
   // ---------------------------------------------------------------------------

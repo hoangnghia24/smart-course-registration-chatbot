@@ -1149,6 +1149,50 @@ class Endpoints extends _i1.EndpointDispatch {
                         termId: params['termId'],
                       ),
         ),
+        'searchAvailableSections': _i1.MethodConnector(
+          name: 'searchAvailableSections',
+          params: {
+            'termId': _i1.ParameterDescription(
+              name: 'termId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'query': _i1.ParameterDescription(
+              name: 'query',
+              type: _i1.getType<String>(),
+              nullable: false,
+            ),
+            'scope': _i1.ParameterDescription(
+              name: 'scope',
+              type: _i1.getType<String>(),
+              nullable: false,
+            ),
+            'page': _i1.ParameterDescription(
+              name: 'page',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'pageSize': _i1.ParameterDescription(
+              name: 'pageSize',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .searchAvailableSections(
+                        session,
+                        termId: params['termId'],
+                        query: params['query'],
+                        scope: params['scope'],
+                        page: params['page'],
+                        pageSize: params['pageSize'],
+                      ),
+        ),
       },
     );
     connectors['curriculumAdmin'] = _i1.EndpointConnector(

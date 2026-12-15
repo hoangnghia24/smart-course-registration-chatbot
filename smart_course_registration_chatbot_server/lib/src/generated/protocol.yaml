@@ -51,6 +51,7 @@ courseSection:
   - getMyTeachingSections:
   - browseSections:
   - getAvailableSections:
+  - searchAvailableSections:
 curriculumAdmin:
   - listCurriculums:
   - getVersion:

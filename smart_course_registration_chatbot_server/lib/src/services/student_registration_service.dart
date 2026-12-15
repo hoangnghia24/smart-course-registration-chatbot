@@ -17,6 +17,12 @@ class StudentRegistrationService {
   // responsibility of academic progress (POLICY_PENDING for multiple results).
   static const improvementAllowed = true;
 
+  /// Chính sách đăng ký ngoài CTĐT: sinh viên đã có CTĐT chính thức được đăng
+  /// ký môn ngoài CTĐT, vẫn qua đủ các điều kiện còn lại (tiên quyết, trùng
+  /// lịch, giới hạn tín chỉ, sĩ số...). Tín chỉ ngoài CTĐT tính vào giới hạn
+  /// học kỳ nhưng không cộng vào tín chỉ tốt nghiệp. Đặt false để chặn lại.
+  static const outsideCurriculumAllowed = true;
+
   /// Đợt đăng ký của học kỳ đang mở cho sinh viên [studentId]. Giờ mở phụ
   /// thuộc năm học của sinh viên; term status alone never selects the term.
   static Future<RegistrationContextDto> getRegistrationContext(
@@ -276,7 +282,10 @@ class StudentRegistrationService {
             t.courseId.equals(section.courseId),
         transaction: tx,
       );
-      if (version?.status != 'PUBLISHED' || item == null) {
+      // Sinh viên phải có CTĐT chính thức; môn ngoài CTĐT chỉ được đăng ký
+      // khi chính sách [outsideCurriculumAllowed] bật.
+      if (version?.status != 'PUBLISHED' ||
+          (item == null && !outsideCurriculumAllowed)) {
         failWith(
           'COURSE_NOT_IN_CURRICULUM',
           'Môn học không thuộc CTĐT chính thức.',
