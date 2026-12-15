@@ -16,6 +16,10 @@ String termErrorMessage(Object error) {
       'INVALID_MAX_CREDITS' => 'Giới hạn tín chỉ phải lớn hơn 0.',
       'INVALID_TIME_RANGE' =>
         'Thời gian bắt đầu phải trước thời gian kết thúc.',
+      'INVALID_REGISTRATION_ROUND' =>
+        'Năm 1–2 không được mở đăng ký trước năm 3 trở lên.',
+      'REGISTRATION_ROUNDS_OVERLAP' =>
+        'Đợt đăng ký 1 phải kết thúc trước khi đợt đăng ký 2 mở.',
       'TEACHING_PHASES_OVERLAP' =>
         'Đợt 1 phải kết thúc trước khi đợt 2 bắt đầu.',
       'PHASE_OUTSIDE_TERM' =>

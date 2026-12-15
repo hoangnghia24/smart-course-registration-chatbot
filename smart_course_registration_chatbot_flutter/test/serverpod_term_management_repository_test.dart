@@ -13,8 +13,10 @@ void main() {
   final p2s = DateTime.utc(2026, 11, 1, 17);
   final p2e = DateTime.utc(2027, 1, 16, 16, 59, 59, 999);
   final rs = DateTime.utc(2026, 8, 10, 2, 30);
+  final rj = DateTime.utc(2026, 8, 11, 2, 30);
   final re = DateTime.utc(2026, 8, 15, 10, 15);
   final as = DateTime.utc(2026, 8, 17, 2, 0);
+  final aj = DateTime.utc(2026, 8, 18, 2, 0);
   final ae = DateTime.utc(2026, 8, 22, 10, 45);
 
   AcademicTerm rpc({bool legacy = false, double credits = 24}) => AcademicTerm(
@@ -29,10 +31,12 @@ void main() {
     phase1EndAt: legacy ? null : p1e,
     phase2StartAt: legacy ? null : p2s,
     phase2EndAt: legacy ? null : p2e,
-    registrationStartAt: legacy ? null : rs,
-    registrationEndAt: legacy ? null : re,
-    adjustmentStartAt: legacy ? null : as,
-    adjustmentEndAt: legacy ? null : ae,
+    round1SeniorStartAt: legacy ? null : rs,
+    round1JuniorStartAt: legacy ? null : rj,
+    round1EndAt: legacy ? null : re,
+    round2SeniorStartAt: legacy ? null : as,
+    round2JuniorStartAt: legacy ? null : aj,
+    round2EndAt: legacy ? null : ae,
   );
 
   late AcademicTermInput? sentCreate, sentUpdate;
@@ -87,10 +91,12 @@ void main() {
       expect(full.phase1EndAt, p1e);
       expect(full.phase2StartAt, p2s);
       expect(full.phase2EndAt, p2e);
-      expect(full.registrationStartAt, rs);
-      expect(full.registrationEndAt, re);
-      expect(full.adjustmentStartAt, as);
-      expect(full.adjustmentEndAt, ae);
+      expect(full.round1SeniorStartAt, rs);
+      expect(full.round1JuniorStartAt, rj);
+      expect(full.round1EndAt, re);
+      expect(full.round2SeniorStartAt, as);
+      expect(full.round2JuniorStartAt, aj);
+      expect(full.round2EndAt, ae);
 
       final legacy = rows.last;
       expect(legacy.id, 9);
@@ -98,10 +104,12 @@ void main() {
       expect(legacy.phase1EndAt, isNull);
       expect(legacy.phase2StartAt, isNull);
       expect(legacy.phase2EndAt, isNull);
-      expect(legacy.registrationStartAt, isNull);
-      expect(legacy.registrationEndAt, isNull);
-      expect(legacy.adjustmentStartAt, isNull);
-      expect(legacy.adjustmentEndAt, isNull);
+      expect(legacy.round1SeniorStartAt, isNull);
+      expect(legacy.round1JuniorStartAt, isNull);
+      expect(legacy.round1EndAt, isNull);
+      expect(legacy.round2SeniorStartAt, isNull);
+      expect(legacy.round2JuniorStartAt, isNull);
+      expect(legacy.round2EndAt, isNull);
 
       final details = await repository.getTermDetails(9);
       expect(getTermDetailsCalls, 1);
@@ -143,10 +151,12 @@ void main() {
           phase1EndAt: base.phase1EndAt,
           phase2StartAt: base.phase2StartAt,
           phase2EndAt: base.phase2EndAt,
-          registrationStartAt: base.registrationStartAt,
-          registrationEndAt: base.registrationEndAt,
-          adjustmentStartAt: base.adjustmentStartAt,
-          adjustmentEndAt: base.adjustmentEndAt,
+          round1SeniorStartAt: base.round1SeniorStartAt,
+          round1JuniorStartAt: base.round1JuniorStartAt,
+          round1EndAt: base.round1EndAt,
+          round2SeniorStartAt: base.round2SeniorStartAt,
+          round2JuniorStartAt: base.round2JuniorStartAt,
+          round2EndAt: base.round2EndAt,
         );
         await expectLater(
           () => repository.updateTerm(invalidTerm),
@@ -181,10 +191,12 @@ void main() {
           phase1EndAt: base.phase1EndAt,
           phase2StartAt: base.phase2StartAt,
           phase2EndAt: base.phase2EndAt,
-          registrationStartAt: base.registrationStartAt,
-          registrationEndAt: base.registrationEndAt,
-          adjustmentStartAt: base.adjustmentStartAt,
-          adjustmentEndAt: base.adjustmentEndAt,
+          round1SeniorStartAt: base.round1SeniorStartAt,
+          round1JuniorStartAt: base.round1JuniorStartAt,
+          round1EndAt: base.round1EndAt,
+          round2SeniorStartAt: base.round2SeniorStartAt,
+          round2JuniorStartAt: base.round2JuniorStartAt,
+          round2EndAt: base.round2EndAt,
         ),
         AdminAcademicTerm(
           id: 9,
@@ -198,10 +210,12 @@ void main() {
           phase1EndAt: null,
           phase2StartAt: base.phase2StartAt,
           phase2EndAt: base.phase2EndAt,
-          registrationStartAt: base.registrationStartAt,
-          registrationEndAt: base.registrationEndAt,
-          adjustmentStartAt: base.adjustmentStartAt,
-          adjustmentEndAt: base.adjustmentEndAt,
+          round1SeniorStartAt: base.round1SeniorStartAt,
+          round1JuniorStartAt: base.round1JuniorStartAt,
+          round1EndAt: base.round1EndAt,
+          round2SeniorStartAt: base.round2SeniorStartAt,
+          round2JuniorStartAt: base.round2JuniorStartAt,
+          round2EndAt: base.round2EndAt,
         ),
         AdminAcademicTerm(
           id: 9,
@@ -215,10 +229,12 @@ void main() {
           phase1EndAt: base.phase1EndAt,
           phase2StartAt: null,
           phase2EndAt: base.phase2EndAt,
-          registrationStartAt: base.registrationStartAt,
-          registrationEndAt: base.registrationEndAt,
-          adjustmentStartAt: base.adjustmentStartAt,
-          adjustmentEndAt: base.adjustmentEndAt,
+          round1SeniorStartAt: base.round1SeniorStartAt,
+          round1JuniorStartAt: base.round1JuniorStartAt,
+          round1EndAt: base.round1EndAt,
+          round2SeniorStartAt: base.round2SeniorStartAt,
+          round2JuniorStartAt: base.round2JuniorStartAt,
+          round2EndAt: base.round2EndAt,
         ),
         AdminAcademicTerm(
           id: 9,
@@ -232,10 +248,12 @@ void main() {
           phase1EndAt: base.phase1EndAt,
           phase2StartAt: base.phase2StartAt,
           phase2EndAt: null,
-          registrationStartAt: base.registrationStartAt,
-          registrationEndAt: base.registrationEndAt,
-          adjustmentStartAt: base.adjustmentStartAt,
-          adjustmentEndAt: base.adjustmentEndAt,
+          round1SeniorStartAt: base.round1SeniorStartAt,
+          round1JuniorStartAt: base.round1JuniorStartAt,
+          round1EndAt: base.round1EndAt,
+          round2SeniorStartAt: base.round2SeniorStartAt,
+          round2JuniorStartAt: base.round2JuniorStartAt,
+          round2EndAt: base.round2EndAt,
         ),
         AdminAcademicTerm(
           id: 9,
@@ -249,10 +267,12 @@ void main() {
           phase1EndAt: base.phase1EndAt,
           phase2StartAt: base.phase2StartAt,
           phase2EndAt: base.phase2EndAt,
-          registrationStartAt: null,
-          registrationEndAt: base.registrationEndAt,
-          adjustmentStartAt: base.adjustmentStartAt,
-          adjustmentEndAt: base.adjustmentEndAt,
+          round1SeniorStartAt: null,
+          round1JuniorStartAt: null,
+          round1EndAt: base.round1EndAt,
+          round2SeniorStartAt: base.round2SeniorStartAt,
+          round2JuniorStartAt: base.round2JuniorStartAt,
+          round2EndAt: base.round2EndAt,
         ),
         AdminAcademicTerm(
           id: 9,
@@ -266,10 +286,12 @@ void main() {
           phase1EndAt: base.phase1EndAt,
           phase2StartAt: base.phase2StartAt,
           phase2EndAt: base.phase2EndAt,
-          registrationStartAt: base.registrationStartAt,
-          registrationEndAt: null,
-          adjustmentStartAt: base.adjustmentStartAt,
-          adjustmentEndAt: base.adjustmentEndAt,
+          round1SeniorStartAt: base.round1SeniorStartAt,
+          round1JuniorStartAt: base.round1JuniorStartAt,
+          round1EndAt: null,
+          round2SeniorStartAt: base.round2SeniorStartAt,
+          round2JuniorStartAt: base.round2JuniorStartAt,
+          round2EndAt: base.round2EndAt,
         ),
         AdminAcademicTerm(
           id: 9,
@@ -283,10 +305,12 @@ void main() {
           phase1EndAt: base.phase1EndAt,
           phase2StartAt: base.phase2StartAt,
           phase2EndAt: base.phase2EndAt,
-          registrationStartAt: base.registrationStartAt,
-          registrationEndAt: base.registrationEndAt,
-          adjustmentStartAt: null,
-          adjustmentEndAt: base.adjustmentEndAt,
+          round1SeniorStartAt: base.round1SeniorStartAt,
+          round1JuniorStartAt: base.round1JuniorStartAt,
+          round1EndAt: base.round1EndAt,
+          round2SeniorStartAt: null,
+          round2JuniorStartAt: null,
+          round2EndAt: base.round2EndAt,
         ),
         AdminAcademicTerm(
           id: 9,
@@ -300,10 +324,12 @@ void main() {
           phase1EndAt: base.phase1EndAt,
           phase2StartAt: base.phase2StartAt,
           phase2EndAt: base.phase2EndAt,
-          registrationStartAt: base.registrationStartAt,
-          registrationEndAt: base.registrationEndAt,
-          adjustmentStartAt: base.adjustmentStartAt,
-          adjustmentEndAt: null,
+          round1SeniorStartAt: base.round1SeniorStartAt,
+          round1JuniorStartAt: base.round1JuniorStartAt,
+          round1EndAt: base.round1EndAt,
+          round2SeniorStartAt: base.round2SeniorStartAt,
+          round2JuniorStartAt: base.round2JuniorStartAt,
+          round2EndAt: null,
         ),
       ];
 
@@ -337,10 +363,12 @@ void main() {
         phase1EndAt: p1e,
         phase2StartAt: p2s,
         phase2EndAt: p2e,
-        registrationStartAt: rs,
-        registrationEndAt: re,
-        adjustmentStartAt: as,
-        adjustmentEndAt: ae,
+        round1SeniorStartAt: rs,
+        round1JuniorStartAt: rj,
+        round1EndAt: re,
+        round2SeniorStartAt: as,
+        round2JuniorStartAt: aj,
+        round2EndAt: ae,
       );
 
       final created = await repository.createTerm(term);
@@ -362,10 +390,12 @@ void main() {
       expect(sentCreate!.phase1EndAt, p1e);
       expect(sentCreate!.phase2StartAt, p2s);
       expect(sentCreate!.phase2EndAt, p2e);
-      expect(sentCreate!.registrationStartAt, rs);
-      expect(sentCreate!.registrationEndAt, re);
-      expect(sentCreate!.adjustmentStartAt, as);
-      expect(sentCreate!.adjustmentEndAt, ae);
+      expect(sentCreate!.round1SeniorStartAt, rs);
+      expect(sentCreate!.round1JuniorStartAt, rj);
+      expect(sentCreate!.round1EndAt, re);
+      expect(sentCreate!.round2SeniorStartAt, as);
+      expect(sentCreate!.round2JuniorStartAt, aj);
+      expect(sentCreate!.round2EndAt, ae);
 
       expect(sentUpdate!.id, 9);
       expect(sentUpdate!.academicYear, '2026–2027');
@@ -378,10 +408,12 @@ void main() {
       expect(sentUpdate!.phase1EndAt, p1e);
       expect(sentUpdate!.phase2StartAt, p2s);
       expect(sentUpdate!.phase2EndAt, p2e);
-      expect(sentUpdate!.registrationStartAt, rs);
-      expect(sentUpdate!.registrationEndAt, re);
-      expect(sentUpdate!.adjustmentStartAt, as);
-      expect(sentUpdate!.adjustmentEndAt, ae);
+      expect(sentUpdate!.round1SeniorStartAt, rs);
+      expect(sentUpdate!.round1JuniorStartAt, rj);
+      expect(sentUpdate!.round1EndAt, re);
+      expect(sentUpdate!.round2SeniorStartAt, as);
+      expect(sentUpdate!.round2JuniorStartAt, aj);
+      expect(sentUpdate!.round2EndAt, ae);
     },
   );
 
@@ -426,25 +458,25 @@ void main() {
 
   test('TermTime.initialTime và TermUi.credits hoạt động chính xác', () {
     expect(
-      TermTime.initialTime('registrationStartAt', null),
+      TermTime.initialTime('round1SeniorStartAt', null),
       const TimeOfDay(hour: 0, minute: 0),
     );
     expect(
-      TermTime.initialTime('adjustmentStartAt', null),
+      TermTime.initialTime('round2SeniorStartAt', null),
       const TimeOfDay(hour: 0, minute: 0),
     );
     expect(
-      TermTime.initialTime('registrationEndAt', null),
+      TermTime.initialTime('round1EndAt', null),
       const TimeOfDay(hour: 23, minute: 59),
     );
     expect(
-      TermTime.initialTime('adjustmentEndAt', null),
+      TermTime.initialTime('round2EndAt', null),
       const TimeOfDay(hour: 23, minute: 59),
     );
 
     final existingUtc = DateTime.utc(2026, 8, 10, 7, 45);
     expect(
-      TermTime.initialTime('registrationStartAt', existingUtc),
+      TermTime.initialTime('round1SeniorStartAt', existingUtc),
       const TimeOfDay(hour: 14, minute: 45),
     );
 
@@ -582,10 +614,12 @@ void main() {
           phase1EndAt: base.phase1EndAt,
           phase2StartAt: base.phase2StartAt,
           phase2EndAt: base.phase2EndAt,
-          registrationStartAt: base.registrationStartAt,
-          registrationEndAt: base.registrationEndAt,
-          adjustmentStartAt: base.adjustmentStartAt,
-          adjustmentEndAt: base.adjustmentEndAt,
+          round1SeniorStartAt: base.round1SeniorStartAt,
+          round1JuniorStartAt: base.round1JuniorStartAt,
+          round1EndAt: base.round1EndAt,
+          round2SeniorStartAt: base.round2SeniorStartAt,
+          round2JuniorStartAt: base.round2JuniorStartAt,
+          round2EndAt: base.round2EndAt,
           courseIds: const [],
         ),
       );
@@ -604,10 +638,12 @@ void main() {
           phase1EndAt: base.phase1EndAt,
           phase2StartAt: base.phase2StartAt,
           phase2EndAt: base.phase2EndAt,
-          registrationStartAt: base.registrationStartAt,
-          registrationEndAt: base.registrationEndAt,
-          adjustmentStartAt: base.adjustmentStartAt,
-          adjustmentEndAt: base.adjustmentEndAt,
+          round1SeniorStartAt: base.round1SeniorStartAt,
+          round1JuniorStartAt: base.round1JuniorStartAt,
+          round1EndAt: base.round1EndAt,
+          round2SeniorStartAt: base.round2SeniorStartAt,
+          round2JuniorStartAt: base.round2JuniorStartAt,
+          round2EndAt: base.round2EndAt,
           courseIds: const [11, 12, 11],
         ),
       );
@@ -626,10 +662,12 @@ void main() {
             phase1EndAt: base.phase1EndAt,
             phase2StartAt: base.phase2StartAt,
             phase2EndAt: base.phase2EndAt,
-            registrationStartAt: base.registrationStartAt,
-            registrationEndAt: base.registrationEndAt,
-            adjustmentStartAt: base.adjustmentStartAt,
-            adjustmentEndAt: base.adjustmentEndAt,
+            round1SeniorStartAt: base.round1SeniorStartAt,
+            round1JuniorStartAt: base.round1JuniorStartAt,
+            round1EndAt: base.round1EndAt,
+            round2SeniorStartAt: base.round2SeniorStartAt,
+            round2JuniorStartAt: base.round2JuniorStartAt,
+            round2EndAt: base.round2EndAt,
             courseIds: const [-1],
           ),
           create: true,

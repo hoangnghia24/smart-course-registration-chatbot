@@ -122,7 +122,13 @@ class RegistrationController extends ChangeNotifier {
     status: RegistrationWindowStatus.closed,
   );
   AcademicTerm? get activeTerm => window.term;
-  RegistrationWindowType? get windowType => window.windowType;
+  int? get roundNumber => window.roundNumber;
+
+  bool canEditPhase(int phase) =>
+      !contextLoading &&
+      contextError == null &&
+      !_isMonotonicWindowExpired() &&
+      window.canEditPhase(phase);
   RegistrationViewModel? results;
   bool contextLoading = false;
   bool resultsLoading = false;
@@ -221,7 +227,10 @@ class RegistrationController extends ChangeNotifier {
     int sectionId, {
     String? enrollmentType,
   }) async {
-    if (_disposed || registrationSubmitting) {
+    if (_disposed ||
+        registrationSubmitting ||
+        window.status != RegistrationWindowStatus.open ||
+        _isMonotonicWindowExpired()) {
       return const RegistrationOutcome(kind: RegistrationResultKind.ignored);
     }
     final request = ++_registrationEpoch;
@@ -238,6 +247,10 @@ class RegistrationController extends ChangeNotifier {
       registrationSubmitting = false;
       notifyListeners();
       notifyStudentTimetableChanged();
+      await _fetchContext(
+        triggeredByBoundary: false,
+        forceOverrideLoading: true,
+      );
       return RegistrationOutcome(
         kind: RegistrationResultKind.succeeded,
         enrollment: enrollment,
@@ -249,10 +262,21 @@ class RegistrationController extends ChangeNotifier {
       }
       registrationSubmitting = false;
       registrationError = registrationErrorMessage(error);
+      final message = registrationError;
       notifyListeners();
+      if (const {
+        'REGISTRATION_CLOSED',
+        'REGISTRATION_NOT_YET_OPEN',
+        'PHASE_LOCKED',
+      }.contains(error.code.toUpperCase())) {
+        await _fetchContext(
+          triggeredByBoundary: false,
+          forceOverrideLoading: true,
+        );
+      }
       return RegistrationOutcome(
         kind: RegistrationResultKind.rejected,
-        message: registrationError,
+        message: message,
       );
     } catch (_) {
       if (_disposed || request != _registrationEpoch) {
@@ -281,6 +305,7 @@ class RegistrationController extends ChangeNotifier {
     final id = enrollment.enrollmentId;
     if (_disposed ||
         id <= 0 ||
+        !canEditPhase(enrollment.section.teachingPhase) ||
         !enrollment.isOfficial ||
         enrollment.status.toUpperCase() != 'ENROLLED' ||
         _sessionStore.unresolvedCancelIds.contains(id)) {
@@ -292,6 +317,39 @@ class RegistrationController extends ChangeNotifier {
     _sessionStore.unresolvedCancelIds.add(id);
     cancelSubmittingIds.add(id);
     notifyListeners();
+
+    try {
+      final fresh = resolveRegistrationWindowFromContext(
+        await repository.getRegistrationContext().timeout(requestTimeout),
+      );
+      if (_disposed) {
+        _sessionStore.unresolvedCancelIds.remove(id);
+        cancelSubmittingIds.remove(id);
+        return const CancelRegistrationOutcome(
+          kind: CancelRegistrationResultKind.ignored,
+        );
+      }
+      if (fresh.status != RegistrationWindowStatus.open ||
+          fresh.term?.id != enrollment.section.termId ||
+          !fresh.canEditPhase(enrollment.section.teachingPhase)) {
+        _sessionStore.unresolvedCancelIds.remove(id);
+        cancelSubmittingIds.remove(id);
+        window = fresh;
+        notifyListeners();
+        return const CancelRegistrationOutcome(
+          kind: CancelRegistrationResultKind.rejected,
+          message: 'Lớp học phần không được phép hủy trong đợt hiện tại.',
+        );
+      }
+    } catch (error) {
+      _sessionStore.unresolvedCancelIds.remove(id);
+      cancelSubmittingIds.remove(id);
+      if (!_disposed) notifyListeners();
+      return CancelRegistrationOutcome(
+        kind: CancelRegistrationResultKind.rejected,
+        message: registrationErrorMessage(error),
+      );
+    }
 
     try {
       await repository.cancelRegistration(id).timeout(requestTimeout);
@@ -414,7 +472,8 @@ class RegistrationController extends ChangeNotifier {
   }) async {
     final expectedTermId = current.section.termId;
     if (_disposed) return;
-    if (window.status != RegistrationWindowStatus.open ||
+    if (!canEditPhase(current.section.teachingPhase) ||
+        window.status != RegistrationWindowStatus.open ||
         activeTerm?.id != expectedTermId ||
         _isMonotonicWindowExpired()) {
       await _fetchContext(triggeredByBoundary: true);
@@ -456,7 +515,7 @@ class RegistrationController extends ChangeNotifier {
         sections,
         current: current,
         activeTermId: expectedTermId,
-      );
+      ).where((section) => canEditPhase(section.teachingPhase)).toList();
       switchCandidatesLoading = false;
       notifyListeners();
     } catch (error) {
@@ -652,7 +711,8 @@ class RegistrationController extends ChangeNotifier {
         kind: SwitchSectionResultKind.cancelled,
       );
     }
-    if (current.enrollmentId <= 0 ||
+    if (!canEditPhase(current.section.teachingPhase) ||
+        current.enrollmentId <= 0 ||
         targetSectionId <= 0 ||
         targetSectionId == current.section.id) {
       return const SwitchSectionOutcome(
@@ -691,6 +751,21 @@ class RegistrationController extends ChangeNotifier {
       notifyListeners();
       return const SwitchSectionOutcome(
         kind: SwitchSectionResultKind.cancelled,
+      );
+    }
+    final target = switchCandidates
+        .where((section) => section.id == targetSectionId)
+        .firstOrNull;
+    if (!canEditPhase(current.section.teachingPhase) ||
+        target == null ||
+        !canEditPhase(target.teachingPhase)) {
+      switchSubmitting = false;
+      switchSubmitError =
+          'Lớp nguồn hoặc lớp đích không được phép đổi trong đợt này.';
+      notifyListeners();
+      return SwitchSectionOutcome(
+        kind: SwitchSectionResultKind.confirmedRejected,
+        message: switchSubmitError,
       );
     }
 
@@ -880,6 +955,13 @@ class RegistrationController extends ChangeNotifier {
       }
       final responseReceivedElapsed = _elapsed();
       final resolved = resolveRegistrationWindowFromContext(dto);
+      if (resolved.status == RegistrationWindowStatus.notYetOpen) {
+        switchSubmitting = false;
+        _applyNonOpenOrChangedContext(resolved);
+        return const SwitchSectionOutcome(
+          kind: SwitchSectionResultKind.windowInvalidated,
+        );
+      }
       if (resolved.status != RegistrationWindowStatus.open ||
           resolved.term?.id != expectedTermId) {
         switchSubmitting = false;
@@ -1272,6 +1354,17 @@ class RegistrationController extends ChangeNotifier {
 
       final responseReceivedElapsed = _elapsed();
       final resolved = resolveRegistrationWindowFromContext(dto);
+      if (resolved.status == RegistrationWindowStatus.notYetOpen) {
+        _zeroRemainingGuardKey = null;
+        contextLoading = false;
+        window = resolved;
+        notifyListeners();
+        final wait = resolved.windowStartAt!.difference(resolved.serverTime!);
+        _boundaryTimer = Timer(wait.isNegative ? Duration.zero : wait, () {
+          if (!_disposed) _fetchContext(triggeredByBoundary: true);
+        });
+        return;
+      }
       if (resolved.status != RegistrationWindowStatus.open) {
         _zeroRemainingGuardKey = null;
         contextLoading = false;
@@ -1518,6 +1611,12 @@ String registrationErrorMessage(Object error) {
         return 'Học kỳ không còn tồn tại. Hãy tải lại thông tin đợt đăng ký.';
       case 'REGISTRATION_CLOSED':
         return 'Hiện không trong thời gian đăng ký học phần.';
+      case 'REGISTRATION_NOT_YET_OPEN':
+      case 'PHASE_LOCKED':
+      case 'PLANNED_SEATS_FULL':
+        return error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Bạn không thể thao tác lớp học phần này trong đợt hiện tại.';
       case 'MULTIPLE_OPEN_TERMS':
         return 'Không thể xác định học kỳ đăng ký. Vui lòng thử lại hoặc liên hệ nhà trường.';
       case 'SECTION_FULL':

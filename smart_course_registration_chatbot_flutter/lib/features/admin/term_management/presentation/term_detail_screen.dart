@@ -167,16 +167,28 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            const Text('Đợt đăng ký 1'),
                             _window(
-                              'Thời gian đăng ký',
-                              term.registrationStartAt,
-                              term.registrationEndAt,
+                              'Năm 3 trở lên',
+                              term.round1SeniorStartAt,
+                              term.round1EndAt,
+                            ),
+                            _window(
+                              'Năm 1–2',
+                              term.round1JuniorStartAt,
+                              term.round1EndAt,
                             ),
                             const Divider(height: 22),
+                            const Text('Đợt đăng ký 2'),
                             _window(
-                              'Thời gian điều chỉnh',
-                              term.adjustmentStartAt,
-                              term.adjustmentEndAt,
+                              'Năm 3 trở lên',
+                              term.round2SeniorStartAt,
+                              term.round2EndAt,
+                            ),
+                            _window(
+                              'Năm 1–2',
+                              term.round2JuniorStartAt,
+                              term.round2EndAt,
                             ),
                           ],
                         ),

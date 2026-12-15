@@ -143,7 +143,18 @@ class _StudentRegistrationScreenState extends State<StudentRegistrationScreen>
         icon: Icons.event_busy_outlined,
         message: 'Hiện không trong thời gian đăng ký học phần.',
         detail:
-            'Chức năng đăng ký học phần chỉ khả dụng trong thời gian đăng ký hoặc điều chỉnh do nhà trường quy định.',
+            'Chức năng đăng ký học phần chỉ khả dụng trong hai đợt do nhà trường quy định.',
+        action: 'Tải lại',
+        onPressed: controller.refresh,
+      );
+    }
+    if (controller.window.status == RegistrationWindowStatus.notYetOpen) {
+      return _StateLine(
+        key: const ValueKey('f17-window-not-yet-open'),
+        icon: Icons.schedule_outlined,
+        message: 'Chưa đến giờ đăng ký đợt ${controller.roundNumber} của bạn.',
+        detail:
+            'Bạn được đăng ký từ ${_formatDate(controller.window.windowStartAt!)}.',
         action: 'Tải lại',
         onPressed: controller.refresh,
       );
@@ -174,7 +185,7 @@ class _StudentRegistrationScreenState extends State<StudentRegistrationScreen>
               if (controller.window.windowEndAt case final end?) ...[
                 const SizedBox(height: 5),
                 Text(
-                  '${_windowLabel(controller.windowType)}: ${_formatDate(end)}',
+                  'Đợt đăng ký ${controller.roundNumber} · Mở đến: ${_formatDate(end)}',
                   style: const TextStyle(
                     color: AppColors.mutedText,
                     fontSize: 12,
@@ -225,6 +236,7 @@ class _StudentRegistrationScreenState extends State<StudentRegistrationScreen>
           model: model,
           onSwitchSection: (enrollment) => _openSwitchSectionSheet(enrollment),
           onCancel: _confirmCancelRegistration,
+          canEditPhase: controller.canEditPhase,
           isCancelSubmitting: (id) =>
               controller.cancelSubmittingIds.contains(id),
           isCancelUncertain: controller.isCancelUncertain,
@@ -324,11 +336,6 @@ class _StudentRegistrationScreenState extends State<StudentRegistrationScreen>
       ),
     );
   }
-
-  static String _windowLabel(RegistrationWindowType? type) => switch (type) {
-    RegistrationWindowType.adjustment => 'Đợt điều chỉnh · Mở đến',
-    RegistrationWindowType.initial || null => 'Đợt đăng ký ban đầu · Mở đến',
-  };
 
   static String _formatDate(DateTime instant) {
     final date = instant.toLocal();

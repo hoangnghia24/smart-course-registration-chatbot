@@ -22,17 +22,20 @@ RegistrationContextDto _openContext() => RegistrationContextDto(
     maxCreditsPerTerm: 24,
     startAt: DateTime.utc(2026, 9),
     endAt: DateTime.utc(2027, 1),
-    registrationStartAt: _now.subtract(const Duration(days: 1)),
-    registrationEndAt: _now.add(const Duration(days: 1)),
+    round1SeniorStartAt: _now.subtract(const Duration(days: 1)),
+    round1JuniorStartAt: _now.subtract(const Duration(days: 1)),
+    round1EndAt: _now.add(const Duration(days: 1)),
   ),
   serverTime: _now,
-  windowType: 'INITIAL',
+  roundNumber: 1,
+  editablePhases: const [1, 2],
   windowStartAt: _now.subtract(const Duration(hours: 1)),
   windowEndAt: _now.add(const Duration(hours: 1)),
 );
 
 class _CancelRepository implements StudentRegistrationRepository {
   List<StudentEnrollmentDto> records = f17CardFixtures().take(2).toList();
+  RegistrationContextDto Function()? contextOverride;
   Future<StudentEnrollmentDto> Function(int)? onCancel;
   int contextCalls = 0;
   int readCalls = 0;
@@ -42,7 +45,7 @@ class _CancelRepository implements StudentRegistrationRepository {
   @override
   Future<RegistrationContextDto> getRegistrationContext() async {
     contextCalls++;
-    return _openContext();
+    return contextOverride?.call() ?? _openContext();
   }
 
   @override
@@ -81,6 +84,20 @@ class _CancelRepository implements StudentRegistrationRepository {
 }
 
 void main() {
+  test('đợt 2 khóa hủy phase 1 trước khi gửi RPC', () async {
+    final repo = _CancelRepository();
+    repo.records.first.section.teachingPhase = 1;
+    final controller = RegistrationController(repo);
+    addTearDown(controller.dispose);
+    await controller.loadContext();
+    repo.contextOverride = () => _openContext()
+      ..roundNumber = 2
+      ..editablePhases = [2];
+    final result = await controller.cancelRegistration(repo.records.first);
+    expect(result.kind, CancelRegistrationResultKind.rejected);
+    expect(repo.cancelCalls, isEmpty);
+  });
+
   test(
     'confirmed cancellation reloads context, registrations and credits',
     () async {
@@ -101,7 +118,7 @@ void main() {
       final result = await controller.cancelRegistration(record);
       expect(result.kind, CancelRegistrationResultKind.succeeded);
       expect(repo.cancelCalls, [101]);
-      expect(repo.contextCalls, 2);
+      expect(repo.contextCalls, 3);
       expect(repo.readCalls, 2);
       expect(controller.results!.active.map((e) => e.enrollmentId), [102]);
       expect(controller.results!.activeCredits, 3);
@@ -278,6 +295,8 @@ void main() {
       final oldController = RegistrationController(repo);
       await oldController.loadContext();
       final operation = oldController.cancelRegistration(repo.records.first);
+      await Future<void>.delayed(Duration.zero);
+      expect(repo.cancelCalls, [101]);
       oldController.dispose();
 
       final nextController = RegistrationController(repo);

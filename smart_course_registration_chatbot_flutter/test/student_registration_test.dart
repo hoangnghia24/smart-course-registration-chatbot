@@ -40,18 +40,19 @@ AcademicTerm term(
   maxCreditsPerTerm: 24,
   startAt: DateTime.utc(2025),
   endAt: DateTime.utc(2026),
-  registrationStartAt: configured
+  round1SeniorStartAt: configured
       ? registrationStart ??
             (now ?? DateTime.utc(2026, 12, 2, 12)).subtract(
               const Duration(days: 1),
             )
       : null,
-  registrationEndAt: configured
+  round1EndAt: configured
       ? registrationEnd ??
             (now ?? DateTime.utc(2026, 12, 2, 12)).add(const Duration(days: 1))
       : null,
-  adjustmentStartAt: adjustmentStart,
-  adjustmentEndAt: adjustmentEnd,
+  round2SeniorStartAt: adjustmentStart,
+  round2JuniorStartAt: adjustmentStart,
+  round2EndAt: adjustmentEnd,
 );
 
 RegistrationContextDto openContext(
@@ -81,7 +82,8 @@ RegistrationContextDto openContext(
       adjustmentEnd: initial ? null : end,
     ),
     serverTime: now,
-    windowType: windowType,
+    roundNumber: initial ? 1 : 2,
+    editablePhases: initial ? const [1, 2] : const [2],
     windowStartAt: start,
     windowEndAt: end,
   );
@@ -362,7 +364,7 @@ void main() {
   final instant = DateTime.utc(2026, 12, 2, 12);
 
   group('resolveRegistrationWindowFromContext', () {
-    test('maps OPEN INITIAL and ADJUSTMENT contexts accurately', () {
+    test('maps rounds 1 and 2 with authoritative editable phases', () {
       for (final type in ['INITIAL', 'ADJUSTMENT']) {
         final context = resolveRegistrationWindowFromContext(
           openContext(
@@ -377,14 +379,28 @@ void main() {
         expect(context.status, RegistrationWindowStatus.open);
         expect(context.term?.id, type == 'INITIAL' ? 1 : 2);
         expect(
-          context.windowType,
-          type == 'INITIAL'
-              ? RegistrationWindowType.initial
-              : RegistrationWindowType.adjustment,
+          context.roundNumber,
+          type == 'INITIAL' ? 1 : 2,
         );
         expect(context.serverTime, instant);
         expect(context.activeUntil, instant.add(const Duration(hours: 3)));
+        expect(context.editablePhases, type == 'INITIAL' ? [1, 2] : [2]);
+        expect(context.canEditPhase(1), type == 'INITIAL');
+        expect(context.canEditPhase(2), isTrue);
       }
+    });
+
+    test('NOT_YET_OPEN keeps personal start but blocks edits', () {
+      final dto = openContext(
+        1,
+        serverTime: instant,
+        windowStartAt: instant.add(const Duration(hours: 1)),
+      )..status = 'NOT_YET_OPEN';
+      final context = resolveRegistrationWindowFromContext(dto);
+      expect(context.status, RegistrationWindowStatus.notYetOpen);
+      expect(context.windowStartAt, instant.add(const Duration(hours: 1)));
+      expect(context.editablePhases, [1, 2]);
+      expect(context.canEditPhase(1), isFalse);
     });
 
     test('accepts inclusive windowStartAt and windowEndAt endpoints', () {
@@ -436,7 +452,8 @@ void main() {
           status: 'OPEN',
           term: null,
           serverTime: instant,
-          windowType: 'INITIAL',
+          roundNumber: 1,
+          editablePhases: const [1, 2],
           windowStartAt: instant,
           windowEndAt: instant.add(const Duration(hours: 1)),
         ),
@@ -448,7 +465,8 @@ void main() {
           status: 'OPEN',
           term: term(1, now: instant),
           serverTime: instant,
-          windowType: 'UNKNOWN_TYPE',
+          roundNumber: 3,
+          editablePhases: const [1, 2],
           windowStartAt: instant.subtract(const Duration(hours: 1)),
           windowEndAt: instant.add(const Duration(hours: 1)),
         ),
@@ -456,7 +474,8 @@ void main() {
           status: 'OPEN',
           term: term(1, now: instant),
           serverTime: instant,
-          windowType: 'INITIAL',
+          roundNumber: 1,
+          editablePhases: const [1, 2],
           windowStartAt: null,
           windowEndAt: instant.add(const Duration(hours: 1)),
         ),
@@ -464,7 +483,8 @@ void main() {
           status: 'OPEN',
           term: term(1, now: instant),
           serverTime: instant,
-          windowType: 'INITIAL',
+          roundNumber: 1,
+          editablePhases: const [1, 2],
           windowStartAt: instant.add(const Duration(hours: 2)),
           windowEndAt: instant.add(const Duration(hours: 1)),
         ),
@@ -616,6 +636,7 @@ void main() {
     final controller = RegistrationController(repo);
     addTearDown(controller.dispose);
 
+    await controller.loadContext();
     final eligibility = await controller.checkRegistrationEligibility(10);
     expect(eligibility.eligible, isTrue);
     final outcome = await controller.registerSection(10);
@@ -640,6 +661,7 @@ void main() {
       final controller = RegistrationController(repo);
       addTearDown(controller.dispose);
 
+      await controller.loadContext();
       final first = controller.registerSection(10);
       final second = await controller.registerSection(10);
       expect(second.kind, RegistrationResultKind.ignored);
@@ -703,7 +725,8 @@ void main() {
             status: 'OPEN',
             term: null,
             serverTime: instant,
-            windowType: 'INITIAL',
+            roundNumber: 1,
+            editablePhases: const [1, 2],
             windowStartAt: instant,
             windowEndAt: instant.add(const Duration(hours: 1)),
           ),
@@ -738,7 +761,7 @@ void main() {
       final controller = RegistrationController(repository);
       await controller.loadContext();
       expect(controller.window.status, RegistrationWindowStatus.open);
-      expect(controller.windowType, RegistrationWindowType.adjustment);
+      expect(controller.roundNumber, 2);
       expect(controller.activeTerm?.id, 7);
       expect(controller.results?.active.single.enrollmentId, 7);
       controller.dispose();
@@ -1081,6 +1104,35 @@ void main() {
   });
 
   group('StudentRegistrationScreen widget tests', () {
+    testWidgets('đợt 2 vẫn hiện kết quả phase 1 nhưng khóa hủy và đổi lớp', (
+      tester,
+    ) async {
+      final phase1 = enrollment(1, 1);
+      phase1.section.teachingPhase = 1;
+      final phase2 = enrollment(2, 1);
+      final model = RegistrationViewModel([phase1, phase2], 1);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: RegistrationResultsSection(
+                model: model,
+                canEditPhase: (phase) => phase == 2,
+                onCancel: (_) {},
+                onSwitchSection: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(const ValueKey('f17-active-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('f17-active-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('f17-cancel-btn-1')), findsNothing);
+      expect(find.byKey(const ValueKey('f17-switch-btn-1')), findsNothing);
+      expect(find.byKey(const ValueKey('f17-cancel-btn-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('f17-switch-btn-2')), findsOneWidget);
+    });
+
     testWidgets(
       'shows INITIAL and ADJUSTMENT window metadata without dropdown',
       (
@@ -1102,13 +1154,13 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('f17-active-term')), findsOneWidget);
-        expect(find.textContaining('Đợt đăng ký ban đầu'), findsOneWidget);
+        expect(find.textContaining('Đợt đăng ký 1'), findsOneWidget);
         expect(find.byType(DropdownButtonFormField<int>), findsNothing);
 
         windowType = 'ADJUSTMENT';
         await tester.tap(find.byKey(const ValueKey('f17-refresh')));
         await tester.pumpAndSettle();
-        expect(find.textContaining('Đợt điều chỉnh'), findsOneWidget);
+        expect(find.textContaining('Đợt đăng ký 2'), findsOneWidget);
       },
     );
 

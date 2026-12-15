@@ -499,8 +499,20 @@ class _AdminAnalyticsDashboardState extends State<AdminAnalyticsDashboard> {
                   style: const TextStyle(color: AppColors.mutedText),
                 ),
                 const SizedBox(height: 8),
-                Text('Bắt đầu: ${_schoolTime(term.registrationStartAt)}'),
-                Text('Kết thúc: ${_schoolTime(term.registrationEndAt)}'),
+                Text(
+                  'Đợt 1 · Năm 3+: ${_schoolTime(term.round1SeniorStartAt)}',
+                ),
+                Text(
+                  'Đợt 1 · Năm 1–2: ${_schoolTime(term.round1JuniorStartAt)}',
+                ),
+                Text('Đợt 1 · Kết thúc: ${_schoolTime(term.round1EndAt)}'),
+                Text(
+                  'Đợt 2 · Năm 3+: ${_schoolTime(term.round2SeniorStartAt)}',
+                ),
+                Text(
+                  'Đợt 2 · Năm 1–2: ${_schoolTime(term.round2JuniorStartAt)}',
+                ),
+                Text('Đợt 2 · Kết thúc: ${_schoolTime(term.round2EndAt)}'),
               ],
             ),
       key: const ValueKey('admin-registration-window-card'),

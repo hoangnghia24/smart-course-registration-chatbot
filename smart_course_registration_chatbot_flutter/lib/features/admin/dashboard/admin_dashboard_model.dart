@@ -44,16 +44,20 @@ class AdminDashboardTerm {
     required this.academicYear,
     required this.name,
     required this.status,
-    this.registrationStartAt,
-    this.registrationEndAt,
+    this.round1SeniorStartAt,
+    this.round1JuniorStartAt,
+    this.round1EndAt,
+    this.round2SeniorStartAt,
+    this.round2JuniorStartAt,
+    this.round2EndAt,
   });
 
   final int id;
   final String academicYear;
   final String name;
   final String status;
-  final DateTime? registrationStartAt;
-  final DateTime? registrationEndAt;
+  final DateTime? round1SeniorStartAt, round1JuniorStartAt, round1EndAt;
+  final DateTime? round2SeniorStartAt, round2JuniorStartAt, round2EndAt;
 
   String get label => '$academicYear · $name';
 }

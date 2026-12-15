@@ -62,10 +62,12 @@ class _TermFormScreenState extends State<TermFormScreen> {
     'phase1EndAt': 'Kết thúc đợt 1',
     'phase2StartAt': 'Bắt đầu đợt 2',
     'phase2EndAt': 'Kết thúc đợt 2',
-    'registrationStartAt': 'Bắt đầu đăng ký',
-    'registrationEndAt': 'Kết thúc đăng ký',
-    'adjustmentStartAt': 'Bắt đầu điều chỉnh',
-    'adjustmentEndAt': 'Kết thúc điều chỉnh',
+    'round1SeniorStartAt': 'Năm 3 trở lên mở lúc',
+    'round1JuniorStartAt': 'Năm 1–2 mở lúc',
+    'round1EndAt': 'Kết thúc chung',
+    'round2SeniorStartAt': 'Năm 3 trở lên mở lúc',
+    'round2JuniorStartAt': 'Năm 1–2 mở lúc',
+    'round2EndAt': 'Kết thúc chung',
   };
 
   @override
@@ -195,10 +197,12 @@ class _TermFormScreenState extends State<TermFormScreen> {
         'phase1EndAt': term.phase1EndAt,
         'phase2StartAt': term.phase2StartAt,
         'phase2EndAt': term.phase2EndAt,
-        'registrationStartAt': term.registrationStartAt,
-        'registrationEndAt': term.registrationEndAt,
-        'adjustmentStartAt': term.adjustmentStartAt,
-        'adjustmentEndAt': term.adjustmentEndAt,
+        'round1SeniorStartAt': term.round1SeniorStartAt,
+        'round1JuniorStartAt': term.round1JuniorStartAt,
+        'round1EndAt': term.round1EndAt,
+        'round2SeniorStartAt': term.round2SeniorStartAt,
+        'round2JuniorStartAt': term.round2JuniorStartAt,
+        'round2EndAt': term.round2EndAt,
       });
       if (courseReq == _termCoursesRequest) {
         if (loadedCourses != null) {
@@ -251,10 +255,12 @@ class _TermFormScreenState extends State<TermFormScreen> {
         sameInstant(saved.phase1EndAt, expected.phase1EndAt) &&
         sameInstant(saved.phase2StartAt, expected.phase2StartAt) &&
         sameInstant(saved.phase2EndAt, expected.phase2EndAt) &&
-        sameInstant(saved.registrationStartAt, expected.registrationStartAt) &&
-        sameInstant(saved.registrationEndAt, expected.registrationEndAt) &&
-        sameInstant(saved.adjustmentStartAt, expected.adjustmentStartAt) &&
-        sameInstant(saved.adjustmentEndAt, expected.adjustmentEndAt) &&
+        sameInstant(saved.round1SeniorStartAt, expected.round1SeniorStartAt) &&
+        sameInstant(saved.round1JuniorStartAt, expected.round1JuniorStartAt) &&
+        sameInstant(saved.round1EndAt, expected.round1EndAt) &&
+        sameInstant(saved.round2SeniorStartAt, expected.round2SeniorStartAt) &&
+        sameInstant(saved.round2JuniorStartAt, expected.round2JuniorStartAt) &&
+        sameInstant(saved.round2EndAt, expected.round2EndAt) &&
         (courseIds == null ||
             (savedCourses.map((course) => course.courseId).toSet().length ==
                     courseIds.toSet().length &&
@@ -425,8 +431,7 @@ class _TermFormScreenState extends State<TermFormScreen> {
       lastDate: DateTime(2200),
     );
     if (pickedDate == null || !mounted) return;
-    final hasTime =
-        key.startsWith('registration') || key.startsWith('adjustment');
+    final hasTime = key.startsWith('round');
     DateTime instant;
     if (hasTime) {
       final time = await showTimePicker(
@@ -491,10 +496,12 @@ class _TermFormScreenState extends State<TermFormScreen> {
       phase1EndAt: _dates['phase1EndAt'],
       phase2StartAt: _dates['phase2StartAt'],
       phase2EndAt: _dates['phase2EndAt'],
-      registrationStartAt: _dates['registrationStartAt'],
-      registrationEndAt: _dates['registrationEndAt'],
-      adjustmentStartAt: _dates['adjustmentStartAt'],
-      adjustmentEndAt: _dates['adjustmentEndAt'],
+      round1SeniorStartAt: _dates['round1SeniorStartAt'],
+      round1JuniorStartAt: _dates['round1JuniorStartAt'],
+      round1EndAt: _dates['round1EndAt'],
+      round2SeniorStartAt: _dates['round2SeniorStartAt'],
+      round2JuniorStartAt: _dates['round2JuniorStartAt'],
+      round2EndAt: _dates['round2EndAt'],
       courseIds: _resolveCourseIdsForSave(),
     );
   }
@@ -782,15 +789,19 @@ class _TermFormScreenState extends State<TermFormScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _title('Các mốc đăng ký học phần'),
+                          _title('ĐỢT ĐĂNG KÝ 1'),
                           _pair(
-                            _dateField('registrationStartAt'),
-                            _dateField('registrationEndAt'),
+                            _dateField('round1SeniorStartAt'),
+                            _dateField('round1JuniorStartAt'),
                           ),
+                          _dateField('round1EndAt'),
+                          const SizedBox(height: 12),
+                          _title('ĐỢT ĐĂNG KÝ 2'),
                           _pair(
-                            _dateField('adjustmentStartAt'),
-                            _dateField('adjustmentEndAt'),
+                            _dateField('round2SeniorStartAt'),
+                            _dateField('round2JuniorStartAt'),
                           ),
+                          _dateField('round2EndAt'),
                           const Text(
                             'Các mốc này cần cả ngày và giờ.',
                             style: TextStyle(
@@ -818,15 +829,15 @@ class _TermFormScreenState extends State<TermFormScreen> {
                         ),
                       ),
                     if (TermFormValidator.windowsOverlapDates(
-                      _dates['registrationStartAt'],
-                      _dates['registrationEndAt'],
-                      _dates['adjustmentStartAt'],
-                      _dates['adjustmentEndAt'],
+                      _dates['round1SeniorStartAt'],
+                      _dates['round1EndAt'],
+                      _dates['round2SeniorStartAt'],
+                      _dates['round2EndAt'],
                     ))
                       const Padding(
                         padding: EdgeInsets.only(top: 8),
                         child: Text(
-                          'Thời gian đăng ký và điều chỉnh đang chồng lấn. Vui lòng kiểm tra.',
+                          'Hai đợt đăng ký đang chồng lấn. Vui lòng kiểm tra.',
                           style: TextStyle(
                             color: Color(0xFFA46711),
                             fontSize: 11,
@@ -1085,8 +1096,7 @@ class _TermFormScreenState extends State<TermFormScreen> {
   );
   Widget _dateField(String key) {
     final value = _dates[key];
-    final hasTime =
-        key.startsWith('registration') || key.startsWith('adjustment');
+    final hasTime = key.startsWith('round');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

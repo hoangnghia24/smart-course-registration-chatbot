@@ -7,7 +7,6 @@ export '../student_registration/domain/registration_window_policy.dart'
         RegistrationWindowContext,
         RegistrationWindowStatus,
         RegistrationWindowTiming,
-        RegistrationWindowType,
         resolveRegistrationWindowFromContext;
 
 ({DateTime start, DateTime end})? sectionTeachingPeriod(

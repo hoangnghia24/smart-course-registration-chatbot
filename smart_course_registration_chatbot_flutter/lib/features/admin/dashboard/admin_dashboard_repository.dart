@@ -68,8 +68,12 @@ class ServerpodAdminDashboardRepository implements AdminDashboardRepository {
     academicYear: term.academicYear,
     name: term.termName,
     status: term.status,
-    registrationStartAt: term.registrationStartAt,
-    registrationEndAt: term.registrationEndAt,
+    round1SeniorStartAt: term.round1SeniorStartAt,
+    round1JuniorStartAt: term.round1JuniorStartAt,
+    round1EndAt: term.round1EndAt,
+    round2SeniorStartAt: term.round2SeniorStartAt,
+    round2JuniorStartAt: term.round2JuniorStartAt,
+    round2EndAt: term.round2EndAt,
   );
 
   @override
