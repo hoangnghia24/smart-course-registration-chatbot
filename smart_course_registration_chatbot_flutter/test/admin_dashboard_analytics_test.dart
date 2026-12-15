@@ -48,6 +48,7 @@ class _Repository implements AdminDashboardRepository {
           AdminDashboardSummary(
             termId: termId,
             lecturerCount: 12,
+            totalSectionCount: termId == null ? null : 8,
             sectionCountsByStatus: termId == null
                 ? null
                 : {
@@ -103,8 +104,37 @@ void main() {
     expect(find.text('1,248'), findsNothing);
     expect(find.text('Chờ dữ liệu Backend'), findsNWidgets(3));
     expect(find.byKey(const ValueKey('admin-section-donut')), findsOneWidget);
-    expect(find.text('Tỷ lệ lấp đầy: Chờ API tổng hợp'), findsOneWidget);
+    expect(find.text('Tỷ lệ lấp đầy: Chưa có dữ liệu'), findsOneWidget);
   });
+
+  testWidgets(
+    'official global and term values reach existing dashboard cards',
+    (tester) async {
+      final repository = _Repository()
+        ..summary = (termId) async => AdminDashboardSummary(
+          termId: termId,
+          studentCount: 123,
+          lecturerCount: 8,
+          courseCount: 42,
+          curriculumCount: 3,
+          totalSectionCount: 4,
+          sectionCountsByStatus: const {'OPEN': 3, 'CLOSED': 1},
+          officialEnrollmentCount: 12,
+          totalCapacity: 20,
+          fillRatePercent: 60,
+          occupancyBuckets: const {'50–79%': 2},
+          registrationStatus: 'OPEN',
+        );
+      await pumpDashboard(tester, repository);
+      expect(find.text('123'), findsOneWidget);
+      expect(find.text('8'), findsOneWidget);
+      expect(find.text('42'), findsOneWidget);
+      expect(find.text('3'), findsWidgets);
+      expect(find.text('Tỷ lệ lấp đầy: 60.0%'), findsOneWidget);
+      expect(find.text('Trạng thái: Đang mở'), findsOneWidget);
+      expect(find.text('2 lớp'), findsOneWidget);
+    },
+  );
 
   testWidgets('switching terms updates the displayed counts', (
     tester,
@@ -197,6 +227,22 @@ void main() {
     expect(find.text('Lê Thanh Hùng'), findsNothing);
   });
 
+  testWidgets('student role makes no Admin Dashboard calls', (tester) async {
+    final repository = _Repository();
+    await pumpDashboard(
+      tester,
+      repository,
+      user: const F01User(
+        accountId: 3,
+        role: F01Role.student,
+        status: 'active',
+        name: 'Sinh viên',
+      ),
+    );
+    expect(repository.termCalls, 0);
+    expect(repository.requested, isEmpty);
+  });
+
   testWidgets('an empty term shows an explicit zero-section state', (
     tester,
   ) async {
@@ -205,6 +251,7 @@ void main() {
     repository.summary = (termId) async => AdminDashboardSummary(
       termId: termId,
       lecturerCount: 0,
+      totalSectionCount: 0,
       sectionCountsByStatus: const {
         'DRAFT': 0,
         'OPEN': 0,
@@ -238,6 +285,76 @@ void main() {
     expect(repository.termCalls, 2);
   });
 
+  testWidgets('multiple terms without one ACTIVE use global summary only', (
+    tester,
+  ) async {
+    final repository = _Repository()
+      ..terms = [
+        const AdminDashboardTerm(
+          id: 1,
+          academicYear: '2026-2027',
+          name: 'Kỳ 1',
+          status: 'PLANNED',
+        ),
+        term2,
+      ];
+    await pumpDashboard(tester, repository);
+    expect(repository.requested, [null]);
+    expect(
+      find.text('Hãy chọn học kỳ để xem số liệu lớp học phần.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('late response from a previously selected term is ignored', (
+    tester,
+  ) async {
+    final repository = _Repository();
+    final old = Completer<AdminDashboardSummary>();
+    repository.summary = (termId) {
+      if (termId == 2) return old.future;
+      return Future.value(
+        AdminDashboardSummary(
+          termId: termId,
+          lecturerCount: termId == 1 ? 12 : 0,
+          totalSectionCount: 3,
+          sectionCountsByStatus: const {'OPEN': 3},
+        ),
+      );
+    };
+    await pumpDashboard(tester, repository);
+    await tester.tap(find.byKey(const ValueKey('admin-term-selector')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2026-2027 · Kỳ 2').last);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Học kỳ này chưa có lớp học phần.'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('admin-term-selector')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('2026-2027 · Kỳ 1').last);
+    await tester.pumpAndSettle();
+    old.complete(
+      const AdminDashboardSummary(
+        termId: 2,
+        lecturerCount: 99,
+        totalSectionCount: 99,
+        sectionCountsByStatus: {'OPEN': 99},
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.requested, [1, 2, 1]);
+    expect(find.text('99'), findsNothing);
+    expect(find.text('12'), findsOneWidget);
+  });
+
+  testWidgets('expired Admin session displays an authentication error', (
+    tester,
+  ) async {
+    final repository = _Repository()
+      ..summary = (termId) => throw StateError('AUTH_REQUIRED');
+    await pumpDashboard(tester, repository);
+    expect(find.textContaining('Phiên đăng nhập đã hết hạn'), findsOneWidget);
+  });
+
   testWidgets('narrow screens and larger text can scroll every card', (
     tester,
   ) async {
@@ -261,9 +378,9 @@ void main() {
   });
 
   test(
-    'adapter requests only pagination totals for six official statuses',
+    'official adapter maps global and term aggregates with one RPC each',
     () async {
-      final calls = <(int?, String?, int, int)>[];
+      final calls = <int?>[];
       final source = ServerpodAdminDashboardRepository.fromRpc(
         getTermsRpc: () async => [
           AcademicTerm(
@@ -276,43 +393,106 @@ void main() {
             endAt: DateTime.utc(2027, 1),
           ),
         ],
-        getSectionsRpc:
-            ({
-              int? termId,
-              int? teachingPhase,
-              int? courseId,
-              int? lecturerId,
-              String? status,
-              required int page,
-              required int pageSize,
-            }) async {
-              calls.add((termId, status, page, pageSize));
-              return CourseSectionPageDto(
-                items: [],
-                total: status == 'OPEN' ? 3 : 0,
-                page: page,
-                pageSize: pageSize,
-              );
-            },
-        getLecturersPageRpc: (query, page, pageSize) async => LecturerPageDto(
-          items: [],
-          page: page,
-          pageSize: pageSize,
-          totalItems: 8,
-          hasMore: true,
-        ),
+        getSummaryRpc: ({int? termId}) async {
+          calls.add(termId);
+          return _dto(termId: termId);
+        },
       );
-      expect((await source.getTerms()).single.id, 1);
-      final summary = await source.getSummary(termId: 1);
-      expect(summary.lecturerCount, 8);
-      expect(summary.sectionCount, 3);
-      expect(summary.studentCount, isNull);
-      expect(summary.officialEnrollmentCount, isNull);
-      expect(calls, hasLength(6));
-      expect(
-        calls.every((call) => call.$1 == 1 && call.$3 == 1 && call.$4 == 1),
-        isTrue,
-      );
+      expect((await source.getTerms()).single.label, '2026-2027 · Kỳ 1');
+      final global = await source.getSummary();
+      expect(global.studentCount, 123);
+      expect(global.lecturerCount, 8);
+      expect(global.courseCount, 42);
+      expect(global.curriculumCount, 3);
+      expect(global.sectionCount, isNull);
+      final term = await source.getSummary(termId: 1);
+      expect(term.termId, 1);
+      expect(term.sectionCount, 4);
+      expect(term.sectionCountsByStatus?['OPEN'], 3);
+      expect(term.officialEnrollmentCount, 12);
+      expect(term.totalCapacity, 20);
+      expect(term.fillRatio, 0.6);
+      expect(term.occupancyBuckets?['50–79%'], 2);
+      expect(term.registrationStatus, 'OPEN');
+      expect(calls, [null, 1]);
     },
+  );
+
+  test(
+    'official zero stays zero and null fill rate stays unavailable',
+    () async {
+      final source = ServerpodAdminDashboardRepository.fromRpc(
+        getTermsRpc: () async => [],
+        getSummaryRpc: ({int? termId}) async =>
+            _dto(termId: termId, empty: true),
+      );
+      final summary = await source.getSummary(termId: 1);
+      expect(summary.studentCount, 0);
+      expect(summary.sectionCount, 0);
+      expect(summary.officialEnrollmentCount, 0);
+      expect(summary.totalCapacity, 0);
+      expect(summary.fillRatio, isNull);
+    },
+  );
+
+  test('adapter rejects a term response for another term', () async {
+    final source = ServerpodAdminDashboardRepository.fromRpc(
+      getTermsRpc: () async => [],
+      getSummaryRpc: ({int? termId}) async => _dto(termId: 2),
+    );
+    await expectLater(source.getSummary(termId: 1), throwsStateError);
+  });
+}
+
+AdminDashboardSummaryDto _dto({int? termId, bool empty = false}) {
+  final count = empty ? 0 : 1;
+  return AdminDashboardSummaryDto(
+    generatedAt: DateTime.utc(2026, 12, 15),
+    accounts: AdminDashboardAccountSummaryDto(
+      studentCount: empty ? 0 : 123,
+      lecturerCount: empty ? 0 : 8,
+      adminCount: 2,
+    ),
+    academic: AdminDashboardAcademicSummaryDto(
+      courseCount: empty ? 0 : 42,
+      curriculumCount: empty ? 0 : 3,
+    ),
+    termSummary: termId == null
+        ? null
+        : AdminDashboardTermSummaryDto(
+            termId: termId,
+            termName: 'Kỳ 1',
+            totalSectionCount: empty ? 0 : 4,
+            sectionCountsByStatus: [
+              SectionStatusCountDto(
+                statusCode: 'OPEN',
+                statusName: 'Đang mở',
+                count: empty ? 0 : 3,
+              ),
+              SectionStatusCountDto(
+                statusCode: 'CLOSED',
+                statusName: 'Đã đóng',
+                count: count,
+              ),
+            ],
+            officialEnrollmentCount: empty ? 0 : 12,
+            totalCapacity: empty ? 0 : 20,
+            fillRatePercent: empty ? null : 60,
+            occupancyDistribution: OccupancyDistributionDto(
+              under50: 0,
+              from50To79: empty ? 0 : 2,
+              from80To99: 0,
+              atCapacity: 0,
+              overCapacity: 0,
+              zeroCapacity: 0,
+            ),
+            registrationWindow: RegistrationWindowSummaryDto(
+              status: 'OPEN',
+              serverNow: DateTime.utc(2026, 12, 15),
+            ),
+            gradeNotStartedCount: 0,
+            gradeInProgressCount: 0,
+            gradeCompletedCount: 0,
+          ),
   );
 }
