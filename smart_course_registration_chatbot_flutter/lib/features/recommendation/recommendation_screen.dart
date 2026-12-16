@@ -836,6 +836,50 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
                           'Mã lý do',
                           course.reasonCodes.join(', '),
                         ),
+                      if (official && course.conditions.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Điều kiện đăng ký (lớp đại diện)',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        for (final check in course.conditions)
+                          _detailRow(
+                            check.title,
+                            '${check.status}: ${check.message}',
+                          ),
+                      ],
+                      if (official && course.sectionChecks.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Đánh giá theo lớp',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        for (final section in course.sectionChecks) ...[
+                          _detailRow(
+                            'Lớp #${section.sectionId}',
+                            section.eligibilityStatus,
+                          ),
+                          for (final check in section.conditions)
+                            _detailRow(
+                              check.title,
+                              '${check.status}: ${check.message}',
+                            ),
+                        ],
+                      ],
+                      if (official && course.evidence.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Dữ liệu đánh giá từ Backend',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        for (final item in course.evidence)
+                          _detailRow(
+                            item.sectionId == null
+                                ? item.code
+                                : '${item.code} · lớp #${item.sectionId}',
+                            item.value,
+                          ),
+                      ],
                       if (official && course.availableClassCount != null)
                         _detailRow(
                           'Số lớp được API trả về',

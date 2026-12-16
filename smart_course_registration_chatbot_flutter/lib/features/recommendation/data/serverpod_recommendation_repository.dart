@@ -14,8 +14,13 @@ abstract interface class RegistrationRecommendationSource {
   );
 }
 
-class ServerpodRegistrationRecommendationSource
+abstract interface class RegistrationAdvisorySource
     implements RegistrationRecommendationSource {
+  Future<RegistrationAdvisoryDto> getRegistrationAdvisory(int termId);
+}
+
+class ServerpodRegistrationRecommendationSource
+    implements RegistrationAdvisorySource {
   const ServerpodRegistrationRecommendationSource(this.client);
   final Client client;
 
@@ -27,10 +32,13 @@ class ServerpodRegistrationRecommendationSource
   Future<List<RegistrationRecommendationDto>> getRegistrationRecommendations(
     int termId,
   ) => client.student.getRegistrationRecommendations(termId);
+
+  @override
+  Future<RegistrationAdvisoryDto> getRegistrationAdvisory(int termId) =>
+      client.student.getRegistrationAdvisory(termId);
 }
 
-/// Combines official F24 suggestions with F04/F23 progress presentation.
-/// Eligibility and F27 priority remain unknown until the backend supplies them.
+/// Combines official registration advice with F04/F23 progress presentation.
 class ServerpodRecommendationRepository
     implements RecommendationRepository, RefreshableRecommendationRepository {
   const ServerpodRecommendationRepository.fromRepositories({
@@ -75,9 +83,19 @@ class ServerpodRecommendationRepository
       throw StateError('REGISTRATION_CONTEXT_INVALID');
     }
     List<RegistrationRecommendationDto> suggestions = const [];
+    var hasAdvisory = false;
     if (!closed) {
       try {
-        suggestions = await source.getRegistrationRecommendations(termId!);
+        if (source is RegistrationAdvisorySource) {
+          final advisory = await source.getRegistrationAdvisory(termId!);
+          if (advisory.termId != termId) {
+            throw StateError('REGISTRATION_ADVISORY_TERM_MISMATCH');
+          }
+          suggestions = advisory.items;
+          hasAdvisory = true;
+        } else {
+          suggestions = await source.getRegistrationRecommendations(termId!);
+        }
       } on AppException catch (error) {
         if (error.code != 'REGISTRATION_CLOSED') rethrow;
         closed = true; // Window closed between context and recommendation RPC.
@@ -93,7 +111,7 @@ class ServerpodRecommendationRepository
       academicUnavailable = true;
     }
     final mapped = suggestions
-        .map(_fromRegistrationDto)
+        .map((item) => _fromRegistrationDto(item, hasAdvisory: hasAdvisory))
         .toList(growable: false);
     return RecommendationOverview(
       courses: List.unmodifiable(mapped),
@@ -113,7 +131,10 @@ class ServerpodRecommendationRepository
     );
   }
 
-  RecommendationCourse _fromRegistrationDto(RegistrationRecommendationDto dto) {
+  RecommendationCourse _fromRegistrationDto(
+    RegistrationRecommendationDto dto, {
+    required bool hasAdvisory,
+  }) {
     final reasonCode = dto.reasonCode.trim();
     final reason = dto.reason.trim();
     return RecommendationCourse(
@@ -126,9 +147,54 @@ class ServerpodRecommendationRepository
       reasonCode: reasonCode.isEmpty ? null : reasonCode,
       reasonCodes: reasonCode.isEmpty ? const [] : [reasonCode],
       explanations: reason.isEmpty ? const [] : [reason],
+      eligible: hasAdvisory ? dto.eligible : null,
+      eligibilityStatus: hasAdvisory ? dto.eligibilityStatus : null,
+      priorityRank: hasAdvisory ? dto.priorityRank : null,
+      conditions: List.unmodifiable(
+        (hasAdvisory
+                ? dto.checks ?? const <RegistrationConditionDto>[]
+                : const <RegistrationConditionDto>[])
+            .map(_mapCondition),
+      ),
+      evidence: List.unmodifiable(
+        (hasAdvisory
+                ? dto.evidence ?? const <RegistrationEvidenceDto>[]
+                : const <RegistrationEvidenceDto>[])
+            .map(
+              (item) => RecommendationEvidence(
+                code: item.code,
+                value: item.value,
+                sectionId: item.sectionId,
+              ),
+            ),
+      ),
+      sectionChecks: List.unmodifiable(
+        (hasAdvisory
+                ? dto.sectionChecks ?? const <RegistrationSectionCheckDto>[]
+                : const <RegistrationSectionCheckDto>[])
+            .map(
+              (item) => RecommendationSectionCheck(
+                sectionId: item.sectionId,
+                eligibilityStatus: item.eligibilityStatus,
+                conditions: List.unmodifiable(
+                  item.result.checks.map(_mapCondition),
+                ),
+              ),
+            ),
+      ),
       availableClassCount: dto.sections.length,
     );
   }
+
+  RecommendationCondition _mapCondition(RegistrationConditionDto item) =>
+      RecommendationCondition(
+        code: item.code,
+        title: item.title,
+        status: item.status,
+        isBlocking: item.isBlocking,
+        message: item.message,
+        errorCode: item.errorCode,
+      );
 
   Future<RecommendationOverview?> _getAcademicOverview() async {
     CurriculumDetails? curriculumDetails;
