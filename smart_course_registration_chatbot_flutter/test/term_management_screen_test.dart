@@ -80,10 +80,12 @@ class FakeTermRepository implements TermManagementRepository {
       phase1EndAt: term.phase1EndAt,
       phase2StartAt: term.phase2StartAt,
       phase2EndAt: term.phase2EndAt,
-      registrationStartAt: term.registrationStartAt,
-      registrationEndAt: term.registrationEndAt,
-      adjustmentStartAt: term.adjustmentStartAt,
-      adjustmentEndAt: term.adjustmentEndAt,
+      round1SeniorStartAt: term.round1SeniorStartAt,
+      round1JuniorStartAt: term.round1SeniorStartAt,
+      round1EndAt: term.round1EndAt,
+      round2SeniorStartAt: term.round2SeniorStartAt,
+      round2JuniorStartAt: term.round2SeniorStartAt,
+      round2EndAt: term.round2EndAt,
     );
     rows = [created, ...rows];
     return created;
@@ -122,10 +124,12 @@ AdminAcademicTerm sample({
   phase1EndAt: legacy ? null : DateTime.utc(2026, 10, 31, 16, 59, 59, 999),
   phase2StartAt: legacy ? null : DateTime.utc(2026, 11, 1, 17),
   phase2EndAt: legacy ? null : DateTime.utc(2027, 1, 16, 16, 59, 59, 999),
-  registrationStartAt: legacy ? null : DateTime.utc(2026, 8, 10, 2, 15),
-  registrationEndAt: legacy ? null : DateTime.utc(2026, 8, 15, 10, 30),
-  adjustmentStartAt: legacy ? null : DateTime.utc(2026, 8, 17, 2, 45),
-  adjustmentEndAt: legacy ? null : DateTime.utc(2026, 8, 22, 10, 0),
+  round1SeniorStartAt: legacy ? null : DateTime.utc(2026, 8, 10, 2, 15),
+  round1JuniorStartAt: legacy ? null : DateTime.utc(2026, 8, 10, 2, 15),
+  round1EndAt: legacy ? null : DateTime.utc(2026, 8, 15, 10, 30),
+  round2SeniorStartAt: legacy ? null : DateTime.utc(2026, 8, 17, 2, 45),
+  round2JuniorStartAt: legacy ? null : DateTime.utc(2026, 8, 17, 2, 45),
+  round2EndAt: legacy ? null : DateTime.utc(2026, 8, 22, 10, 0),
 );
 
 Future<void> _pickDateAndTime(
@@ -154,8 +158,7 @@ Future<void> _pickDateAndTime(
   await tester.tap(find.text('OK'));
   await tester.pumpAndSettle();
 
-  final hasTime =
-      key.startsWith('registration') || key.startsWith('adjustment');
+  final hasTime = key.startsWith('round');
   if (hasTime) {
     if (hourText != null && minuteText != null) {
       final switchButton = find.byIcon(Icons.keyboard_outlined);
@@ -412,7 +415,7 @@ void main() {
       expect(find.text('Dự kiến'), findsOneWidget);
       expect(find.text('28'), findsWidgets);
       await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('f10-date-adjustmentEndAt')),
+        find.byKey(const ValueKey('f10-date-round2EndAt')),
         120,
         scrollable: find.byType(Scrollable).first,
       );
@@ -473,7 +476,7 @@ void main() {
 
       // Thử mở DatePicker chọn ngày rồi Hủy ở TimePicker -> không lưu mốc đăng ký
       final regStartBtn = find.byKey(
-        const ValueKey('f10-date-registrationStartAt'),
+        const ValueKey('f10-date-round1SeniorStartAt'),
       );
       await tester.scrollUntilVisible(
         regStartBtn,
@@ -488,7 +491,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(find.text('dd/mm/yyyy hh:mm'), findsNWidgets(4));
+      expect(find.text('dd/mm/yyyy hh:mm'), findsNWidgets(6));
 
       // Chọn đầy đủ 10 mốc hợp lệ trong cùng tháng hiện tại của DatePicker
       await _pickDateAndTime(tester, key: 'startAt', day: 5);
@@ -499,12 +502,14 @@ void main() {
       await _pickDateAndTime(tester, key: 'phase2EndAt', day: 25);
 
       // Đăng ký bắt đầu và kết thúc cùng ngày 2 (mặc định bắt đầu 00:00, kết thúc 23:59)
-      await _pickDateAndTime(tester, key: 'registrationStartAt', day: 2);
-      await _pickDateAndTime(tester, key: 'registrationEndAt', day: 2);
+      await _pickDateAndTime(tester, key: 'round1SeniorStartAt', day: 2);
+      await _pickDateAndTime(tester, key: 'round1JuniorStartAt', day: 2);
+      await _pickDateAndTime(tester, key: 'round1EndAt', day: 2);
 
       // Điều chỉnh bắt đầu ngày 3 (00:00) và kết thúc ngày 4 (23:59)
-      await _pickDateAndTime(tester, key: 'adjustmentStartAt', day: 3);
-      await _pickDateAndTime(tester, key: 'adjustmentEndAt', day: 4);
+      await _pickDateAndTime(tester, key: 'round2SeniorStartAt', day: 3);
+      await _pickDateAndTime(tester, key: 'round2JuniorStartAt', day: 3);
+      await _pickDateAndTime(tester, key: 'round2EndAt', day: 4);
 
       await tester.tap(find.byKey(const ValueKey('f10-save')));
       await tester.pumpAndSettle();
@@ -520,16 +525,16 @@ void main() {
       expect(created.status, 'ACTIVE');
       expect(created.maxCreditsPerTerm, 28);
 
-      final regStartVn = TermTime.inVietnam(created.registrationStartAt!);
-      final regEndVn = TermTime.inVietnam(created.registrationEndAt!);
+      final regStartVn = TermTime.inVietnam(created.round1SeniorStartAt!);
+      final regEndVn = TermTime.inVietnam(created.round1EndAt!);
       expect(regStartVn.day, 2);
       expect(regStartVn.hour, 0);
       expect(regStartVn.minute, 0);
       expect(regEndVn.day, 2);
       expect(regEndVn.hour, 23);
       expect(regEndVn.minute, 59);
-      expect(created.registrationStartAt!.isUtc, isTrue);
-      expect(created.registrationEndAt!.isUtc, isTrue);
+      expect(created.round1SeniorStartAt!.isUtc, isTrue);
+      expect(created.round1EndAt!.isUtc, isTrue);
     },
   );
 
@@ -557,10 +562,12 @@ void main() {
       await _pickDateAndTime(tester, key: 'phase1EndAt', day: 12);
       await _pickDateAndTime(tester, key: 'phase2StartAt', day: 15);
       await _pickDateAndTime(tester, key: 'phase2EndAt', day: 25);
-      await _pickDateAndTime(tester, key: 'registrationStartAt', day: 1);
-      await _pickDateAndTime(tester, key: 'registrationEndAt', day: 2);
-      await _pickDateAndTime(tester, key: 'adjustmentStartAt', day: 3);
-      await _pickDateAndTime(tester, key: 'adjustmentEndAt', day: 4);
+      await _pickDateAndTime(tester, key: 'round1SeniorStartAt', day: 1);
+      await _pickDateAndTime(tester, key: 'round1JuniorStartAt', day: 1);
+      await _pickDateAndTime(tester, key: 'round1EndAt', day: 2);
+      await _pickDateAndTime(tester, key: 'round2SeniorStartAt', day: 3);
+      await _pickDateAndTime(tester, key: 'round2JuniorStartAt', day: 3);
+      await _pickDateAndTime(tester, key: 'round2EndAt', day: 4);
 
       await tester.tap(find.byKey(const ValueKey('f10-save')));
       await tester.pump();
@@ -602,7 +609,7 @@ void main() {
       expect(find.text('24.25'), findsOneWidget);
       // 2026-08-10 02:15 UTC == 10/08/2026 09:15 giờ Việt Nam
       final regStartBtn = find.byKey(
-        const ValueKey('f10-date-registrationStartAt'),
+        const ValueKey('f10-date-round1SeniorStartAt'),
       );
       await tester.scrollUntilVisible(
         regStartBtn,
@@ -610,7 +617,7 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      expect(find.text('10/08/2026 09:15'), findsOneWidget);
+      expect(find.text('10/08/2026 09:15'), findsNWidgets(2));
 
       // Mở picker cho trường đã có giá trị và bấm OK ngay -> phải giữ giờ hiện có 09:15
       await tester.tap(regStartBtn);
@@ -619,7 +626,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      expect(find.text('10/08/2026 09:15'), findsOneWidget);
+      expect(find.text('10/08/2026 09:15'), findsNWidgets(2));
 
       // Cuộn lên đầu form để chỉnh sửa tên học kỳ
       await tester.scrollUntilVisible(
@@ -646,10 +653,10 @@ void main() {
       expect(updated.phase1EndAt, original.phase1EndAt);
       expect(updated.phase2StartAt, original.phase2StartAt);
       expect(updated.phase2EndAt, original.phase2EndAt);
-      expect(updated.registrationStartAt, original.registrationStartAt);
-      expect(updated.registrationEndAt, original.registrationEndAt);
-      expect(updated.adjustmentStartAt, original.adjustmentStartAt);
-      expect(updated.adjustmentEndAt, original.adjustmentEndAt);
+      expect(updated.round1SeniorStartAt, original.round1SeniorStartAt);
+      expect(updated.round1EndAt, original.round1EndAt);
+      expect(updated.round2SeniorStartAt, original.round2SeniorStartAt);
+      expect(updated.round2EndAt, original.round2EndAt);
     },
   );
 
@@ -667,14 +674,14 @@ void main() {
       expect(repo.updates, 0);
       await tester.scrollUntilVisible(
         find.text(
-          'Vui lòng cấu hình đầy đủ hai đợt giảng dạy và các mốc đăng ký, điều chỉnh.',
+          'Vui lòng cấu hình đầy đủ hai đợt giảng dạy và sáu mốc đăng ký.',
         ),
         120,
         scrollable: find.byType(Scrollable).first,
       );
       expect(
         find.text(
-          'Vui lòng cấu hình đầy đủ hai đợt giảng dạy và các mốc đăng ký, điều chỉnh.',
+          'Vui lòng cấu hình đầy đủ hai đợt giảng dạy và sáu mốc đăng ký.',
         ),
         findsOneWidget,
       );

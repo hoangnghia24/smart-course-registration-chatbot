@@ -24,4 +24,13 @@ Chỉ `open`, `extension`, `reopened` được tải điểm lên.
 
 Mỗi sinh viên trong lớp phải có đủ 3 điểm từ 0 đến 10. `Enrollment.processScore`, `Enrollment.finalExamScore` lưu điểm quá trình/cuối kỳ; `Enrollment.score` là điểm tổng kết. Điểm được đánh dấu `FINALIZED`. File tối đa 100 KB.
 
+## Bảng điểm lớp (F21)
+
+`getSectionGrades(sectionId)` (Admin, Giảng viên của lớp) trả `SectionGradeSheetDto`. Mỗi `SectionGradeRowDto` có thêm:
+
+- `letterGrade: String?` – điểm chữ (`A+`, `A`, `B+`, `B`, `C+`, `C`, `D+`, `D`, `F`).
+- `gradePoint4: double?` – điểm học phần thang 4.
+
+Cả hai quy đổi từ `score` bằng cùng bảng điểm dùng cho Academic Progress/GPA (`gradePoint4`, `letterGrade` trong `academic_progress_service.dart`). `null` khi chưa có điểm tổng kết.
+
 Chạy migration `20261206022450657-grade-window-reopen` trước khi dùng.

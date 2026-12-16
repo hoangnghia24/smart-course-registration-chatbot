@@ -24,19 +24,28 @@ abstract final class TermFormValidator {
       term.phase1EndAt,
       term.phase2StartAt,
       term.phase2EndAt,
-      term.registrationStartAt,
-      term.registrationEndAt,
-      term.adjustmentStartAt,
-      term.adjustmentEndAt,
+      term.round1SeniorStartAt,
+      term.round1JuniorStartAt,
+      term.round1EndAt,
+      term.round2SeniorStartAt,
+      term.round2JuniorStartAt,
+      term.round2EndAt,
     ];
     if (dates.any((date) => date == null)) {
-      return 'Vui lòng cấu hình đầy đủ hai đợt giảng dạy và các mốc đăng ký, điều chỉnh.';
+      return 'Vui lòng cấu hình đầy đủ hai đợt giảng dạy và sáu mốc đăng ký.';
     }
     if (!term.phase1StartAt!.isBefore(term.phase1EndAt!) ||
         !term.phase2StartAt!.isBefore(term.phase2EndAt!) ||
-        !term.registrationStartAt!.isBefore(term.registrationEndAt!) ||
-        !term.adjustmentStartAt!.isBefore(term.adjustmentEndAt!)) {
+        !term.round1JuniorStartAt!.isBefore(term.round1EndAt!) ||
+        !term.round2JuniorStartAt!.isBefore(term.round2EndAt!)) {
       return 'Thời gian bắt đầu phải trước thời gian kết thúc của mỗi khoảng.';
+    }
+    if (term.round1JuniorStartAt!.isBefore(term.round1SeniorStartAt!) ||
+        term.round2JuniorStartAt!.isBefore(term.round2SeniorStartAt!)) {
+      return 'Giờ mở cho năm 1–2 không được trước giờ mở cho năm 3 trở lên.';
+    }
+    if (!term.round1EndAt!.isBefore(term.round2SeniorStartAt!)) {
+      return 'Đợt đăng ký 1 phải kết thúc trước khi đợt đăng ký 2 mở.';
     }
     if (!term.phase1EndAt!.isBefore(term.phase2StartAt!)) {
       return 'Đợt 1 phải kết thúc trước khi đợt 2 bắt đầu.';
@@ -56,10 +65,10 @@ abstract final class TermFormValidator {
 
   static bool windowsOverlap(AdminAcademicTerm term) {
     return windowsOverlapDates(
-      term.registrationStartAt,
-      term.registrationEndAt,
-      term.adjustmentStartAt,
-      term.adjustmentEndAt,
+      term.round1SeniorStartAt,
+      term.round1EndAt,
+      term.round2SeniorStartAt,
+      term.round2EndAt,
     );
   }
 

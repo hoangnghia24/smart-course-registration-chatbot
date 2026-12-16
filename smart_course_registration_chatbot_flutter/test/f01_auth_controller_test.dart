@@ -65,6 +65,20 @@ AuthSuccess _sampleAuthSuccess() {
   );
 }
 
+class _ControllableInitializableAuthGateway extends _ControllableAuthGateway
+    implements F01SessionInitializableGateway {
+  Future<void> Function()? onRestoreLocalSession;
+  int restoreLocalSessionCalls = 0;
+
+  @override
+  Future<void> restoreLocalSession() async {
+    restoreLocalSessionCalls += 1;
+    if (onRestoreLocalSession != null) {
+      await onRestoreLocalSession!();
+    }
+  }
+}
+
 void main() {
   group('ServerpodF01AuthGateway unit tests (fromRpc)', () {
     test(
@@ -557,6 +571,200 @@ void main() {
 
         // Phiên vẫn phải là null (đã đăng xuất), không bị signIn cũ ghi đè
         expect(controller.user, isNull);
+      },
+    );
+  });
+
+  group('TASK 13.6 session restoration reliability tests', () {
+    test('restores sessions for admin, lecturer, and student roles', () async {
+      for (final user in const [
+        F01User(accountId: 6, role: F01Role.admin, status: 'active'),
+        F01User(
+          accountId: 9,
+          role: F01Role.lecturer,
+          status: 'active',
+          lecturerCode: 'GV11001',
+        ),
+        F01User(
+          accountId: 15,
+          role: F01Role.student,
+          status: 'active',
+          studentCode: '23110001',
+        ),
+      ]) {
+        final gateway = _ControllableInitializableAuthGateway()
+          ..onGetCurrentUser = () async => user;
+        final controller = F01AuthController(gateway);
+        addTearDown(controller.dispose);
+
+        await controller.restoreSession();
+
+        expect(gateway.restoreLocalSessionCalls, 1);
+        expect(controller.status, F01SessionStatus.authenticated);
+        expect(controller.hasRestoreError, isFalse);
+        expect(controller.user?.accountId, user.accountId);
+        expect(controller.user?.role, user.role);
+        expect(controller.error, isNull);
+      }
+    });
+
+    test('no stored session transitions cleanly to unauthenticated', () async {
+      final gateway = _ControllableInitializableAuthGateway();
+      final controller = F01AuthController(gateway);
+      addTearDown(controller.dispose);
+
+      await controller.restoreSession();
+
+      expect(gateway.restoreLocalSessionCalls, 1);
+      expect(gateway.signOutCalls, 0);
+      expect(controller.status, F01SessionStatus.unauthenticated);
+      expect(controller.hasRestoreError, isFalse);
+      expect(controller.user, isNull);
+      expect(controller.error, isNull);
+    });
+
+    test('expired or revoked session signs out silently', () async {
+      final gateway = _ControllableInitializableAuthGateway()
+        ..onGetCurrentUser = () async {
+          throw ServerpodClientException('Unauthorized', 401);
+        };
+      final controller = F01AuthController(gateway);
+      addTearDown(controller.dispose);
+
+      await controller.restoreSession();
+
+      expect(controller.status, F01SessionStatus.unauthenticated);
+      expect(controller.hasRestoreError, isFalse);
+      expect(controller.user, isNull);
+      expect(gateway.signOutCalls, 1);
+      expect(
+        controller.error,
+        'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      );
+    });
+
+    test(
+      'network error during startup enters restoreError without deleting token and recovers on retry',
+      () async {
+        var shouldFail = true;
+        final gateway = _ControllableInitializableAuthGateway()
+          ..onGetCurrentUser = () async {
+            if (shouldFail) {
+              throw const SocketException('Connection refused');
+            }
+            return const F01User(
+              accountId: 15,
+              role: F01Role.student,
+              status: 'active',
+              studentCode: '23110001',
+            );
+          };
+        final controller = F01AuthController(gateway);
+        addTearDown(controller.dispose);
+
+        await controller.restoreSession();
+
+        expect(controller.status, F01SessionStatus.restoreError);
+        expect(controller.hasRestoreError, isTrue);
+        expect(controller.user, isNull);
+        expect(gateway.signOutCalls, 0);
+        expect(controller.error, contains('Không có kết nối mạng'));
+
+        shouldFail = false;
+        await controller.restoreSession();
+
+        expect(controller.status, F01SessionStatus.authenticated);
+        expect(controller.hasRestoreError, isFalse);
+        expect(controller.user?.accountId, 15);
+        expect(controller.error, isNull);
+      },
+    );
+
+    test(
+      'secure storage init/read error enters restoreError without calling signOut and retries local restore',
+      () async {
+        var failStorage = true;
+        final gateway = _ControllableInitializableAuthGateway()
+          ..onRestoreLocalSession = () async {
+            if (failStorage) {
+              throw StateError('Secure storage temporarily locked');
+            }
+          }
+          ..onGetCurrentUser = () async => const F01User(
+            accountId: 9,
+            role: F01Role.lecturer,
+            status: 'active',
+            lecturerCode: 'GV11001',
+          );
+        final controller = F01AuthController(gateway);
+        addTearDown(controller.dispose);
+
+        await controller.restoreSession();
+
+        expect(controller.status, F01SessionStatus.restoreError);
+        expect(controller.hasRestoreError, isTrue);
+        expect(gateway.signOutCalls, 0);
+        expect(gateway.getCurrentUserCalls, 0);
+        expect(
+          controller.error,
+          'Không thể đọc dữ liệu phiên đăng nhập trên thiết bị. Vui lòng thử lại.',
+        );
+
+        failStorage = false;
+        await controller.restoreSession();
+
+        expect(gateway.restoreLocalSessionCalls, 2);
+        expect(controller.status, F01SessionStatus.authenticated);
+        expect(controller.user?.accountId, 9);
+      },
+    );
+
+    test(
+      'concurrent restoreSession calls deduplicate into one request',
+      () async {
+        final completer = Completer<F01User>();
+        final gateway = _ControllableInitializableAuthGateway()
+          ..onGetCurrentUser = () => completer.future;
+        final controller = F01AuthController(gateway);
+        addTearDown(controller.dispose);
+
+        final f1 = controller.restoreSession();
+        final f2 = controller.restoreSession();
+        completer.complete(
+          const F01User(accountId: 6, role: F01Role.admin, status: 'active'),
+        );
+        await Future.wait([f1, f2]);
+
+        expect(gateway.restoreLocalSessionCalls, 1);
+        expect(gateway.getCurrentUserCalls, 1);
+        expect(controller.status, F01SessionStatus.authenticated);
+        expect(controller.user?.accountId, 6);
+      },
+    );
+
+    test(
+      'signOut during restoreSession prevents stale account from restoring',
+      () async {
+        final restoreCompleter = Completer<F01User>();
+        final gateway = _ControllableInitializableAuthGateway()
+          ..onGetCurrentUser = () => restoreCompleter.future;
+        final controller = F01AuthController(gateway);
+        addTearDown(controller.dispose);
+
+        final restoreFuture = controller.restoreSession();
+        await controller.signOut();
+        restoreCompleter.complete(
+          const F01User(
+            accountId: 99,
+            role: F01Role.admin,
+            status: 'active',
+          ),
+        );
+        await restoreFuture;
+
+        expect(controller.user, isNull);
+        expect(controller.status, F01SessionStatus.unauthenticated);
+        expect(gateway.signOutCalls, 1);
       },
     );
   });

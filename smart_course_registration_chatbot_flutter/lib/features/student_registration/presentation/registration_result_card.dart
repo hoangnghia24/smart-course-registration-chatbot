@@ -12,6 +12,7 @@ class RegistrationResultCard extends StatelessWidget {
     this.onCancel,
     this.cancelSubmitting = false,
     this.cancelUncertain = false,
+    this.locked = false,
   });
 
   final StudentEnrollmentDto enrollment;
@@ -19,6 +20,7 @@ class RegistrationResultCard extends StatelessWidget {
   final VoidCallback? onCancel;
   final bool cancelSubmitting;
   final bool cancelUncertain;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
@@ -96,6 +98,11 @@ class RegistrationResultCard extends StatelessWidget {
             const SizedBox(height: 6),
             _textLine(lecturerLine),
             _line('Đợt giảng dạy', '${section.teachingPhase}'),
+            if (locked)
+              _line(
+                'Thao tác',
+                'Đã khóa (đợt giảng dạy ${section.teachingPhase})',
+              ),
             if (section.timetable.isEmpty)
               _line('Lịch học', 'Chưa có thông tin lịch học')
             else

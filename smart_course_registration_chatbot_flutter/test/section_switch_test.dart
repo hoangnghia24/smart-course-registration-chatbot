@@ -29,8 +29,9 @@ AcademicTerm _term(int id, {DateTime? now}) {
     phase1EndAt: DateTime.utc(2026, 10, 31),
     phase2StartAt: DateTime.utc(2026, 11, 1),
     phase2EndAt: DateTime.utc(2027, 1, 31),
-    registrationStartAt: t.subtract(const Duration(days: 1)),
-    registrationEndAt: t.add(const Duration(days: 1)),
+    round1SeniorStartAt: t.subtract(const Duration(days: 1)),
+    round1JuniorStartAt: t.subtract(const Duration(days: 1)),
+    round1EndAt: t.add(const Duration(days: 1)),
   );
 }
 
@@ -38,14 +39,15 @@ RegistrationContextDto _openContext(
   int termId, {
   DateTime? serverTime,
   DateTime? windowEndAt,
-  String windowType = 'ADJUSTMENT',
+  String windowType = 'INITIAL',
 }) {
   final now = (serverTime ?? DateTime.utc(2026, 12, 2, 12)).toUtc();
   return RegistrationContextDto(
     status: 'OPEN',
     term: _term(termId, now: now),
     serverTime: now,
-    windowType: windowType,
+    roundNumber: windowType == 'INITIAL' ? 1 : 2,
+    editablePhases: windowType == 'INITIAL' ? const [1, 2] : const [2],
     windowStartAt: now.subtract(const Duration(hours: 2)),
     windowEndAt: (windowEndAt ?? now.add(const Duration(hours: 2))).toUtc(),
   );
@@ -121,6 +123,20 @@ StudentEnrollmentDto _enrollment({
 );
 
 class FakeSwitchRepository implements StudentRegistrationRepository {
+  @override
+  Future<RegistrationSectionSearchPageDto> searchAvailableSections(
+    int termId,
+    String query, {
+    String scope = 'OUTSIDE_CURRICULUM',
+    int page = 1,
+    int pageSize = 20,
+  }) async => RegistrationSectionSearchPageDto(
+    items: [],
+    page: page,
+    pageSize: pageSize,
+    totalItems: 0,
+    hasMore: false,
+  );
   RegistrationContextDto Function()? contextLoader;
   Future<RegistrationContextDto> Function()? asyncContextLoader;
   Future<List<StudentEnrollmentDto>> Function(int termId)? resultsLoader;
@@ -163,6 +179,25 @@ class FakeSwitchRepository implements StudentRegistrationRepository {
     availableSectionCalls++;
     return await (sectionsLoader?.call(termId) ?? Future.value(const []));
   }
+
+  @override
+  Future<StudentRegistrationPlanDto> getRegistrationPlan(int termId) async =>
+      StudentRegistrationPlanDto(
+        term: _openContext(termId).term!,
+        plannedSemester: 1,
+        planResolutionStatus: 'RESOLVED',
+        registrationOpen: true,
+        maxAllowedCredits: 28,
+        registeredCredits: 0,
+        courses: const [],
+      );
+
+  @override
+  Future<List<CourseDto>> searchCatalogCourses(
+    String query, {
+    int page = 1,
+    int pageSize = 50,
+  }) async => const [];
 
   @override
   Future<StudentEnrollmentDto> switchSection(
@@ -256,6 +291,61 @@ void main() {
     dayOfWeek: 5,
     room: 'C303',
   );
+
+  test('đợt 2 chặn đổi lớp nguồn hoặc đích phase 1 trước RPC', () async {
+    final sourcePhase1 = _enrollment(enrollmentId: 5001, section: currentSec);
+    final targetPhase2 = otherOpenSec.copyWith(teachingPhase: 2);
+    final repo = FakeSwitchRepository()
+      ..contextLoader = (() => _openContext(1, windowType: 'ADJUSTMENT'))
+      ..resultsLoader = ((_) async => [sourcePhase1])
+      ..sectionsLoader = ((_) async => [targetPhase2]);
+    final controller = RegistrationController(repo);
+    addTearDown(controller.dispose);
+    await controller.loadContext();
+    final blockedSource = await controller.submitSectionSwitch(
+      current: sourcePhase1,
+      targetSectionId: targetPhase2.id,
+    );
+    expect(blockedSource.kind, SwitchSectionResultKind.cancelled);
+    expect(repo.switchCalls, isEmpty);
+
+    final sourcePhase2 = _enrollment(
+      enrollmentId: 5002,
+      section: currentSec.copyWith(teachingPhase: 2),
+    );
+    repo.sectionsLoader = (_) async => [otherOpenSec];
+    await controller.loadSwitchCandidates(sourcePhase2);
+    final blockedTarget = await controller.submitSectionSwitch(
+      current: sourcePhase2,
+      targetSectionId: otherOpenSec.id,
+    );
+    expect(blockedTarget.kind, SwitchSectionResultKind.confirmedRejected);
+    expect(repo.switchCalls, isEmpty);
+  });
+
+  test('đợt 2 cho đổi giữa các lớp phase 2', () async {
+    final source = _enrollment(
+      enrollmentId: 5002,
+      section: currentSec.copyWith(teachingPhase: 2),
+    );
+    final target = otherOpenSec.copyWith(teachingPhase: 2);
+    final repo = FakeSwitchRepository()
+      ..contextLoader = (() => _openContext(1, windowType: 'ADJUSTMENT'))
+      ..resultsLoader = ((_) async => [source])
+      ..sectionsLoader = ((_) async => [source.section, target])
+      ..switchHandler = ((_, _) async =>
+          _enrollment(enrollmentId: 5003, section: target));
+    final controller = RegistrationController(repo);
+    addTearDown(controller.dispose);
+    await controller.loadContext();
+    await controller.loadSwitchCandidates(source);
+    final outcome = await controller.submitSectionSwitch(
+      current: source,
+      targetSectionId: target.id,
+    );
+    expect(outcome.kind, SwitchSectionResultKind.succeeded);
+    expect(repo.switchCalls, [(5002, target.id)]);
+  });
 
   group('F16 pure filtering & card button rules', () {
     test(
@@ -1269,6 +1359,7 @@ void main() {
         );
         await controller.loadContext();
         final current = controller.results!.active.single;
+        await controller.loadSwitchCandidates(current);
         final outcome = await controller.submitSectionSwitch(
           current: current,
           targetSectionId: otherOpenSec.id,

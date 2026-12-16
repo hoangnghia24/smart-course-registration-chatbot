@@ -1,8 +1,6 @@
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
-enum RegistrationWindowStatus { open, closed, multipleOpenTerms }
-
-enum RegistrationWindowType { initial, adjustment }
+enum RegistrationWindowStatus { open, notYetOpen, closed, multipleOpenTerms }
 
 /// Raised when the backend returns a [RegistrationContextDto] with missing,
 /// contradictory, or unrecognized status/window metadata. The module stays closed.
@@ -17,7 +15,9 @@ class RegistrationWindowContext {
     required this.status,
     this.term,
     this.serverTime,
-    this.windowType,
+    this.roundNumber,
+    this.editablePhases = const [],
+    this.studyYear,
     this.windowStartAt,
     this.windowEndAt,
   });
@@ -25,11 +25,16 @@ class RegistrationWindowContext {
   final RegistrationWindowStatus status;
   final AcademicTerm? term;
   final DateTime? serverTime;
-  final RegistrationWindowType? windowType;
+  final int? roundNumber;
+  final List<int> editablePhases;
+  final int? studyYear;
   final DateTime? windowStartAt;
   final DateTime? windowEndAt;
 
   DateTime? get activeUntil => windowEndAt;
+
+  bool canEditPhase(int phase) =>
+      status == RegistrationWindowStatus.open && editablePhases.contains(phase);
 }
 
 /// Monotonic deadline and latency-adjusted remaining time derived from an `OPEN`
@@ -96,7 +101,9 @@ RegistrationWindowContext resolveRegistrationWindowFromContext(
   switch (normalizedStatus) {
     case 'CLOSED':
       if (dto.term != null ||
-          dto.windowType != null ||
+          dto.roundNumber != null ||
+          dto.editablePhases != null ||
+          dto.studyYear != null ||
           dto.windowStartAt != null ||
           dto.windowEndAt != null) {
         throw const RegistrationContextInconsistentException(
@@ -109,7 +116,9 @@ RegistrationWindowContext resolveRegistrationWindowFromContext(
       );
     case 'MULTIPLE_OPEN_TERMS':
       if (dto.term != null ||
-          dto.windowType != null ||
+          dto.roundNumber != null ||
+          dto.editablePhases != null ||
+          dto.studyYear != null ||
           dto.windowStartAt != null ||
           dto.windowEndAt != null) {
         throw const RegistrationContextInconsistentException(
@@ -121,6 +130,7 @@ RegistrationWindowContext resolveRegistrationWindowFromContext(
         serverTime: serverNow,
       );
     case 'OPEN':
+    case 'NOT_YET_OPEN':
       final term = dto.term;
       final termId = term?.id;
       if (term == null || termId == null || termId <= 0) {
@@ -133,30 +143,41 @@ RegistrationWindowContext resolveRegistrationWindowFromContext(
           'OPEN context references a non-open AcademicTerm status.',
         );
       }
-      final rawType = dto.windowType?.trim().toUpperCase();
-      final windowType = switch (rawType) {
-        'INITIAL' => RegistrationWindowType.initial,
-        'ADJUSTMENT' => RegistrationWindowType.adjustment,
-        _ => throw const RegistrationContextInconsistentException(
-          'OPEN context has missing or unrecognized windowType.',
-        ),
-      };
+      final round = dto.roundNumber;
+      final phases = dto.editablePhases;
+      if ((round != 1 && round != 2) ||
+          phases == null ||
+          phases.length != (round == 1 ? 2 : 1) ||
+          !(round == 1 ? const [1, 2] : const [2]).every(phases.contains)) {
+        throw const RegistrationContextInconsistentException(
+          'Registration context has invalid round or editable phases.',
+        );
+      }
       final start = dto.windowStartAt?.toUtc();
       final end = dto.windowEndAt?.toUtc();
       if (start == null ||
           end == null ||
           end.isBefore(start) ||
-          serverNow.isBefore(start) ||
+          (normalizedStatus == 'OPEN' && serverNow.isBefore(start)) ||
           serverNow.isAfter(end)) {
         throw const RegistrationContextInconsistentException(
           'OPEN context has invalid or out-of-range window timestamps.',
         );
       }
+      if (normalizedStatus == 'NOT_YET_OPEN' && !serverNow.isBefore(start)) {
+        throw const RegistrationContextInconsistentException(
+          'NOT_YET_OPEN context must precede the personal start.',
+        );
+      }
       return RegistrationWindowContext(
-        status: RegistrationWindowStatus.open,
+        status: normalizedStatus == 'OPEN'
+            ? RegistrationWindowStatus.open
+            : RegistrationWindowStatus.notYetOpen,
         term: term,
         serverTime: serverNow,
-        windowType: windowType,
+        roundNumber: round,
+        editablePhases: List.unmodifiable(phases),
+        studyYear: dto.studyYear,
         windowStartAt: start,
         windowEndAt: end,
       );

@@ -797,9 +797,9 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  registration.windowType == RegistrationWindowType.initial
-                      ? 'Đang mở đăng ký chính thức'
-                      : 'Đang mở điều chỉnh đăng ký',
+                  registration.status == RegistrationWindowStatus.notYetOpen
+                      ? 'Chưa đến giờ đăng ký của bạn (đợt ${registration.roundNumber})'
+                      : 'Đang mở đăng ký đợt ${registration.roundNumber}',
                   key: const ValueKey('student-registration-open'),
                   style: const TextStyle(
                     color: AppColors.green,
@@ -816,18 +816,18 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Đợt hiện tại: ${AcademicTime.dateTime(registration.windowStartAt)} – '
+                  'Thời gian của bạn: ${AcademicTime.dateTime(registration.windowStartAt)} – '
                   '${AcademicTime.dateTime(registration.windowEndAt)}',
                 ),
-                if (registration.term!.registrationStartAt != null)
+                if (registration.term!.round1SeniorStartAt != null)
                   Text(
-                    'Đăng ký: ${AcademicTime.dateTime(registration.term!.registrationStartAt)} – '
-                    '${AcademicTime.dateTime(registration.term!.registrationEndAt)}',
+                    'Đợt 1: ${AcademicTime.dateTime(registration.term!.round1SeniorStartAt)} – '
+                    '${AcademicTime.dateTime(registration.term!.round1EndAt)}',
                   ),
-                if (registration.term!.adjustmentStartAt != null)
+                if (registration.term!.round2SeniorStartAt != null)
                   Text(
-                    'Điều chỉnh: ${AcademicTime.dateTime(registration.term!.adjustmentStartAt)} – '
-                    '${AcademicTime.dateTime(registration.term!.adjustmentEndAt)}',
+                    'Đợt 2: ${AcademicTime.dateTime(registration.term!.round2SeniorStartAt)} – '
+                    '${AcademicTime.dateTime(registration.term!.round2EndAt)}',
                   ),
                 Text(
                   'Theo giờ máy chủ: ${AcademicTime.dateTime(registration.serverTime)}',

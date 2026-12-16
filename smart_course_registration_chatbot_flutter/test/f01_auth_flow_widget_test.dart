@@ -253,7 +253,7 @@ void main() {
         // 8. Để trống cả email và mật khẩu
         await tester.tap(find.byKey(const ValueKey('login-submit')));
         await tester.pumpAndSettle();
-        expect(find.text('Vui lòng nhập tài khoản'), findsOneWidget);
+        expect(find.text('Vui lòng nhập email'), findsOneWidget);
         expect(find.text('Vui lòng nhập mật khẩu'), findsOneWidget);
         expect(gateway.signInCalls, 0);
 
@@ -970,6 +970,171 @@ void main() {
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
         await expectLater(tester, meetsGuideline(textContrastGuideline));
         semantics.dispose();
+      },
+    );
+  });
+
+  group('TASK 13.6 SCRC-69 validation and session restore UI tests', () {
+    testWidgets(
+      'empty email shows "Vui lòng nhập email" in server mode and "Vui lòng nhập tài khoản" in demo mode',
+      (tester) async {
+        final gateway = _WidgetTestAuthGateway();
+        await tester.pumpWidget(SmartCourseApp(f01Gateway: gateway));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('login-submit')));
+        await tester.pumpAndSettle();
+        expect(find.text('Vui lòng nhập email'), findsOneWidget);
+        expect(gateway.signInCalls, 0);
+
+        await tester.enterText(
+          find.byKey(const ValueKey('login-username')),
+          '   ',
+        );
+        await tester.tap(find.byKey(const ValueKey('login-submit')));
+        await tester.pumpAndSettle();
+        expect(find.text('Vui lòng nhập email'), findsOneWidget);
+        expect(gateway.signInCalls, 0);
+
+        await tester.pumpWidget(
+          const SmartCourseApp(key: ValueKey('demo-mode-app')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('login-submit')));
+        await tester.pumpAndSettle();
+        expect(find.text('Vui lòng nhập tài khoản'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'trims leading/trailing email spaces on submit while keeping TextField raw and password untrimmed',
+      (tester) async {
+        String? sentEmail;
+        String? sentPassword;
+        final gateway = _WidgetTestAuthGateway()
+          ..onSignIn = (email, password) async {
+            sentEmail = email;
+            sentPassword = password;
+            return const F01User(
+              accountId: 15,
+              name: 'Sinh viên E2E',
+              role: F01Role.student,
+              status: 'active',
+              studentCode: '23110001',
+            );
+          };
+
+        await tester.pumpWidget(SmartCourseApp(f01Gateway: gateway));
+        await tester.pumpAndSettle();
+
+        const rawEmail = '  23110001@hcmute.edu.vn  ';
+        const rawPassword = '  pw-with-spaces  ';
+        await tester.enterText(
+          find.byKey(const ValueKey('login-username')),
+          rawEmail,
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('login-password')),
+          rawPassword,
+        );
+
+        final field = tester.widget<EditableText>(
+          find.descendant(
+            of: find.byKey(const ValueKey('login-username')),
+            matching: find.byType(EditableText),
+          ),
+        );
+        expect(field.controller.text, rawEmail);
+
+        await tester.tap(find.byKey(const ValueKey('login-submit')));
+        await tester.pumpAndSettle();
+
+        expect(sentEmail, '23110001@hcmute.edu.vn');
+        expect(sentPassword, rawPassword);
+        expect(find.byType(StudentDashboard), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'rejects standalone code and invalid email format and surfaces invalid credentials error',
+      (tester) async {
+        final gateway = _WidgetTestAuthGateway();
+        await tester.pumpWidget(SmartCourseApp(f01Gateway: gateway));
+        await tester.pumpAndSettle();
+
+        for (final invalid in ['23110001', 'invalid-email', 'sv@']) {
+          await tester.enterText(
+            find.byKey(const ValueKey('login-username')),
+            invalid,
+          );
+          await tester.enterText(
+            find.byKey(const ValueKey('login-password')),
+            'secret123',
+          );
+          await tester.tap(find.byKey(const ValueKey('login-submit')));
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Vui lòng nhập địa chỉ email hợp lệ'),
+            findsOneWidget,
+          );
+          expect(gateway.signInCalls, 0);
+        }
+
+        await tester.enterText(
+          find.byKey(const ValueKey('login-username')),
+          '  23110001@hcmute.edu.vn ',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('login-password')),
+          'wrong-password',
+        );
+        await tester.tap(find.byKey(const ValueKey('login-submit')));
+        await tester.pumpAndSettle();
+        expect(gateway.signInCalls, 1);
+        expect(
+          find.text('Email hoặc mật khẩu không chính xác.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'transient restore failure shows retry screen without granting dashboard and retries successfully',
+      (tester) async {
+        var shouldFail = true;
+        final gateway = _WidgetTestAuthGateway()
+          ..onGetCurrentUser = () async {
+            if (shouldFail) {
+              throw TimeoutException('Request timed out');
+            }
+            return const F01User(
+              accountId: 201,
+              name: 'Giảng viên E2E',
+              role: F01Role.lecturer,
+              status: 'active',
+              lecturerCode: 'GV11001',
+            );
+          };
+
+        await tester.pumpWidget(SmartCourseApp(f01Gateway: gateway));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('session-restore-retry-screen')),
+          findsOneWidget,
+        );
+        expect(find.byType(LecturerDashboard), findsNothing);
+        expect(find.byType(LoginDemoScreen), findsNothing);
+        expect(gateway.signOutCalls, 0);
+
+        shouldFail = false;
+        await tester.tap(
+          find.byKey(const ValueKey('session-restore-retry-button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(LecturerDashboard), findsOneWidget);
+        expect(gateway.getCurrentUserCalls, 2);
       },
     );
   });

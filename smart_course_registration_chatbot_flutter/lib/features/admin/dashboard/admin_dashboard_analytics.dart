@@ -34,6 +34,7 @@ class _AdminAnalyticsDashboardState extends State<AdminAnalyticsDashboard> {
   bool _loading = false;
   bool _loaded = false;
   bool _error = false;
+  String? _errorMessage;
 
   bool get _allowed => widget.user?.role == F01Role.admin;
 
@@ -43,6 +44,15 @@ class _AdminAnalyticsDashboardState extends State<AdminAnalyticsDashboard> {
     }
     return null;
   }
+
+  bool _sameRepository(
+    AdminDashboardRepository? previous,
+    AdminDashboardRepository? current,
+  ) =>
+      identical(previous, current) ||
+      (previous is ServerpodAdminDashboardRepository &&
+          current is ServerpodAdminDashboardRepository &&
+          previous.sharesClientWith(current));
 
   @override
   void initState() {
@@ -57,13 +67,14 @@ class _AdminAnalyticsDashboardState extends State<AdminAnalyticsDashboard> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.user?.accountId != widget.user?.accountId ||
         oldWidget.user?.role != widget.user?.role ||
-        (oldWidget.repository == null) != (widget.repository == null)) {
+        !_sameRepository(oldWidget.repository, widget.repository)) {
       ++_request;
       _terms = const [];
       _summary = null;
       _selectedTermId = null;
       _loaded = false;
       _error = false;
+      _errorMessage = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_load());
       });
@@ -77,6 +88,7 @@ class _AdminAnalyticsDashboardState extends State<AdminAnalyticsDashboard> {
     setState(() {
       _loading = true;
       _error = false;
+      _errorMessage = null;
     });
     try {
       final terms = await source.getTerms();
@@ -100,10 +112,11 @@ class _AdminAnalyticsDashboardState extends State<AdminAnalyticsDashboard> {
         _loaded = true;
         _loading = false;
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted || request != _request) return;
       setState(() {
         _error = true;
+        _errorMessage = _failureMessage(error);
         _loading = false;
       });
     }
@@ -118,6 +131,7 @@ class _AdminAnalyticsDashboardState extends State<AdminAnalyticsDashboard> {
       _summary = null;
       _loading = true;
       _error = false;
+      _errorMessage = null;
     });
     try {
       final summary = await source.getSummary(termId: id);
@@ -127,13 +141,25 @@ class _AdminAnalyticsDashboardState extends State<AdminAnalyticsDashboard> {
         _loading = false;
         _loaded = true;
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted || request != _request) return;
       setState(() {
         _error = true;
+        _errorMessage = _failureMessage(error);
         _loading = false;
       });
     }
+  }
+
+  String _failureMessage(Object error) {
+    final code = error.toString().toUpperCase();
+    if (code.contains('AUTH_REQUIRED') || code.contains('UNAUTHENTICATED')) {
+      return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+    }
+    if (code.contains('FORBIDDEN') || code.contains('ACCOUNT_INACTIVE')) {
+      return 'Tài khoản không có quyền xem Dashboard Admin.';
+    }
+    return 'Không tải được dữ liệu Dashboard.';
   }
 
   @override
@@ -235,31 +261,37 @@ class _AdminAnalyticsDashboardState extends State<AdminAnalyticsDashboard> {
         : _loading && !_loaded
         ? const LinearProgressIndicator()
         : _error
-        ? _message('Không tải được dữ liệu Dashboard.', retry: _load)
+        ? _message(
+            _errorMessage ?? 'Không tải được dữ liệu Dashboard.',
+            retry: _load,
+          )
         : !_loaded || _terms.isEmpty
         ? _message('Chưa có học kỳ để hiển thị.')
         : Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DropdownButtonFormField<int>(
-                key: const ValueKey('admin-term-selector'),
-                initialValue: _selectedTermId,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  labelText: 'Chọn học kỳ',
-                ),
-                items: [
-                  for (final term in _terms)
-                    DropdownMenuItem(
-                      value: term.id,
-                      child: Text(
-                        term.label,
-                        overflow: TextOverflow.ellipsis,
+              KeyedSubtree(
+                key: ValueKey('selected-term-$_selectedTermId'),
+                child: DropdownButtonFormField<int>(
+                  key: const ValueKey('admin-term-selector'),
+                  initialValue: _selectedTermId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    labelText: 'Chọn học kỳ',
+                  ),
+                  items: [
+                    for (final term in _terms)
+                      DropdownMenuItem(
+                        value: term.id,
+                        child: Text(
+                          term.label,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                ],
-                onChanged: _loading ? null : _selectTerm,
+                  ],
+                  onChanged: _selectTerm,
+                ),
               ),
               if (_selectedTermId == null) ...[
                 const SizedBox(height: 8),
@@ -377,8 +409,11 @@ class _AdminAnalyticsDashboardState extends State<AdminAnalyticsDashboard> {
             )
           : Column(
               children: [
-                SectionStatusDonut(counts: counts),
-                if (counts.values.every((count) => count == 0)) ...[
+                SectionStatusDonut(
+                  counts: counts,
+                  total: _summary?.totalSectionCount,
+                ),
+                if (_summary?.totalSectionCount == 0) ...[
                   const SizedBox(height: 10),
                   _message('Học kỳ này chưa có lớp học phần.'),
                 ],
@@ -407,7 +442,9 @@ class _AdminAnalyticsDashboardState extends State<AdminAnalyticsDashboard> {
                 const SizedBox(height: 8),
                 Text(
                   ratio == null
-                      ? 'Tỷ lệ lấp đầy: Chờ API tổng hợp'
+                      ? summary?.totalCapacity == 0
+                            ? 'Tỷ lệ lấp đầy: Chưa xác định (sức chứa bằng 0)'
+                            : 'Tỷ lệ lấp đầy: Chưa có dữ liệu'
                       : 'Tỷ lệ lấp đầy: ${(ratio * 100).toStringAsFixed(1)}%',
                   style: const TextStyle(
                     color: AppColors.text,
@@ -441,7 +478,8 @@ class _AdminAnalyticsDashboardState extends State<AdminAnalyticsDashboard> {
   );
 
   Widget _occupancyCard() {
-    final buckets = !_loading && !_error ? _summary?.occupancyBuckets : null;
+    final summary = !_loading && !_error ? _summary : null;
+    final buckets = summary?.occupancyBuckets;
     final maximum = buckets == null || buckets.isEmpty
         ? 0
         : buckets.values.reduce((a, b) => a > b ? a : b);
@@ -450,8 +488,12 @@ class _AdminAnalyticsDashboardState extends State<AdminAnalyticsDashboard> {
       _selectedTermId == null
           ? _message('Chọn học kỳ để xem phân bố sĩ số.')
           : buckets == null
-          ? _message('Chờ API tổng hợp phân bố sĩ số theo học kỳ.')
-          : buckets.isEmpty
+          ? _message(
+              _error
+                  ? 'Không tải được phân bố sĩ số theo học kỳ.'
+                  : 'Đang tải phân bố sĩ số theo học kỳ.',
+            )
+          : summary?.totalSectionCount == 0 || buckets.isEmpty
           ? _message('Chưa có lớp học phần để phân tích sĩ số.')
           : Column(
               children: [
@@ -495,12 +537,24 @@ class _AdminAnalyticsDashboardState extends State<AdminAnalyticsDashboard> {
                 Text(
                   status == null
                       ? 'Trạng thái: Chờ Backend xác định theo giờ máy chủ'
-                      : 'Trạng thái: $status',
+                      : 'Trạng thái: ${_registrationStatusLabel(status)}',
                   style: const TextStyle(color: AppColors.mutedText),
                 ),
                 const SizedBox(height: 8),
-                Text('Bắt đầu: ${_schoolTime(term.registrationStartAt)}'),
-                Text('Kết thúc: ${_schoolTime(term.registrationEndAt)}'),
+                Text(
+                  'Đợt 1 · Năm 3+: ${_schoolTime(term.round1SeniorStartAt)}',
+                ),
+                Text(
+                  'Đợt 1 · Năm 1–2: ${_schoolTime(term.round1JuniorStartAt)}',
+                ),
+                Text('Đợt 1 · Kết thúc: ${_schoolTime(term.round1EndAt)}'),
+                Text(
+                  'Đợt 2 · Năm 3+: ${_schoolTime(term.round2SeniorStartAt)}',
+                ),
+                Text(
+                  'Đợt 2 · Năm 1–2: ${_schoolTime(term.round2JuniorStartAt)}',
+                ),
+                Text('Đợt 2 · Kết thúc: ${_schoolTime(term.round2EndAt)}'),
               ],
             ),
       key: const ValueKey('admin-registration-window-card'),
@@ -515,4 +569,12 @@ class _AdminAnalyticsDashboardState extends State<AdminAnalyticsDashboard> {
     return '${two(time.day)}/${two(time.month)}/${time.year} '
         '${two(time.hour)}:${two(time.minute)} (UTC+7)';
   }
+
+  String _registrationStatusLabel(String status) => switch (status) {
+    'OPEN' => 'Đang mở',
+    'NOT_YET_OPEN' => 'Chưa mở',
+    'ENDED' => 'Đã kết thúc',
+    'NOT_CONFIGURED' => 'Chưa cấu hình',
+    _ => status,
+  };
 }

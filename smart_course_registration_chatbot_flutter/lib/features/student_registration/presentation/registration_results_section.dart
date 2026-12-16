@@ -14,6 +14,7 @@ class RegistrationResultsSection extends StatelessWidget {
     this.onCancel,
     this.isCancelSubmitting,
     this.isCancelUncertain,
+    this.canEditPhase,
   });
 
   final RegistrationViewModel model;
@@ -21,6 +22,7 @@ class RegistrationResultsSection extends StatelessWidget {
   final ValueChanged<StudentEnrollmentDto>? onCancel;
   final bool Function(int)? isCancelSubmitting;
   final bool Function(int)? isCancelUncertain;
+  final bool Function(int)? canEditPhase;
 
   @override
   Widget build(BuildContext context) {
@@ -71,10 +73,20 @@ class RegistrationResultsSection extends StatelessWidget {
             RegistrationResultCard(
               key: ValueKey('f17-active-${record.enrollmentId}'),
               enrollment: record,
-              onSwitchSection: onSwitchSection == null
+              locked:
+                  !(canEditPhase?.call(record.section.teachingPhase) ?? true),
+              onSwitchSection:
+                  onSwitchSection == null ||
+                      !(canEditPhase?.call(record.section.teachingPhase) ??
+                          true)
                   ? null
                   : () => onSwitchSection!(record),
-              onCancel: onCancel == null ? null : () => onCancel!(record),
+              onCancel:
+                  onCancel == null ||
+                      !(canEditPhase?.call(record.section.teachingPhase) ??
+                          true)
+                  ? null
+                  : () => onCancel!(record),
               cancelSubmitting:
                   isCancelSubmitting?.call(record.enrollmentId) ?? false,
               cancelUncertain:

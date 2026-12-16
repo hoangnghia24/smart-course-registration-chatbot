@@ -4,6 +4,7 @@ import '../generated/protocol.dart';
 import '../security/account_guard.dart';
 import '../services/audit_service.dart';
 import '../services/curriculum/curriculum_read_service.dart';
+import '../services/curriculum/study_roadmap_service.dart';
 import '../services/student_registration_service.dart';
 
 /// Chi sinh vien duoc doc CTDT dang duoc gan cho tai khoan cua minh.
@@ -11,9 +12,27 @@ class StudentEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
 
+  Future<StudyRoadmapResponse?> getMyStudyRoadmap(Session session) async {
+    final student = await AccountGuard.findCurrentStudent(session);
+    if (student == null) {
+      throw AppException(
+        code: 'STUDENT_NOT_FOUND',
+        message: 'Không tìm thấy hồ sơ sinh viên.',
+      );
+    }
+    return StudyRoadmapService.getByVersion(
+      session,
+      student.curriculumVersionId,
+      specializationId: student.specializationId,
+    );
+  }
+
   Future<RegistrationContextDto> getRegistrationContext(Session session) async {
-    await AccountGuard.requireStudentId(session);
-    return StudentRegistrationService.getRegistrationContext(session);
+    final studentId = await AccountGuard.requireStudentId(session);
+    return StudentRegistrationService.getRegistrationContext(
+      session,
+      studentId,
+    );
   }
 
   // Serverpod 3.4 generates non-nullable named parameters as required even

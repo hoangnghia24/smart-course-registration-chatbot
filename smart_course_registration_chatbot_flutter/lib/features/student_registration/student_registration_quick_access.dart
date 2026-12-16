@@ -17,7 +17,7 @@ class StudentRegistrationQuickAccess extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: FeatureCard(
         title: 'Đăng ký học phần',
-        subtitle: 'Xem kết quả trong thời gian đăng ký học phần',
+        subtitle: 'Tìm kiếm, chọn lớp theo kế hoạch và quản lý kết quả đăng ký',
         icon: Icons.app_registration_rounded,
         iconColor: AppColors.primary,
         iconBackground: AppColors.blueSoft,

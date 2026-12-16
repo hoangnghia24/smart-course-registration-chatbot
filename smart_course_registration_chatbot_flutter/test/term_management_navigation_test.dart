@@ -74,10 +74,12 @@ AdminAcademicTerm _sampleTerm({int id = 1, String name = 'Học kỳ 1'}) =>
       phase1EndAt: DateTime.utc(2026, 10, 31),
       phase2StartAt: DateTime.utc(2026, 11, 1),
       phase2EndAt: DateTime.utc(2027, 1, 16, 16, 59),
-      registrationStartAt: DateTime.utc(2026, 8, 10, 2),
-      registrationEndAt: DateTime.utc(2026, 8, 15, 10),
-      adjustmentStartAt: DateTime.utc(2026, 8, 17, 2),
-      adjustmentEndAt: DateTime.utc(2026, 8, 22, 10),
+      round1SeniorStartAt: DateTime.utc(2026, 8, 10, 2),
+      round1JuniorStartAt: DateTime.utc(2026, 8, 10, 2),
+      round1EndAt: DateTime.utc(2026, 8, 15, 10),
+      round2SeniorStartAt: DateTime.utc(2026, 8, 17, 2),
+      round2JuniorStartAt: DateTime.utc(2026, 8, 17, 2),
+      round2EndAt: DateTime.utc(2026, 8, 22, 10),
     );
 
 class _Repo implements TermManagementRepository {

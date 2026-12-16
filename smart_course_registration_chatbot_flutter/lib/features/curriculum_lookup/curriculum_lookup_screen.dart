@@ -1,6 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/app_scaffold.dart';
+import '../academic_progress/academic_credit_presentation.dart';
+import '../academic_progress/academic_progress_repository_scope.dart';
+import '../academic_progress/data/academic_progress_repository.dart';
+import '../academic_progress/data/academic_progress_session_repository.dart';
 import 'data/curriculum_lookup_repository.dart';
 import '../../core/widgets/shared_app_header.dart';
 
@@ -13,8 +19,6 @@ class _Palette {
   static const muted = Color(0xFF68788D);
   static const border = Color(0xFFDDE5F0);
   static const blueSoft = Color(0xFFE4EFFF);
-  static const greenSoft = Color(0xFFE3F4EC);
-  static const green = Color(0xFF188A61);
 }
 
 enum _CourseFilter { all, mandatory, elective }
@@ -25,11 +29,13 @@ class CurriculumLookupScreen extends StatefulWidget {
   const CurriculumLookupScreen({
     super.key,
     required this.repository,
+    this.progressRepository,
     this.studentDisplayName,
     this.studentIdentifier,
   });
 
   final CurriculumLookupRepository repository;
+  final AcademicProgressRepository? progressRepository;
 
   /// Chỉ truyền từ F01/account.me() khi đã xác minh; để null nếu không có.
   final String? studentDisplayName;
@@ -45,6 +51,81 @@ class _CurriculumLookupScreenState extends State<CurriculumLookupScreen> {
   String? _error;
   _CourseFilter _filter = _CourseFilter.all;
   int _requestId = 0;
+  AcademicProgressRepository? _progressSource;
+  AcademicProgressSessionRepository? _progressSession;
+  bool _ownsProgressSession = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _bindProgressRepository();
+  }
+
+  @override
+  void didUpdateWidget(covariant CurriculumLookupScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.progressRepository, widget.progressRepository)) {
+      _bindProgressRepository();
+    }
+    if (!identical(oldWidget.repository, widget.repository)) {
+      ++_requestId;
+      _details = null;
+      _error = null;
+      _loading = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load();
+      });
+    }
+  }
+
+  void _bindProgressRepository() {
+    final source =
+        widget.progressRepository ??
+        AcademicProgressRepositoryScope.maybeOf(context);
+    if (identical(source, _progressSource)) return;
+    _progressSession?.removeListener(_onProgressChanged);
+    if (_ownsProgressSession) _progressSession?.dispose();
+    _progressSource = source;
+    _ownsProgressSession =
+        source != null && source is! AcademicProgressSessionRepository;
+    _progressSession = source == null
+        ? null
+        : source is AcademicProgressSessionRepository
+        ? source
+        : AcademicProgressSessionRepository(source);
+    _progressSession?.addListener(_onProgressChanged);
+    final session = _progressSession;
+    if (session != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && identical(_progressSession, session)) {
+          _loadProgress();
+        }
+      });
+    }
+  }
+
+  void _onProgressChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _loadProgress({bool refresh = false}) {
+    final session = _progressSession;
+    if (session == null) return;
+    unawaited(
+      (refresh ? session.refresh() : session.getMyProgress()).then(
+        (_) {},
+        onError: (Object _) {},
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    ++_requestId;
+    _progressSession?.removeListener(_onProgressChanged);
+    if (_ownsProgressSession) _progressSession?.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -83,6 +164,11 @@ class _CurriculumLookupScreenState extends State<CurriculumLookupScreen> {
             : 'Không tải được chương trình đào tạo. Hãy kiểm tra kết nối và thử lại.';
       });
     }
+  }
+
+  Future<void> _refreshAll() async {
+    _loadProgress(refresh: true);
+    await _load();
   }
 
   @override
@@ -184,9 +270,10 @@ class _CurriculumLookupScreenState extends State<CurriculumLookupScreen> {
         if (byOrder != 0) return byOrder;
         return a.title.compareTo(b.title);
       });
+    final statuses = _courseStatuses(details);
 
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: _refreshAll,
       child: ListView(
         key: const ValueKey('f04-scroll-view'),
         physics: const AlwaysScrollableScrollPhysics(),
@@ -194,7 +281,10 @@ class _CurriculumLookupScreenState extends State<CurriculumLookupScreen> {
         children: [
           _curriculumHeading(details),
           const SizedBox(height: 14),
-          const _ProgressUnavailableCard(),
+          _ProgressCard(
+            session: _progressSession,
+            onRetry: () => _loadProgress(refresh: true),
+          ),
           const SizedBox(height: 16),
           _filterBar(),
           const SizedBox(height: 17),
@@ -232,6 +322,7 @@ class _CurriculumLookupScreenState extends State<CurriculumLookupScreen> {
                 groupId: '${_filter.name}:${group.id}',
                 title: group.title,
                 courses: group.courses,
+                statuses: statuses,
                 initiallyExpanded: group.id == groups.first.id,
               ),
               const SizedBox(height: 12),
@@ -248,6 +339,35 @@ class _CurriculumLookupScreenState extends State<CurriculumLookupScreen> {
         ],
       ),
     );
+  }
+
+  Map<String, String> _courseStatuses(CurriculumDetails details) {
+    final progress = _progressSession?.snapshot;
+    if (progress == null) return const {};
+    final curriculumCounts = <String, int>{};
+    for (final course in details.items) {
+      final code = _normalizedCode(course.code);
+      if (code.isNotEmpty) {
+        curriculumCounts.update(code, (count) => count + 1, ifAbsent: () => 1);
+      }
+    }
+    final progressByCode = <String, List<AcademicCourseProgress>>{};
+    for (final course in progress.courses) {
+      final code = _normalizedCode(course.code);
+      if (code.isNotEmpty) {
+        progressByCode.putIfAbsent(code, () => []).add(course);
+      }
+    }
+    final statuses = <String, String>{};
+    for (final entry in curriculumCounts.entries) {
+      final matches = progressByCode[entry.key];
+      // Both APIs must identify exactly one curriculum item and one official
+      // aggregate. Attempts belong to that aggregate and are never selected here.
+      if (entry.value == 1 && matches?.length == 1) {
+        statuses[entry.key] = matches!.single.status;
+      }
+    }
+    return statuses;
   }
 
   Widget _curriculumHeading(CurriculumDetails d) {
@@ -387,13 +507,18 @@ class _CurriculumLookupScreenState extends State<CurriculumLookupScreen> {
   }
 }
 
-class _ProgressUnavailableCard extends StatelessWidget {
-  const _ProgressUnavailableCard();
+String _normalizedCode(String code) => code.trim().toUpperCase();
+
+class _ProgressCard extends StatelessWidget {
+  const _ProgressCard({required this.session, required this.onRetry});
+
+  final AcademicProgressSessionRepository? session;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      key: const ValueKey('f04-progress-placeholder'),
+      key: const ValueKey('f04-progress-card'),
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -402,59 +527,91 @@ class _ProgressUnavailableCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Tiến độ tích lũy',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: _Palette.ink,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: _Palette.greenSoft,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Text(
-                  'Chờ F23',
-                  style: TextStyle(
-                    color: _Palette.green,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
+          const Text(
+            'Tiến độ tích lũy',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: _Palette.ink,
+            ),
           ),
           const SizedBox(height: 12),
-          const Text(
-            'Chưa có dữ liệu tiến độ học tập',
-            style: TextStyle(
-              fontSize: 16,
-              color: _Palette.primary,
-              fontWeight: FontWeight.w700,
+          if (session?.loading == true)
+            const Text(
+              'Đang tải tiến độ học tập...',
+              key: ValueKey('f04-progress-loading'),
+            )
+          else if (session?.error != null) ...[
+            Text(
+              _progressError(session!.error!),
+              key: const ValueKey('f04-progress-error'),
             ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Tín chỉ đã tích lũy, phần trăm hoàn thành và trạng thái môn sẽ được cập nhật từ API F23.',
-            style: TextStyle(
-              color: _Palette.muted,
-              fontSize: 12,
-              height: 1.4,
+            TextButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Tải lại tiến độ'),
             ),
-          ),
+          ] else if (session?.snapshot case final data?) ...[
+            if (data.completionRatio case final ratio?) ...[
+              Text(
+                '${(ratio * 100).round()}% hoàn thành',
+                key: const ValueKey('f04-progress-percent'),
+                style: const TextStyle(
+                  fontSize: 16,
+                  color: _Palette.primary,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                value: ratio,
+                key: const ValueKey('f04-progress-bar'),
+                minHeight: 8,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              const SizedBox(height: 10),
+            ],
+            Text('Tổng tín chỉ CTĐT: ${_credits(data.confirmedTotalCredits)}'),
+            Text('Đã tích lũy: ${_credits(data.confirmedEarnedCredits)}'),
+            Text('Còn lại: ${_credits(data.confirmedRemainingCredits)}'),
+            if (data.completionRatio == null ||
+                data.confirmedRemainingCredits == null) ...[
+              const SizedBox(height: 7),
+              Text(
+                data.creditExplanation,
+                key: const ValueKey('f04-progress-unconfirmed'),
+                style: const TextStyle(color: _Palette.muted, fontSize: 12),
+              ),
+            ],
+          ] else ...[
+            const Text(
+              'Chưa có dữ liệu tiến độ học tập được xác nhận.',
+              key: ValueKey('f04-progress-unavailable'),
+            ),
+            if (session?.hasLoaded == true)
+              TextButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Tải lại tiến độ'),
+              ),
+          ],
         ],
       ),
     );
+  }
+
+  String _credits(double? value) =>
+      value == null ? 'Chưa xác định' : '${formatCredits(value)} TC';
+
+  String _progressError(Object error) {
+    final code = error.toString().toUpperCase();
+    if (code.contains('AUTH_REQUIRED') || code.contains('UNAUTHENTICATED')) {
+      return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+    }
+    if (code.contains('FORBIDDEN') || code.contains('ACCOUNT_INACTIVE')) {
+      return 'Tài khoản không có quyền xem tiến độ học tập.';
+    }
+    return 'Không tải được tiến độ học tập. Hãy kiểm tra kết nối và thử lại.';
   }
 }
 
@@ -493,12 +650,14 @@ class _KnowledgeGroupCard extends StatelessWidget {
     required this.groupId,
     required this.title,
     required this.courses,
+    required this.statuses,
     required this.initiallyExpanded,
   });
 
   final String groupId;
   final String title;
   final List<CurriculumCourse> courses;
+  final Map<String, String> statuses;
   final bool initiallyExpanded;
 
   @override
@@ -554,7 +713,11 @@ class _KnowledgeGroupCard extends StatelessWidget {
           ],
         ),
         children: [
-          for (final course in courses) _CourseLine(course: course),
+          for (final course in courses)
+            _CourseLine(
+              course: course,
+              status: statuses[_normalizedCode(course.code)],
+            ),
         ],
       ),
     );
@@ -562,9 +725,10 @@ class _KnowledgeGroupCard extends StatelessWidget {
 }
 
 class _CourseLine extends StatelessWidget {
-  const _CourseLine({required this.course});
+  const _CourseLine({required this.course, required this.status});
 
   final CurriculumCourse course;
+  final String? status;
 
   @override
   Widget build(BuildContext context) {
@@ -629,9 +793,15 @@ class _CourseLine extends StatelessWidget {
               color: _Palette.background,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: const Text(
-              'Chờ F23',
-              style: TextStyle(
+            child: Text(
+              switch (status) {
+                'PASSED' => 'Đã đạt',
+                'FAILED' => 'Chưa đạt',
+                'IN_PROGRESS' => 'Đang học',
+                'NOT_STARTED' => 'Chưa học',
+                _ => 'Chưa xác định',
+              },
+              style: const TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.w700,
                 color: _Palette.muted,

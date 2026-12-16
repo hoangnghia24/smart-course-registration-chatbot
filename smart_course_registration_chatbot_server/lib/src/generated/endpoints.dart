@@ -154,6 +154,25 @@ class Endpoints extends _i1.EndpointDispatch {
               ) async => (endpoints['academic'] as _i2.AcademicEndpoint)
                   .getMyProgress(session),
         ),
+        'getStudentProgress': _i1.MethodConnector(
+          name: 'getStudentProgress',
+          params: {
+            'studentCode': _i1.ParameterDescription(
+              name: 'studentCode',
+              type: _i1.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['academic'] as _i2.AcademicEndpoint)
+                  .getStudentProgress(
+                    session,
+                    params['studentCode'],
+                  ),
+        ),
       },
     );
     connectors['academicTerm'] = _i1.EndpointConnector(
@@ -808,6 +827,26 @@ class Endpoints extends _i1.EndpointDispatch {
                         params['fileBytes'],
                       ),
         ),
+        'getSectionGrades': _i1.MethodConnector(
+          name: 'getSectionGrades',
+          params: {
+            'sectionId': _i1.ParameterDescription(
+              name: 'sectionId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .getSectionGrades(
+                        session,
+                        params['sectionId'],
+                      ),
+        ),
         'getRegisteredStudents': _i1.MethodConnector(
           name: 'getRegisteredStudents',
           params: {
@@ -1046,14 +1085,49 @@ class Endpoints extends _i1.EndpointDispatch {
         ),
         'getMyTeachingSections': _i1.MethodConnector(
           name: 'getMyTeachingSections',
-          params: {},
+          params: {
+            'termId': _i1.ParameterDescription(
+              name: 'termId',
+              type: _i1.getType<int?>(),
+              nullable: true,
+            ),
+          },
           call:
               (
                 _i1.Session session,
                 Map<String, dynamic> params,
               ) async =>
                   (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
-                      .getMyTeachingSections(session),
+                      .getMyTeachingSections(
+                        session,
+                        termId: params['termId'],
+                      ),
+        ),
+        'browseSections': _i1.MethodConnector(
+          name: 'browseSections',
+          params: {
+            'termId': _i1.ParameterDescription(
+              name: 'termId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'courseId': _i1.ParameterDescription(
+              name: 'courseId',
+              type: _i1.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .browseSections(
+                        session,
+                        params['termId'],
+                        courseId: params['courseId'],
+                      ),
         ),
         'getAvailableSections': _i1.MethodConnector(
           name: 'getAvailableSections',
@@ -1073,6 +1147,50 @@ class Endpoints extends _i1.EndpointDispatch {
                       .getAvailableSections(
                         session,
                         termId: params['termId'],
+                      ),
+        ),
+        'searchAvailableSections': _i1.MethodConnector(
+          name: 'searchAvailableSections',
+          params: {
+            'termId': _i1.ParameterDescription(
+              name: 'termId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'query': _i1.ParameterDescription(
+              name: 'query',
+              type: _i1.getType<String>(),
+              nullable: false,
+            ),
+            'scope': _i1.ParameterDescription(
+              name: 'scope',
+              type: _i1.getType<String>(),
+              nullable: false,
+            ),
+            'page': _i1.ParameterDescription(
+              name: 'page',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'pageSize': _i1.ParameterDescription(
+              name: 'pageSize',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .searchAvailableSections(
+                        session,
+                        termId: params['termId'],
+                        query: params['query'],
+                        scope: params['scope'],
+                        page: params['page'],
+                        pageSize: params['pageSize'],
                       ),
         ),
       },
@@ -1408,6 +1526,16 @@ class Endpoints extends _i1.EndpointDispatch {
       name: 'student',
       endpoint: endpoints['student']!,
       methodConnectors: {
+        'getMyStudyRoadmap': _i1.MethodConnector(
+          name: 'getMyStudyRoadmap',
+          params: {},
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['student'] as _i14.StudentEndpoint)
+                  .getMyStudyRoadmap(session),
+        ),
         'getRegistrationContext': _i1.MethodConnector(
           name: 'getRegistrationContext',
           params: {},

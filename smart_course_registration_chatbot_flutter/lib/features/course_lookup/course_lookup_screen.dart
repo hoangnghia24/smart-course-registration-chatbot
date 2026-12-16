@@ -323,9 +323,22 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
           _registrationMessage =
               resolved.status == RegistrationWindowStatus.multipleOpenTerms
               ? 'Không xác định được đợt đăng ký hiện tại. Vui lòng liên hệ nhà trường.'
+              : resolved.status == RegistrationWindowStatus.notYetOpen
+              ? 'Đợt ${resolved.roundNumber} mở cho bạn lúc ${resolved.windowStartAt?.toLocal()}. Hãy quay lại sau thời điểm này.'
               : 'Hiện chưa có đợt đăng ký đang diễn ra.';
         });
         _windowStateNotifier.value++;
+        if (resolved.status == RegistrationWindowStatus.notYetOpen) {
+          final remaining = resolved.windowStartAt!.difference(
+            resolved.serverTime!,
+          );
+          _registrationExpiry = Timer(
+            remaining.isNegative ? Duration.zero : remaining,
+            () {
+              if (mounted) _loadRegistrationContext(triggeredByBoundary: true);
+            },
+          );
+        }
         return;
       }
 
@@ -467,7 +480,12 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
         }
         setState(() {
           _sections = sections
-              .where((row) => row.termId == termId && row.status == 'OPEN')
+              .where(
+                (row) =>
+                    row.termId == termId &&
+                    row.status == 'OPEN' &&
+                    _window.editablePhases.contains(row.teachingPhase),
+              )
               .toList(growable: false);
           _sectionsLoading = false;
         });
@@ -1239,6 +1257,7 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
     final termId = term?.id;
     if (term == null ||
         termId == null ||
+        !_window.editablePhases.contains(section.teachingPhase) ||
         !_isStudentWindowActiveForTerm(termId)) {
       _loadRegistrationContext(triggeredByBoundary: true);
       return;
@@ -1250,7 +1269,10 @@ class _CourseLookupScreenState extends State<CourseLookupScreen>
       builder: (context) => CourseSectionDetailSheet(
         sectionId: section.id,
         term: term,
-        isWindowActive: () => mounted && _isStudentWindowActiveForTerm(termId),
+        isWindowActive: () =>
+            mounted &&
+            _isStudentWindowActiveForTerm(termId) &&
+            _window.editablePhases.contains(section.teachingPhase),
         windowListenable: _windowStateNotifier,
         onWindowInvalidated: () {
           if (mounted) _loadRegistrationContext(triggeredByBoundary: true);

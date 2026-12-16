@@ -102,7 +102,8 @@ RegistrationContextDto _openRegistrationContext() {
   return RegistrationContextDto(
     status: 'OPEN',
     serverTime: serverNow,
-    windowType: 'INITIAL',
+    roundNumber: 1,
+    editablePhases: const [1, 2],
     windowStartAt: start,
     windowEndAt: end,
     term: AcademicTerm(
@@ -113,8 +114,9 @@ RegistrationContextDto _openRegistrationContext() {
       maxCreditsPerTerm: 24,
       startAt: DateTime.utc(2026, 8),
       endAt: DateTime.utc(2027, 1),
-      registrationStartAt: start,
-      registrationEndAt: end,
+      round1SeniorStartAt: start,
+      round1JuniorStartAt: start,
+      round1EndAt: end,
     ),
   );
 }
@@ -313,7 +315,7 @@ void main() {
     await tester.ensureVisible(
       find.byKey(const ValueKey('student-registration-card')),
     );
-    expect(find.text('Đang mở đăng ký chính thức'), findsOneWidget);
+    expect(find.text('Đang mở đăng ký đợt 1'), findsOneWidget);
     expect(find.text('2026–2027 · Học kỳ 1'), findsWidgets);
     expect(find.textContaining('Theo giờ máy chủ:'), findsOneWidget);
   });

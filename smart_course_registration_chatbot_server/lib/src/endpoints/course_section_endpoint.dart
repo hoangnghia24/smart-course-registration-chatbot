@@ -2,6 +2,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
+import '../services/app_errors.dart';
 import '../services/audit_service.dart';
 import '../services/auto_assignment_service.dart';
 import '../services/course_section_service.dart';
@@ -30,14 +31,14 @@ class CourseSectionEndpoint extends Endpoint {
       allowedRoles: {AccountRole.admin},
     );
     if (!startAt.isBefore(endAt)) {
-      _fail(
+      failWith(
         'INVALID_GRADE_WINDOW',
         'Thời gian bắt đầu phải trước thời gian kết thúc.',
       );
     }
-    final section = await _findSection(session, sectionId);
+    final section = await requireSection(session, sectionId);
     if (section.gradeExtensionActivatedAt != null) {
-      _fail(
+      failWith(
         'GRADE_WINDOW_LOCKED',
         'Lớp đã dùng lượt gia hạn. Hãy dùng chức năng mở lại nhập điểm.',
       );
@@ -80,13 +81,13 @@ class CourseSectionEndpoint extends Endpoint {
 
     // Lop da co diem thi khong can gia han.
     if (await GradeService.hasGrades(session, sectionId)) {
-      _fail(
+      failWith(
         'GRADES_ALREADY_ENTERED',
         'Lớp đã nhập điểm nên không cần gia hạn.',
       );
     }
     if (!GradeService.windowStatus(section, now).canExtend) {
-      _fail(
+      failWith(
         'EXTENSION_UNAVAILABLE',
         'Chỉ được gia hạn một lần, sau khi đã hết hạn nhập điểm.',
       );
@@ -127,15 +128,15 @@ class CourseSectionEndpoint extends Endpoint {
       allowedRoles: {AccountRole.admin},
     );
     if (reason.trim().isEmpty) {
-      _fail('REASON_REQUIRED', 'Vui lòng nhập lý do.');
+      failWith('REASON_REQUIRED', 'Vui lòng nhập lý do.');
     }
-    final section = await _findSection(session, sectionId);
+    final section = await requireSection(session, sectionId);
     final now = DateTime.now().toUtc();
     final state = GradeService.windowStatus(section, now).state;
     if (state != 'awaitingAdmin' &&
         state != 'reopenScheduled' &&
         state != 'reopened') {
-      _fail(
+      failWith(
         'REOPEN_UNAVAILABLE',
         'Chỉ mở lại được khi giảng viên đã hết hạn gia hạn.',
       );
@@ -144,10 +145,13 @@ class CourseSectionEndpoint extends Endpoint {
     String details = 'Lý do: ${reason.trim()}';
     if (approve) {
       if (startAt == null || endAt == null || !startAt.isBefore(endAt)) {
-        _fail('INVALID_REOPEN_WINDOW', 'Thời gian mở lại không hợp lệ.');
+        failWith('INVALID_REOPEN_WINDOW', 'Thời gian mở lại không hợp lệ.');
       }
       if (!endAt.toUtc().isAfter(now)) {
-        _fail('INVALID_REOPEN_WINDOW', 'Thời gian kết thúc phải sau hiện tại.');
+        failWith(
+          'INVALID_REOPEN_WINDOW',
+          'Thời gian kết thúc phải sau hiện tại.',
+        );
       }
       section.gradeReopenStartAt = startAt.toUtc();
       section.gradeReopenEndAt = endAt.toUtc();
@@ -225,7 +229,8 @@ class CourseSectionEndpoint extends Endpoint {
     return GradeService.validateFile(session, section, fileBytes);
   }
 
-  /// Nhan bytes cua file .xlsx, tra ve so sinh vien da duoc cap nhat diem.
+  /// F19 - Nhan bytes cua file .xlsx; file hop le thi diem duoc luu va cong bo
+  /// ngay cho sinh vien. Tra ve so sinh vien da duoc cap nhat diem.
   Future<int> uploadGrades(
     Session session,
     int sectionId,
@@ -245,9 +250,20 @@ class CourseSectionEndpoint extends Endpoint {
     await AuditService.log(
       session,
       action: AuditService.gradesUploaded,
-      details: 'Lớp ${section.sectionCode}: cập nhật điểm $count sinh viên',
+      details:
+          'Lớp ${section.sectionCode}: cập nhật và công bố điểm '
+          '$count sinh viên',
     );
     return count;
+  }
+
+  /// F21 - Bang diem cua lop (Admin hoac giang vien phu trach).
+  Future<SectionGradeSheetDto> getSectionGrades(
+    Session session,
+    int sectionId,
+  ) async {
+    final section = await _findViewableSection(session, sectionId);
+    return GradeService.gradeSheet(session, section);
   }
 
   Future<List<RegisteredStudentDto>> getRegisteredStudents(
@@ -314,40 +330,33 @@ class CourseSectionEndpoint extends Endpoint {
     int pageSize = 20,
   }) async {
     await AccountGuard.requireAdminId(session);
-    if (page < 1 || pageSize < 1 || pageSize > 100) {
-      throw AppException(
-        code: 'INVALID_PAGINATION',
-        message: 'Phân trang không hợp lệ.',
-      );
+    requireValidPage(page, pageSize);
+    // Loc, dem va phan trang ngay tai database.
+    Expression filter(CourseSectionTable t) {
+      Expression where = Constant.bool(true);
+      if (termId != null) where &= t.termId.equals(termId);
+      if (teachingPhase != null) {
+        where &= t.teachingPhase.equals(teachingPhase);
+      }
+      if (courseId != null) where &= t.courseId.equals(courseId);
+      if (lecturerId != null) where &= t.lecturerId.equals(lecturerId);
+      if (status != null) where &= t.status.equals(status.toUpperCase());
+      return where;
     }
-    var rows = await CourseSection.db.find(
+
+    final total = await CourseSection.db.count(session, where: filter);
+    final rows = await CourseSection.db.find(
       session,
+      where: filter,
       orderByList: (t) => [
         Order(column: t.termId, orderDescending: true),
         Order(column: t.sectionCode),
       ],
+      limit: pageSize,
+      offset: (page - 1) * pageSize,
     );
-    rows = rows
-        .where(
-          (row) =>
-              (termId == null || row.termId == termId) &&
-              (teachingPhase == null || row.teachingPhase == teachingPhase) &&
-              (courseId == null || row.courseId == courseId) &&
-              (lecturerId == null || row.lecturerId == lecturerId) &&
-              (status == null || row.status == status.toUpperCase()),
-        )
-        .toList();
-    final total = rows.length;
-    final start = (page - 1) * pageSize;
-    final pageRows = start >= total
-        ? <CourseSection>[]
-        : rows.skip(start).take(pageSize).toList();
-    final items = <CourseSectionDto>[];
-    for (final row in pageRows) {
-      items.add(await CourseSectionService.toDto(session, row));
-    }
     return CourseSectionPageDto(
-      items: items,
+      items: await CourseSectionService.toDtos(session, rows),
       total: total,
       page: page,
       pageSize: pageSize,
@@ -366,38 +375,28 @@ class CourseSectionEndpoint extends Endpoint {
         AccountRole.student,
       },
     );
-    final section = await _findSection(session, sectionId);
+    final section = await requireSection(session, sectionId);
+    if (account.role == AccountRole.admin) {
+      return CourseSectionService.toDto(session, section);
+    }
+    // F05: Student/Lecturer xem si so va lich cua lop da cong khai, khong phu
+    // thuoc dot dang ky. Lop nhap/da huy chi giang vien phu trach xem duoc.
+    var visible = _publicSectionStatuses.contains(section.status);
     if (account.role == AccountRole.lecturer) {
       final lecturer = await AccountGuard.findLecturerByAccount(
         session,
         account.id!,
       );
-      if (lecturer?.id != section.lecturerId) {
-        throw AppException(
-          code: 'FORBIDDEN',
-          message: 'Bạn không được xem lớp học phần này.',
-        );
-      }
-    } else if (account.role == AccountRole.student) {
-      await StudentRegistrationService.requireOpenTermId(
-        session,
-        termId: section.termId,
+      visible = visible || lecturer?.id == section.lecturerId;
+    } else {
+      final courseIds = await _studentCurriculumCourseIds(session, account);
+      visible = visible && courseIds.contains(section.courseId);
+    }
+    if (!visible) {
+      throw AppException(
+        code: 'FORBIDDEN',
+        message: 'Bạn không được xem lớp học phần này.',
       );
-      final student = requireStudyingStudent(
-        await AccountGuard.findStudentByAccount(session, account.id!),
-      );
-      final curriculumItem = await CurriculumItem.db.findFirstRow(
-        session,
-        where: (t) =>
-            t.curriculumVersionId.equals(student.curriculumVersionId) &
-            t.courseId.equals(section.courseId),
-      );
-      if (section.status != 'OPEN' || curriculumItem == null) {
-        throw AppException(
-          code: 'FORBIDDEN',
-          message: 'Bạn không được xem lớp học phần này.',
-        );
-      }
     }
     return CourseSectionService.toDto(session, section);
   }
@@ -456,19 +455,89 @@ class CourseSectionEndpoint extends Endpoint {
     return result;
   }
 
-  Future<List<CourseSectionDto>> getMyTeachingSections(Session session) async {
+  /// F18 - Lop giang vien duoc phan cong (kem lich day); loc theo [termId]
+  /// neu co. Khong truyen [termId] thi tra ve moi hoc ky nhu truoc.
+  Future<List<CourseSectionDto>> getMyTeachingSections(
+    Session session, {
+    int? termId,
+  }) async {
     final lecturerId = await AccountGuard.requireLecturerId(session);
+    if (termId != null) await requireTerm(session, termId);
     final rows = await CourseSection.db.find(
       session,
-      where: (t) =>
-          t.lecturerId.equals(lecturerId) & t.status.notEquals('CANCELLED'),
+      where: (t) {
+        Expression where =
+            t.lecturerId.equals(lecturerId) & t.status.notEquals('CANCELLED');
+        if (termId != null) where &= t.termId.equals(termId);
+        return where;
+      },
       orderBy: (t) => t.sectionCode,
     );
-    final result = <CourseSectionDto>[];
-    for (final row in rows) {
-      result.add(await CourseSectionService.toDto(session, row));
+    return CourseSectionService.toDtos(session, rows);
+  }
+
+  /// Lop da cong khai cho Student/Lecturer tra cuu (khong gom nhap, da huy).
+  static const _publicSectionStatuses = {
+    'OPEN',
+    'CLOSED',
+    'IN_PROGRESS',
+    'COMPLETED',
+  };
+
+  /// F05 - Tra cuu lop hoc phan cua mot hoc ky: si so, cho trong, lich hoc,
+  /// giang vien. Khong phu thuoc dot dang ky va khong tra danh sach sinh vien.
+  /// Student chi thay lop cua mon thuoc CTDT chinh thuc cua minh (F37);
+  /// Lecturer thay moi lop da cong khai.
+  Future<List<CourseSectionDto>> browseSections(
+    Session session,
+    int termId, {
+    int? courseId,
+  }) async {
+    final account = await AccountGuard.requireRole(
+      session,
+      allowedRoles: {AccountRole.student, AccountRole.lecturer},
+    );
+    await requireTerm(session, termId);
+    Set<int>? allowedCourseIds;
+    if (account.role == AccountRole.student) {
+      allowedCourseIds = await _studentCurriculumCourseIds(session, account);
+      if (allowedCourseIds.isEmpty) return [];
     }
-    return result;
+    final rows = await CourseSection.db.find(
+      session,
+      where: (t) {
+        Expression where =
+            t.termId.equals(termId) & t.status.inSet(_publicSectionStatuses);
+        if (courseId != null) where &= t.courseId.equals(courseId);
+        if (allowedCourseIds != null) {
+          where &= t.courseId.inSet(allowedCourseIds);
+        }
+        return where;
+      },
+      orderBy: (t) => t.sectionCode,
+    );
+    return CourseSectionService.toDtos(session, rows);
+  }
+
+  /// Mon thuoc phien ban CTDT chinh thuc (PUBLISHED) cua sinh vien dang nhap;
+  /// rong neu chua duoc gan CTDT.
+  static Future<Set<int>> _studentCurriculumCourseIds(
+    Session session,
+    UserAccount account,
+  ) async {
+    final student = await AccountGuard.findStudentByAccount(
+      session,
+      account.id!,
+    );
+    final versionId = student?.curriculumVersionId;
+    if (versionId == null) return {};
+    final version = await CurriculumVersion.db.findById(session, versionId);
+    if (version?.status != 'PUBLISHED') return {};
+    final items = await CurriculumItem.db.find(
+      session,
+      where: (t) => t.curriculumVersionId.equals(versionId),
+    );
+    return {for (final item in items) item.courseId};
   }
 
   Future<List<CourseSectionDto>> getAvailableSections(
@@ -476,8 +545,9 @@ class CourseSectionEndpoint extends Endpoint {
     int? termId,
   }) async {
     final studentId = await AccountGuard.requireStudentId(session);
-    final openTermId = await StudentRegistrationService.requireOpenTermId(
+    final context = await StudentRegistrationService.requireOpenContext(
       session,
+      studentId,
       termId: termId,
     );
     final student = requireStudyingStudent(
@@ -487,35 +557,156 @@ class CourseSectionEndpoint extends Endpoint {
       session,
       where: (t) => t.curriculumVersionId.equals(student.curriculumVersionId),
     );
-    final allowedCourseIds = items.map((item) => item.courseId).toSet();
-    if (allowedCourseIds.isEmpty) return [];
-    var rows = await CourseSection.db.find(
+    // Chi mon thuoc CTDT va dang hoat dong.
+    final activeCourses = items.isEmpty
+        ? <Course>[]
+        : await Course.db.find(
+            session,
+            where: (t) =>
+                t.id.inSet(<int>{for (final item in items) item.courseId}) &
+                t.isActive.equals(true),
+          );
+    if (activeCourses.isEmpty) return [];
+    final rows = await CourseSection.db.find(
       session,
       where: (t) =>
-          t.status.equals('OPEN') & t.courseId.inSet(allowedCourseIds),
+          t.status.equals('OPEN') &
+          t.termId.equals(context.term!.id!) &
+          t.teachingPhase.inSet(context.editablePhases!.toSet()) &
+          t.courseId.inSet(<int>{for (final c in activeCourses) c.id!}),
       orderBy: (t) => t.sectionCode,
     );
-    rows = rows.where((row) => row.termId == openTermId).toList();
-    final result = <CourseSectionDto>[];
-    for (final row in rows) {
-      final course = await Course.db.findById(session, row.courseId);
-      if (course?.isActive != true) continue;
-      result.add(await CourseSectionService.toDto(session, row));
+    return CourseSectionService.toDtos(session, rows);
+  }
+
+  /// Tìm lớp đang mở đăng ký của học kỳ [termId] theo mã/tên học phần hoặc
+  /// mã lớp. [scope]: IN_CURRICULUM, OUTSIDE_CURRICULUM (mặc định) hoặc ALL.
+  /// Chỉ trả lớp OPEN, thuộc đợt giảng dạy được sửa trong đợt đăng ký hiện
+  /// tại. Lớp đầy vẫn trả để tham khảo nhưng canAttemptRegistration = false.
+  Future<RegistrationSectionSearchPageDto> searchAvailableSections(
+    Session session, {
+    required int termId,
+    required String query,
+    String scope = 'OUTSIDE_CURRICULUM',
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    if (!{'IN_CURRICULUM', 'OUTSIDE_CURRICULUM', 'ALL'}.contains(scope)) {
+      failWith('INVALID_SCOPE', 'Phạm vi tìm kiếm không hợp lệ.');
     }
-    return result;
+    if (page < 1 || pageSize < 1 || pageSize > 100) {
+      failWith('INVALID_PAGE', 'Thông tin phân trang không hợp lệ.');
+    }
+    final studentId = await AccountGuard.requireStudentId(session);
+    final context = await StudentRegistrationService.requireOpenContext(
+      session,
+      studentId,
+      termId: termId,
+    );
+    final student = requireStudyingStudent(
+      await Student.db.findById(session, studentId),
+    );
+    final curriculumIds = await _publishedCurriculumCourseIds(
+      session,
+      student.curriculumVersionId,
+    );
+
+    final sections = await CourseSection.db.find(
+      session,
+      where: (t) =>
+          t.status.equals('OPEN') &
+          t.termId.equals(context.term!.id!) &
+          t.teachingPhase.inSet(context.editablePhases!.toSet()),
+    );
+    final courses = sections.isEmpty
+        ? <Course>[]
+        : await Course.db.find(
+            session,
+            where: (t) =>
+                t.id.inSet(<int>{for (final s in sections) s.courseId}) &
+                t.isActive.equals(true),
+          );
+    final courseById = {for (final c in courses) c.id!: c};
+
+    final keyword = query.trim().toLowerCase();
+    final matched = sections.where((s) {
+      final course = courseById[s.courseId];
+      if (course == null) return false;
+      final inCurriculum = curriculumIds.contains(s.courseId);
+      if (scope == 'IN_CURRICULUM' && !inCurriculum) return false;
+      if (scope == 'OUTSIDE_CURRICULUM' && inCurriculum) return false;
+      return keyword.isEmpty ||
+          course.code.toLowerCase().contains(keyword) ||
+          course.name.toLowerCase().contains(keyword) ||
+          s.sectionCode.toLowerCase().contains(keyword);
+    }).toList();
+    // Thứ tự ổn định cho phân trang: mã môn, mã lớp, id.
+    matched.sort((a, b) {
+      final byCourse = courseById[a.courseId]!.code.compareTo(
+        courseById[b.courseId]!.code,
+      );
+      if (byCourse != 0) return byCourse;
+      final bySection = a.sectionCode.compareTo(b.sectionCode);
+      return bySection != 0 ? bySection : a.id!.compareTo(b.id!);
+    });
+
+    final start = (page - 1) * pageSize;
+    final pageRows = matched.skip(start).take(pageSize).toList();
+    final dtos = await CourseSectionService.toDtos(session, pageRows);
+    return RegistrationSectionSearchPageDto(
+      items: [for (final dto in dtos) _searchItem(dto, curriculumIds)],
+      page: page,
+      pageSize: pageSize,
+      totalItems: matched.length,
+      hasMore: start + pageRows.length < matched.length,
+    );
+  }
+
+  static RegistrationSectionSearchItemDto _searchItem(
+    CourseSectionDto dto,
+    Set<int> curriculumIds,
+  ) {
+    final inCurriculum = curriculumIds.contains(dto.courseId);
+    String? code;
+    String? reason;
+    if (curriculumIds.isEmpty) {
+      code = 'COURSE_NOT_IN_CURRICULUM';
+      reason = 'Sinh viên chưa được gán CTĐT chính thức.';
+    } else if (!inCurriculum &&
+        !StudentRegistrationService.outsideCurriculumAllowed) {
+      code = 'COURSE_NOT_IN_CURRICULUM';
+      reason = 'Môn học không thuộc CTĐT chính thức.';
+    } else if (dto.currentEnrollment >= dto.capacity) {
+      code = 'SECTION_FULL';
+      reason = 'Lớp học phần đã hết chỗ.';
+    }
+    return RegistrationSectionSearchItemDto(
+      section: dto,
+      isInCurriculum: inCurriculum,
+      canAttemptRegistration: code == null,
+      reasonCode: code,
+      reason: reason,
+    );
+  }
+
+  /// Môn thuộc phiên bản CTĐT PUBLISHED [versionId]; rỗng nếu chưa có.
+  static Future<Set<int>> _publishedCurriculumCourseIds(
+    Session session,
+    int? versionId,
+  ) async {
+    if (versionId == null) return {};
+    final version = await CurriculumVersion.db.findById(session, versionId);
+    if (version?.status != 'PUBLISHED') return {};
+    final items = await CurriculumItem.db.find(
+      session,
+      where: (t) => t.curriculumVersionId.equals(versionId),
+    );
+    return {for (final item in items) item.courseId};
   }
 
   // ---------------------------------------------------------------------------
   // Helpers cho F19
   // ---------------------------------------------------------------------------
-
-  Future<CourseSection> _findSection(Session session, int sectionId) async {
-    final section = await CourseSection.db.findById(session, sectionId);
-    if (section == null) {
-      _fail('SECTION_NOT_FOUND', 'Không tìm thấy lớp học phần.');
-    }
-    return section;
-  }
 
   /// Lop phai do giang vien [account] phu trach.
   Future<CourseSection> _findLecturerSection(
@@ -523,13 +714,13 @@ class CourseSectionEndpoint extends Endpoint {
     int sectionId,
     UserAccount account,
   ) async {
-    final section = await _findSection(session, sectionId);
+    final section = await requireSection(session, sectionId);
     final lecturer = await AccountGuard.findLecturerByAccount(
       session,
       account.id!,
     );
     if (lecturer == null || lecturer.id != section.lecturerId) {
-      _fail('FORBIDDEN', 'Bạn không phụ trách lớp học phần này.');
+      failWith('FORBIDDEN', 'Bạn không phụ trách lớp học phần này.');
     }
     return section;
   }
@@ -544,14 +735,11 @@ class CourseSectionEndpoint extends Endpoint {
       allowedRoles: {AccountRole.admin, AccountRole.lecturer},
     );
     if (account.role == AccountRole.admin) {
-      return _findSection(session, sectionId);
+      return requireSection(session, sectionId);
     }
     return _findLecturerSection(session, sectionId, account);
   }
 
   static String _fmt(DateTime? value) =>
       value == null ? '' : value.toUtc().toIso8601String();
-
-  static Never _fail(String code, String message) =>
-      throw AppException(code: code, message: message);
 }

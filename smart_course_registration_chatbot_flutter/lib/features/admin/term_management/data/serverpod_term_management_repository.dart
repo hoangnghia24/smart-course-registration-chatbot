@@ -60,10 +60,12 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
     phase1EndAt: term.phase1EndAt,
     phase2StartAt: term.phase2StartAt,
     phase2EndAt: term.phase2EndAt,
-    registrationStartAt: term.registrationStartAt,
-    registrationEndAt: term.registrationEndAt,
-    adjustmentStartAt: term.adjustmentStartAt,
-    adjustmentEndAt: term.adjustmentEndAt,
+    round1SeniorStartAt: term.round1SeniorStartAt,
+    round1JuniorStartAt: term.round1JuniorStartAt,
+    round1EndAt: term.round1EndAt,
+    round2SeniorStartAt: term.round2SeniorStartAt,
+    round2JuniorStartAt: term.round2JuniorStartAt,
+    round2EndAt: term.round2EndAt,
   );
 
   static AcademicTermInput toInput(
@@ -77,12 +79,14 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
         term.phase1EndAt == null ||
         term.phase2StartAt == null ||
         term.phase2EndAt == null ||
-        term.registrationStartAt == null ||
-        term.registrationEndAt == null ||
-        term.adjustmentStartAt == null ||
-        term.adjustmentEndAt == null) {
+        term.round1SeniorStartAt == null ||
+        term.round1JuniorStartAt == null ||
+        term.round1EndAt == null ||
+        term.round2SeniorStartAt == null ||
+        term.round2JuniorStartAt == null ||
+        term.round2EndAt == null) {
       throw ArgumentError(
-        'Học kỳ cần đủ hai đợt giảng dạy và mốc đăng ký, điều chỉnh.',
+        'Học kỳ cần đủ hai đợt giảng dạy và sáu mốc đăng ký.',
       );
     }
     List<int>? normalizedCourseIds;
@@ -105,10 +109,12 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
       phase1EndAt: term.phase1EndAt!,
       phase2StartAt: term.phase2StartAt!,
       phase2EndAt: term.phase2EndAt!,
-      registrationStartAt: term.registrationStartAt!,
-      registrationEndAt: term.registrationEndAt!,
-      adjustmentStartAt: term.adjustmentStartAt!,
-      adjustmentEndAt: term.adjustmentEndAt!,
+      round1SeniorStartAt: term.round1SeniorStartAt!.toUtc(),
+      round1JuniorStartAt: term.round1JuniorStartAt!.toUtc(),
+      round1EndAt: term.round1EndAt!.toUtc(),
+      round2SeniorStartAt: term.round2SeniorStartAt!.toUtc(),
+      round2JuniorStartAt: term.round2JuniorStartAt!.toUtc(),
+      round2EndAt: term.round2EndAt!.toUtc(),
       courseIds: normalizedCourseIds,
     );
   }

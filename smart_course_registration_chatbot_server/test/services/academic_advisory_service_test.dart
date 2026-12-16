@@ -28,6 +28,9 @@ StudentAcademicContext context(
   Map<int, List<Map<String, Object?>>> availableSections = const {},
   List<GradeRecord> gradeRecords = const [],
   double? gpa,
+  double? gpa4,
+  RegistrationContextDto? registration,
+  List<OpenCourseOffer> openCourses = const [],
 }) => StudentAcademicContext(
   student: Student(
     userAccountId: 1,
@@ -52,6 +55,7 @@ StudentAcademicContext context(
     curriculumVersionId: 1,
     creditStatus: 'POLICY_PENDING',
     gpa: gpa,
+    gpa4: gpa4,
     gpaStatus: gpa == null ? 'NO_DATA' : 'AVAILABLE',
     courses: courses,
   ),
@@ -63,6 +67,8 @@ StudentAcademicContext context(
   sectionTerm: sectionTerm,
   availableSections: availableSections,
   gradeRecords: gradeRecords,
+  registration: registration,
+  openCourses: openCourses,
 );
 
 GradeRecord grade(
@@ -170,13 +176,143 @@ void main() {
               ),
             )
             as Map<String, dynamic>;
-    expect(prompt['curriculum'], 'Công nghệ thông tin');
+    expect(
+      (prompt['studentProfile'] as Map)['program'],
+      'Công nghệ thông tin',
+    );
     expect(prompt['earnedCredits'], isNull);
     expect((prompt['warnings'] as List).join(' '), contains('tự chọn'));
     expect(
       ((prompt['plans'] as List).single['recommendedCourses'] as List),
       isEmpty,
     );
+  });
+
+  test('prompt includes the student major profile without a study plan', () {
+    final academic = context([
+      course(1, 1, 'PASSED'),
+      course(2, 2, 'IN_PROGRESS'),
+      course(3, 3, 'NOT_STARTED'),
+    ]);
+    final prompt =
+        jsonDecode(
+              AcademicAdvisoryService.buildPromptData(
+                academic,
+                'tôi học ngành gì?',
+                targetSemester: 3,
+                termCount: 1,
+              ),
+            )
+            as Map<String, dynamic>;
+    final profile = prompt['studentProfile'] as Map<String, dynamic>;
+    expect(profile['major'], 'Công nghệ thông tin');
+    expect(profile['majorCode'], '7480201');
+    expect(profile['curriculumVersion'], 'K26');
+    expect(profile['studentCode'], '26110001');
+    expect(profile['nextCurriculumSemester'], 3);
+    expect(prompt['plans'], isEmpty);
+  });
+
+  test('current and general course questions include course data', () {
+    final academic = context([
+      course(1, 1, 'PASSED'),
+      course(2, 2, 'IN_PROGRESS'),
+      course(3, 3, 'NOT_STARTED'),
+    ]);
+    List<String> codes(String question) =>
+        ((jsonDecode(
+                      AcademicAdvisoryService.buildPromptData(
+                        academic,
+                        question,
+                        targetSemester: 3,
+                        termCount: 1,
+                      ),
+                    )
+                    as Map<String, dynamic>)['knownCourses']
+                as List)
+            .map((e) => (e as Map)['code'] as String)
+            .toList();
+    expect(codes('Kỳ này tôi đang học môn gì?'), ['C2']);
+    expect(codes('Cho tôi xem các môn học của tôi'), ['C1', 'C2']);
+  });
+
+  test('open course questions include the round and open courses', () {
+    final courses = [course(1, 1, 'PASSED'), course(2, 2, 'NOT_STARTED')];
+    final term = AcademicTerm(
+      academicYear: '2026-2027',
+      termName: 'HK2',
+      status: 'PLANNED',
+      maxCreditsPerTerm: 28,
+      startAt: DateTime.utc(2027, 2, 1),
+      endAt: DateTime.utc(2027, 6, 30),
+    );
+    Map<String, Object?> section(String code, int seats) => {
+      'sectionCode': code,
+      'phase': 1,
+      'availableSeats': seats,
+      'status': 'OPEN',
+      'timetable': const [],
+    };
+    final academic = context(
+      courses,
+      sectionTerm: '2026-2027 HK2',
+      registration: RegistrationContextDto(
+        status: 'OPEN',
+        term: term,
+        serverTime: DateTime.utc(2027, 1, 10),
+        roundNumber: 1,
+        windowStartAt: DateTime.utc(2027, 1, 5),
+        windowEndAt: DateTime.utc(2027, 1, 15),
+        editablePhases: [1, 2],
+      ),
+      openCourses: [
+        OpenCourseOffer(
+          courseId: 2,
+          code: 'C2',
+          name: 'Môn 2',
+          credits: 3,
+          progress: courses[1],
+          sections: [section('C2_01', 10), section('C2_02', 5)],
+        ),
+        OpenCourseOffer(
+          courseId: 9,
+          code: 'X9',
+          name: 'Môn ngoài',
+          credits: 2,
+          sections: [section('X9_01', 0)],
+        ),
+      ],
+    );
+    Map<String, dynamic> prompt(String question) =>
+        jsonDecode(
+              AcademicAdvisoryService.buildPromptData(
+                academic,
+                question,
+                targetSemester: 2,
+                termCount: 1,
+              ),
+            )
+            as Map<String, dynamic>;
+
+    final all = prompt('Đợt này đang mở những môn nào?');
+    final registration = all['registration'] as Map<String, dynamic>;
+    expect(registration['status'], 'OPEN');
+    expect(registration['round'], 1);
+    expect(registration['registrationTerm'], '2026-2027 HK2');
+    final open = (all['openCourses'] as List).cast<Map<String, dynamic>>();
+    expect(open.map((e) => e['code']), ['C2', 'X9']);
+    expect(open.first['availableSeats'], 15);
+    expect(open.first['openSectionCount'], 2);
+    expect(open.last['inCurriculum'], false);
+    expect(open.first.containsKey('sections'), isFalse);
+    expect(all['plans'], isEmpty);
+
+    final named = prompt('Môn 2 còn lớp nào đang mở?');
+    final namedOpen = (named['openCourses'] as List).single as Map;
+    expect(namedOpen['code'], 'C2');
+    expect((namedOpen['sections'] as List), hasLength(2));
+
+    expect(prompt('Tôi đã rớt môn nào?').containsKey('openCourses'), isFalse);
   });
 
   test(
@@ -501,6 +637,13 @@ void main() {
         'GPA của tôi là bao nhiêu?',
       )!;
       expect(answer, startsWith('GPA tích lũy: 7.85/10'));
+      expect(
+        AcademicAdvisoryService.quickGradeAnswer(
+          context([course(1, 1, 'PASSED')], gpa: 7.85, gpa4: 3.12),
+          'GPA của tôi là bao nhiêu?',
+        ),
+        startsWith('GPA tích lũy: 7.85/10 (hệ 4: 3.12/4)'),
+      );
       expect(answer, isNot(contains('C1')));
       expect(
         AcademicAdvisoryService.quickGradeAnswer(academic, 'Điểm trung bình?'),
@@ -561,6 +704,80 @@ void main() {
           reason: question,
         );
       }
+    });
+  });
+
+  group('HCMUTE 4-point scale', () {
+    test('converts every band boundary', () {
+      final bands = <double, double>{
+        10.0: 4.0,
+        9.0: 4.0,
+        8.9: 3.7,
+        8.5: 3.7,
+        8.4: 3.5,
+        8.0: 3.5,
+        7.9: 3.0,
+        7.0: 3.0,
+        6.9: 2.5,
+        6.5: 2.5,
+        6.4: 2.0,
+        5.5: 2.0,
+        5.4: 1.5,
+        5.0: 1.5,
+        4.9: 1.0,
+        4.0: 1.0,
+        3.9: 0.0,
+        0.0: 0.0,
+      };
+      bands.forEach((score, point) {
+        expect(gradePoint4(score), point, reason: 'score $score');
+      });
+      // 8.45 lam tron 8.5 truoc khi quy doi.
+      expect(gradePoint4(8.45), 3.7);
+    });
+
+    test('converts score to letter grade with the same bands', () {
+      final letters = {
+        9.0: 'A+',
+        8.5: 'A',
+        8.4: 'B+',
+        7.0: 'B',
+        6.5: 'C+',
+        5.5: 'C',
+        5.0: 'D+',
+        4.0: 'D',
+        3.9: 'F',
+      };
+      letters.forEach((score, letter) {
+        expect(letterGrade(score), letter, reason: 'score $score');
+      });
+      expect(letterGrade(8.45), 'A');
+    });
+
+    test('weights 4-point GPA by credits', () {
+      // (3.7*3 + 2.0*2) / 5 = 3.02
+      expect(
+        calculateGpa4([(score: 8.6, credits: 3), (score: 6.0, credits: 2)]),
+        3.02,
+      );
+      expect(calculateGpa4(const []), isNull);
+    });
+
+    test('default total credits: engineer 150, Viet-Japan 160', () {
+      Curriculum c(String code, [String? type]) => Curriculum(
+        code: code,
+        name: code,
+        majorCode: 'x',
+        status: 'ACTIVE',
+        trainingType: type,
+      );
+      expect(defaultTotalCreditsFor(c('CNTT')), 150);
+      expect(defaultTotalCreditsFor(c('CNTT-JP')), 160);
+      expect(
+        defaultTotalCreditsFor(c('CNTT', 'Chất lượng cao tiếng Nhật')),
+        160,
+      );
+      expect(defaultTotalCreditsFor(null), 150);
     });
   });
 

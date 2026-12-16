@@ -30,6 +30,222 @@ void main() {
           )
           .build();
     });
+    test(
+      'roadmap relations do not change F17 registration conditions',
+      () async {
+        final prerequisite = await f.addCourse(session, 'ROADMAP-RELATED', 1);
+        final endpoint = StudentEndpoint();
+        final before = await endpoint.checkRegistrationEligibility(
+          studentSession,
+          f.section.id!,
+        );
+        for (final type in ['PREREQUISITE', 'PRIOR', 'EQUIVALENT']) {
+          await CurriculumCourseRelation.db.insertRow(
+            session,
+            CurriculumCourseRelation(
+              curriculumVersionId: f.version.id!,
+              courseId: f.course.id!,
+              relatedCourseId: prerequisite.id!,
+              relationType: type,
+            ),
+          );
+        }
+        final after = await endpoint.checkRegistrationEligibility(
+          studentSession,
+          f.section.id!,
+        );
+        expect(after.toJson(), before.toJson());
+        expect(after.eligible, isTrue);
+        await Prerequisite.db.insertRow(
+          session,
+          Prerequisite(
+            courseId: f.course.id!,
+            prerequisiteCourseId: prerequisite.id!,
+            curriculumVersionId: f.version.id,
+          ),
+        );
+        final blocked = await endpoint.checkRegistrationEligibility(
+          studentSession,
+          f.section.id!,
+        );
+        expect(blocked.eligible, isFalse);
+        expect(
+          blocked.checks.firstWhere((c) => c.code == 'PREREQUISITE').errorCode,
+          'PREREQUISITE_NOT_MET',
+        );
+        await expectLater(
+          endpoint.registerSection(studentSession, f.section.id!),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'PREREQUISITE_NOT_MET',
+            ),
+          ),
+        );
+        await f.result(session, 'PASSED', course: prerequisite);
+        expect(
+          (await endpoint.checkRegistrationEligibility(
+            studentSession,
+            f.section.id!,
+          )).eligible,
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'outside curriculum: search by scope/query/page then register and cancel',
+      () async {
+        Future<CourseSection> outsideSection(String code) async {
+          final course = await Course.db.insertRow(
+            session,
+            Course(
+              code: '${f.authId}-$code',
+              name: 'Điện tử $code',
+              credits: 3,
+              isActive: true,
+            ),
+          );
+          final section = await f.addSection(session, code, course: course);
+          // Không trùng lịch với lớp TARGET (thứ 2, tiết 1-3).
+          await TimetableSlot.db.updateRow(
+            session,
+            (await TimetableSlot.db.findFirstRow(
+              session,
+              where: (t) => t.courseSectionId.equals(section.id!),
+            ))!.copyWith(dayOfWeek: code == 'OUT-A' ? 3 : 4),
+          );
+          return section;
+        }
+
+        final a = await outsideSection('OUT-A');
+        final b = await outsideSection('OUT-B');
+        final endpoint = CourseSectionEndpoint();
+
+        final outside = await endpoint.searchAvailableSections(
+          studentSession,
+          termId: f.term.id!,
+          query: '  ĐIỆN TỬ ',
+        );
+        expect(outside.items.map((i) => i.section.id), [a.id, b.id]);
+        expect(outside.items.every((i) => !i.isInCurriculum), isTrue);
+        expect(outside.items.every((i) => i.canAttemptRegistration), isTrue);
+        expect(outside.totalItems, 2);
+        expect(outside.hasMore, isFalse);
+
+        final page1 = await endpoint.searchAvailableSections(
+          studentSession,
+          termId: f.term.id!,
+          query: '',
+          pageSize: 1,
+        );
+        final page2 = await endpoint.searchAvailableSections(
+          studentSession,
+          termId: f.term.id!,
+          query: '',
+          page: 2,
+          pageSize: 1,
+        );
+        expect(page1.hasMore, isTrue);
+        expect(page2.hasMore, isFalse);
+        expect(
+          [page1.items.single.section.id, page2.items.single.section.id],
+          [
+            a.id,
+            b.id,
+          ],
+        );
+
+        final inside = await endpoint.searchAvailableSections(
+          studentSession,
+          termId: f.term.id!,
+          query: f.course.code,
+          scope: 'IN_CURRICULUM',
+        );
+        expect(inside.items.single.section.id, f.section.id);
+        expect(inside.items.single.isInCurriculum, isTrue);
+
+        final student = StudentEndpoint();
+        final check = await student.checkRegistrationEligibility(
+          studentSession,
+          a.id!,
+        );
+        expect(check.eligible, isTrue);
+        final enrollment = await student.registerSection(
+          studentSession,
+          a.id!,
+        );
+        expect(
+          (await student.getMyTimetable(
+            studentSession,
+            f.term.id!,
+          )).map((e) => e.section.id),
+          contains(a.id),
+        );
+
+        final full = await endpoint.searchAvailableSections(
+          studentSession,
+          termId: f.term.id!,
+          query: 'OUT-A',
+        );
+        expect(full.items.single.canAttemptRegistration, isFalse);
+        expect(full.items.single.reasonCode, 'SECTION_FULL');
+
+        await student.cancelRegistration(
+          studentSession,
+          enrollment.enrollmentId,
+        );
+        await expectLater(
+          endpoint.searchAvailableSections(
+            studentSession,
+            termId: f.term.id!,
+            query: '',
+            scope: 'BAD',
+          ),
+          throwsA(
+            isA<AppException>().having((e) => e.code, 'code', 'INVALID_SCOPE'),
+          ),
+        );
+      },
+    );
+
+    test(
+      'unassigned student cannot register and gets no invented curriculum',
+      () async {
+        await Student.db.updateRow(
+          session,
+          f.student.copyWith(curriculumVersionId: null),
+        );
+        final before = await Enrollment.db.count(session);
+        final endpoint = StudentEndpoint();
+        expect(await endpoint.getMyStudyRoadmap(studentSession), isNull);
+        expect(await endpoint.getMyCurriculum(studentSession), isNull);
+        final result = await endpoint.checkRegistrationEligibility(
+          studentSession,
+          f.section.id!,
+        );
+        expect(result.eligible, isFalse);
+        expect(
+          result.checks
+              .firstWhere((c) => c.code == 'CURRICULUM_MEMBERSHIP')
+              .errorCode,
+          'COURSE_NOT_IN_CURRICULUM',
+        );
+        await expectLater(
+          endpoint.registerSection(studentSession, f.section.id!),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'COURSE_NOT_IN_CURRICULUM',
+            ),
+          ),
+        );
+        expect(await Enrollment.db.count(session), before);
+      },
+    );
+
     test('F27 reuses section checks and keeps F24 eligible-only', () async {
       final before = await Enrollment.db.count(session);
       final advisory = await endpoints.student.getRegistrationAdvisory(
@@ -248,7 +464,7 @@ void main() {
         await AcademicTerm.db.updateRow(
           session,
           f.term.copyWith(
-            registrationEndAt: DateTime.now().toUtc().subtract(
+            round1EndAt: DateTime.now().toUtc().subtract(
               const Duration(minutes: 1),
             ),
           ),
@@ -416,7 +632,8 @@ void main() {
       expect(course.attempts!.last.resultStatus, 'FAILED');
       expect(course.score, 7);
       expect(course.scoreStatus, 'AVAILABLE');
-      expect(progress.gpa, 3); // GPA chi dung ket qua PUBLISHED.
+      expect(progress.gpa, 3);
+      expect(progress.gpa4, 0);
       expect(progress.earnedCredits, 0);
 
       await Enrollment.db.updateRow(
@@ -438,6 +655,7 @@ void main() {
       expect(course.attempts!.map((a) => a.resultStatus), ['PASSED', 'FAILED']);
       expect(course.score, 7);
       expect(progress.gpa, 7);
+      expect(progress.gpa4, 3);
       expect(progress.earnedCredits, 3);
       await saveContractExample('academic_progress_retake_two_terms', progress);
 
@@ -513,6 +731,7 @@ void main() {
         expect(item.score, 2);
         expect(item.scoreStatus, 'AVAILABLE');
         expect(progress.gpa, 8);
+        expect(progress.gpa4, 3.5);
         expect(progress.earnedCredits, 3);
         await Enrollment.db.updateRow(
           session,
@@ -640,8 +859,9 @@ void main() {
         var context = await endpoint.getRegistrationContext(studentSession);
         expect(context.status, 'OPEN');
         expect(context.term?.id, f.term.id);
-        expect(context.windowType, 'INITIAL');
-        expect(context.windowStartAt, f.term.registrationStartAt);
+        expect(context.roundNumber, 1);
+        expect(context.editablePhases, [1, 2]);
+        expect(context.windowStartAt, f.term.round1SeniorStartAt);
         expect(context.serverTime.isUtc, isTrue);
         final enrollment = await endpoint.registerSection(
           studentSession,
@@ -691,20 +911,22 @@ void main() {
         final adjustment = await AcademicTerm.db.updateRow(
           session,
           f.term.copyWith(
-            registrationEndAt: now.subtract(const Duration(hours: 1)),
-            adjustmentStartAt: now.subtract(const Duration(minutes: 1)),
-            adjustmentEndAt: now.add(const Duration(minutes: 1)),
+            round1EndAt: now.subtract(const Duration(hours: 1)),
+            round2SeniorStartAt: now.subtract(const Duration(minutes: 1)),
+            round2JuniorStartAt: now.subtract(const Duration(minutes: 1)),
+            round2EndAt: now.add(const Duration(minutes: 1)),
           ),
         );
         context = await endpoint.getRegistrationContext(studentSession);
         expect(context.status, 'OPEN');
-        expect(context.windowType, 'ADJUSTMENT');
-        expect(context.windowStartAt, adjustment.adjustmentStartAt);
+        expect(context.roundNumber, 2);
+        expect(context.editablePhases, [2]);
+        expect(context.windowStartAt, adjustment.round2SeniorStartAt);
 
         await AcademicTerm.db.updateRow(
           session,
           adjustment.copyWith(
-            adjustmentEndAt: now.subtract(const Duration(seconds: 1)),
+            round2EndAt: now.subtract(const Duration(seconds: 1)),
           ),
         );
         context = await endpoint.getRegistrationContext(studentSession);
@@ -1363,8 +1585,28 @@ void main() {
           0,
         );
         await Student.db.updateRow(s, f.student);
+        // Đợt 1 đã mở: không được phân lớp tự động nữa.
+        await expectLater(
+          AutoAssignmentService.confirm(s, request),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'AUTO_ASSIGNMENT_CLOSED',
+            ),
+          ),
+        );
+        await AcademicTerm.db.updateRow(
+          s,
+          term.copyWith(
+            round1SeniorStartAt: DateTime.now().toUtc().add(
+              const Duration(days: 1),
+            ),
+          ),
+        );
         await AutoAssignmentService.confirm(s, request);
         await AutoAssignmentService.confirm(s, request);
+        await AcademicTerm.db.updateRow(s, term);
         final enrollment = (await StudentEndpoint().getMyRegistrations(
           studentSession,
         )).single;
@@ -1591,6 +1833,123 @@ void main() {
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);
+
+  withServerpod('Registration rounds', (builder, _) {
+    late Session s;
+    late Session studentSession;
+    late _Fixture f;
+    final now = DateTime.now().toUtc();
+    setUp(() async {
+      s = builder.build();
+      f = await _Fixture.create(s);
+      studentSession = builder
+          .copyWith(
+            authentication: AuthenticationOverride.authenticationInfo(
+              f.authId,
+              <Scope>{},
+            ),
+          )
+          .build();
+    });
+
+    Matcher appError(String code) =>
+        throwsA(isA<AppException>().having((e) => e.code, 'code', code));
+
+    test('year 1-2 waits while year 3+ is already registering', () async {
+      // Năm 1 trong năm học 2030-2031.
+      await Student.db.updateRow(s, f.student.copyWith(admissionYear: 2030));
+      final term = await AcademicTerm.db.updateRow(
+        s,
+        f.term.copyWith(
+          academicYear: '2030-2031',
+          termName: '${f.authId}-HK1',
+          round1SeniorStartAt: now.subtract(const Duration(hours: 1)),
+          round1JuniorStartAt: now.add(const Duration(hours: 1)),
+        ),
+      );
+      final endpoint = StudentEndpoint();
+      final context = await endpoint.getRegistrationContext(studentSession);
+      expect(context.status, 'NOT_YET_OPEN');
+      expect(context.roundNumber, 1);
+      expect(context.studyYear, 1);
+      expect(context.windowStartAt, term.round1JuniorStartAt);
+      await expectLater(
+        endpoint.registerSection(studentSession, f.section.id!),
+        appError('REGISTRATION_NOT_YET_OPEN'),
+      );
+
+      // Năm 5 đăng ký cùng giờ với năm 3, 4.
+      await Student.db.updateRow(s, f.student.copyWith(admissionYear: 2026));
+      final open = await endpoint.getRegistrationContext(studentSession);
+      expect(open.status, 'OPEN');
+      expect(open.studyYear, 5);
+      expect(open.windowStartAt, term.round1SeniorStartAt);
+    });
+
+    test('round 2 locks phase 1 courses but round 1 may edit them', () async {
+      final endpoint = StudentEndpoint();
+      final enrollment = await endpoint.registerSection(
+        studentSession,
+        f.section.id!,
+      );
+      expect(enrollment.registrationOrigin, RegistrationOrigin.round_1);
+
+      await AcademicTerm.db.updateRow(
+        s,
+        f.term.copyWith(
+          round1EndAt: now.subtract(const Duration(hours: 2)),
+          round2SeniorStartAt: now.subtract(const Duration(hours: 1)),
+          round2JuniorStartAt: now.subtract(const Duration(hours: 1)),
+          round2EndAt: now.add(const Duration(hours: 1)),
+        ),
+      );
+      final context = await endpoint.getRegistrationContext(studentSession);
+      expect(context.roundNumber, 2);
+      expect(context.editablePhases, [2]);
+      await expectLater(
+        endpoint.cancelRegistration(studentSession, enrollment.enrollmentId),
+        appError('PHASE_LOCKED'),
+      );
+      final other = await f.addSection(s, 'OTHER-PHASE1');
+      await expectLater(
+        endpoint.switchSection(
+          studentSession,
+          enrollment.enrollmentId,
+          other.id!,
+        ),
+        appError('PHASE_LOCKED'),
+      );
+      expect(
+        await CourseSectionEndpoint().getAvailableSections(studentSession),
+        isEmpty,
+      );
+    });
+
+    test('planned students cannot take reserved seats', () async {
+      // Khóa 2030, HK1 năm 2030-2031 => học kỳ kế hoạch 1 (môn của fixture).
+      await Student.db.updateRow(s, f.student.copyWith(admissionYear: 2030));
+      await AcademicTerm.db.updateRow(
+        s,
+        f.term.copyWith(academicYear: '2030-2031', termName: 'HK 1'),
+      );
+      await CourseSection.db.updateRow(
+        s,
+        f.section.copyWith(capacity: 1, reservedSeats: 1),
+      );
+      await expectLater(
+        StudentEndpoint().registerSection(studentSession, f.section.id!),
+        appError('PLANNED_SEATS_FULL'),
+      );
+
+      // Học lại (đã rớt) được dùng chỗ giữ lại.
+      await f.result(s, 'FAILED');
+      final retake = await StudentEndpoint().registerSection(
+        studentSession,
+        f.section.id!,
+      );
+      expect(retake.status, 'ENROLLED');
+    });
+  });
 }
 
 Enrollment _enrollment(int student, int section, String status) => Enrollment(
@@ -1699,8 +2058,9 @@ class _Fixture {
         endAt: now.add(const Duration(days: 90)),
         phase1StartAt: now,
         phase1EndAt: now.add(const Duration(days: 45)),
-        registrationStartAt: now.subtract(const Duration(days: 1)),
-        registrationEndAt: now.add(const Duration(days: 1)),
+        round1SeniorStartAt: now.subtract(const Duration(days: 1)),
+        round1JuniorStartAt: now.subtract(const Duration(days: 1)),
+        round1EndAt: now.add(const Duration(days: 1)),
       ),
     );
     // Unique academicYear avoids conflicting with the existing integration fixtures.

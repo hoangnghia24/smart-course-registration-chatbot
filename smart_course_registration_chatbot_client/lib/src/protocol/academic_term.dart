@@ -26,10 +26,12 @@ abstract class AcademicTerm implements _i1.SerializableModel {
     this.phase1EndAt,
     this.phase2StartAt,
     this.phase2EndAt,
-    this.registrationStartAt,
-    this.registrationEndAt,
-    this.adjustmentStartAt,
-    this.adjustmentEndAt,
+    this.round1SeniorStartAt,
+    this.round1JuniorStartAt,
+    this.round1EndAt,
+    this.round2SeniorStartAt,
+    this.round2JuniorStartAt,
+    this.round2EndAt,
   });
 
   factory AcademicTerm({
@@ -44,10 +46,12 @@ abstract class AcademicTerm implements _i1.SerializableModel {
     DateTime? phase1EndAt,
     DateTime? phase2StartAt,
     DateTime? phase2EndAt,
-    DateTime? registrationStartAt,
-    DateTime? registrationEndAt,
-    DateTime? adjustmentStartAt,
-    DateTime? adjustmentEndAt,
+    DateTime? round1SeniorStartAt,
+    DateTime? round1JuniorStartAt,
+    DateTime? round1EndAt,
+    DateTime? round2SeniorStartAt,
+    DateTime? round2JuniorStartAt,
+    DateTime? round2EndAt,
   }) = _AcademicTermImpl;
 
   factory AcademicTerm.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -80,25 +84,35 @@ abstract class AcademicTerm implements _i1.SerializableModel {
           : _i1.DateTimeJsonExtension.fromJson(
               jsonSerialization['phase2EndAt'],
             ),
-      registrationStartAt: jsonSerialization['registrationStartAt'] == null
+      round1SeniorStartAt: jsonSerialization['round1SeniorStartAt'] == null
           ? null
           : _i1.DateTimeJsonExtension.fromJson(
-              jsonSerialization['registrationStartAt'],
+              jsonSerialization['round1SeniorStartAt'],
             ),
-      registrationEndAt: jsonSerialization['registrationEndAt'] == null
+      round1JuniorStartAt: jsonSerialization['round1JuniorStartAt'] == null
           ? null
           : _i1.DateTimeJsonExtension.fromJson(
-              jsonSerialization['registrationEndAt'],
+              jsonSerialization['round1JuniorStartAt'],
             ),
-      adjustmentStartAt: jsonSerialization['adjustmentStartAt'] == null
+      round1EndAt: jsonSerialization['round1EndAt'] == null
           ? null
           : _i1.DateTimeJsonExtension.fromJson(
-              jsonSerialization['adjustmentStartAt'],
+              jsonSerialization['round1EndAt'],
             ),
-      adjustmentEndAt: jsonSerialization['adjustmentEndAt'] == null
+      round2SeniorStartAt: jsonSerialization['round2SeniorStartAt'] == null
           ? null
           : _i1.DateTimeJsonExtension.fromJson(
-              jsonSerialization['adjustmentEndAt'],
+              jsonSerialization['round2SeniorStartAt'],
+            ),
+      round2JuniorStartAt: jsonSerialization['round2JuniorStartAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['round2JuniorStartAt'],
+            ),
+      round2EndAt: jsonSerialization['round2EndAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['round2EndAt'],
             ),
     );
   }
@@ -129,13 +143,17 @@ abstract class AcademicTerm implements _i1.SerializableModel {
 
   DateTime? phase2EndAt;
 
-  DateTime? registrationStartAt;
+  DateTime? round1SeniorStartAt;
 
-  DateTime? registrationEndAt;
+  DateTime? round1JuniorStartAt;
 
-  DateTime? adjustmentStartAt;
+  DateTime? round1EndAt;
 
-  DateTime? adjustmentEndAt;
+  DateTime? round2SeniorStartAt;
+
+  DateTime? round2JuniorStartAt;
+
+  DateTime? round2EndAt;
 
   /// Returns a shallow copy of this [AcademicTerm]
   /// with some or all fields replaced by the given arguments.
@@ -152,10 +170,12 @@ abstract class AcademicTerm implements _i1.SerializableModel {
     DateTime? phase1EndAt,
     DateTime? phase2StartAt,
     DateTime? phase2EndAt,
-    DateTime? registrationStartAt,
-    DateTime? registrationEndAt,
-    DateTime? adjustmentStartAt,
-    DateTime? adjustmentEndAt,
+    DateTime? round1SeniorStartAt,
+    DateTime? round1JuniorStartAt,
+    DateTime? round1EndAt,
+    DateTime? round2SeniorStartAt,
+    DateTime? round2JuniorStartAt,
+    DateTime? round2EndAt,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -172,13 +192,16 @@ abstract class AcademicTerm implements _i1.SerializableModel {
       if (phase1EndAt != null) 'phase1EndAt': phase1EndAt?.toJson(),
       if (phase2StartAt != null) 'phase2StartAt': phase2StartAt?.toJson(),
       if (phase2EndAt != null) 'phase2EndAt': phase2EndAt?.toJson(),
-      if (registrationStartAt != null)
-        'registrationStartAt': registrationStartAt?.toJson(),
-      if (registrationEndAt != null)
-        'registrationEndAt': registrationEndAt?.toJson(),
-      if (adjustmentStartAt != null)
-        'adjustmentStartAt': adjustmentStartAt?.toJson(),
-      if (adjustmentEndAt != null) 'adjustmentEndAt': adjustmentEndAt?.toJson(),
+      if (round1SeniorStartAt != null)
+        'round1SeniorStartAt': round1SeniorStartAt?.toJson(),
+      if (round1JuniorStartAt != null)
+        'round1JuniorStartAt': round1JuniorStartAt?.toJson(),
+      if (round1EndAt != null) 'round1EndAt': round1EndAt?.toJson(),
+      if (round2SeniorStartAt != null)
+        'round2SeniorStartAt': round2SeniorStartAt?.toJson(),
+      if (round2JuniorStartAt != null)
+        'round2JuniorStartAt': round2JuniorStartAt?.toJson(),
+      if (round2EndAt != null) 'round2EndAt': round2EndAt?.toJson(),
     };
   }
 
@@ -203,10 +226,12 @@ class _AcademicTermImpl extends AcademicTerm {
     DateTime? phase1EndAt,
     DateTime? phase2StartAt,
     DateTime? phase2EndAt,
-    DateTime? registrationStartAt,
-    DateTime? registrationEndAt,
-    DateTime? adjustmentStartAt,
-    DateTime? adjustmentEndAt,
+    DateTime? round1SeniorStartAt,
+    DateTime? round1JuniorStartAt,
+    DateTime? round1EndAt,
+    DateTime? round2SeniorStartAt,
+    DateTime? round2JuniorStartAt,
+    DateTime? round2EndAt,
   }) : super._(
          id: id,
          academicYear: academicYear,
@@ -219,10 +244,12 @@ class _AcademicTermImpl extends AcademicTerm {
          phase1EndAt: phase1EndAt,
          phase2StartAt: phase2StartAt,
          phase2EndAt: phase2EndAt,
-         registrationStartAt: registrationStartAt,
-         registrationEndAt: registrationEndAt,
-         adjustmentStartAt: adjustmentStartAt,
-         adjustmentEndAt: adjustmentEndAt,
+         round1SeniorStartAt: round1SeniorStartAt,
+         round1JuniorStartAt: round1JuniorStartAt,
+         round1EndAt: round1EndAt,
+         round2SeniorStartAt: round2SeniorStartAt,
+         round2JuniorStartAt: round2JuniorStartAt,
+         round2EndAt: round2EndAt,
        );
 
   /// Returns a shallow copy of this [AcademicTerm]
@@ -241,10 +268,12 @@ class _AcademicTermImpl extends AcademicTerm {
     Object? phase1EndAt = _Undefined,
     Object? phase2StartAt = _Undefined,
     Object? phase2EndAt = _Undefined,
-    Object? registrationStartAt = _Undefined,
-    Object? registrationEndAt = _Undefined,
-    Object? adjustmentStartAt = _Undefined,
-    Object? adjustmentEndAt = _Undefined,
+    Object? round1SeniorStartAt = _Undefined,
+    Object? round1JuniorStartAt = _Undefined,
+    Object? round1EndAt = _Undefined,
+    Object? round2SeniorStartAt = _Undefined,
+    Object? round2JuniorStartAt = _Undefined,
+    Object? round2EndAt = _Undefined,
   }) {
     return AcademicTerm(
       id: id is int? ? id : this.id,
@@ -262,18 +291,20 @@ class _AcademicTermImpl extends AcademicTerm {
           ? phase2StartAt
           : this.phase2StartAt,
       phase2EndAt: phase2EndAt is DateTime? ? phase2EndAt : this.phase2EndAt,
-      registrationStartAt: registrationStartAt is DateTime?
-          ? registrationStartAt
-          : this.registrationStartAt,
-      registrationEndAt: registrationEndAt is DateTime?
-          ? registrationEndAt
-          : this.registrationEndAt,
-      adjustmentStartAt: adjustmentStartAt is DateTime?
-          ? adjustmentStartAt
-          : this.adjustmentStartAt,
-      adjustmentEndAt: adjustmentEndAt is DateTime?
-          ? adjustmentEndAt
-          : this.adjustmentEndAt,
+      round1SeniorStartAt: round1SeniorStartAt is DateTime?
+          ? round1SeniorStartAt
+          : this.round1SeniorStartAt,
+      round1JuniorStartAt: round1JuniorStartAt is DateTime?
+          ? round1JuniorStartAt
+          : this.round1JuniorStartAt,
+      round1EndAt: round1EndAt is DateTime? ? round1EndAt : this.round1EndAt,
+      round2SeniorStartAt: round2SeniorStartAt is DateTime?
+          ? round2SeniorStartAt
+          : this.round2SeniorStartAt,
+      round2JuniorStartAt: round2JuniorStartAt is DateTime?
+          ? round2JuniorStartAt
+          : this.round2JuniorStartAt,
+      round2EndAt: round2EndAt is DateTime? ? round2EndAt : this.round2EndAt,
     );
   }
 }

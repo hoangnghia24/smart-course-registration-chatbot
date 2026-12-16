@@ -26,6 +26,12 @@ String sectionErrorMessage(Object error, {bool detail = false}) {
         return 'Sinh viên không ở trạng thái được đăng ký hoặc tra cứu lớp học phần.';
       case 'REGISTRATION_CLOSED':
         return 'Hiện chưa có đợt đăng ký học phần đang diễn ra.';
+      case 'REGISTRATION_NOT_YET_OPEN':
+      case 'PHASE_LOCKED':
+      case 'PLANNED_SEATS_FULL':
+        return error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Lớp học phần chưa được phép đăng ký trong đợt hiện tại.';
       case 'MULTIPLE_OPEN_TERMS':
         return 'Không xác định được đợt đăng ký hiện tại. Vui lòng liên hệ nhà trường.';
       case 'FORBIDDEN':
@@ -355,7 +361,26 @@ class _CourseSectionDetailSheetState extends State<CourseSectionDetailSheet> {
       _registering = true;
       _registrationOutcome = null;
     });
-    final outcome = await controller.registerSection(widget.sectionId);
+    RegistrationOutcome outcome;
+    try {
+      final section = await _future;
+      await controller.loadContext();
+      if (!controller.canEditPhase(section.teachingPhase)) {
+        outcome = RegistrationOutcome(
+          kind: RegistrationResultKind.rejected,
+          message:
+              controller.contextError ??
+              'Lớp học phần không được phép đăng ký trong đợt hiện tại.',
+        );
+      } else {
+        outcome = await controller.registerSection(widget.sectionId);
+      }
+    } catch (error) {
+      outcome = RegistrationOutcome(
+        kind: RegistrationResultKind.rejected,
+        message: sectionErrorMessage(error, detail: true),
+      );
+    }
     if (!mounted) return;
     setState(() {
       _registering = false;

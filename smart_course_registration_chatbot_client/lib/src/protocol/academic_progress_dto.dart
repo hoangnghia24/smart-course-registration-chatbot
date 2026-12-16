@@ -25,6 +25,7 @@ abstract class AcademicProgressDto implements _i1.SerializableModel {
     this.remainingCredits,
     required this.creditStatus,
     this.gpa,
+    this.gpa4,
     required this.gpaStatus,
     required this.courses,
   });
@@ -36,6 +37,7 @@ abstract class AcademicProgressDto implements _i1.SerializableModel {
     double? remainingCredits,
     required String creditStatus,
     double? gpa,
+    double? gpa4,
     required String gpaStatus,
     required List<_i2.AcademicCourseProgressDto> courses,
   }) = _AcademicProgressDtoImpl;
@@ -49,6 +51,7 @@ abstract class AcademicProgressDto implements _i1.SerializableModel {
           ?.toDouble(),
       creditStatus: jsonSerialization['creditStatus'] as String,
       gpa: (jsonSerialization['gpa'] as num?)?.toDouble(),
+      gpa4: (jsonSerialization['gpa4'] as num?)?.toDouble(),
       gpaStatus: jsonSerialization['gpaStatus'] as String,
       courses: _i3.Protocol().deserialize<List<_i2.AcademicCourseProgressDto>>(
         jsonSerialization['courses'],
@@ -71,8 +74,11 @@ abstract class AcademicProgressDto implements _i1.SerializableModel {
   /// CONFIRMED, POLICY_PENDING
   String creditStatus;
 
-  /// Diem trung binh tich luy
+  /// Diem trung binh tich luy thang 10 (trong so tin chi)
   double? gpa;
+
+  /// Diem trung binh tich luy thang 4, quy doi tung mon theo bang HCMUTE
+  double? gpa4;
 
   /// AVAILABLE, NO_DATA, POLICY_PENDING
   String gpaStatus;
@@ -90,6 +96,7 @@ abstract class AcademicProgressDto implements _i1.SerializableModel {
     double? remainingCredits,
     String? creditStatus,
     double? gpa,
+    double? gpa4,
     String? gpaStatus,
     List<_i2.AcademicCourseProgressDto>? courses,
   });
@@ -103,6 +110,7 @@ abstract class AcademicProgressDto implements _i1.SerializableModel {
       if (remainingCredits != null) 'remainingCredits': remainingCredits,
       'creditStatus': creditStatus,
       if (gpa != null) 'gpa': gpa,
+      if (gpa4 != null) 'gpa4': gpa4,
       'gpaStatus': gpaStatus,
       'courses': courses.toJson(valueToJson: (v) => v.toJson()),
     };
@@ -124,6 +132,7 @@ class _AcademicProgressDtoImpl extends AcademicProgressDto {
     double? remainingCredits,
     required String creditStatus,
     double? gpa,
+    double? gpa4,
     required String gpaStatus,
     required List<_i2.AcademicCourseProgressDto> courses,
   }) : super._(
@@ -133,6 +142,7 @@ class _AcademicProgressDtoImpl extends AcademicProgressDto {
          remainingCredits: remainingCredits,
          creditStatus: creditStatus,
          gpa: gpa,
+         gpa4: gpa4,
          gpaStatus: gpaStatus,
          courses: courses,
        );
@@ -148,6 +158,7 @@ class _AcademicProgressDtoImpl extends AcademicProgressDto {
     Object? remainingCredits = _Undefined,
     String? creditStatus,
     Object? gpa = _Undefined,
+    Object? gpa4 = _Undefined,
     String? gpaStatus,
     List<_i2.AcademicCourseProgressDto>? courses,
   }) {
@@ -162,6 +173,7 @@ class _AcademicProgressDtoImpl extends AcademicProgressDto {
           : this.remainingCredits,
       creditStatus: creditStatus ?? this.creditStatus,
       gpa: gpa is double? ? gpa : this.gpa,
+      gpa4: gpa4 is double? ? gpa4 : this.gpa4,
       gpaStatus: gpaStatus ?? this.gpaStatus,
       courses: courses ?? this.courses.map((e0) => e0.copyWith()).toList(),
     );

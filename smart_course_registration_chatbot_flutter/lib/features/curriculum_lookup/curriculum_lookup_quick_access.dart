@@ -5,6 +5,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/dashboard_widgets.dart';
 import '../auth/data/f01_auth_gateway.dart';
 import '../auth/f01_auth_scope.dart';
+import '../academic_progress/academic_progress_repository_scope.dart';
 import 'curriculum_lookup_repository_scope.dart';
 import 'curriculum_lookup_screen.dart';
 
@@ -29,6 +30,7 @@ class CurriculumLookupQuickAccess extends StatelessWidget {
 
   static void open(BuildContext context) {
     final repository = CurriculumLookupRepositoryScope.maybeOf(context);
+    final progressRepository = AcademicProgressRepositoryScope.maybeOf(context);
     if (!F01AuthScope.ensureRole(
       context,
       allowedRoles: const {F01Role.student},
@@ -48,7 +50,10 @@ class CurriculumLookupQuickAccess extends StatelessWidget {
         settings: AppScreen.curriculum.settings,
         builder: (_) => F01RoleGuard(
           allowedRoles: const {F01Role.student},
-          child: CurriculumLookupScreen(repository: repository),
+          child: CurriculumLookupScreen(
+            repository: repository,
+            progressRepository: progressRepository,
+          ),
         ),
       ),
     );

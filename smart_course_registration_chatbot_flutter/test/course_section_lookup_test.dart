@@ -30,8 +30,9 @@ AcademicTerm term(int id, String name, {bool registrationOpen = true}) =>
       phase1EndAt: DateTime.utc(2026, 10, 31),
       phase2StartAt: DateTime.utc(2026, 11, 1),
       phase2EndAt: DateTime.utc(2027, 1, 31),
-      registrationStartAt: DateTime.utc(2026, 12, 1),
-      registrationEndAt: DateTime.utc(
+      round1SeniorStartAt: DateTime.utc(2026, 12, 1),
+      round1JuniorStartAt: DateTime.utc(2026, 12, 1),
+      round1EndAt: DateTime.utc(
         2026,
         12,
         registrationOpen ? 10 : 1,
@@ -54,17 +55,17 @@ RegistrationContextDto openContext(
   return RegistrationContextDto(
     status: 'OPEN',
     term: term(id, name).copyWith(
-      registrationStartAt: initial
+      round1SeniorStartAt: initial
           ? start
           : start.subtract(const Duration(days: 3)),
-      registrationEndAt: initial
-          ? end
-          : start.subtract(const Duration(days: 2)),
-      adjustmentStartAt: initial ? null : start,
-      adjustmentEndAt: initial ? null : end,
+      round1EndAt: initial ? end : start.subtract(const Duration(days: 2)),
+      round2SeniorStartAt: initial ? null : start,
+      round2JuniorStartAt: initial ? null : start,
+      round2EndAt: initial ? null : end,
     ),
     serverTime: now,
-    windowType: windowType,
+    roundNumber: initial ? 1 : 2,
+    editablePhases: initial ? const [1, 2] : const [2],
     windowStartAt: start,
     windowEndAt: end,
   );
@@ -210,6 +211,20 @@ class FakeLookup
 }
 
 class _RegistrationWidgetRepository implements StudentRegistrationRepository {
+  @override
+  Future<RegistrationSectionSearchPageDto> searchAvailableSections(
+    int termId,
+    String query, {
+    String scope = 'OUTSIDE_CURRICULUM',
+    int page = 1,
+    int pageSize = 20,
+  }) async => RegistrationSectionSearchPageDto(
+    items: [],
+    page: page,
+    pageSize: pageSize,
+    totalItems: 0,
+    hasMore: false,
+  );
   _RegistrationWidgetRepository({
     required this.detailLoader,
     required this.eligibilityLoader,
@@ -226,6 +241,25 @@ class _RegistrationWidgetRepository implements StudentRegistrationRepository {
   @override
   Future<RegistrationContextDto> getRegistrationContext() async =>
       openContext(1, 'Học kỳ 1');
+
+  @override
+  Future<StudentRegistrationPlanDto> getRegistrationPlan(int termId) async =>
+      StudentRegistrationPlanDto(
+        term: openContext(termId, 'Học kỳ 1').term!,
+        plannedSemester: 1,
+        planResolutionStatus: 'RESOLVED',
+        registrationOpen: true,
+        maxAllowedCredits: 28,
+        registeredCredits: 0,
+        courses: const [],
+      );
+
+  @override
+  Future<List<CourseDto>> searchCatalogCourses(
+    String query, {
+    int page = 1,
+    int pageSize = 50,
+  }) async => const [];
 
   @override
   Future<RegistrationEligibilityDto> checkRegistrationEligibility(
@@ -461,7 +495,7 @@ void main() {
       );
       final context = await repo.getRegistrationContext();
       expect(context.status, 'OPEN');
-      expect(context.windowType, 'ADJUSTMENT');
+      expect(context.roundNumber, 2);
       expect(context.term?.termName, 'Học kỳ 1');
       expect((await repo.getAvailableSections(1)).single.id, 101);
       expect((await repo.getSectionDetails(101)).id, 101);
@@ -683,7 +717,6 @@ void main() {
       registerLoader: (_) async => _widgetEnrollment(101),
     );
     final controller = RegistrationController(repo);
-    addTearDown(controller.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -723,6 +756,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Sĩ số hiện tại: 29'), findsOneWidget);
+    controller.dispose();
   });
 
   testWidgets(
@@ -735,10 +769,6 @@ void main() {
         registerLoader: (_) => pending.future,
       );
       final controller = RegistrationController(repo);
-      addTearDown(() {
-        controller.dispose();
-        if (!pending.isCompleted) pending.complete(_widgetEnrollment(101));
-      });
 
       await tester.pumpWidget(
         MaterialApp(
@@ -784,6 +814,7 @@ void main() {
         find.byKey(const ValueKey('section-registration-success')),
         findsOneWidget,
       );
+      controller.dispose();
     },
   );
 
@@ -799,7 +830,6 @@ void main() {
       ),
     );
     final controller = RegistrationController(repo);
-    addTearDown(controller.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -836,6 +866,7 @@ void main() {
       find.byKey(const ValueKey('section-registration-success')),
       findsNothing,
     );
+    controller.dispose();
   });
 
   testWidgets('timeout stays uncertain and does not retry registration', (
@@ -851,10 +882,6 @@ void main() {
       repo,
       requestTimeout: const Duration(milliseconds: 20),
     );
-    addTearDown(() {
-      controller.dispose();
-      if (!pending.isCompleted) pending.complete(_widgetEnrollment(101));
-    });
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -902,6 +929,8 @@ void main() {
       find.byKey(const ValueKey('section-register-submit')),
       findsNothing,
     );
+    controller.dispose();
+    if (!pending.isCompleted) pending.complete(_widgetEnrollment(101));
   });
 
   testWidgets('local search by course name, course code and section code', (

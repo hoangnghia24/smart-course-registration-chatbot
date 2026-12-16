@@ -1,0 +1,21 @@
+### F21 - Mot dong trong bang diem cua lop hoc phan.
+class: SectionGradeRowDto
+fields:
+  enrollmentId: int
+  studentId: int
+  studentCode: String
+  studentName: String?
+  processScore: double?
+  finalExamScore: double?
+  ### Diem tong ket
+  score: double?
+  ### Diem chu (A+..F); null khi chua co diem tong ket
+  letterGrade: String?
+  ### Diem hoc phan thang 4; null khi chua co diem tong ket
+  gradePoint4: double?
+  ### NOT_ENTERED, DRAFT, FINALIZED, PUBLISHED
+  gradeStatus: String
+  ### PENDING, PASSED, FAILED
+  resultStatus: String
+  submittedAt: DateTime?
+  publishedAt: DateTime?

@@ -67,7 +67,8 @@ RegistrationContextDto context({bool open = true}) {
   return RegistrationContextDto(
     status: open ? 'OPEN' : 'CLOSED',
     serverTime: now,
-    windowType: open ? 'INITIAL' : null,
+    roundNumber: open ? 1 : null,
+    editablePhases: open ? const [1, 2] : null,
     windowStartAt: open ? start : null,
     windowEndAt: open ? end : null,
     term: open
@@ -83,8 +84,9 @@ RegistrationContextDto context({bool open = true}) {
             phase1EndAt: DateTime.utc(2026, 10),
             phase2StartAt: DateTime.utc(2026, 11),
             phase2EndAt: DateTime.utc(2027, 1),
-            registrationStartAt: start,
-            registrationEndAt: end,
+            round1SeniorStartAt: start,
+            round1JuniorStartAt: start,
+            round1EndAt: end,
           )
         : null,
   );

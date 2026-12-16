@@ -9,25 +9,29 @@
    "code": "CNTT",
    "name": "Công nghệ thông tin",
    "trainingType": "Đại trà",
-   "majorCode": "7480201"
+   "majorCode": "7480201",
+   "majorName": "Công nghệ thông tin"
   },
   {
    "code": "ATTT",
    "name": "An toàn thông tin",
    "trainingType": "Đại trà",
-   "majorCode": "7480202"
+   "majorCode": "7480202",
+   "majorName": "An toàn thông tin"
   },
   {
    "code": "KTDL",
    "name": "Kỹ thuật dữ liệu",
    "trainingType": "Đại trà",
-   "majorCode": "7480203"
+   "majorCode": "7480203",
+   "majorName": "Kỹ thuật dữ liệu"
   },
   {
    "code": "CNTT-JP",
    "name": "Công nghệ thông tin (chất lượng cao tiếng Nhật)",
    "trainingType": "Chất lượng cao tiếng Nhật",
-   "majorCode": "7480201"
+   "majorCode": "7480201",
+   "majorName": "Công nghệ thông tin"
   }
  ],
  "versions": [
@@ -2739,6 +2743,43 @@
      "specialization": null,
      "group": null
     }
+   ],
+   "roadmapRelations": [
+    {
+     "courseCode": "LLCT120405",
+     "relatedCourseCode": "LLCT130105",
+     "relationType": "PRIOR",
+     "displayOrder": 1,
+     "sourcePage": 11
+    },
+    {
+     "courseCode": "LLCT120314",
+     "relatedCourseCode": "LLCT130105",
+     "relationType": "PRIOR",
+     "displayOrder": 2,
+     "sourcePage": 11
+    },
+    {
+     "courseCode": "LLCT220514",
+     "relatedCourseCode": "LLCT130105",
+     "relationType": "PRIOR",
+     "displayOrder": 3,
+     "sourcePage": 11
+    },
+    {
+     "courseCode": "LLCT220514",
+     "relatedCourseCode": "LLCT120205",
+     "relationType": "PRIOR",
+     "displayOrder": 4,
+     "sourcePage": 11
+    },
+    {
+     "courseCode": "LLCT220514",
+     "relatedCourseCode": "LLCT120405",
+     "relationType": "PRIOR",
+     "displayOrder": 5,
+     "sourcePage": 11
+    }
    ]
   },
   {
@@ -4895,7 +4936,8 @@
      "specialization": null,
      "group": null
     }
-   ]
+   ],
+   "roadmapRelations": []
   },
   {
    "program": "KTDL",
@@ -6906,6 +6948,43 @@
      "credits": 10,
      "specialization": null,
      "group": null
+    }
+   ],
+   "roadmapRelations": [
+    {
+     "courseCode": "LLCT120405",
+     "relatedCourseCode": "LLCT130105",
+     "relationType": "PRIOR",
+     "displayOrder": 1,
+     "sourcePage": 9
+    },
+    {
+     "courseCode": "LLCT120314",
+     "relatedCourseCode": "LLCT130105",
+     "relationType": "PRIOR",
+     "displayOrder": 2,
+     "sourcePage": 9
+    },
+    {
+     "courseCode": "LLCT220514",
+     "relatedCourseCode": "LLCT130105",
+     "relationType": "PRIOR",
+     "displayOrder": 3,
+     "sourcePage": 10
+    },
+    {
+     "courseCode": "LLCT220514",
+     "relatedCourseCode": "LLCT120205",
+     "relationType": "PRIOR",
+     "displayOrder": 4,
+     "sourcePage": 10
+    },
+    {
+     "courseCode": "LLCT220514",
+     "relatedCourseCode": "LLCT120405",
+     "relationType": "PRIOR",
+     "displayOrder": 5,
+     "sourcePage": 10
     }
    ]
   },
@@ -9723,6 +9802,57 @@
      "specialization": null,
      "group": null
     }
+   ],
+   "roadmapRelations": [
+    {
+     "courseCode": "LLCT120205",
+     "relatedCourseCode": "LLCT130105",
+     "relationType": "PRIOR",
+     "displayOrder": 1,
+     "sourcePage": 15
+    },
+    {
+     "courseCode": "LLCT120405",
+     "relatedCourseCode": "LLCT130105",
+     "relationType": "PRIOR",
+     "displayOrder": 2,
+     "sourcePage": 15
+    },
+    {
+     "courseCode": "LLCT120314",
+     "relatedCourseCode": "LLCT130105",
+     "relationType": "PRIOR",
+     "displayOrder": 3,
+     "sourcePage": 15
+    },
+    {
+     "courseCode": "LLCT220514",
+     "relatedCourseCode": "LLCT130105",
+     "relationType": "PRIOR",
+     "displayOrder": 4,
+     "sourcePage": 15
+    },
+    {
+     "courseCode": "LLCT220514",
+     "relatedCourseCode": "LLCT120205",
+     "relationType": "PRIOR",
+     "displayOrder": 5,
+     "sourcePage": 15
+    },
+    {
+     "courseCode": "LLCT220514",
+     "relatedCourseCode": "LLCT120405",
+     "relationType": "PRIOR",
+     "displayOrder": 6,
+     "sourcePage": 15
+    },
+    {
+     "courseCode": "LLCT220514",
+     "relatedCourseCode": "LLCT120314",
+     "relationType": "PRIOR",
+     "displayOrder": 7,
+     "sourcePage": 15
+    }
    ]
   },
   {
@@ -12069,7 +12199,8 @@
      "specialization": null,
      "group": null
     }
-   ]
+   ],
+   "roadmapRelations": []
   },
   {
    "program": "KTDL",
@@ -14213,7 +14344,8 @@
      "specialization": null,
      "group": null
     }
-   ]
+   ],
+   "roadmapRelations": []
   },
   {
    "program": "CNTT-JP",
@@ -17165,6 +17297,57 @@
      "credits": 7,
      "specialization": null,
      "group": null
+    }
+   ],
+   "roadmapRelations": [
+    {
+     "courseCode": "LLCT120205",
+     "relatedCourseCode": "LLCT130105",
+     "relationType": "PRIOR",
+     "displayOrder": 1,
+     "sourcePage": 15
+    },
+    {
+     "courseCode": "LLCT120405",
+     "relatedCourseCode": "LLCT130105",
+     "relationType": "PRIOR",
+     "displayOrder": 2,
+     "sourcePage": 15
+    },
+    {
+     "courseCode": "LLCT120314",
+     "relatedCourseCode": "LLCT130105",
+     "relationType": "PRIOR",
+     "displayOrder": 3,
+     "sourcePage": 15
+    },
+    {
+     "courseCode": "LLCT220514",
+     "relatedCourseCode": "LLCT130105",
+     "relationType": "PRIOR",
+     "displayOrder": 4,
+     "sourcePage": 15
+    },
+    {
+     "courseCode": "LLCT220514",
+     "relatedCourseCode": "LLCT120205",
+     "relationType": "PRIOR",
+     "displayOrder": 5,
+     "sourcePage": 15
+    },
+    {
+     "courseCode": "LLCT220514",
+     "relatedCourseCode": "LLCT120405",
+     "relationType": "PRIOR",
+     "displayOrder": 6,
+     "sourcePage": 15
+    },
+    {
+     "courseCode": "LLCT220514",
+     "relatedCourseCode": "LLCT120314",
+     "relationType": "PRIOR",
+     "displayOrder": 7,
+     "sourcePage": 15
     }
    ]
   }

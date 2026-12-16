@@ -28,10 +28,12 @@ abstract class AcademicTermInput implements _i1.SerializableModel {
     required this.phase1EndAt,
     required this.phase2StartAt,
     required this.phase2EndAt,
-    required this.registrationStartAt,
-    required this.registrationEndAt,
-    required this.adjustmentStartAt,
-    required this.adjustmentEndAt,
+    required this.round1SeniorStartAt,
+    required this.round1JuniorStartAt,
+    required this.round1EndAt,
+    required this.round2SeniorStartAt,
+    required this.round2JuniorStartAt,
+    required this.round2EndAt,
     this.courseIds,
   }) : maxCreditsPerTerm = maxCreditsPerTerm ?? 28.0;
 
@@ -47,10 +49,12 @@ abstract class AcademicTermInput implements _i1.SerializableModel {
     required DateTime phase1EndAt,
     required DateTime phase2StartAt,
     required DateTime phase2EndAt,
-    required DateTime registrationStartAt,
-    required DateTime registrationEndAt,
-    required DateTime adjustmentStartAt,
-    required DateTime adjustmentEndAt,
+    required DateTime round1SeniorStartAt,
+    required DateTime round1JuniorStartAt,
+    required DateTime round1EndAt,
+    required DateTime round2SeniorStartAt,
+    required DateTime round2JuniorStartAt,
+    required DateTime round2EndAt,
     List<int>? courseIds,
   }) = _AcademicTermInputImpl;
 
@@ -76,17 +80,23 @@ abstract class AcademicTermInput implements _i1.SerializableModel {
       phase2EndAt: _i1.DateTimeJsonExtension.fromJson(
         jsonSerialization['phase2EndAt'],
       ),
-      registrationStartAt: _i1.DateTimeJsonExtension.fromJson(
-        jsonSerialization['registrationStartAt'],
+      round1SeniorStartAt: _i1.DateTimeJsonExtension.fromJson(
+        jsonSerialization['round1SeniorStartAt'],
       ),
-      registrationEndAt: _i1.DateTimeJsonExtension.fromJson(
-        jsonSerialization['registrationEndAt'],
+      round1JuniorStartAt: _i1.DateTimeJsonExtension.fromJson(
+        jsonSerialization['round1JuniorStartAt'],
       ),
-      adjustmentStartAt: _i1.DateTimeJsonExtension.fromJson(
-        jsonSerialization['adjustmentStartAt'],
+      round1EndAt: _i1.DateTimeJsonExtension.fromJson(
+        jsonSerialization['round1EndAt'],
       ),
-      adjustmentEndAt: _i1.DateTimeJsonExtension.fromJson(
-        jsonSerialization['adjustmentEndAt'],
+      round2SeniorStartAt: _i1.DateTimeJsonExtension.fromJson(
+        jsonSerialization['round2SeniorStartAt'],
+      ),
+      round2JuniorStartAt: _i1.DateTimeJsonExtension.fromJson(
+        jsonSerialization['round2JuniorStartAt'],
+      ),
+      round2EndAt: _i1.DateTimeJsonExtension.fromJson(
+        jsonSerialization['round2EndAt'],
       ),
       courseIds: jsonSerialization['courseIds'] == null
           ? null
@@ -118,13 +128,17 @@ abstract class AcademicTermInput implements _i1.SerializableModel {
 
   DateTime phase2EndAt;
 
-  DateTime registrationStartAt;
+  DateTime round1SeniorStartAt;
 
-  DateTime registrationEndAt;
+  DateTime round1JuniorStartAt;
 
-  DateTime adjustmentStartAt;
+  DateTime round1EndAt;
 
-  DateTime adjustmentEndAt;
+  DateTime round2SeniorStartAt;
+
+  DateTime round2JuniorStartAt;
+
+  DateTime round2EndAt;
 
   /// F10: null = giu nguyen danh sach mon (client cu); [] = bo chon tat ca.
   List<int>? courseIds;
@@ -144,10 +158,12 @@ abstract class AcademicTermInput implements _i1.SerializableModel {
     DateTime? phase1EndAt,
     DateTime? phase2StartAt,
     DateTime? phase2EndAt,
-    DateTime? registrationStartAt,
-    DateTime? registrationEndAt,
-    DateTime? adjustmentStartAt,
-    DateTime? adjustmentEndAt,
+    DateTime? round1SeniorStartAt,
+    DateTime? round1JuniorStartAt,
+    DateTime? round1EndAt,
+    DateTime? round2SeniorStartAt,
+    DateTime? round2JuniorStartAt,
+    DateTime? round2EndAt,
     List<int>? courseIds,
   });
   @override
@@ -165,10 +181,12 @@ abstract class AcademicTermInput implements _i1.SerializableModel {
       'phase1EndAt': phase1EndAt.toJson(),
       'phase2StartAt': phase2StartAt.toJson(),
       'phase2EndAt': phase2EndAt.toJson(),
-      'registrationStartAt': registrationStartAt.toJson(),
-      'registrationEndAt': registrationEndAt.toJson(),
-      'adjustmentStartAt': adjustmentStartAt.toJson(),
-      'adjustmentEndAt': adjustmentEndAt.toJson(),
+      'round1SeniorStartAt': round1SeniorStartAt.toJson(),
+      'round1JuniorStartAt': round1JuniorStartAt.toJson(),
+      'round1EndAt': round1EndAt.toJson(),
+      'round2SeniorStartAt': round2SeniorStartAt.toJson(),
+      'round2JuniorStartAt': round2JuniorStartAt.toJson(),
+      'round2EndAt': round2EndAt.toJson(),
       if (courseIds != null) 'courseIds': courseIds?.toJson(),
     };
   }
@@ -194,10 +212,12 @@ class _AcademicTermInputImpl extends AcademicTermInput {
     required DateTime phase1EndAt,
     required DateTime phase2StartAt,
     required DateTime phase2EndAt,
-    required DateTime registrationStartAt,
-    required DateTime registrationEndAt,
-    required DateTime adjustmentStartAt,
-    required DateTime adjustmentEndAt,
+    required DateTime round1SeniorStartAt,
+    required DateTime round1JuniorStartAt,
+    required DateTime round1EndAt,
+    required DateTime round2SeniorStartAt,
+    required DateTime round2JuniorStartAt,
+    required DateTime round2EndAt,
     List<int>? courseIds,
   }) : super._(
          id: id,
@@ -211,10 +231,12 @@ class _AcademicTermInputImpl extends AcademicTermInput {
          phase1EndAt: phase1EndAt,
          phase2StartAt: phase2StartAt,
          phase2EndAt: phase2EndAt,
-         registrationStartAt: registrationStartAt,
-         registrationEndAt: registrationEndAt,
-         adjustmentStartAt: adjustmentStartAt,
-         adjustmentEndAt: adjustmentEndAt,
+         round1SeniorStartAt: round1SeniorStartAt,
+         round1JuniorStartAt: round1JuniorStartAt,
+         round1EndAt: round1EndAt,
+         round2SeniorStartAt: round2SeniorStartAt,
+         round2JuniorStartAt: round2JuniorStartAt,
+         round2EndAt: round2EndAt,
          courseIds: courseIds,
        );
 
@@ -234,10 +256,12 @@ class _AcademicTermInputImpl extends AcademicTermInput {
     DateTime? phase1EndAt,
     DateTime? phase2StartAt,
     DateTime? phase2EndAt,
-    DateTime? registrationStartAt,
-    DateTime? registrationEndAt,
-    DateTime? adjustmentStartAt,
-    DateTime? adjustmentEndAt,
+    DateTime? round1SeniorStartAt,
+    DateTime? round1JuniorStartAt,
+    DateTime? round1EndAt,
+    DateTime? round2SeniorStartAt,
+    DateTime? round2JuniorStartAt,
+    DateTime? round2EndAt,
     Object? courseIds = _Undefined,
   }) {
     return AcademicTermInput(
@@ -252,10 +276,12 @@ class _AcademicTermInputImpl extends AcademicTermInput {
       phase1EndAt: phase1EndAt ?? this.phase1EndAt,
       phase2StartAt: phase2StartAt ?? this.phase2StartAt,
       phase2EndAt: phase2EndAt ?? this.phase2EndAt,
-      registrationStartAt: registrationStartAt ?? this.registrationStartAt,
-      registrationEndAt: registrationEndAt ?? this.registrationEndAt,
-      adjustmentStartAt: adjustmentStartAt ?? this.adjustmentStartAt,
-      adjustmentEndAt: adjustmentEndAt ?? this.adjustmentEndAt,
+      round1SeniorStartAt: round1SeniorStartAt ?? this.round1SeniorStartAt,
+      round1JuniorStartAt: round1JuniorStartAt ?? this.round1JuniorStartAt,
+      round1EndAt: round1EndAt ?? this.round1EndAt,
+      round2SeniorStartAt: round2SeniorStartAt ?? this.round2SeniorStartAt,
+      round2JuniorStartAt: round2JuniorStartAt ?? this.round2JuniorStartAt,
+      round2EndAt: round2EndAt ?? this.round2EndAt,
       courseIds: courseIds is List<int>?
           ? courseIds
           : this.courseIds?.map((e0) => e0).toList(),

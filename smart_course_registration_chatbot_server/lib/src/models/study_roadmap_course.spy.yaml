@@ -1,0 +1,12 @@
+class: StudyRoadmapCourse
+fields:
+  courseId: int
+  courseCode: String
+  courseName: String
+  credits: int?
+  theoryPeriods: int?
+  practicePeriods: int?
+  displayOrder: int?
+  prerequisiteCourses: List<StudyRoadmapCourseReference>
+  priorCourses: List<StudyRoadmapCourseReference>
+  equivalentCourses: List<StudyRoadmapCourseReference>

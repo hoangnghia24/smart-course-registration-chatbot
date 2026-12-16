@@ -8,6 +8,26 @@ CourseItemDto courseItemDto(CurriculumItem item, Course course) =>
       description: course.description,
     );
 
+/// Khoa sap xep mon trong CTDT; gia tri null xep sau cung.
+typedef CurriculumOrderKey = ({
+  int? groupOrder,
+  String? groupCode,
+  int? itemOrder,
+  String courseCode,
+});
+
+/// Thu tu chuan: nhom kien thuc -> ma nhom -> thu tu mon -> ma mon.
+int compareCurriculumOrder(CurriculumOrderKey a, CurriculumOrderKey b) {
+  const last = 999999;
+  final group = (a.groupOrder ?? last).compareTo(b.groupOrder ?? last);
+  if (group != 0) return group;
+  final code = (a.groupCode ?? '\uffff').compareTo(b.groupCode ?? '\uffff');
+  if (code != 0) return code;
+  final item = (a.itemOrder ?? last).compareTo(b.itemOrder ?? last);
+  if (item != 0) return item;
+  return a.courseCode.compareTo(b.courseCode);
+}
+
 /// F07 - Quy tac nghiep vu thuan (khong truy cap DB) cho quan ly CTDT.
 ///
 /// Tach rieng de kiem thu don vi khong can PostgreSQL.

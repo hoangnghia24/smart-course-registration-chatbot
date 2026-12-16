@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
@@ -35,6 +37,24 @@ class _Source implements RegistrationRecommendationSource {
     requestedTerm = termId;
     if (failure != null) throw failure!;
     return items;
+  }
+}
+
+class _AdvisorySource extends _Source implements RegistrationAdvisorySource {
+  _AdvisorySource(super.context, super.items);
+
+  RegistrationAdvisoryDto? advisory;
+  Object? advisoryFailure;
+  Completer<RegistrationAdvisoryDto>? pending;
+  int advisoryCalls = 0;
+
+  @override
+  Future<RegistrationAdvisoryDto> getRegistrationAdvisory(int termId) async {
+    advisoryCalls++;
+    requestedTerm = termId;
+    if (advisoryFailure != null) throw advisoryFailure!;
+    if (pending != null) return pending!.future;
+    return advisory ?? RegistrationAdvisoryDto(termId: termId, items: items);
   }
 }
 
@@ -77,10 +97,121 @@ ServerpodRecommendationRepository _repository(_Source source) =>
 
 void main() {
   test(
+    'F27 maps Backend reason, prerequisite checks, evidence and section status',
+    () async {
+      final prerequisite = RegistrationConditionDto(
+        code: 'PREREQUISITE',
+        title: 'Môn tiên quyết',
+        status: 'FAILED',
+        isBlocking: true,
+        message: 'Chưa đạt môn CS100.',
+        errorCode: 'PREREQUISITE_NOT_MET',
+      );
+      final item = _item('CS101', 'RETAKE_REQUIRED')
+        ..eligible = false
+        ..eligibilityStatus = 'INELIGIBLE'
+        ..priorityRank = 1
+        ..checks = [prerequisite]
+        ..evidence = [
+          RegistrationEvidenceDto(code: 'ACADEMIC_STATUS', value: 'FAILED'),
+        ]
+        ..sectionChecks = [
+          RegistrationSectionCheckDto(
+            sectionId: 18,
+            eligibilityStatus: 'INELIGIBLE',
+            result: RegistrationEligibilityDto(
+              eligible: false,
+              registeredCredits: 3,
+              requestedCredits: 3,
+              projectedCredits: 6,
+              maxAllowedCredits: 24,
+              checks: [prerequisite],
+            ),
+          ),
+        ];
+      final source = _AdvisorySource(_context('OPEN', termId: 47), [])
+        ..advisory = RegistrationAdvisoryDto(termId: 47, items: [item]);
+      final overview = (await _repository(source).getOverview())!;
+      expect(source.advisoryCalls, 1);
+      expect(source.recommendationCalls, 0);
+      expect(source.requestedTerm, 47);
+      final course = overview.courses.single;
+      expect(course.explanations, ['Lý do từ Backend cho CS101']);
+      expect(course.eligible, isFalse);
+      expect(course.eligibilityStatus, 'INELIGIBLE');
+      expect(course.priorityRank, 1);
+      expect(course.conditions.single.message, 'Chưa đạt môn CS100.');
+      expect(course.evidence.single.value, 'FAILED');
+      expect(course.sectionChecks.single.sectionId, 18);
+      expect(
+        course.sectionChecks.single.conditions.single.code,
+        'PREREQUISITE',
+      );
+    },
+  );
+
+  test('F27 empty, failed and mismatched responses are not inferred', () async {
+    final source = _AdvisorySource(_context('OPEN', termId: 47), []);
+    expect((await _repository(source).getOverview())!.courses, isEmpty);
+    source.advisoryFailure = StateError('offline');
+    await expectLater(_repository(source).getOverview(), throwsStateError);
+    source.advisoryFailure = null;
+    source.advisory = RegistrationAdvisoryDto(termId: 48, items: []);
+    await expectLater(_repository(source).getOverview(), throwsStateError);
+  });
+
+  testWidgets('F27 shows loading, error, retry and Backend prerequisite text', (
+    tester,
+  ) async {
+    final source = _AdvisorySource(_context('OPEN', termId: 47), [])
+      ..pending = Completer<RegistrationAdvisoryDto>();
+    await tester.pumpWidget(
+      MaterialApp(home: RecommendationScreen(repository: _repository(source))),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('f24-loading')), findsOneWidget);
+    source.pending!.completeError(StateError('offline'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('f24-error')), findsOneWidget);
+
+    final item = _item('CS101', 'RETAKE_REQUIRED')
+      ..eligible = false
+      ..eligibilityStatus = 'INELIGIBLE'
+      ..checks = [
+        RegistrationConditionDto(
+          code: 'PREREQUISITE',
+          title: 'Môn tiên quyết',
+          status: 'FAILED',
+          isBlocking: true,
+          message: 'Chưa đạt môn CS100.',
+        ),
+      ];
+    source.pending = null;
+    source.advisory = RegistrationAdvisoryDto(termId: 47, items: [item]);
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('f24-course-CS101')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('f24-action-CS101')),
+      200,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('f24-scroll')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xem lý do học lại'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Chưa đạt môn CS100.'), findsWidgets);
+  });
+
+  test(
     'F24 maps the open term and backend reasons without F27 or eligibility',
     () async {
       final source = _Source(_context('OPEN', termId: 47), [
-        _item('CS101', 'RETAKE_REQUIRED'),
+        _item('CS101', 'RETAKE_REQUIRED')
+          ..eligible = true
+          ..priorityRank = 1,
         _item('CS102', 'ELECTIVE_RETAKE_OPTION'),
       ]);
       final overview = (await _repository(source).getOverview())!;

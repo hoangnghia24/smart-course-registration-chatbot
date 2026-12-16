@@ -1,0 +1,13 @@
+class: StudyRoadmapProgram
+fields:
+  curriculumId: int?
+  curriculumCode: String?
+  curriculumName: String?
+  majorCode: String?
+  majorName: String?
+  curriculumVersionId: int?
+  curriculumVersionCode: String?
+  effectiveYear: int?
+  facultyName: String?
+  totalCredits: int?
+  specializationName: String?

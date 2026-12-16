@@ -1,0 +1,21 @@
+# Disposable database used only by scripts/reset-test-server.ps1.
+# Keep the project name, service, port and database distinct from development.
+services:
+  postgres_reset:
+    image: pgvector/pgvector:pg16
+    ports:
+      - "127.0.0.1:9092:5432"
+    environment:
+      POSTGRES_DB: smart_course_registration_chatbot_reset_test
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - reset_test_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d smart_course_registration_chatbot_reset_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  reset_test_data:

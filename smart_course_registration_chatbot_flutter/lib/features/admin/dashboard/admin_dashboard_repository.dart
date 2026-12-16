@@ -2,9 +2,8 @@ import 'package:smart_course_registration_chatbot_client/smart_course_registrati
 
 import 'admin_dashboard_model.dart';
 
-/// `getSummary({termId})` is the agreed Backend aggregate contract. Until its
-/// generated endpoint exists, this repository uses only official paginated
-/// counts. It never downloads every section, course, or account to count them.
+/// The term catalog supplies the selector and its six registration timestamps.
+/// All dashboard counts and ratios come from the official aggregate RPC.
 abstract interface class AdminDashboardRepository {
   Future<List<AdminDashboardTerm>> getTerms();
   Future<AdminDashboardSummary> getSummary({int? termId});
@@ -12,64 +11,36 @@ abstract interface class AdminDashboardRepository {
 
 class ServerpodAdminDashboardRepository implements AdminDashboardRepository {
   ServerpodAdminDashboardRepository(Client client)
-    : this.fromRpc(
-        getTermsRpc: client.academicTerm.getTerms,
-        getSectionsRpc: client.courseSection.getSections,
-        getLecturersPageRpc: client.lecturer.getLecturersPage,
-      );
+    : _client = client,
+      _getTermsRpc = client.academicTerm.getTerms,
+      _getSummaryRpc = client.adminDashboard.getSummary;
 
   ServerpodAdminDashboardRepository.fromRpc({
     required Future<List<AcademicTerm>> Function() getTermsRpc,
-    required Future<CourseSectionPageDto> Function({
-      int? termId,
-      int? teachingPhase,
-      int? courseId,
-      int? lecturerId,
-      String? status,
-      required int page,
-      required int pageSize,
-    })
-    getSectionsRpc,
-    required Future<LecturerPageDto> Function(
-      String? query,
-      int page,
-      int pageSize,
-    )
-    getLecturersPageRpc,
-  }) : _getTermsRpc = getTermsRpc,
-       _getSectionsRpc = getSectionsRpc,
-       _getLecturersPageRpc = getLecturersPageRpc;
+    required Future<AdminDashboardSummaryDto> Function({int? termId})
+    getSummaryRpc,
+  }) : _client = null,
+       _getTermsRpc = getTermsRpc,
+       _getSummaryRpc = getSummaryRpc;
 
+  final Client? _client;
   final Future<List<AcademicTerm>> Function() _getTermsRpc;
-  final Future<CourseSectionPageDto> Function({
-    int? termId,
-    int? teachingPhase,
-    int? courseId,
-    int? lecturerId,
-    String? status,
-    required int page,
-    required int pageSize,
-  })
-  _getSectionsRpc;
-  final Future<LecturerPageDto> Function(String?, int, int)
-  _getLecturersPageRpc;
+  final Future<AdminDashboardSummaryDto> Function({int? termId}) _getSummaryRpc;
 
-  static const sectionStatuses = [
-    'DRAFT',
-    'OPEN',
-    'IN_PROGRESS',
-    'CLOSED',
-    'COMPLETED',
-    'CANCELLED',
-  ];
+  bool sharesClientWith(ServerpodAdminDashboardRepository other) =>
+      _client != null && identical(_client, other._client);
 
   static AdminDashboardTerm mapTerm(AcademicTerm term) => AdminDashboardTerm(
     id: term.id!,
     academicYear: term.academicYear,
     name: term.termName,
     status: term.status,
-    registrationStartAt: term.registrationStartAt,
-    registrationEndAt: term.registrationEndAt,
+    round1SeniorStartAt: term.round1SeniorStartAt,
+    round1JuniorStartAt: term.round1JuniorStartAt,
+    round1EndAt: term.round1EndAt,
+    round2SeniorStartAt: term.round2SeniorStartAt,
+    round2JuniorStartAt: term.round2JuniorStartAt,
+    round2EndAt: term.round2EndAt,
   );
 
   @override
@@ -80,31 +51,39 @@ class ServerpodAdminDashboardRepository implements AdminDashboardRepository {
 
   @override
   Future<AdminDashboardSummary> getSummary({int? termId}) async {
-    // The catalog has a genuine totalItems field. Other system counts have no
-    // equivalent aggregate RPC in the current Generated Client.
-    final lecturers = await _getLecturersPageRpc(null, 1, 1);
-    if (termId == null) {
-      return AdminDashboardSummary(
-        termId: null,
-        lecturerCount: lecturers.totalItems,
-      );
+    final dto = await _getSummaryRpc(termId: termId);
+    final term = dto.termSummary;
+    if ((termId == null && term != null) ||
+        (termId != null && (term == null || term.termId != termId))) {
+      throw StateError('Admin Dashboard term summary mismatch');
     }
-    final pages = await Future.wait([
-      for (final status in sectionStatuses)
-        _getSectionsRpc(
-          termId: termId,
-          status: status,
-          page: 1,
-          pageSize: 1,
-        ),
-    ]);
     return AdminDashboardSummary(
-      termId: termId,
-      lecturerCount: lecturers.totalItems,
-      sectionCountsByStatus: {
-        for (var index = 0; index < sectionStatuses.length; index++)
-          sectionStatuses[index]: pages[index].total,
-      },
+      termId: term?.termId,
+      studentCount: dto.accounts.studentCount,
+      lecturerCount: dto.accounts.lecturerCount,
+      courseCount: dto.academic.courseCount,
+      curriculumCount: dto.academic.curriculumCount,
+      totalSectionCount: term?.totalSectionCount,
+      sectionCountsByStatus: term == null
+          ? null
+          : {
+              for (final item in term.sectionCountsByStatus)
+                item.statusCode: item.count,
+            },
+      officialEnrollmentCount: term?.officialEnrollmentCount,
+      totalCapacity: term?.totalCapacity,
+      fillRatePercent: term?.fillRatePercent,
+      occupancyBuckets: term == null
+          ? null
+          : {
+              'Dưới 50%': term.occupancyDistribution.under50,
+              '50–79%': term.occupancyDistribution.from50To79,
+              '80–99%': term.occupancyDistribution.from80To99,
+              'Đủ chỗ': term.occupancyDistribution.atCapacity,
+              'Vượt sức chứa': term.occupancyDistribution.overCapacity,
+              'Không có sức chứa': term.occupancyDistribution.zeroCapacity,
+            },
+      registrationStatus: term?.registrationWindow.status,
     );
   }
 }

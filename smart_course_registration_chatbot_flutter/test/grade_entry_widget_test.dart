@@ -454,6 +454,13 @@ void main() {
 
 class _FakeGradeRepository implements GradeEntryRepository {
   @override
+  Future<List<AcademicTerm>> gradeTerms() async => [];
+  @override
+  Future<List<CourseSectionDto>> gradeSections(int termId) async => [];
+  @override
+  Future<SectionGradeSheetDto> sectionGrades(int sectionId) =>
+      throw UnimplementedError();
+  @override
   bool get supportsF19Api => f19ApiAvailable;
 
   bool f19ApiAvailable = true;
