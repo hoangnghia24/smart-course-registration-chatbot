@@ -128,7 +128,8 @@ class ChatbotEndpoint extends Endpoint {
 
     // Chỉ cache câu hỏi mở đầu hội thoại: câu trả lời không phụ thuộc lịch sử.
     final cacheKey = history.isEmpty
-        ? '$program|$cohort|${AnswerCache.normalize(retrievalQuery)}'
+        ? '$program|$cohort|${version?.id}|'
+              '${AnswerCache.normalize(retrievalQuery)}'
         : null;
     final cached = cacheKey == null ? null : answerCache.get(cacheKey);
     if (cached != null) return cached;
@@ -145,13 +146,37 @@ class ChatbotEndpoint extends Endpoint {
     );
 
     if (_requiresRagClarification(context)) return context;
+    final profile = _studentProfileHeader(curriculum, version);
     final answer = await AiService.instance.generateAnswer(
       question,
-      context,
+      profile == null ? context : '$profile\n\n$context',
       history: history,
     );
     if (cacheKey != null) answerCache.put(cacheKey, answer);
     return answer;
+  }
+
+  /// Ngành và phiên bản CTĐT của sinh viên, để LLM biết CTĐT nào áp dụng
+  /// khi trả lời câu hỏi chung. Không chứa dữ liệu riêng của từng sinh viên
+  /// vì câu trả lời được cache theo ngành/khóa/phiên bản.
+  static String? _studentProfileHeader(
+    Curriculum? curriculum,
+    CurriculumVersion? version,
+  ) {
+    if (curriculum == null) return null;
+    final majorName = curriculum.majorName?.trim();
+    final major = majorName == null || majorName.isEmpty
+        ? curriculum.name
+        : majorName;
+    final parts = [
+      'Ngành của sinh viên: $major (mã ngành ${curriculum.majorCode})',
+      'chương trình ${curriculum.name} (${curriculum.code})',
+      if (curriculum.trainingType != null) 'hệ ${curriculum.trainingType}',
+      if (version != null)
+        'phiên bản CTĐT ${version.versionCode} '
+            'áp dụng từ ${version.effectiveYear}',
+    ];
+    return 'HỒ SƠ SINH VIÊN (backend): ${parts.join(', ')}.';
   }
 
   /// Câu hỏi cần dữ liệu cá nhân (tiến độ, điểm, lộ trình) của sinh viên.
@@ -170,9 +195,20 @@ class ChatbotEndpoint extends Endpoint {
     ).hasMatch(q)) {
       return true;
     }
+    // Lớp/môn đang mở và đợt đăng ký chỉ có trong database, không có trong RAG.
+    if (AcademicAdvisoryService.isOpenCourseQuestion(q)) return true;
     final personal = RegExp(
       r'\b(tôi|toi|mình|minh|em|của tôi|cua toi)\b',
     ).hasMatch(q);
+    // Hồ sơ (ngành, khoa, chuyên ngành, khóa, MSSV) và môn đang học/của mình.
+    if (personal &&
+        (AcademicAdvisoryService.isProfileQuestion(q) ||
+            RegExp(
+              r'đang học|dang hoc|(môn|học phần|hoc phan)[^?]{0,20}'
+              r'(của|cua) (tôi|toi|mình|minh|em)',
+            ).hasMatch(q))) {
+      return true;
+    }
     final intent = RegExp(
       r'tín chỉ|tin chi|tiến độ|tien do|đã học|da hoc|còn thiếu|con thieu|'
       r'trượt|truot|rớt|học lại|hoc lai|điểm|diem|đậu|qua môn|qua mon|học xong|hoc xong|học vượt|hoc vuot|học trước|hoc truoc|tốt nghiệp sớm|tot nghiep som|'

@@ -29,6 +29,8 @@ StudentAcademicContext context(
   List<GradeRecord> gradeRecords = const [],
   double? gpa,
   double? gpa4,
+  RegistrationContextDto? registration,
+  List<OpenCourseOffer> openCourses = const [],
 }) => StudentAcademicContext(
   student: Student(
     userAccountId: 1,
@@ -65,6 +67,8 @@ StudentAcademicContext context(
   sectionTerm: sectionTerm,
   availableSections: availableSections,
   gradeRecords: gradeRecords,
+  registration: registration,
+  openCourses: openCourses,
 );
 
 GradeRecord grade(
@@ -172,13 +176,143 @@ void main() {
               ),
             )
             as Map<String, dynamic>;
-    expect(prompt['curriculum'], 'Công nghệ thông tin');
+    expect(
+      (prompt['studentProfile'] as Map)['program'],
+      'Công nghệ thông tin',
+    );
     expect(prompt['earnedCredits'], isNull);
     expect((prompt['warnings'] as List).join(' '), contains('tự chọn'));
     expect(
       ((prompt['plans'] as List).single['recommendedCourses'] as List),
       isEmpty,
     );
+  });
+
+  test('prompt includes the student major profile without a study plan', () {
+    final academic = context([
+      course(1, 1, 'PASSED'),
+      course(2, 2, 'IN_PROGRESS'),
+      course(3, 3, 'NOT_STARTED'),
+    ]);
+    final prompt =
+        jsonDecode(
+              AcademicAdvisoryService.buildPromptData(
+                academic,
+                'tôi học ngành gì?',
+                targetSemester: 3,
+                termCount: 1,
+              ),
+            )
+            as Map<String, dynamic>;
+    final profile = prompt['studentProfile'] as Map<String, dynamic>;
+    expect(profile['major'], 'Công nghệ thông tin');
+    expect(profile['majorCode'], '7480201');
+    expect(profile['curriculumVersion'], 'K26');
+    expect(profile['studentCode'], '26110001');
+    expect(profile['nextCurriculumSemester'], 3);
+    expect(prompt['plans'], isEmpty);
+  });
+
+  test('current and general course questions include course data', () {
+    final academic = context([
+      course(1, 1, 'PASSED'),
+      course(2, 2, 'IN_PROGRESS'),
+      course(3, 3, 'NOT_STARTED'),
+    ]);
+    List<String> codes(String question) =>
+        ((jsonDecode(
+                      AcademicAdvisoryService.buildPromptData(
+                        academic,
+                        question,
+                        targetSemester: 3,
+                        termCount: 1,
+                      ),
+                    )
+                    as Map<String, dynamic>)['knownCourses']
+                as List)
+            .map((e) => (e as Map)['code'] as String)
+            .toList();
+    expect(codes('Kỳ này tôi đang học môn gì?'), ['C2']);
+    expect(codes('Cho tôi xem các môn học của tôi'), ['C1', 'C2']);
+  });
+
+  test('open course questions include the round and open courses', () {
+    final courses = [course(1, 1, 'PASSED'), course(2, 2, 'NOT_STARTED')];
+    final term = AcademicTerm(
+      academicYear: '2026-2027',
+      termName: 'HK2',
+      status: 'PLANNED',
+      maxCreditsPerTerm: 28,
+      startAt: DateTime.utc(2027, 2, 1),
+      endAt: DateTime.utc(2027, 6, 30),
+    );
+    Map<String, Object?> section(String code, int seats) => {
+      'sectionCode': code,
+      'phase': 1,
+      'availableSeats': seats,
+      'status': 'OPEN',
+      'timetable': const [],
+    };
+    final academic = context(
+      courses,
+      sectionTerm: '2026-2027 HK2',
+      registration: RegistrationContextDto(
+        status: 'OPEN',
+        term: term,
+        serverTime: DateTime.utc(2027, 1, 10),
+        roundNumber: 1,
+        windowStartAt: DateTime.utc(2027, 1, 5),
+        windowEndAt: DateTime.utc(2027, 1, 15),
+        editablePhases: [1, 2],
+      ),
+      openCourses: [
+        OpenCourseOffer(
+          courseId: 2,
+          code: 'C2',
+          name: 'Môn 2',
+          credits: 3,
+          progress: courses[1],
+          sections: [section('C2_01', 10), section('C2_02', 5)],
+        ),
+        OpenCourseOffer(
+          courseId: 9,
+          code: 'X9',
+          name: 'Môn ngoài',
+          credits: 2,
+          sections: [section('X9_01', 0)],
+        ),
+      ],
+    );
+    Map<String, dynamic> prompt(String question) =>
+        jsonDecode(
+              AcademicAdvisoryService.buildPromptData(
+                academic,
+                question,
+                targetSemester: 2,
+                termCount: 1,
+              ),
+            )
+            as Map<String, dynamic>;
+
+    final all = prompt('Đợt này đang mở những môn nào?');
+    final registration = all['registration'] as Map<String, dynamic>;
+    expect(registration['status'], 'OPEN');
+    expect(registration['round'], 1);
+    expect(registration['registrationTerm'], '2026-2027 HK2');
+    final open = (all['openCourses'] as List).cast<Map<String, dynamic>>();
+    expect(open.map((e) => e['code']), ['C2', 'X9']);
+    expect(open.first['availableSeats'], 15);
+    expect(open.first['openSectionCount'], 2);
+    expect(open.last['inCurriculum'], false);
+    expect(open.first.containsKey('sections'), isFalse);
+    expect(all['plans'], isEmpty);
+
+    final named = prompt('Môn 2 còn lớp nào đang mở?');
+    final namedOpen = (named['openCourses'] as List).single as Map;
+    expect(namedOpen['code'], 'C2');
+    expect((namedOpen['sections'] as List), hasLength(2));
+
+    expect(prompt('Tôi đã rớt môn nào?').containsKey('openCourses'), isFalse);
   });
 
   test(

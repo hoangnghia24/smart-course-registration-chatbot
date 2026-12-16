@@ -6,6 +6,8 @@ import '../generated/protocol.dart';
 import 'academic_progress_service.dart';
 import 'enrollment_rules.dart';
 import 'prerequisite_rules.dart';
+import 'registration_plan_rules.dart';
+import 'student_registration_service.dart';
 
 /// A snapshot for one request. No advisory state is stored in the database.
 class StudentAcademicContext {
@@ -20,6 +22,12 @@ class StudentAcademicContext {
     this.sectionTerm,
     this.availableSections = const {},
     this.gradeRecords = const [],
+    this.faculty,
+    this.specialization,
+    this.registration,
+    this.registrationPlannedSemester,
+    this.currentTerm,
+    this.openCourses = const [],
   });
 
   final Student student;
@@ -34,6 +42,66 @@ class StudentAcademicContext {
 
   /// Từng lượt học có kết quả, kể cả lượt trượt trước khi học lại đạt.
   final List<GradeRecord> gradeRecords;
+
+  /// Khoa quản lý ngành; null nếu CTĐT chưa gán khoa.
+  final Faculty? faculty;
+
+  /// Chuyên ngành sinh viên đã chọn; null nếu chưa chọn.
+  final Specialization? specialization;
+
+  /// Đợt đăng ký hiện tại của sinh viên (cùng quy tắc với màn đăng ký).
+  final RegistrationContextDto? registration;
+
+  /// Học kỳ CTĐT tương ứng học kỳ đang đăng ký; null nếu chưa ánh xạ được.
+  final int? registrationPlannedSemester;
+
+  /// Học kỳ lịch đang diễn ra ("2026-2027 HK1"), null nếu không có.
+  final String? currentTerm;
+
+  /// Mọi môn có lớp OPEN trong học kỳ [sectionTerm], kể cả môn ngoài CTĐT.
+  final List<OpenCourseOffer> openCourses;
+}
+
+/// Một môn có lớp đang mở trong học kỳ đăng ký.
+class OpenCourseOffer {
+  OpenCourseOffer({
+    required this.courseId,
+    required this.code,
+    required this.name,
+    required this.credits,
+    required this.sections,
+    this.progress,
+  });
+
+  final int courseId;
+  final String code;
+  final String name;
+  final int credits;
+
+  /// Tiến độ của sinh viên với môn này; null nếu môn ngoài CTĐT.
+  final AcademicCourseProgressDto? progress;
+  final List<Map<String, Object?>> sections;
+
+  int get availableSeats => sections.fold(
+    0,
+    (sum, e) => sum + ((e['availableSeats'] as int?) ?? 0),
+  );
+
+  Map<String, Object?> toJson({bool withSections = false}) => {
+    'code': code,
+    'name': name,
+    'credits': credits,
+    'inCurriculum': progress != null,
+    if (progress != null) 'curriculumSemester': progress!.semester,
+    if (progress != null) 'required': progress!.isRequired,
+    if (progress != null) 'studentStatus': progress!.status,
+    'phases': {for (final e in sections) e['phase']}.toList()..sort(
+      (a, b) => (a as int).compareTo(b as int),
+    ),
+    'openSectionCount': sections.length,
+    'availableSeats': availableSeats,
+    if (withSections) 'sections': sections,
+  };
 }
 
 /// Một lượt học của sinh viên. Điểm chỉ có giá trị khi đã công bố chính thức
@@ -174,23 +242,52 @@ class AcademicAdvisoryService {
     }
     planned.sort((a, b) => a.startAt.compareTo(b.startAt));
 
-    AcademicTerm? sectionTerm;
-    if (planned.length == 1) {
-      sectionTerm = planned.first;
-    } else if (planned.length > 1 && planned[0].startAt != planned[1].startAt) {
-      sectionTerm = planned.first;
+    // Ưu tiên học kỳ của đợt đăng ký đang mở/sắp mở cho sinh viên; nếu không
+    // có, dùng học kỳ PLANNED gần nhất (nếu xác định duy nhất).
+    final registration = StudentRegistrationService.resolveRegistrationContext(
+      student,
+      terms,
+      now,
+    );
+    AcademicTerm? sectionTerm = registration.term;
+    if (sectionTerm == null) {
+      if (planned.length == 1) {
+        sectionTerm = planned.first;
+      } else if (planned.length > 1 &&
+          planned[0].startAt != planned[1].startAt) {
+        sectionTerm = planned.first;
+      }
+    }
+    AcademicTerm? currentTerm;
+    for (final term in terms) {
+      if (term.status == 'CLOSED' || term.status == 'COMPLETED') continue;
+      if (!now.isBefore(term.startAt) && !now.isAfter(term.endAt)) {
+        currentTerm = term;
+        break;
+      }
     }
 
     const limit = kMaxCreditsPerTerm;
     final courseIds = progress.courses.map((e) => e.courseId).toSet();
-    final (curriculum, prerequisites, sectionsByCourse, gradeRecords) = await (
+    final specializationId = student.specializationId;
+    final (
+      curriculum,
+      prerequisites,
+      sectionsByCourse,
+      gradeRecords,
+      specialization,
+    ) = await (
       Curriculum.db.findById(session, version.curriculumId),
       blockingPrerequisites(
         session,
         courseIds: courseIds,
         curriculumVersionId: student.curriculumVersionId,
       ),
-      _loadAvailableSections(session, sectionTerm, courseIds),
+      _loadAvailableSections(
+        session,
+        sectionTerm,
+        registration.term == null ? null : registration.editablePhases?.toSet(),
+      ),
       _loadGradeRecords(
         session,
         student,
@@ -200,8 +297,47 @@ class AcademicAdvisoryService {
             if (term.id != null) term.id!: term,
         },
       ),
+      specializationId == null
+          ? Future<Specialization?>.value(null)
+          : Specialization.db.findById(session, specializationId),
     ).wait;
     if (curriculum == null) return null;
+    final facultyId = curriculum.facultyId;
+    final otherOpenIds = sectionsByCourse.keys
+        .where((id) => !courseIds.contains(id))
+        .toSet();
+    final (faculty, otherOpenCourses) = await (
+      facultyId == null
+          ? Future<Faculty?>.value(null)
+          : Faculty.db.findById(session, facultyId),
+      otherOpenIds.isEmpty
+          ? Future.value(<Course>[])
+          : Course.db.find(session, where: (t) => t.id.inSet(otherOpenIds)),
+    ).wait;
+    final progressById = {
+      for (final item in progress.courses) item.courseId: item,
+    };
+    final otherById = {
+      for (final course in otherOpenCourses)
+        if (course.id != null) course.id!: course,
+    };
+    final openCourses = <OpenCourseOffer>[];
+    for (final entry in sectionsByCourse.entries) {
+      final item = progressById[entry.key];
+      final other = otherById[entry.key];
+      if (item == null && other == null) continue;
+      openCourses.add(
+        OpenCourseOffer(
+          courseId: entry.key,
+          code: item?.course.code ?? other!.code,
+          name: item?.course.name ?? other!.name,
+          credits: item?.course.credits ?? other!.credits,
+          progress: item,
+          sections: entry.value,
+        ),
+      );
+    }
+    openCourses.sort((a, b) => a.code.compareTo(b.code));
     final prerequisiteIds = prerequisites
         .map((e) => e.prerequisiteCourseId)
         .toSet();
@@ -232,8 +368,21 @@ class AcademicAdvisoryService {
       sectionTerm: sectionTerm == null
           ? null
           : '${sectionTerm.academicYear} ${sectionTerm.termName}',
-      availableSections: sectionsByCourse,
+      availableSections: {
+        for (final entry in sectionsByCourse.entries)
+          if (courseIds.contains(entry.key)) entry.key: entry.value,
+      },
       gradeRecords: gradeRecords,
+      faculty: faculty,
+      specialization: specialization,
+      registration: registration,
+      registrationPlannedSemester: registration.term == null
+          ? null
+          : resolvePlannedSemester(student, version, registration.term!),
+      currentTerm: currentTerm == null
+          ? null
+          : '${currentTerm.academicYear} ${currentTerm.termName}',
+      openCourses: openCourses,
     );
   }
 
@@ -308,17 +457,25 @@ class AcademicAdvisoryService {
     return records;
   }
 
+  /// Lớp OPEN của [sectionTerm], theo môn. [phases] giới hạn đợt giảng dạy
+  /// được đăng ký trong đợt hiện tại (đợt 2 chỉ môn giảng dạy đợt 2).
   static Future<Map<int, List<Map<String, Object?>>>> _loadAvailableSections(
     Session session,
     AcademicTerm? sectionTerm,
-    Set<int> courseIds,
+    Set<int>? phases,
   ) async {
-    final sections = sectionTerm == null || courseIds.isEmpty
+    final sections = sectionTerm == null
         ? <CourseSection>[]
         : await CourseSection.db.find(
             session,
-            where: (t) =>
-                t.termId.equals(sectionTerm.id!) & t.courseId.inSet(courseIds),
+            where: (t) {
+              final base =
+                  t.termId.equals(sectionTerm.id!) & t.status.equals('OPEN');
+              return phases == null || phases.isEmpty
+                  ? base
+                  : base & t.teachingPhase.inSet(phases);
+            },
+            orderBy: (t) => t.sectionCode,
           );
     final sectionIds = sections.map((e) => e.id).whereType<int>().toSet();
     final slots = sectionIds.isEmpty
@@ -570,6 +727,98 @@ class AcademicAdvisoryService {
     r'tại sao|tai sao|vì sao|vi sao|lý do|ly do|so sánh|so sanh|nên|'
     r'cải thiện|cai thien|làm sao|lam sao|thế nào|the nao',
   );
+
+  /// Hỏi môn đang học trong học kỳ hiện tại.
+  static final _currentPattern = RegExp(
+    r'đang học|dang hoc|kỳ này|ky nay|học kỳ này|hoc ky nay|đang đăng ký|'
+    r'dang dang ky|hiện tại|hien tai',
+  );
+
+  /// Hỏi môn/lớp đang mở hoặc đợt đăng ký hiện tại.
+  static final _openPattern = RegExp(
+    r'đang mở|dang mo|được mở|duoc mo|mở lớp|mo lop|lớp mở|lop mo|'
+    r'môn mở|mon mo|mở những|mo nhung|mở môn|mo mon|mở các|mo cac|'
+    r'có lớp|co lop|lớp nào|lop nao|còn chỗ|con cho|còn slot|con slot|'
+    r'đợt (này|đăng ký|1|2|một|hai)|dot (nay|dang ky|1|2|mot|hai)|'
+    r'đăng ký được|dang ky duoc|có thể đăng ký|co the dang ky|'
+    r'thời gian đăng ký|thoi gian dang ky|khi nào đăng ký|khi nao dang ky|'
+    r'mở đăng ký|mo dang ky|hạn đăng ký|han dang ky',
+  );
+
+  /// Câu hỏi về môn/lớp đang mở hoặc đợt đăng ký.
+  static bool isOpenCourseQuestion(String question) =>
+      _openPattern.hasMatch(question.toLowerCase());
+
+  /// Đợt đăng ký và học kỳ hiện tại của sinh viên đưa vào prompt.
+  static Map<String, Object?> registrationInfo(StudentAcademicContext context) {
+    final registration = context.registration;
+    final term = registration?.term;
+    return {
+      'status': registration?.status ?? 'UNKNOWN',
+      'currentTerm': context.currentTerm,
+      if (term != null) 'registrationTerm': '${term.academicYear} ${term.termName}',
+      if (registration?.roundNumber != null) 'round': registration!.roundNumber,
+      if (registration?.windowStartAt != null)
+        'windowStartAt': registration!.windowStartAt!.toIso8601String(),
+      if (registration?.windowEndAt != null)
+        'windowEndAt': registration!.windowEndAt!.toIso8601String(),
+      if (registration?.editablePhases != null)
+        'editableTeachingPhases': registration!.editablePhases,
+      if (registration?.studyYear != null) 'studyYear': registration!.studyYear,
+      'plannedCurriculumSemester': context.registrationPlannedSemester,
+      'sectionTerm': context.sectionTerm,
+      if (term != null) 'maxCreditsPerTerm': term.maxCreditsPerTerm,
+    };
+  }
+
+  /// Hỏi chung về các môn của sinh viên, không nêu trạng thái cụ thể.
+  static final _myCoursesPattern = RegExp(
+    r'những môn|nhung mon|các môn|cac mon|môn học|mon hoc|học phần|hoc phan',
+  );
+
+  /// Hỏi về hồ sơ học vụ: ngành, khoa, chuyên ngành, khóa, MSSV, học kỳ.
+  static final _profilePattern = RegExp(
+    r'ngành gì|nganh gi|ngành nào|nganh nao|học ngành|hoc nganh|'
+    r'ngành (của|cua) (tôi|toi|mình|minh|em)|nganh (của|cua) (tôi|toi|mình|minh|em)|'
+    r'chuyên ngành|chuyen nganh|khoa nào|khoa nao|thuộc khoa|thuoc khoa|'
+    r'khóa mấy|khoa may|khóa nào|khóa bao nhiêu|năm nhập học|nam nhap hoc|'
+    r'mssv|mã số sinh viên|ma so sinh vien|mã sinh viên|ma sinh vien|'
+    r'hồ sơ|ho so|thông tin (của )?(tôi|mình|em)|thong tin (cua )?(toi|minh|em)|'
+    r'năm thứ mấy|nam thu may|năm mấy|học kỳ mấy|hoc ky may|kỳ thứ mấy|ky thu may|'
+    r'đang ở kỳ|dang o ky|hệ đào tạo|he dao tao|'
+    r'(ctđt|chương trình đào tạo|chương trình) (của|cua) (tôi|toi|mình|minh|em)',
+  );
+
+  /// Câu hỏi về hồ sơ học vụ của chính sinh viên.
+  static bool isProfileQuestion(String question) =>
+      _profilePattern.hasMatch(question.toLowerCase());
+
+  /// Hồ sơ học vụ của sinh viên đưa vào prompt: ngành, khoa, chuyên ngành,
+  /// phiên bản CTĐT và vị trí hiện tại trong kế hoạch đào tạo.
+  static Map<String, Object?> studentProfile(StudentAcademicContext context) {
+    final curriculum = context.curriculum;
+    final majorName = curriculum.majorName?.trim();
+    final next = nextSemester(context);
+    return {
+      'studentCode': context.student.studentCode,
+      'academicStatus': context.student.academicStatus,
+      'admissionYear': context.student.admissionYear,
+      'major': (majorName == null || majorName.isEmpty)
+          ? curriculum.name
+          : majorName,
+      'majorCode': curriculum.majorCode,
+      'program': curriculum.name,
+      'programCode': curriculum.code,
+      if (curriculum.trainingType != null)
+        'trainingType': curriculum.trainingType,
+      if (context.faculty != null) 'faculty': context.faculty!.name,
+      'specialization': context.specialization?.name,
+      'curriculumVersion': context.version.versionCode,
+      'curriculumEffectiveYear': context.version.effectiveYear,
+      'latestStudiedCurriculumSemester': next > 1 ? next - 1 : null,
+      'nextCurriculumSemester': next,
+    };
+  }
 
   /// Câu hỏi về điểm/kết quả học tập của chính sinh viên.
   static bool asksGradeData(String question) =>
@@ -890,14 +1139,35 @@ class AcademicAdvisoryService {
     final asksFailed = _failedPattern.hasMatch(normalized);
     final asksGrades = _gradePattern.hasMatch(normalized);
     final asksPlan = _planPattern.hasMatch(normalized);
-    // Câu hỏi chỉ về kết quả học tập không cần lộ trình: bớt dữ liệu cho LLM.
-    final gradeOnly = !asksPlan && (asksGrades || asksPassed || asksFailed);
     final asksRemaining = RegExp(
       r'chưa học|chua hoc|còn thiếu|con thieu|còn những môn|con nhung mon',
     ).hasMatch(normalized);
     final asksOverview = RegExp(
       r'tín chỉ|tin chi|tiến độ|tien do',
     ).hasMatch(normalized);
+    final asksOpen = _openPattern.hasMatch(normalized);
+    // "Kỳ này mở môn gì" hỏi lớp mở, không phải môn đang học.
+    final asksCurrent = _currentPattern.hasMatch(normalized) && !asksOpen;
+    // Hỏi chung "các môn của tôi" mà không nêu trạng thái: gửi các môn đã có
+    // lượt học (đạt, trượt, đang học) để LLM có dữ liệu trả lời.
+    final asksMyCourses =
+        _myCoursesPattern.hasMatch(normalized) &&
+        !asksPlan &&
+        !asksPassed &&
+        !asksFailed &&
+        !asksRemaining &&
+        !asksCurrent;
+    // Câu hỏi về kết quả, môn đang học hoặc hồ sơ không cần lộ trình: bớt dữ
+    // liệu cho LLM.
+    final gradeOnly =
+        !asksPlan &&
+        (asksGrades ||
+            asksPassed ||
+            asksFailed ||
+            asksCurrent ||
+            asksMyCourses ||
+            asksOpen ||
+            isProfileQuestion(normalized));
     final all = context.progress.courses;
     final named = <AcademicCourseProgressDto>[];
     final selected = <Map<String, Object?>>[];
@@ -940,6 +1210,10 @@ class AcademicAdvisoryService {
         include = true;
       }
       if (asksOverview && course.status == 'FAILED') include = true;
+      if ((asksCurrent || asksOverview) && course.status == 'IN_PROGRESS') {
+        include = true;
+      }
+      if (asksMyCourses && course.status != 'NOT_STARTED') include = true;
 
       if (include && selected.length < 60) {
         selected.add({
@@ -1016,13 +1290,42 @@ class AcademicAdvisoryService {
     }
 
     final namedIds = named.map((e) => e.courseId).toSet();
-    final includeGrades = asksGrades || asksFailed || asksPassed;
+    final openCourses = <Map<String, Object?>>[];
+    if (asksOpen) {
+      final namedOpen = context.openCourses.where(
+        (e) =>
+            namedIds.contains(e.courseId) ||
+            normalized.contains(e.code.toLowerCase()) ||
+            normalized.contains(e.name.toLowerCase()),
+      );
+      // Hỏi môn cụ thể: chỉ gửi môn đó kèm chi tiết lớp; hỏi chung: gửi danh
+      // sách môn rút gọn (số lớp, chỗ trống), ưu tiên môn trong CTĐT.
+      if (namedOpen.isNotEmpty) {
+        for (final offer in namedOpen) {
+          openCourses.add(offer.toJson(withSections: true));
+        }
+      } else {
+        final ordered = [...context.openCourses]
+          ..sort((a, b) {
+            final ai = a.progress == null ? 1 : 0;
+            final bi = b.progress == null ? 1 : 0;
+            return ai != bi ? ai - bi : a.code.compareTo(b.code);
+          });
+        for (final offer in ordered.take(100)) {
+          openCourses.add(offer.toJson());
+        }
+      }
+    }
+    final includeGrades =
+        asksGrades || asksFailed || asksPassed || asksMyCourses;
     final gradeRecords = <Map<String, Object?>>[];
     for (final record in context.gradeRecords) {
       if (!includeGrades && !namedIds.contains(record.courseId)) continue;
       // Lượt chưa có điểm chỉ gửi cho LLM khi sinh viên hỏi về nó.
       if (record.result == 'PENDING' &&
           !_pendingPattern.hasMatch(normalized) &&
+          !asksCurrent &&
+          !asksMyCourses &&
           !namedIds.contains(record.courseId)) {
         continue;
       }
@@ -1039,16 +1342,16 @@ class AcademicAdvisoryService {
 
     return jsonEncode({
       'source': 'BACKEND_ACADEMIC_ADVISORY',
-      'studentCode': context.student.studentCode,
-      'curriculum': context.curriculum.name,
-      'curriculumVersion': context.version.versionCode,
-      'admissionYear': context.student.admissionYear,
+      'studentProfile': studentProfile(context),
       'creditStatus': context.progress.creditStatus,
       'earnedCredits': context.progress.earnedCredits,
       'remainingCredits': context.progress.remainingCredits,
       'creditLimit': context.creditLimit,
       'sectionTerm': isNextSemester ? context.sectionTerm : null,
+      'registration': registrationInfo(context),
       'openSections': openSections,
+      if (asksOpen) 'openCourses': openCourses,
+      if (asksOpen) 'openCourseCount': context.openCourses.length,
       'statusCounts': statusCounts,
       'requiredRemainingCount': requiredRemainingCount,
       'namedCourseChecks': namedCourseChecks,
@@ -1067,6 +1370,10 @@ class AcademicAdvisoryService {
         'Học kỳ CTĐT và học kỳ lịch chưa có ánh xạ chính thức; thông tin lớp của kỳ lịch tiếp theo chỉ để tham khảo.',
         if (context.sectionTerm == null)
           'Chưa xác định được học kỳ lịch tiếp theo để kiểm tra lớp mở.',
+        if (asksOpen)
+          'openCourses là các môn có lớp OPEN trong học kỳ đăng ký (đã lọc theo đợt giảng dạy được đăng ký ở đợt hiện tại); studentStatus PASSED là môn đã đạt, môn inCurriculum=false nằm ngoài CTĐT của sinh viên.',
+        if (asksOpen && context.openCourses.length > openCourses.length)
+          'Danh sách openCourses đã rút gọn, chỉ gồm ${openCourses.length}/${context.openCourses.length} môn.',
         'Dữ liệu lớp chỉ tham khảo; chưa kiểm tra trùng lịch hoặc quyền đăng ký tại thời điểm hiện tại.',
         if (context.progress.creditStatus != 'CONFIRMED')
           'Chưa đủ quy tắc để xác nhận tín chỉ tích lũy và tín chỉ còn thiếu.',

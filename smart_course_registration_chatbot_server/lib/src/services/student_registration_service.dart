@@ -40,6 +40,16 @@ class StudentRegistrationService {
       failWith('STUDENT_NOT_FOUND', 'Không tìm thấy hồ sơ sinh viên.');
     }
     final terms = await AcademicTerm.db.find(session, transaction: transaction);
+    return resolveRegistrationContext(student, terms, now);
+  }
+
+  /// Phần thuần của [getRegistrationContext]: chọn đợt đăng ký đang mở (hoặc
+  /// sắp mở cho năm 1, 2) từ danh sách học kỳ đã tải.
+  static RegistrationContextDto resolveRegistrationContext(
+    Student student,
+    List<AcademicTerm> terms,
+    DateTime now,
+  ) {
     final open = <(AcademicTerm, RegistrationRoundWindow)>[];
     (AcademicTerm, RegistrationRoundWindow)? waiting;
     for (final term in terms) {
