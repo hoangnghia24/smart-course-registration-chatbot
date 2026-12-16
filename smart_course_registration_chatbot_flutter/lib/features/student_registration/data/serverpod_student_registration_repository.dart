@@ -9,6 +9,40 @@ class ServerpodStudentRegistrationRepository
   final Client client;
 
   @override
+  Future<RegistrationSectionSearchPageDto> searchAvailableSections(
+    int termId,
+    String query, {
+    String scope = 'OUTSIDE_CURRICULUM',
+    int page = 1,
+    int pageSize = 20,
+  }) {
+    if (termId <= 0) {
+      throw ArgumentError.value(termId, 'termId', 'Phải là ID học kỳ hợp lệ');
+    }
+    if (!const {'OUTSIDE_CURRICULUM', 'IN_CURRICULUM', 'ALL'}.contains(scope)) {
+      throw ArgumentError.value(
+        scope,
+        'scope',
+        'Phạm vi tìm kiếm không hợp lệ',
+      );
+    }
+    if (page < 1 || pageSize < 1 || pageSize > 100) {
+      throw ArgumentError.value(
+        page,
+        'page',
+        'Thông tin phân trang không hợp lệ',
+      );
+    }
+    return client.courseSection.searchAvailableSections(
+      termId: termId,
+      query: query.trim(),
+      scope: scope,
+      page: page,
+      pageSize: pageSize,
+    );
+  }
+
+  @override
   Future<RegistrationContextDto> getRegistrationContext() =>
       client.student.getRegistrationContext();
 

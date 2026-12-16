@@ -937,6 +937,23 @@ class _AuthObservingStudentRegistrationRepository
   );
 
   @override
+  Future<RegistrationSectionSearchPageDto> searchAvailableSections(
+    int termId,
+    String query, {
+    String scope = 'OUTSIDE_CURRICULUM',
+    int page = 1,
+    int pageSize = 20,
+  }) => _run(
+    () => _delegate.searchAvailableSections(
+      termId,
+      query,
+      scope: scope,
+      page: page,
+      pageSize: pageSize,
+    ),
+  );
+
+  @override
   Future<List<CourseSectionDto>> getAvailableSections(int termId) =>
       _run(() => _delegate.getAvailableSections(termId));
 

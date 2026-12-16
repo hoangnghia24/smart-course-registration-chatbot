@@ -274,14 +274,16 @@ class BatchRegistrationSummary {
 
 class OutsideCurriculumSearchItem {
   const OutsideCurriculumSearchItem({
-    required this.course,
-    required this.isInStudentCurriculum,
-    this.matchingCurriculumCourse,
+    required this.source,
   });
 
-  final CourseDto course;
-  final bool isInStudentCurriculum;
-  final RegistrationPlanCourseItem? matchingCurriculumCourse;
+  final RegistrationSectionSearchItemDto source;
+
+  CourseSectionDto get section => source.section;
+  bool get isInStudentCurriculum => source.isInCurriculum;
+  bool get canAttemptRegistration => source.canAttemptRegistration;
+  String? get reasonCode => source.reasonCode;
+  String? get reason => source.reason;
 }
 
 String normalizeCourseCodeKey(String raw) => raw.trim().toUpperCase();

@@ -11,6 +11,14 @@ abstract interface class StudentRegistrationRepository {
     int pageSize = 50,
   });
 
+  Future<RegistrationSectionSearchPageDto> searchAvailableSections(
+    int termId,
+    String query, {
+    String scope = 'OUTSIDE_CURRICULUM',
+    int page = 1,
+    int pageSize = 20,
+  });
+
   Future<RegistrationEligibilityDto> checkRegistrationEligibility(
     int sectionId, {
     String? enrollmentType,

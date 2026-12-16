@@ -123,6 +123,20 @@ StudentEnrollmentDto _enrollment({
 );
 
 class FakeSwitchRepository implements StudentRegistrationRepository {
+  @override
+  Future<RegistrationSectionSearchPageDto> searchAvailableSections(
+    int termId,
+    String query, {
+    String scope = 'OUTSIDE_CURRICULUM',
+    int page = 1,
+    int pageSize = 20,
+  }) async => RegistrationSectionSearchPageDto(
+    items: [],
+    page: page,
+    pageSize: pageSize,
+    totalItems: 0,
+    hasMore: false,
+  );
   RegistrationContextDto Function()? contextLoader;
   Future<RegistrationContextDto> Function()? asyncContextLoader;
   Future<List<StudentEnrollmentDto>> Function(int termId)? resultsLoader;

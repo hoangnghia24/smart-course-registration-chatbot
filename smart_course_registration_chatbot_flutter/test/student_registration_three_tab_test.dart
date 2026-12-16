@@ -117,6 +117,41 @@ StudentEnrollmentDto _enrollment({
   registeredAt: DateTime.utc(2026, 8, 15, 7),
 );
 
+RegistrationSectionSearchItemDto _searchItem({
+  required int id,
+  required String name,
+  bool inCurriculum = false,
+  bool canAttempt = true,
+  String? reason,
+  int phase = 1,
+}) => RegistrationSectionSearchItemDto(
+  section: _section(
+    id: id,
+    sectionCode: 'SEC_$id',
+    courseId: id,
+    courseCode: 'C_$id',
+    courseName: name,
+    teachingPhase: phase,
+  ),
+  isInCurriculum: inCurriculum,
+  canAttemptRegistration: canAttempt,
+  reason: reason,
+  reasonCode: canAttempt ? null : 'SECTION_FULL',
+);
+
+RegistrationSectionSearchPageDto _searchPage(
+  List<RegistrationSectionSearchItemDto> items, {
+  int page = 1,
+  bool hasMore = false,
+  int? totalItems,
+}) => RegistrationSectionSearchPageDto(
+  items: items,
+  page: page,
+  pageSize: 20,
+  totalItems: totalItems ?? items.length,
+  hasMore: hasMore,
+);
+
 StudentRegistrationPlanDto _richPlan({int termId = 1}) =>
     StudentRegistrationPlanDto(
       term: _sampleTerm(id: termId),
@@ -343,7 +378,14 @@ class _ThreeTabRepo implements StudentRegistrationRepository {
   eligibilityHandler;
   Future<StudentEnrollmentDto> Function(int sectionId, String? type)?
   registerHandler;
-  Future<List<CourseDto>> Function(String query, int page, int pageSize)?
+  Future<StudentEnrollmentDto> Function(int enrollmentId, int targetSectionId)?
+  switchHandler;
+  Future<StudentEnrollmentDto> Function(int enrollmentId)? cancelHandler;
+  Future<RegistrationSectionSearchPageDto> Function(
+    String query,
+    int page,
+    int pageSize,
+  )?
   searchHandler;
 
   int contextCalls = 0;
@@ -351,9 +393,11 @@ class _ThreeTabRepo implements StudentRegistrationRepository {
   int listCalls = 0;
   int availableCalls = 0;
   int cancelCalls = 0;
+  final List<(int, int)> switchCalls = [];
   final List<(int, String?)> eligibilityCalls = [];
   final List<(int, String?)> registerCalls = [];
   final List<(String, int, int)> searchCalls = [];
+  final List<(int, String)> searchContexts = [];
 
   List<StudentEnrollmentDto> enrolled = [
     _enrollment(
@@ -388,9 +432,27 @@ class _ThreeTabRepo implements StudentRegistrationRepository {
     int page = 1,
     int pageSize = 50,
   }) async {
-    searchCalls.add((query, page, pageSize));
-    if (searchHandler != null) return searchHandler!(query, page, pageSize);
     return const [];
+  }
+
+  @override
+  Future<RegistrationSectionSearchPageDto> searchAvailableSections(
+    int termId,
+    String query, {
+    String scope = 'OUTSIDE_CURRICULUM',
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    searchCalls.add((query, page, pageSize));
+    searchContexts.add((termId, scope));
+    if (searchHandler != null) return searchHandler!(query, page, pageSize);
+    return RegistrationSectionSearchPageDto(
+      items: [],
+      page: page,
+      pageSize: pageSize,
+      totalItems: 0,
+      hasMore: false,
+    );
   }
 
   @override
@@ -454,12 +516,15 @@ class _ThreeTabRepo implements StudentRegistrationRepository {
   Future<StudentEnrollmentDto> switchSection(
     int enrollmentId,
     int targetSectionId,
-  ) => throw UnimplementedError();
+  ) {
+    switchCalls.add((enrollmentId, targetSectionId));
+    return switchHandler!(enrollmentId, targetSectionId);
+  }
 
   @override
   Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId) async {
     cancelCalls++;
-    throw UnimplementedError();
+    return cancelHandler!(enrollmentId);
   }
 }
 
@@ -533,6 +598,35 @@ Widget _wrapScreen({
 }
 
 void main() {
+  test(
+    'search DTO round-trip preserves section membership, reason and page',
+    () {
+      final original = _searchPage(
+        [
+          _searchItem(
+            id: 9500,
+            name: 'Điện tử căn bản',
+            canAttempt: false,
+            reason: 'Lớp đã đầy.',
+          ),
+        ],
+        hasMore: true,
+        totalItems: 21,
+      );
+      final decoded = RegistrationSectionSearchPageDto.fromJson(
+        original.toJson(),
+      );
+      final mapped = OutsideCurriculumSearchItem(source: decoded.items.single);
+      expect(mapped.section.courseName, 'Điện tử căn bản');
+      expect(mapped.isInStudentCurriculum, isFalse);
+      expect(mapped.canAttemptRegistration, isFalse);
+      expect(mapped.reasonCode, 'SECTION_FULL');
+      expect(mapped.reason, 'Lớp đã đầy.');
+      expect(decoded.page, 1);
+      expect(decoded.totalItems, 21);
+      expect(decoded.hasMore, isTrue);
+    },
+  );
   group('A. Navigation, 3-Tab Layout & Mobile Overflow', () {
     testWidgets(
       'Drawer and Quick Access open 3-tab workflow and switch tabs without duplicate RPCs',
@@ -1093,41 +1187,28 @@ void main() {
     );
   });
 
-  group('E. Tab 3 Backend Blocked, Pagination, Degraded F23 & Session Isolation', () {
+  group('E. Tab 3 official section search and session isolation', () {
     testWidgets(
-      'Tab 3 paginates across pages, distinguishes CTĐT vs out-of-curriculum courses, and never sends registerSection for out-of-curriculum',
+      'Tab 3 uses server membership, paginates and selects an outside section',
       (tester) async {
         final repo = _ThreeTabRepo();
         repo.searchHandler = (query, page, pageSize) async {
           if (page == 1) {
-            return List<CourseDto>.generate(
-              50,
-              (i) => CourseDto(
-                id: 8000 + i,
-                code: 'OUT_${i.toString().padLeft(2, '0')}',
-                name: 'Môn ngoài CTĐT trang 1 #$i',
-                credits: 2,
-                isActive: true,
-              ),
+            return _searchPage(
+              [
+                _searchItem(id: 9500, name: 'Điện tử căn bản'),
+              ],
+              hasMore: true,
+              totalItems: 2,
             );
           }
-          return [
-            CourseDto(
-              id: 101,
-              code: 'EHQT230437',
-              name: 'Quản trị học',
-              credits: 3,
-              isActive: true,
-            ),
-            CourseDto(
-              id: 9500,
-              code: 'EEEN234162',
-              name: 'Điện tử căn bản',
-              credits: 3,
-              description: 'Môn thuộc khoa Điện - Điện tử',
-              isActive: true,
-            ),
-          ];
+          return _searchPage(
+            [
+              _searchItem(id: 101, name: 'Quản trị học', inCurriculum: true),
+            ],
+            page: 2,
+            totalItems: 2,
+          );
         };
 
         await tester.pumpWidget(_wrapScreen(repo: repo));
@@ -1147,25 +1228,292 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Fetched both page 1 (50 items) and page 2 (<50 items) with trimmed query
-        expect(repo.searchCalls, [('Điện tử', 1, 50), ('Điện tử', 2, 50)]);
+        expect(repo.searchCalls, [('Điện tử', 1, 20)]);
+        expect(repo.searchContexts, [(1, 'OUTSIDE_CURRICULUM')]);
 
         await tester.ensureVisible(
-          find.byKey(const ValueKey('reg-outside-result-EEEN234162')),
+          find.byKey(const ValueKey('reg-outside-result-9500')),
         );
         await tester.pumpAndSettle();
-
-        // Out-of-curriculum course found on page 2 is read-only & disabled for registration
         expect(find.text('Điện tử căn bản'), findsOneWidget);
-        expect(find.text('Ngoài CTĐT · Chỉ xem danh mục'), findsWidgets);
-        final disabledBtn = tester.widget<FilledButton>(
-          find.byKey(const ValueKey('reg-outside-disabled-btn-EEEN234162')),
+        expect(find.text('Ngoài CTĐT'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('reg-outside-action-9500')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('reg-selected-chip-9500')),
+          findsOneWidget,
         );
-        expect(disabledBtn.onPressed, isNull);
         expect(repo.registerCalls, isEmpty);
-
-        // In-curriculum course EHQT230437 is NOT mislabeled as out-of-curriculum
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('reg-outside-next-page')),
+        );
+        await tester.tap(find.byKey(const ValueKey('reg-outside-next-page')));
+        await tester.pumpAndSettle();
+        expect(repo.searchCalls, [('Điện tử', 1, 20), ('Điện tử', 2, 20)]);
         expect(find.text('Thuộc CTĐT của bạn'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'outside sections submit sequentially with REGULAR, partial success and F17 refresh',
+      (tester) async {
+        final repo = _ThreeTabRepo();
+        repo.searchHandler = (query, page, pageSize) async => _searchPage([
+          _searchItem(id: 9500, name: 'Môn tự chọn ngoài A'),
+          _searchItem(id: 9600, name: 'Môn tự chọn ngoài B'),
+        ]);
+        repo.registerHandler = (sectionId, type) async {
+          if (sectionId == 9600) {
+            throw AppException(code: 'SECTION_FULL', message: 'Lớp đã đầy');
+          }
+          final enrollment = _enrollment(
+            enrollmentId: 701,
+            section: _searchItem(
+              id: sectionId,
+              name: 'Môn tự chọn ngoài A',
+            ).section,
+          );
+          repo.enrolled = [...repo.enrolled, enrollment];
+          return enrollment;
+        };
+        await tester.pumpWidget(_wrapScreen(repo: repo));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('reg-tab-outside-curriculum')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('reg-outside-curriculum-search-btn')),
+        );
+        await tester.pumpAndSettle();
+        for (final id in [9500, 9600]) {
+          final action = find.byKey(ValueKey('reg-outside-action-$id'));
+          await tester.ensureVisible(action);
+          await tester.tap(action);
+          await tester.pumpAndSettle();
+        }
+        expect(
+          find.byKey(const ValueKey('reg-selected-chip-9500')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('reg-selected-chip-9600')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const ValueKey('reg-submit-batch-btn')));
+        await tester.pumpAndSettle();
+        expect(repo.eligibilityCalls, [(9500, 'REGULAR'), (9600, 'REGULAR')]);
+        expect(repo.registerCalls, [(9500, 'REGULAR'), (9600, 'REGULAR')]);
+        expect(find.byKey(const ValueKey('f17-active-701')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('reg-selected-chip-9500')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('reg-selected-chip-9600')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'outside full section shows Backend reason and eligibility failures',
+      (tester) async {
+        final repo = _ThreeTabRepo();
+        repo.searchHandler = (query, page, pageSize) async => _searchPage([
+          _searchItem(
+            id: 9700,
+            name: 'Lớp đã đầy',
+            canAttempt: false,
+            reason: 'Lớp học phần đã hết chỗ.',
+          ),
+        ]);
+        repo.eligibilityHandler = (sectionId, type) async =>
+            RegistrationEligibilityDto(
+              eligible: false,
+              registeredCredits: 27,
+              requestedCredits: 3,
+              projectedCredits: 30,
+              maxAllowedCredits: 28,
+              checks: [
+                RegistrationConditionDto(
+                  code: 'CREDIT_LIMIT',
+                  title: 'Giới hạn tín chỉ',
+                  status: 'FAILED',
+                  isBlocking: true,
+                  message: 'Vượt quá 28 tín chỉ.',
+                  errorCode: 'CREDIT_LIMIT_EXCEEDED',
+                ),
+              ],
+            );
+        await tester.pumpWidget(_wrapScreen(repo: repo));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('reg-tab-outside-curriculum')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('reg-outside-curriculum-search-btn')),
+        );
+        await tester.pumpAndSettle();
+        final action = tester.widget<FilledButton>(
+          find.byKey(const ValueKey('reg-outside-action-9700')),
+        );
+        expect(action.onPressed, isNull);
+        expect(find.text('Lớp học phần đã hết chỗ.'), findsOneWidget);
+        await tester.tap(
+          find.byKey(const ValueKey('reg-outside-eligibility-9700')),
+        );
+        await tester.pumpAndSettle();
+        expect(repo.eligibilityCalls, [(9700, 'REGULAR')]);
+        expect(find.textContaining('Vượt quá 28 tín chỉ.'), findsOneWidget);
+        expect(repo.registerCalls, isEmpty);
+      },
+    );
+
+    testWidgets('round 2 only permits outside phase 2 selection', (
+      tester,
+    ) async {
+      final repo = _ThreeTabRepo()
+        ..contextBuilder = () => _openRoundContext(roundNumber: 2);
+      repo.searchHandler = (query, page, pageSize) async => _searchPage([
+        _searchItem(id: 9800, name: 'Ngoài CTĐT phase 1', phase: 1),
+        _searchItem(id: 9900, name: 'Ngoài CTĐT phase 2', phase: 2),
+      ]);
+      await tester.pumpWidget(_wrapScreen(repo: repo));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('reg-tab-outside-curriculum')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('reg-outside-curriculum-search-btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('reg-outside-action-9800')),
+            )
+            .onPressed,
+        isNull,
+      );
+      final phase2 = find.byKey(const ValueKey('reg-outside-action-9900'));
+      await tester.ensureVisible(phase2);
+      await tester.tap(phase2);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('reg-selected-chip-9900')),
+        findsOneWidget,
+      );
+    });
+
+    test(
+      'outside registration can switch to another group and cancel',
+      () async {
+        final repo = _ThreeTabRepo();
+        final originalSection = _section(
+          id: 9500,
+          sectionCode: 'OUT_01',
+          courseId: 950,
+          courseCode: 'OUT950',
+          courseName: 'Môn ngoài CTĐT',
+        );
+        final targetSection = _section(
+          id: 9501,
+          sectionCode: 'OUT_02',
+          courseId: 950,
+          courseCode: 'OUT950',
+          courseName: 'Môn ngoài CTĐT',
+          dayOfWeek: 3,
+        );
+        final original = _enrollment(
+          enrollmentId: 701,
+          section: originalSection,
+        );
+        repo.enrolled = [original];
+        repo.searchHandler = (query, page, pageSize) async => _searchPage([
+          RegistrationSectionSearchItemDto(
+            section: targetSection,
+            isInCurriculum: false,
+            canAttemptRegistration: true,
+          ),
+        ]);
+        repo.switchHandler = (enrollmentId, targetSectionId) async {
+          final switched = _enrollment(
+            enrollmentId: 702,
+            section: targetSection,
+          );
+          repo.enrolled = [switched];
+          return switched;
+        };
+        repo.cancelHandler = (enrollmentId) async {
+          repo.enrolled = [];
+          return _enrollment(
+            enrollmentId: enrollmentId,
+            section: targetSection,
+          );
+        };
+        final controller = RegistrationController(repo);
+        addTearDown(controller.dispose);
+        await controller.loadContext();
+        await controller.loadSwitchCandidates(original);
+        expect(controller.switchCandidates.map((s) => s.id), [9501]);
+        expect(repo.searchCalls, [('OUT950', 1, 100)]);
+        final switched = await controller.submitSectionSwitch(
+          current: original,
+          targetSectionId: 9501,
+        );
+        expect(switched.kind, SwitchSectionResultKind.succeeded);
+        expect(repo.switchCalls, [(701, 9501)]);
+        final cancelled = await controller.cancelRegistration(
+          repo.enrolled.single,
+        );
+        expect(cancelled.kind, CancelRegistrationResultKind.succeeded);
+        expect(repo.cancelCalls, 1);
+        expect(controller.results?.active, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'late outside search from previous account is discarded',
+      (tester) async {
+        final repo = _ThreeTabRepo();
+        final pending = Completer<RegistrationSectionSearchPageDto>();
+        repo.searchHandler = (query, page, pageSize) => pending.future;
+        const userA = F01User(
+          accountId: 10,
+          role: F01Role.student,
+          status: 'STUDYING',
+        );
+        const userB = F01User(
+          accountId: 20,
+          role: F01Role.student,
+          status: 'STUDYING',
+        );
+        await tester.pumpWidget(_wrapScreen(repo: repo, user: userA));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('reg-tab-outside-curriculum')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('reg-outside-curriculum-search-btn')),
+        );
+        await tester.pump();
+        await tester.pumpWidget(_wrapScreen(repo: repo, user: userB));
+        await tester.pumpAndSettle();
+        pending.complete(
+          _searchPage([
+            _searchItem(id: 9800, name: 'Dữ liệu tài khoản cũ'),
+          ]),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Dữ liệu tài khoản cũ'), findsNothing);
+        expect(
+          find.byKey(const ValueKey('reg-selection-summary-bar')),
+          findsNothing,
+        );
       },
     );
 
@@ -1249,26 +1597,22 @@ void main() {
         };
 
         var failSearch = true;
-        final staleFirstSearch = Completer<List<CourseDto>>();
+        final staleFirstSearch = Completer<RegistrationSectionSearchPageDto>();
         var useStaleCompleter = false;
         repo.searchHandler = (query, page, pageSize) {
           if (failSearch) {
-            return Future<List<CourseDto>>.error(
+            return Future<RegistrationSectionSearchPageDto>.error(
               Exception('search network outage'),
             );
           }
           if (useStaleCompleter && query == 'Cũ') {
             return staleFirstSearch.future;
           }
-          return Future<List<CourseDto>>.value([
-            CourseDto(
-              id: 9501,
-              code: 'NEW9501',
-              name: 'Môn mới chính xác',
-              credits: 2,
-              isActive: true,
-            ),
-          ]);
+          return Future.value(
+            _searchPage([
+              _searchItem(id: 9501, name: 'Môn mới chính xác'),
+            ]),
+          );
         };
 
         await tester.pumpWidget(_wrapScreen(repo: repo));
@@ -1325,15 +1669,11 @@ void main() {
           'Mới',
         );
         await tester.resolveStateAndSearch(repo);
-        staleFirstSearch.complete([
-          CourseDto(
-            id: 9999,
-            code: 'STALE9999',
-            name: 'Kết quả cũ đến muộn',
-            credits: 2,
-            isActive: true,
-          ),
-        ]);
+        staleFirstSearch.complete(
+          _searchPage([
+            _searchItem(id: 9999, name: 'Kết quả cũ đến muộn'),
+          ]),
+        );
         await tester.pumpAndSettle();
         expect(find.text('Kết quả cũ đến muộn'), findsNothing);
         expect(find.text('Môn mới chính xác'), findsOneWidget);

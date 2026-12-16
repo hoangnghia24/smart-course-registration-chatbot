@@ -177,6 +177,9 @@ class RegistrationController extends ChangeNotifier {
   bool outsideSearchLoading = false;
   String? outsideSearchError;
   List<OutsideCurriculumSearchItem> outsideSearchResults = const [];
+  int outsideSearchPage = 1;
+  int outsideSearchTotalItems = 0;
+  bool outsideSearchHasMore = false;
   VoidCallback? onAcademicDataMutated;
 
   int _epoch = 0;
@@ -526,9 +529,32 @@ class RegistrationController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final sections = await repository
+      final curriculumSections = await repository
           .getAvailableSections(expectedTermId)
           .timeout(requestTimeout);
+      final allSections = <int, CourseSectionDto>{
+        for (final section in curriculumSections) section.id: section,
+      };
+      // getAvailableSections is curriculum-only. The official search also
+      // exposes outside-curriculum groups for the same course and term.
+      for (var page = 1; ; page++) {
+        final found = await repository
+            .searchAvailableSections(
+              expectedTermId,
+              current.section.courseCode,
+              scope: 'ALL',
+              page: page,
+              pageSize: 100,
+            )
+            .timeout(requestTimeout);
+        for (final item in found.items) {
+          final section = item.section;
+          if (section.courseId == current.section.courseId) {
+            allSections[section.id] = section;
+          }
+        }
+        if (!found.hasMore) break;
+      }
       if (_disposed ||
           loadEpoch != _switchLoadEpoch ||
           contextEpoch != _epoch ||
@@ -541,7 +567,7 @@ class RegistrationController extends ChangeNotifier {
         return;
       }
       switchCandidates = filterSwitchCandidates(
-        sections,
+        allSections.values.toList(),
         current: current,
         activeTermId: expectedTermId,
       ).where((section) => canEditPhase(section.teachingPhase)).toList();
@@ -1503,6 +1529,14 @@ class RegistrationController extends ChangeNotifier {
       }
       resultsLoading = false;
       notifyListeners();
+      if (outsideSearchExecuted) {
+        unawaited(
+          searchOutsideCurriculum(
+            outsideSearchQuery,
+            page: outsideSearchPage,
+          ),
+        );
+      }
     } catch (error) {
       if (!_isCurrent(epoch) || activeTerm?.id != expectedTermId) return;
 

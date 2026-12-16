@@ -36,10 +36,6 @@ extension RegistrationThreeTabWorkflow on RegistrationController {
 
   bool get hasUncertainBatchLock => _uncertainBatchCourseIds.isNotEmpty;
 
-  bool get canVerifyCurriculumMembership =>
-      plan != null ||
-      (_f23Progress != null && _f23Progress!.courses.isNotEmpty);
-
   void setActiveTab(RegistrationWorkflowTab tab) {
     if (_disposed || activeTab == tab) return;
     activeTab = tab;
@@ -78,7 +74,6 @@ extension RegistrationThreeTabWorkflow on RegistrationController {
         progress: _f23Progress,
         availableSectionsFallback: _availableSectionsFallback,
       );
-      _refreshOutsideSearchMembership();
     }
     _notifyWorkflowChanged();
   }
@@ -101,6 +96,9 @@ extension RegistrationThreeTabWorkflow on RegistrationController {
     activeTab = RegistrationWorkflowTab.planned;
     outsidePlanFilter = OutsidePlanFilter.overview;
     outsideSearchQuery = '';
+    outsideSearchPage = 1;
+    outsideSearchTotalItems = 0;
+    outsideSearchHasMore = false;
     window = const RegistrationWindowContext(
       status: RegistrationWindowStatus.closed,
     );
@@ -185,74 +183,98 @@ extension RegistrationThreeTabWorkflow on RegistrationController {
     _notifyWorkflowChanged();
   }
 
-  /// Paginates through `course.searchCourses` so results on later pages are not
-  /// missed, and classifies courses accurately against the student's CTĐT.
-  Future<void> searchOutsideCurriculum(String rawQuery) async {
+  String? toggleOutsideSectionSelection(OutsideCurriculumSearchItem item) {
+    final section = item.section;
+    if (_disposed || batchSubmitting || registrationSubmitting) {
+      return 'Đang xử lý giao dịch đăng ký, vui lòng chờ.';
+    }
+    if (window.status != RegistrationWindowStatus.open ||
+        _isMonotonicWindowExpired() ||
+        section.termId != activeTerm?.id) {
+      unawaited(_fetchContext(triggeredByBoundary: true));
+      return 'Hiện không trong thời gian đăng ký học phần.';
+    }
+    if (item.isInStudentCurriculum) {
+      return 'Học phần thuộc chương trình đào tạo; hãy chọn ở tab tương ứng.';
+    }
+    if (_uncertainBatchCourseIds.contains(section.courseId)) {
+      return 'Kết quả đăng ký trước chưa xác định. Vui lòng làm mới để đối chiếu.';
+    }
+    final current = _selectedByCourseId[section.courseId];
+    if (current?.section.id == section.id) {
+      _selectedByCourseId.remove(section.courseId);
+      _notifyWorkflowChanged();
+      return null;
+    }
+    if (activeEnrolledCourseIds.contains(section.courseId)) {
+      return 'Học phần đã được đăng ký trong học kỳ này.';
+    }
+    if (!canEditPhase(section.teachingPhase)) {
+      return 'Đợt giảng dạy ${section.teachingPhase} không được sửa trong đợt hiện tại.';
+    }
+    if (section.status.toUpperCase() != 'OPEN') {
+      return 'Lớp học phần không còn mở đăng ký.';
+    }
+    if (!item.canAttemptRegistration || isSectionFull(section)) {
+      return item.reason ?? 'Lớp học phần chưa đủ điều kiện đăng ký.';
+    }
+    _selectedByCourseId[section.courseId] = SelectedRegistrationItem(
+      courseId: section.courseId,
+      courseCode: section.courseCode,
+      courseName: section.courseName,
+      credits: section.credits,
+      section: section,
+      enrollmentType: 'REGULAR',
+    );
+    _notifyWorkflowChanged();
+    return null;
+  }
+
+  /// Search official open sections; membership and attemptability are supplied
+  /// by Backend, independent of partial Plan/F23 data.
+  Future<void> searchOutsideCurriculum(String rawQuery, {int page = 1}) async {
     if (_disposed) return;
     final keyword = rawQuery.trim();
     outsideSearchQuery = keyword;
+    if (contextLoading || contextError != null) {
+      outsideSearchError = 'Đang xác minh đợt đăng ký. Vui lòng thử lại.';
+      outsideSearchExecuted = true;
+      outsideSearchLoading = false;
+      _notifyWorkflowChanged();
+      return;
+    }
     if (window.status != RegistrationWindowStatus.open ||
+        activeTerm?.id == null ||
         _isMonotonicWindowExpired()) {
       _clearWorkflowForClosedWindow();
       unawaited(_fetchContext(triggeredByBoundary: true));
       return;
     }
-    if (keyword.isEmpty) {
-      _catalogSearchEpoch++;
-      outsideSearchExecuted = true;
-      outsideSearchLoading = false;
-      outsideSearchError = 'Vui lòng nhập tên hoặc mã học phần cần tìm.';
-      outsideSearchResults = const [];
-      _notifyWorkflowChanged();
-      return;
-    }
-    if (!canVerifyCurriculumMembership) {
-      if (!planLoading) {
-        await reloadPlan();
-      }
-      if (!canVerifyCurriculumMembership) {
-        outsideSearchExecuted = true;
-        outsideSearchLoading = false;
-        outsideSearchError =
-            'Chưa tải được dữ liệu chương trình đào tạo để đối chiếu học phần ngoài chương trình. Vui lòng tải lại kế hoạch trước.';
-        outsideSearchResults = const [];
-        _notifyWorkflowChanged();
-        return;
-      }
-    }
-
     final req = ++_catalogSearchEpoch;
     final expectedTermId = activeTerm?.id;
     outsideSearchExecuted = true;
     outsideSearchLoading = true;
     outsideSearchError = null;
+    outsideSearchResults = const [];
+    outsideSearchPage = page;
+    outsideSearchTotalItems = 0;
+    outsideSearchHasMore = false;
     _notifyWorkflowChanged();
-
-    const pageSize = 50;
-    const maxPages = 20;
-    final collected = <CourseDto>[];
-    final seenKeys = <String>{};
-
     try {
-      for (var page = 1; page <= maxPages; page++) {
-        final batch = await repository
-            .searchCatalogCourses(keyword, page: page, pageSize: pageSize)
-            .timeout(requestTimeout);
-        if (_disposed ||
-            req != _catalogSearchEpoch ||
-            window.status != RegistrationWindowStatus.open ||
-            activeTerm?.id != expectedTermId) {
-          return;
-        }
-        for (final course in batch) {
-          final key = course.id != null && course.id! > 0
-              ? 'id:${course.id}'
-              : 'code:${normalizeCourseCodeKey(course.code)}';
-          if (seenKeys.add(key)) {
-            collected.add(course);
-          }
-        }
-        if (batch.length < pageSize) break;
+      final response = await repository
+          .searchAvailableSections(
+            expectedTermId!,
+            keyword,
+            scope: 'OUTSIDE_CURRICULUM',
+            page: page,
+            pageSize: 20,
+          )
+          .timeout(requestTimeout);
+      if (_disposed ||
+          req != _catalogSearchEpoch ||
+          window.status != RegistrationWindowStatus.open ||
+          activeTerm?.id != expectedTermId) {
+        return;
       }
 
       if (_isMonotonicWindowExpired()) {
@@ -261,13 +283,29 @@ extension RegistrationThreeTabWorkflow on RegistrationController {
         return;
       }
 
-      outsideSearchResults = _classifyCatalogCourses(collected);
+      outsideSearchResults = List.unmodifiable(
+        response.items.map((item) => OutsideCurriculumSearchItem(source: item)),
+      );
+      outsideSearchPage = response.page;
+      outsideSearchTotalItems = response.totalItems;
+      outsideSearchHasMore = response.hasMore;
       outsideSearchLoading = false;
       _notifyWorkflowChanged();
     } catch (error) {
       if (_disposed || req != _catalogSearchEpoch) return;
+      if (error is AppException &&
+          const {
+            'REGISTRATION_CLOSED',
+            'REGISTRATION_NOT_YET_OPEN',
+            'MULTIPLE_OPEN_TERMS',
+          }.contains(error.code.toUpperCase())) {
+        outsideSearchLoading = false;
+        await _fetchContext(triggeredByBoundary: true);
+        return;
+      }
       outsideSearchLoading = false;
       outsideSearchResults = const [];
+      outsideSearchHasMore = false;
       outsideSearchError = registrationErrorMessage(error);
       _notifyWorkflowChanged();
     }
@@ -560,6 +598,9 @@ extension RegistrationThreeTabWorkflow on RegistrationController {
     outsideSearchError = null;
     outsideSearchExecuted = false;
     outsideSearchResults = const [];
+    outsideSearchPage = 1;
+    outsideSearchTotalItems = 0;
+    outsideSearchHasMore = false;
   }
 
   void _pruneSelectionsForWindow(RegistrationWindowContext resolved) {
@@ -623,7 +664,6 @@ extension RegistrationThreeTabWorkflow on RegistrationController {
         progress: _f23Progress,
       );
       _pruneSelectionsAgainstPlan(plan!);
-      _refreshOutsideSearchMembership();
       planLoading = false;
       _notifyWorkflowChanged();
     } catch (error) {
@@ -666,65 +706,15 @@ extension RegistrationThreeTabWorkflow on RegistrationController {
     if (openById.isEmpty) return;
     _selectedByCourseId.removeWhere((_, item) {
       final latest = openById[item.section.id];
-      if (latest == null) return true;
+      if (latest == null) {
+        // The Plan intentionally omits courses outside the curriculum.
+        return snapshot.courses.any(
+          (course) => course.courseId == item.courseId,
+        );
+      }
       return latest.status.trim().toUpperCase() != 'OPEN' ||
           isSectionFull(latest) ||
           !canEditPhase(latest.teachingPhase);
     });
-  }
-
-  void _refreshOutsideSearchMembership() {
-    if (!outsideSearchExecuted || outsideSearchResults.isEmpty) return;
-    outsideSearchResults = _classifyCatalogCourses([
-      for (final entry in outsideSearchResults) entry.course,
-    ]);
-  }
-
-  List<OutsideCurriculumSearchItem> _classifyCatalogCourses(
-    List<CourseDto> courses,
-  ) {
-    final byId = <int, RegistrationPlanCourseItem>{
-      for (final c in plan?.courses ?? const <RegistrationPlanCourseItem>[])
-        if (c.courseId > 0) c.courseId: c,
-    };
-    final byCode = <String, RegistrationPlanCourseItem>{
-      for (final c in plan?.courses ?? const <RegistrationPlanCourseItem>[])
-        if (normalizeCourseCodeKey(c.courseCode).isNotEmpty)
-          normalizeCourseCodeKey(c.courseCode): c,
-    };
-    final f23Ids = <int>{
-      for (final p in _f23Progress?.courses ?? const <AcademicCourseProgress>[])
-        if (p.courseId != null && p.courseId! > 0) p.courseId!,
-    };
-    final f23Codes = <String>{
-      for (final p in _f23Progress?.courses ?? const <AcademicCourseProgress>[])
-        if (normalizeCourseCodeKey(p.code).isNotEmpty)
-          normalizeCourseCodeKey(p.code),
-    };
-
-    return List.unmodifiable([
-      for (final course in courses)
-        () {
-          final id = course.id;
-          final codeKey = normalizeCourseCodeKey(course.code);
-          final matchedPlan =
-              (id != null && id > 0 ? byId[id] : null) ??
-              (codeKey.isNotEmpty ? byCode[codeKey] : null);
-          final inCurriculum =
-              matchedPlan != null ||
-              (plan?.containsCurriculumCourse(
-                    courseId: id,
-                    courseCode: course.code,
-                  ) ??
-                  false) ||
-              (id != null && id > 0 && f23Ids.contains(id)) ||
-              (codeKey.isNotEmpty && f23Codes.contains(codeKey));
-          return OutsideCurriculumSearchItem(
-            course: course,
-            isInStudentCurriculum: inCurriculum,
-            matchingCurriculumCourse: matchedPlan,
-          );
-        }(),
-    ]);
   }
 }
