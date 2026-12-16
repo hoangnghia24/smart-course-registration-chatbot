@@ -357,17 +357,28 @@ typedef GpaCourse = ({double score, int credits});
 /// HCMUTE: A+ 9.0-10 → 4.0, A 8.5-8.9 → 3.7, B+ 8.0-8.4 → 3.5,
 /// B 7.0-7.9 → 3.0, C+ 6.5-6.9 → 2.5, C 5.5-6.4 → 2.0, D+ 5.0-5.4 → 1.5,
 /// D 4.0-4.9 → 1.0, F < 4.0 → 0. Điểm làm tròn 1 chữ số trước khi quy đổi.
-double gradePoint4(double score10) {
+double gradePoint4(double score10) => _gradeBand(score10).point;
+
+/// Điểm chữ theo cùng bảng quy đổi với [gradePoint4].
+String letterGrade(double score10) => _gradeBand(score10).letter;
+
+const _gradeBands = [
+  (min: 9.0, letter: 'A+', point: 4.0),
+  (min: 8.5, letter: 'A', point: 3.7),
+  (min: 8.0, letter: 'B+', point: 3.5),
+  (min: 7.0, letter: 'B', point: 3.0),
+  (min: 6.5, letter: 'C+', point: 2.5),
+  (min: 5.5, letter: 'C', point: 2.0),
+  (min: 5.0, letter: 'D+', point: 1.5),
+  (min: 4.0, letter: 'D', point: 1.0),
+];
+
+({String letter, double point}) _gradeBand(double score10) {
   final s = (score10 * 10).round() / 10;
-  if (s >= 9.0) return 4.0;
-  if (s >= 8.5) return 3.7;
-  if (s >= 8.0) return 3.5;
-  if (s >= 7.0) return 3.0;
-  if (s >= 6.5) return 2.5;
-  if (s >= 5.5) return 2.0;
-  if (s >= 5.0) return 1.5;
-  if (s >= 4.0) return 1.0;
-  return 0.0;
+  for (final b in _gradeBands) {
+    if (s >= b.min) return (letter: b.letter, point: b.point);
+  }
+  return (letter: 'F', point: 0.0);
 }
 
 /// GPA tích lũy thang 4 = Σ(điểm hệ 4 × tín chỉ) / Σ tín chỉ, cùng tập môn

@@ -2,6 +2,7 @@ import 'package:excel/excel.dart';
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'academic_progress_service.dart' show gradePoint4, letterGrade;
 import 'enrollment_rules.dart';
 import 'app_errors.dart';
 
@@ -111,6 +112,12 @@ class GradeService {
           processScore: enrollment.processScore,
           finalExamScore: enrollment.finalExamScore,
           score: enrollment.score,
+          letterGrade: enrollment.score == null
+              ? null
+              : letterGrade(enrollment.score!),
+          gradePoint4: enrollment.score == null
+              ? null
+              : gradePoint4(enrollment.score!),
           gradeStatus: enrollment.gradeStatus,
           resultStatus: enrollment.resultStatus,
           submittedAt: enrollment.submittedAt,

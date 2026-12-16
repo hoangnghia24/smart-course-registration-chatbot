@@ -1781,6 +1781,8 @@ void main() {
           'SV-elective',
           'SV-required',
         ]);
+        expect(sheet.rows.every((r) => r.letterGrade == null), isTrue);
+        expect(sheet.rows.every((r) => r.gradePoint4 == null), isTrue);
 
         final now = DateTime.now().toUtc();
         await sectionEndpoint.setGradeEntryWindow(
@@ -1842,6 +1844,14 @@ void main() {
         expect(
           {for (final r in sheet.rows) r.studentCode: r.score},
           {'SV-required': 8.5, 'SV-elective': 3.0},
+        );
+        expect(
+          {for (final r in sheet.rows) r.studentCode: r.letterGrade},
+          {'SV-required': 'A', 'SV-elective': 'F'},
+        );
+        expect(
+          {for (final r in sheet.rows) r.studentCode: r.gradePoint4},
+          {'SV-required': 3.7, 'SV-elective': 0.0},
         );
 
         // Sinh vien thay ket qua chinh thuc ngay.

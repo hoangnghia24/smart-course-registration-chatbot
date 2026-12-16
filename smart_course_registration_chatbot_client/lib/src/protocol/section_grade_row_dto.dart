@@ -23,6 +23,8 @@ abstract class SectionGradeRowDto implements _i1.SerializableModel {
     this.processScore,
     this.finalExamScore,
     this.score,
+    this.letterGrade,
+    this.gradePoint4,
     required this.gradeStatus,
     required this.resultStatus,
     this.submittedAt,
@@ -37,6 +39,8 @@ abstract class SectionGradeRowDto implements _i1.SerializableModel {
     double? processScore,
     double? finalExamScore,
     double? score,
+    String? letterGrade,
+    double? gradePoint4,
     required String gradeStatus,
     required String resultStatus,
     DateTime? submittedAt,
@@ -52,6 +56,8 @@ abstract class SectionGradeRowDto implements _i1.SerializableModel {
       processScore: (jsonSerialization['processScore'] as num?)?.toDouble(),
       finalExamScore: (jsonSerialization['finalExamScore'] as num?)?.toDouble(),
       score: (jsonSerialization['score'] as num?)?.toDouble(),
+      letterGrade: jsonSerialization['letterGrade'] as String?,
+      gradePoint4: (jsonSerialization['gradePoint4'] as num?)?.toDouble(),
       gradeStatus: jsonSerialization['gradeStatus'] as String,
       resultStatus: jsonSerialization['resultStatus'] as String,
       submittedAt: jsonSerialization['submittedAt'] == null
@@ -82,6 +88,12 @@ abstract class SectionGradeRowDto implements _i1.SerializableModel {
   /// Diem tong ket
   double? score;
 
+  /// Diem chu (A+..F); null khi chua co diem tong ket
+  String? letterGrade;
+
+  /// Diem hoc phan thang 4; null khi chua co diem tong ket
+  double? gradePoint4;
+
   /// NOT_ENTERED, DRAFT, FINALIZED, PUBLISHED
   String gradeStatus;
 
@@ -103,6 +115,8 @@ abstract class SectionGradeRowDto implements _i1.SerializableModel {
     double? processScore,
     double? finalExamScore,
     double? score,
+    String? letterGrade,
+    double? gradePoint4,
     String? gradeStatus,
     String? resultStatus,
     DateTime? submittedAt,
@@ -119,6 +133,8 @@ abstract class SectionGradeRowDto implements _i1.SerializableModel {
       if (processScore != null) 'processScore': processScore,
       if (finalExamScore != null) 'finalExamScore': finalExamScore,
       if (score != null) 'score': score,
+      if (letterGrade != null) 'letterGrade': letterGrade,
+      if (gradePoint4 != null) 'gradePoint4': gradePoint4,
       'gradeStatus': gradeStatus,
       'resultStatus': resultStatus,
       if (submittedAt != null) 'submittedAt': submittedAt?.toJson(),
@@ -143,6 +159,8 @@ class _SectionGradeRowDtoImpl extends SectionGradeRowDto {
     double? processScore,
     double? finalExamScore,
     double? score,
+    String? letterGrade,
+    double? gradePoint4,
     required String gradeStatus,
     required String resultStatus,
     DateTime? submittedAt,
@@ -155,6 +173,8 @@ class _SectionGradeRowDtoImpl extends SectionGradeRowDto {
          processScore: processScore,
          finalExamScore: finalExamScore,
          score: score,
+         letterGrade: letterGrade,
+         gradePoint4: gradePoint4,
          gradeStatus: gradeStatus,
          resultStatus: resultStatus,
          submittedAt: submittedAt,
@@ -173,6 +193,8 @@ class _SectionGradeRowDtoImpl extends SectionGradeRowDto {
     Object? processScore = _Undefined,
     Object? finalExamScore = _Undefined,
     Object? score = _Undefined,
+    Object? letterGrade = _Undefined,
+    Object? gradePoint4 = _Undefined,
     String? gradeStatus,
     String? resultStatus,
     Object? submittedAt = _Undefined,
@@ -188,6 +210,8 @@ class _SectionGradeRowDtoImpl extends SectionGradeRowDto {
           ? finalExamScore
           : this.finalExamScore,
       score: score is double? ? score : this.score,
+      letterGrade: letterGrade is String? ? letterGrade : this.letterGrade,
+      gradePoint4: gradePoint4 is double? ? gradePoint4 : this.gradePoint4,
       gradeStatus: gradeStatus ?? this.gradeStatus,
       resultStatus: resultStatus ?? this.resultStatus,
       submittedAt: submittedAt is DateTime? ? submittedAt : this.submittedAt,

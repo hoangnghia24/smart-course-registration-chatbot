@@ -602,6 +602,24 @@ void main() {
       expect(gradePoint4(8.45), 3.7);
     });
 
+    test('converts score to letter grade with the same bands', () {
+      final letters = {
+        9.0: 'A+',
+        8.5: 'A',
+        8.4: 'B+',
+        7.0: 'B',
+        6.5: 'C+',
+        5.5: 'C',
+        5.0: 'D+',
+        4.0: 'D',
+        3.9: 'F',
+      };
+      letters.forEach((score, letter) {
+        expect(letterGrade(score), letter, reason: 'score $score');
+      });
+      expect(letterGrade(8.45), 'A');
+    });
+
     test('weights 4-point GPA by credits', () {
       // (3.7*3 + 2.0*2) / 5 = 3.02
       expect(
