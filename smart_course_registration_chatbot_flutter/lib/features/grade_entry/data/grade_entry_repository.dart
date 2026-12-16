@@ -15,6 +15,10 @@ class PickedGradeFile {
 abstract class GradeEntryRepository {
   bool get supportsF19Api => true;
 
+  Future<List<AcademicTerm>> gradeTerms();
+  Future<List<CourseSectionDto>> gradeSections(int termId);
+  Future<SectionGradeSheetDto> sectionGrades(int sectionId);
+
   Future<List<CourseSectionDto>> mySections();
   Future<List<CourseSectionDto>> adminSections();
   Future<List<RegisteredStudentDto>> students(int sectionId);
@@ -43,6 +47,28 @@ class ServerpodGradeEntryRepository implements GradeEntryRepository {
   bool get supportsF19Api => true;
 
   @override
+  Future<List<AcademicTerm>> gradeTerms() => client.academicTerm.getTerms();
+
+  @override
+  Future<List<CourseSectionDto>> gradeSections(int termId) async {
+    final sections = <CourseSectionDto>[];
+    for (var page = 1; ; page++) {
+      final result = await client.courseSection.getSections(
+        termId: termId,
+        page: page,
+        pageSize: 100,
+      );
+      sections.addAll(result.items);
+      if (sections.length >= result.total || result.items.isEmpty) break;
+    }
+    return sections;
+  }
+
+  @override
+  Future<SectionGradeSheetDto> sectionGrades(int sectionId) =>
+      client.courseSection.getSectionGrades(sectionId);
+
+  @override
   Future<List<CourseSectionDto>> mySections() =>
       client.courseSection.getMyTeachingSections();
 
@@ -65,18 +91,21 @@ class ServerpodGradeEntryRepository implements GradeEntryRepository {
       client.courseSection.getRegisteredStudents(sectionId);
 
   @override
-  Future<GradeWindowStatus> status(int sectionId) async =>
-      mapWindowStatus(await client.courseSection.getGradeWindowStatus(sectionId));
+  Future<GradeWindowStatus> status(int sectionId) async => mapWindowStatus(
+    await client.courseSection.getGradeWindowStatus(sectionId),
+  );
 
   @override
   Future<List<GradeHistory>> history(int sectionId) async =>
-      (await client.courseSection.getGradeHistory(sectionId))
-          .map(mapHistory)
-          .toList(growable: false);
+      (await client.courseSection.getGradeHistory(
+        sectionId,
+      )).map(mapHistory).toList(growable: false);
 
   @override
   Future<GradePreview> validate(int sectionId, Uint8List bytes) async =>
-      mapPreview(await client.courseSection.validateGradeFile(sectionId, bytes));
+      mapPreview(
+        await client.courseSection.validateGradeFile(sectionId, bytes),
+      );
 
   @override
   Future<int> upload(int sectionId, Uint8List bytes) =>

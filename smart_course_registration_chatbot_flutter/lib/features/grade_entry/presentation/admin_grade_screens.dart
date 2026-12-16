@@ -8,6 +8,7 @@ import '../../auth/f01_auth_scope.dart';
 import '../../auth/data/f01_auth_gateway.dart';
 import '../data/grade_entry_repository.dart';
 import '../data/grade_entry_view_models.dart';
+import 'admin_grade_sheet_tab.dart';
 
 const _muted = Color(0xFF68788D);
 const _blue = Color(0xFF0D47A1);
@@ -22,6 +23,7 @@ class AdminGradeSectionsScreen extends StatefulWidget {
 }
 
 class _AdminGradeSectionsScreenState extends State<AdminGradeSectionsScreen> {
+  int _tab = 0;
   List<CourseSectionDto>? sections;
   Map<int, GradeWindowStatus> statuses = {};
   String? error;
@@ -74,103 +76,119 @@ class _AdminGradeSectionsScreenState extends State<AdminGradeSectionsScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Quản lý hạn nhập điểm',
-            style: TextStyle(
-              fontSize: 23,
-              color: _blue,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (!widget.repository.supportsF19Api)
-            const _AdminMessage(
-              'Backend chưa cung cấp trạng thái hạn, lịch sử và quyết định mở lại điểm F19.',
-              null,
-            ),
-          TextField(
-            onChanged: (value) => setState(() => query = value),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: 'Tìm lớp học phần...',
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 0, label: Text('Quản lý hạn nhập điểm')),
+                ButtonSegment(value: 1, label: Text('Bảng điểm lớp')),
+              ],
+              selected: {_tab},
+              onSelectionChanged: (value) => setState(() => _tab = value.first),
             ),
           ),
           const SizedBox(height: 16),
-          Text(
-            'DANH SÁCH LỚP HỌC PHẦN · ${visible?.length ?? 0} lớp',
-            style: const TextStyle(color: _muted, fontSize: 11),
-          ),
-          if (sections == null && error == null)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(),
+          if (_tab == 1)
+            AdminGradeSheetTab(repository: widget.repository)
+          else ...[
+            const Text(
+              'Quản lý hạn nhập điểm',
+              style: TextStyle(
+                fontSize: 23,
+                color: _blue,
+                fontWeight: FontWeight.w700,
               ),
-            )
-          else if (error != null)
-            _AdminMessage(error!, _load)
-          else if (visible!.isEmpty)
-            const _AdminMessage('Không có lớp học phần phù hợp.', null)
-          else
-            for (final section in visible)
-              Card(
-                color: Colors.white,
+            ),
+            const SizedBox(height: 12),
+            if (!widget.repository.supportsF19Api)
+              const _AdminMessage(
+                'Backend chưa cung cấp trạng thái hạn, lịch sử và quyết định mở lại điểm F19.',
+                null,
+              ),
+            TextField(
+              onChanged: (value) => setState(() => query = value),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Tìm lớp học phần...',
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'DANH SÁCH LỚP HỌC PHẦN · ${visible?.length ?? 0} lớp',
+              style: const TextStyle(color: _muted, fontSize: 11),
+            ),
+            if (sections == null && error == null)
+              const Center(
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        section.courseName,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      Text(
-                        '${section.sectionCode} · ${section.termName} ${section.academicYear}',
-                        style: const TextStyle(color: _muted),
-                      ),
-                      Text(
-                        widget.repository.supportsF19Api
-                            ? _stateLabel(
-                                statuses[section.id]?.state ?? 'unconfigured',
-                              )
-                            : 'Trạng thái F19 chưa có API',
-                        style: const TextStyle(
-                          color: _blue,
-                          fontWeight: FontWeight.w700,
+                  padding: EdgeInsets.all(24),
+                  child: CircularProgressIndicator(),
+                ),
+              )
+            else if (error != null)
+              _AdminMessage(error!, _load)
+            else if (visible!.isEmpty)
+              const _AdminMessage('Không có lớp học phần phù hợp.', null)
+            else
+              for (final section in visible)
+                Card(
+                  color: Colors.white,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          section.courseName,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        section.gradeEntryEndAt == null
-                            ? 'Chưa thiết lập thời hạn'
-                            : 'Hạn ban đầu: ${_vn(section.gradeEntryEndAt!)}',
-                      ),
-                      TextButton.icon(
-                        onPressed: () => Navigator.of(context)
-                            .push(
-                              MaterialPageRoute<void>(
-                                settings:
-                                    AppScreen.gradeDeadlineDetail.settings,
-                                builder: (_) => F01RoleGuard(
-                                  allowedRoles: const {F01Role.admin},
-                                  child: AdminGradeDetailScreen(
-                                    repository: widget.repository,
-                                    section: section,
+                        Text(
+                          '${section.sectionCode} · ${section.termName} ${section.academicYear}',
+                          style: const TextStyle(color: _muted),
+                        ),
+                        Text(
+                          widget.repository.supportsF19Api
+                              ? _stateLabel(
+                                  statuses[section.id]?.state ?? 'unconfigured',
+                                )
+                              : 'Trạng thái F19 chưa có API',
+                          style: const TextStyle(
+                            color: _blue,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          section.gradeEntryEndAt == null
+                              ? 'Chưa thiết lập thời hạn'
+                              : 'Hạn ban đầu: ${_vn(section.gradeEntryEndAt!)}',
+                        ),
+                        TextButton.icon(
+                          onPressed: () => Navigator.of(context)
+                              .push(
+                                MaterialPageRoute<void>(
+                                  settings:
+                                      AppScreen.gradeDeadlineDetail.settings,
+                                  builder: (_) => F01RoleGuard(
+                                    allowedRoles: const {F01Role.admin},
+                                    child: AdminGradeDetailScreen(
+                                      repository: widget.repository,
+                                      section: section,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            )
-                            .then((_) => _load()),
-                        icon: const Icon(Icons.edit_calendar_outlined),
-                        label: const Text('Thiết lập / điều chỉnh thời hạn'),
-                      ),
-                    ],
+                              )
+                              .then((_) => _load()),
+                          icon: const Icon(Icons.edit_calendar_outlined),
+                          label: const Text('Thiết lập / điều chỉnh thời hạn'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+          ],
         ],
       ),
     );
