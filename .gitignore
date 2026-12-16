@@ -25,5 +25,8 @@ Thumbs.db
 # Widget Preview related
 .widget_preview/
 
-# Python extraction helpers
+# Python extraction helpers & Appium test artifacts
 __pycache__/
+.venv/
+.pytest_cache/
+appium_tests/reports/
