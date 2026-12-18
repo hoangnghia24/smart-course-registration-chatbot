@@ -55,6 +55,7 @@ void main() {
       'Quản lý môn học',
       'Quản lý học kỳ',
       'Quản lý hạn nhập điểm',
+      'Nhật ký quản trị',
       'Quản lý lớp học phần',
     ],
     F01Role.lecturer: [

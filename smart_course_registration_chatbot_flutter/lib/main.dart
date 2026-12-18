@@ -15,6 +15,8 @@ import 'features/curriculum_lookup/data/serverpod_curriculum_lookup_repository.d
 import 'features/academic_progress/academic_progress_repository_scope.dart';
 import 'features/academic_progress/data/serverpod_academic_progress_repository.dart';
 import 'features/admin/course_management/data/course_management_repository_scope.dart';
+import 'features/admin/audit_log/data/audit_log_repository.dart';
+import 'features/admin/audit_log/data/audit_log_repository_scope.dart';
 import 'features/admin/course_management/data/serverpod_course_management_repository.dart';
 import 'features/admin/section_management/data/section_management_repository_scope.dart';
 import 'features/admin/section_management/data/serverpod_section_management_repository.dart';
@@ -90,8 +92,11 @@ Future<void> main() async {
                               repository: ChatbotRepositoryImpl(
                                 dataSource: ServerpodChatbotDataSource(client),
                               ),
-                              child: SmartCourseApp(
-                                f01Gateway: ServerpodF01AuthGateway(client),
+                              child: AuditLogRepositoryScope(
+                                repository: ServerpodAuditLogRepository(client),
+                                child: SmartCourseApp(
+                                  f01Gateway: ServerpodF01AuthGateway(client),
+                                ),
                               ),
                             ),
                           ),

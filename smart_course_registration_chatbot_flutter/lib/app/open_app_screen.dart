@@ -4,6 +4,7 @@ import '../core/navigation/app_screen.dart';
 import '../features/academic_progress/academic_progress_quick_access.dart';
 import '../features/academic_progress/academic_progress_repository_scope.dart';
 import '../features/admin/admin_dashboard.dart';
+import '../features/admin/audit_log/audit_log_quick_access.dart';
 import '../features/admin/course_management/course_management_quick_access.dart';
 import '../features/admin/section_management/section_management_quick_access.dart';
 import '../features/admin/term_management/term_management_quick_access.dart';
@@ -22,6 +23,8 @@ void openAppScreen(BuildContext context, AppScreen screen) {
       TermManagementQuickAccess.open(context);
     case AppScreen.gradeDeadlines:
       AdminDashboard.openGradeDeadlines(context);
+    case AppScreen.auditLogs:
+      AuditLogQuickAccess.open(context);
     case AppScreen.sections:
       SectionManagementQuickAccess.open(context);
     case AppScreen.teachingSchedule:

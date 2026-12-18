@@ -10,6 +10,7 @@ const destinationsByRole = {
     AppScreen.courses,
     AppScreen.terms,
     AppScreen.gradeDeadlines,
+    AppScreen.auditLogs,
     AppScreen.sections,
   ],
   F01Role.lecturer: [

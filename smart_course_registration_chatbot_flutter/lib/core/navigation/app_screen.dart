@@ -11,6 +11,7 @@ enum AppScreen {
   termCreate.child('Tạo học kỳ', terms),
   termEdit.child('Chỉnh sửa học kỳ', terms),
   gradeDeadlines('Quản lý hạn nhập điểm', Icons.assignment_turned_in_outlined),
+  auditLogs('Nhật ký quản trị', Icons.history_rounded),
   gradeDeadlineDetail.child('Chi tiết hạn nhập điểm', gradeDeadlines),
   sections('Quản lý lớp học phần', Icons.bar_chart_rounded),
   sectionDetail.child('Chi tiết lớp học phần', sections),
