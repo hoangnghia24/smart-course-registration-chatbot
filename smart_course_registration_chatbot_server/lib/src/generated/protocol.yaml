@@ -40,6 +40,7 @@ courseSection:
   - getSectionGrades:
   - getRegisteredStudents:
   - createSection:
+  - createSectionsBatch:
   - updateSection:
   - getSections:
   - getSectionDetails:
@@ -57,6 +58,12 @@ curriculumAdmin:
   - getVersion:
   - previewVersionForAdmission:
   - getStudentAssignment:
+department:
+  - getDepartments:
+  - setLecturerDepartment:
+  - getCourseDepartments:
+  - setCourseDepartments:
+  - getEligibleLecturers:
 emailIdp:
   - startRegistration:
   - verifyRegistrationCode:

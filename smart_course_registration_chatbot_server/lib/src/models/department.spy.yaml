@@ -1,0 +1,15 @@
+### Bo mon thuoc khoa (vd Cong nghe phan mem, He thong thong tin, Tri tue
+### nhan tao). Giang vien thuoc mot bo mon; mon hoc thuoc mot hoac nhieu bo mon.
+class: Department
+table: app_department
+serverOnly: true
+
+fields:
+  code: String
+  name: String
+  facultyId: int?, relation(parent=app_faculty)
+
+indexes:
+  app_department_code_unique:
+    fields: code
+    unique: true

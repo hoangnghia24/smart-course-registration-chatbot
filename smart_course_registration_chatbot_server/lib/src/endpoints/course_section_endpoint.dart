@@ -299,6 +299,27 @@ class CourseSectionEndpoint extends Endpoint {
     return CourseSectionService.toDto(session, section);
   }
 
+  /// Tao nhieu lop DRAFT (chua co lich) cung mon/hoc ky/dot trong mot lan.
+  /// Ma lop tu sinh `<tien to>-NN`; giang vien gan xoay vong (de rong thi tu
+  /// chon giang vien dung bo mon, it lop nhat). Sau do sua
+  /// tung lop bang [updateSection] (them lich, doi giang vien...) roi mo lop.
+  Future<List<CourseSectionDto>> createSectionsBatch(
+    Session session,
+    CourseSectionBatchInput input,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    final sections = await CourseSectionService.createBatch(session, input);
+    await AuditService.log(
+      session,
+      action: AuditService.sectionCreated,
+      details:
+          'Tạo hàng loạt ${sections.length} lớp '
+          '${sections.first.sectionCode} - ${sections.last.sectionCode} '
+          '(sức chứa ${input.capacity})',
+    );
+    return CourseSectionService.toDtos(session, sections);
+  }
+
   Future<CourseSectionDto> updateSection(
     Session session,
     CourseSectionInput input,

@@ -1,0 +1,14 @@
+### Giang vien duoc phep day mot mon, sap xep theo uu tien: dung bo mon truoc,
+### roi it lop trong hoc ky truoc (can bang tai), roi theo ma giang vien.
+class: EligibleLecturerDto
+fields:
+  lecturerId: int
+  lecturerCode: String
+  fullName: String
+  departmentCode: String?
+  departmentName: String?
+  ### Giang vien thuoc mot trong cac bo mon phu trach mon. False khi mon khong
+  ### gan bo mon nao (giang vien nao cung day duoc).
+  matchesCourseDepartment: bool
+  ### So lop (khong tinh lop da huy) giang vien dang day trong hoc ky
+  sectionCountInTerm: int

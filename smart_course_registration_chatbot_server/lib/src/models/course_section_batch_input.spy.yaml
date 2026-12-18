@@ -1,0 +1,28 @@
+### Tao nhieu lop hoc phan cung mon/hoc ky/dot trong mot lan (trang thai DRAFT,
+### chua co lich). Sau do Admin sua tung lop bang updateSection de them lich,
+### doi giang vien, suc chua... roi mo lop.
+class: CourseSectionBatchInput
+fields:
+  termId: int
+  courseId: int
+
+  ### Dot hoc: 1 hoac 2
+  teachingPhase: int
+
+  ### So lop can tao, tu 1 den 50
+  count: int
+
+  ### Giang vien phan cong xoay vong theo thu tu: lop 1 -> lecturerIds[0],
+  ### lop 2 -> lecturerIds[1], ... Mot phan tu = moi lop cung giang vien.
+  ### De rong: server tu chon giang vien dung bo mon cua mon, it lop nhat
+  ### trong hoc ky truoc. Moi giang vien deu phai dung bo mon cua mon.
+  lecturerIds: List<int>
+
+  ### Cau hinh si so ap dung cho moi lop
+  capacity: int
+  minimumEnrollment: int
+  reservedSeats: int, default=0
+
+  ### Tien to ma lop, mac dinh la ma mon. Ma lop = <tien to>-<so thu tu 2 chu so>,
+  ### so thu tu noi tiep ma lon nhat da co trong hoc ky (vd CS101-03, CS101-04).
+  sectionCodePrefix: String?

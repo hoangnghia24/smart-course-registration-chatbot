@@ -24,3 +24,4 @@
 20261209135226405-academic-term-courses
 20261213190551913-study-roadmap-v11
 20261214073541528-registration-rounds
+20261218185909003-lecturer-departments

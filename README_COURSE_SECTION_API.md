@@ -86,6 +86,8 @@ Trạng thái học kỳ: `PLANNED`, `ACTIVE`, `CLOSED`, `COMPLETED`.
 
 `id` phải bỏ trống khi tạo và bắt buộc khi cập nhật. Cập nhật lớp sẽ thay toàn bộ danh sách `timetable` trong cùng transaction.
 
+**Quy tắc bộ môn:** giảng viên chỉ được phân công dạy môn thuộc bộ môn của mình (xem [Bộ môn](#bộ-môn)). Khi tạo lớp, hoặc khi cập nhật lớp mà đổi giảng viên hay đổi môn, nếu sai bộ môn sẽ trả lỗi `LECTURER_DEPARTMENT_MISMATCH`. Lớp đã phân công từ trước khi có quy tắc vẫn sửa được các thông tin khác.
+
 ```json
 {
   "courseId": 12,
@@ -114,6 +116,33 @@ Các trường sĩ số trả về:
 - `availableSeats = max(0, capacity - currentEnrollment)`.
 - `autoAssignmentCapacity = capacity - reservedSeats`.
 
+### `createSectionsBatch(CourseSectionBatchInput input) -> List<CourseSectionDto>`
+
+Admin tạo nhiều lớp của cùng một môn, học kỳ và đợt trong một lần. Sau đó sửa từng lớp bằng `updateSection` (thêm lịch, đổi giảng viên, sức chứa...) rồi `openSection`.
+
+- Mỗi lần tạo từ 1 đến 50 lớp. Tất cả ở trạng thái `DRAFT`, **chưa có lịch**, 0 sinh viên.
+- Mã lớp tự sinh theo dạng `<tiền tố>-NN`. Tiền tố mặc định là mã môn, được viết hoa, tối đa 40 ký tự. Số thứ tự nối tiếp số lớn nhất đã có của tiền tố đó trong học kỳ (kể cả lớp đã hủy). Ví dụ học kỳ đã có `CS201-02` thì lần tạo 3 lớp tiếp theo ra `CS201-03..05`.
+- `lecturerIds` được gán xoay vòng: lớp 1 nhận phần tử đầu, lớp 2 nhận phần tử thứ hai... Truyền 1 phần tử thì mọi lớp cùng giảng viên. Mỗi giảng viên trong danh sách đều phải đúng bộ môn của môn.
+- Để `lecturerIds` rỗng thì server tự chọn: lấy các giảng viên đang hoạt động được dạy môn này (đúng bộ môn nếu môn có gắn bộ môn), mỗi lớp giao cho người đang có ít lớp nhất trong học kỳ. Nếu không có ai phù hợp thì trả lỗi `NO_ELIGIBLE_LECTURER`.
+- Kiểm tra giống `createSection`: môn còn hoạt động và có trong danh sách môn mở của học kỳ, giảng viên đang hoạt động, học kỳ đã cấu hình đợt học, sĩ số hợp lệ. Chạy trong một transaction: có lỗi thì không tạo lớp nào.
+- Ghi một dòng nhật ký `SECTION_CREATED` cho cả lần tạo.
+
+```json
+{
+  "termId": 1,
+  "courseId": 12,
+  "teachingPhase": 1,
+  "count": 5,
+  "lecturerIds": [3, 7],
+  "capacity": 60,
+  "minimumEnrollment": 15,
+  "reservedSeats": 5,
+  "sectionCodePrefix": null
+}
+```
+
+Lỗi riêng: `INVALID_BATCH_COUNT`, `INVALID_SECTION_CODE` (tiền tố quá dài), `LECTURER_NOT_AVAILABLE` (có giảng viên không hoạt động), `LECTURER_DEPARTMENT_MISMATCH`, `NO_ELIGIBLE_LECTURER`.
+
 ### `getSections(...) -> CourseSectionPageDto`
 
 Tham số tùy chọn: `termId`, `teachingPhase`, `courseId`, `lecturerId`, `status`; phân trang `page` mặc định `1`, `pageSize` mặc định `20`, tối đa `100`.
@@ -137,6 +166,38 @@ Chỉ dành cho lecturer; không trả lớp đã hủy.
 ### `getAvailableSections({int? termId}) -> List<CourseSectionDto>`
 
 Chỉ dành cho student `STUDYING` trong cửa sổ đăng ký của học kỳ duy nhất đang mở. Chỉ trả lớp `OPEN` có môn đang hoạt động và thuộc CTĐT của sinh viên trong kỳ này. `termId` khác kỳ đang mở hoặc ngoài cửa sổ trả `REGISTRATION_CLOSED`. DTO không chứa danh sách sinh viên khác; các điều kiện đăng ký cá nhân được kiểm tra ở RPC đăng ký/gợi ý.
+
+## Bộ môn
+
+Mỗi giảng viên thuộc một bộ môn (`Lecturer.departmentId`). Mỗi môn có thể thuộc một hoặc nhiều bộ môn (bảng `app_course_department`); ví dụ Lập trình di động thuộc cả CNPM và TTNT.
+
+- Môn có gắn bộ môn: chỉ giảng viên thuộc một trong các bộ môn đó được dạy.
+- Môn không gắn bộ môn nào (đại cương, cơ sở ngành dùng chung): giảng viên nào đang hoạt động cũng được dạy.
+- Giảng viên chưa có bộ môn: chỉ dạy được môn không gắn bộ môn.
+
+Seed tạo 5 bộ môn CNPM, HTTT, TTNT, ATTT, KTDL. Môn được gắn bộ môn theo `data/curricula.json`: môn thuộc khối chuyên ngành CNTT gắn với chuyên ngành tương ứng; môn chỉ có trong CTĐT ATTT hoặc KTDL gắn với ATTT hoặc KTDL. Seed chỉ thêm phần còn thiếu, nên chỉnh sửa của Admin được giữ nguyên.
+
+Tất cả các API dưới đây chỉ dành cho Admin (`DepartmentEndpoint`):
+
+### `getDepartments() -> List<DepartmentDto>`
+
+Danh sách bộ môn kèm `lecturerCount` và `courseCount`.
+
+### `setLecturerDepartment(int lecturerId, int? departmentId) -> LecturerDto`
+
+Gán giảng viên vào bộ môn; truyền `null` để bỏ. Không thay đổi các lớp đã phân công. Ghi nhật ký `LECTURER_DEPARTMENT_SET`.
+
+### `getCourseDepartments(int courseId) -> List<DepartmentDto>`
+
+### `setCourseDepartments(int courseId, List<int> departmentIds) -> List<DepartmentDto>`
+
+Đặt lại toàn bộ danh sách bộ môn của môn; danh sách rỗng nghĩa là môn dùng chung. Ghi nhật ký `COURSE_DEPARTMENTS_SET`.
+
+### `getEligibleLecturers(int courseId, int termId) -> List<EligibleLecturerDto>`
+
+Danh sách giảng viên được dạy môn trong học kỳ, theo thứ tự ưu tiên: đúng bộ môn trước, rồi ít lớp trong học kỳ trước (`sectionCountInTerm`), rồi theo mã giảng viên. Màn hình chọn giảng viên nên dùng API này thay cho `getLecturersPage`.
+
+`LecturerDto` (trong `getLecturersPage`) có thêm `departmentCode` và `departmentName`.
 
 ## Phân lớp tự động
 
@@ -195,6 +256,7 @@ Hệ thống chỉ tự phân môn bắt buộc đúng học kỳ CTĐT, kiểm 
 - `INVALID_TIME_RANGE`, `PHASE_OUTSIDE_TERM`, `TERM_PHASE_NOT_CONFIGURED`.
 - `INVALID_CAPACITY`, `INVALID_TIMETABLE`, `SECTION_TIMETABLE_CONFLICT`.
 - `LECTURER_TIMETABLE_CONFLICT`, `SECTION_INCOMPLETE`.
+- `INVALID_BATCH_COUNT` (tạo hàng loạt), `LECTURER_DEPARTMENT_MISMATCH`, `NO_ELIGIBLE_LECTURER`, `DEPARTMENT_NOT_FOUND`.
 - `INVALID_AUTO_ASSIGNMENT_REQUEST`, `INVALID_AUTO_ASSIGNMENT_SECTIONS`.
 - `AUTH_REQUIRED`, `FORBIDDEN`.
 

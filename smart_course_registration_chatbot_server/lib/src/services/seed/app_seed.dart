@@ -37,6 +37,19 @@ class AppSeed {
     return value == 'true';
   }
 
+  /// Lop dong sinh vien de test nhap diem (Part 3, _GradeLoadSeed): mac dinh
+  /// bat cung seed o development; `SEED_GRADE_LOAD=false` de tat.
+  static bool isGradeLoadEnabled(String runMode, String? flag) =>
+      isEnabled(runMode, flag);
+
+  /// Chi nap lop test nhap diem, khong chay seed chinh. Dung khi
+  /// `SEED_DATA=false` nhung `SEED_GRADE_LOAD=true` (DB da co du lieu
+  /// CTDT va hoc ky DEV-HK1 tu lan seed truoc).
+  static Future<void> runGradeLoadOnly(Session session) async {
+    await _GradeLoadSeed.run(session);
+    await TermCourseService.backfillFromSections(session);
+  }
+
   static Future<void> run(Session session, String runMode) async {
     if (!isEnabled(runMode, Platform.environment['SEED_DATA'])) {
       stdout.writeln(
@@ -49,8 +62,303 @@ class AppSeed {
     }
     await _CatalogSeed.run(session);
     await _ScenarioSeed.run(session);
+    await _DepartmentSeed.run(session);
+    // Sau khi doi giang vien theo bo mon, de GV11001 van co lop de test.
+    await _CatalogSeed.ensureGradeEntryFixtures(session);
+    if (isGradeLoadEnabled(runMode, Platform.environment['SEED_GRADE_LOAD'])) {
+      await _GradeLoadSeed.run(session);
+    }
     // F10: seed tao lop truc tiep, nen dang ky mon du kien mo tuong ung.
     await TermCourseService.backfillFromSections(session);
+  }
+}
+
+// ===========================================================================
+// Bo mon: 5 bo mon cua khoa CNTT, gan mon hoc theo du lieu CTDT va phan bo mon
+// cho giang vien seed. Chi them khi con thieu: mon da co bo mon va giang vien
+// da co bo mon (ke ca do Admin sua) duoc giu nguyen.
+// ===========================================================================
+class _DepartmentSeed {
+  _DepartmentSeed._();
+
+  /// Ma bo mon -> ten. CNPM/HTTT/TTNT trung ma chuyen nganh CNTT; ATTT, KTDL
+  /// phu trach cac mon rieng cua hai nganh do.
+  static const _departments = {
+    'CNPM': 'Công nghệ phần mềm',
+    'HTTT': 'Hệ thống thông tin',
+    'TTNT': 'Trí tuệ nhân tạo',
+    'ATTT': 'An toàn thông tin',
+    'KTDL': 'Kỹ thuật dữ liệu',
+  };
+
+  /// Bo mon cua giang vien seed (GV11020 day mon dai cuong: khong bo mon).
+  static const _lecturerDepartments = {
+    'GV11001': 'CNPM',
+    'GV11002': 'HTTT',
+    'GV11003': 'TTNT',
+    'GV11004': 'ATTT',
+    'GV11005': 'KTDL',
+    'GV11006': 'CNPM',
+    'GV11007': 'HTTT',
+    'GV11008': 'CNPM',
+    'GV11009': 'TTNT',
+    'GV11010': 'ATTT',
+    'GV11011': 'ATTT',
+    'GV11012': 'ATTT',
+    'GV11013': 'KTDL',
+    'GV11014': 'KTDL',
+  };
+
+  /// Giang vien them cho bo mon nhieu mon (ATTT 23 mon, KTDL 11 mon) de du
+  /// nguoi day ma khong trung lich.
+  static const _extraLecturers = {
+    'GV11011': 'Giảng viên ATTT 2 (DEV)',
+    'GV11012': 'Giảng viên ATTT 3 (DEV)',
+    'GV11013': 'Giảng viên KTDL 2 (DEV)',
+    'GV11014': 'Giảng viên KTDL 3 (DEV)',
+  };
+
+  static Future<void> run(Session session) async {
+    final faculty = await Faculty.db.findFirstRow(
+      session,
+      where: (t) => t.code.equals('FIT'),
+    );
+    final byCode = <String, Department>{};
+    for (final entry in _departments.entries) {
+      var department = await Department.db.findFirstRow(
+        session,
+        where: (t) => t.code.equals(entry.key),
+      );
+      department ??= await Department.db.insertRow(
+        session,
+        Department(code: entry.key, name: entry.value, facultyId: faculty?.id),
+      );
+      byCode[entry.key] = department;
+    }
+
+    final mapping = await _courseDepartmentCodes();
+    final courses = await Course.db.find(
+      session,
+      where: (t) => t.code.inSet(mapping.keys.toSet()),
+    );
+    final mapped = {
+      for (final link in await CourseDepartment.db.find(session)) link.courseId,
+    };
+    final links = [
+      for (final course in courses)
+        if (!mapped.contains(course.id))
+          for (final code in mapping[course.code]!)
+            CourseDepartment(
+              courseId: course.id!,
+              departmentId: byCode[code]!.id!,
+            ),
+    ];
+    if (links.isNotEmpty) await CourseDepartment.db.insert(session, links);
+
+    final password = Platform.environment['SEED_LECTURER_PASSWORD'] ?? '';
+    for (final entry in _extraLecturers.entries) {
+      final email = _schoolEmail(entry.key);
+      final account = await UserAccount.db.findFirstRow(
+        session,
+        where: (t) => t.schoolEmail.equals(email),
+      );
+      if (account != null) continue;
+      await SchoolAccountProvisioner.create(
+        session,
+        email: email,
+        password: password,
+        name: entry.value,
+        role: AccountRole.lecturer,
+        lecturerCode: entry.key,
+      );
+    }
+
+    var assigned = 0;
+    for (final entry in _lecturerDepartments.entries) {
+      final lecturer = await Lecturer.db.findFirstRow(
+        session,
+        where: (t) => t.lecturerCode.equals(entry.key),
+      );
+      if (lecturer == null || lecturer.departmentId != null) continue;
+      await Lecturer.db.updateRow(
+        session,
+        lecturer.copyWith(departmentId: byCode[entry.value]!.id),
+      );
+      assigned++;
+    }
+    final fixed = await _fixSeedSectionLecturers(session);
+    stdout.writeln(
+      '[SEED] Departments: ${byCode.length}, ${links.length} new course links, '
+      '$assigned lecturers assigned, ${fixed.moved} seed sections moved to a '
+      'lecturer of the course department'
+      '${fixed.skipped.isEmpty ? '' : ' (no free lecturer: ${fixed.skipped.join(', ')})'}.',
+    );
+  }
+
+  /// Lop seed (ma `DEV-`) do giang vien sai bo mon day: chuyen sang giang
+  /// vien dang hoat dong dung bo mon, khong trung lich, it lop nhat trong hoc
+  /// ky. Diem da nhap cua lop ghi nhan theo giang vien moi. Lop do Admin tao
+  /// (khong co tien to `DEV-`) khong bi dong toi.
+  static Future<({int moved, List<String> skipped})> _fixSeedSectionLecturers(
+    Session session,
+  ) async {
+    final links = await CourseDepartment.db.find(session);
+    final departmentsByCourse = <int, Set<int>>{};
+    for (final link in links) {
+      departmentsByCourse
+          .putIfAbsent(link.courseId, () => {})
+          .add(link.departmentId);
+    }
+    final lecturers = {
+      for (final l in await Lecturer.db.find(session)) l.id!: l,
+    };
+    final activeAccounts = {
+      for (final a in await UserAccount.db.find(
+        session,
+        where: (t) =>
+            t.role.equals(AccountRole.lecturer) &
+            t.status.equals(AccountStatus.active),
+      ))
+        a.id!,
+    };
+    final seedSections = await CourseSection.db.find(
+      session,
+      where: (t) => t.sectionCode.like('DEV-%'),
+      orderBy: (t) => t.id,
+    );
+    var moved = 0;
+    final skipped = <String>[];
+    for (final section in seedSections) {
+      final departments = departmentsByCourse[section.courseId];
+      if (departments == null) continue; // mon dung chung
+      final current = lecturers[section.lecturerId];
+      if (current != null && departments.contains(current.departmentId)) {
+        continue;
+      }
+      final term = await AcademicTerm.db.findById(session, section.termId);
+      if (term == null) continue;
+      final slots = (await TimetableSlot.db.find(
+        session,
+        where: (t) => t.courseSectionId.equals(section.id!),
+      )).map(timetableSlot).toList();
+      final range = requireTeachingPhaseRange(term, section.teachingPhase);
+
+      final candidates = [
+        for (final l in lecturers.values)
+          if (departments.contains(l.departmentId) &&
+              l.teachingStatus == LecturerStatus.active &&
+              activeAccounts.contains(l.userAccountId))
+            l,
+      ];
+      final load = <int, int>{};
+      for (final l in candidates) {
+        load[l.id!] = await CourseSection.db.count(
+          session,
+          where: (t) =>
+              t.lecturerId.equals(l.id!) &
+              t.termId.equals(section.termId) &
+              t.status.notEquals('CANCELLED'),
+        );
+      }
+      candidates.sort((a, b) {
+        final byLoad = load[a.id!]!.compareTo(load[b.id!]!);
+        return byLoad != 0 ? byLoad : a.lecturerCode.compareTo(b.lecturerCode);
+      });
+      Lecturer? chosen;
+      for (final candidate in candidates) {
+        final others = await CourseSection.db.find(
+          session,
+          where: (t) =>
+              t.lecturerId.equals(candidate.id!) & t.id.notEquals(section.id!),
+        );
+        final conflict = await findScheduleConflict(
+          session,
+          range: range,
+          slots: slots,
+          others: others,
+        );
+        if (conflict == null) {
+          chosen = candidate;
+          break;
+        }
+      }
+      if (chosen == null) {
+        skipped.add(section.sectionCode);
+        continue;
+      }
+      final newLecturerId = chosen.id!;
+      await session.db.transaction((tx) async {
+        await CourseSection.db.updateRow(
+          session,
+          section.copyWith(
+            lecturerId: newLecturerId,
+            updatedAt: DateTime.now().toUtc(),
+          ),
+          transaction: tx,
+        );
+        final graded = await Enrollment.db.find(
+          session,
+          where: (t) =>
+              t.sectionId.equals(section.id!) &
+              t.enteredByLecturerId.equals(section.lecturerId),
+          transaction: tx,
+        );
+        for (final enrollment in graded) {
+          await Enrollment.db.updateRow(
+            session,
+            enrollment.copyWith(enteredByLecturerId: newLecturerId),
+            transaction: tx,
+          );
+        }
+      });
+      moved++;
+    }
+    return (moved: moved, skipped: skipped);
+  }
+
+  /// Ma mon -> ma bo mon, lay tu data/curricula.json:
+  /// - mon thuoc khoi chuyen nganh CNTT (CNPM/HTTT/TTNT) -> bo mon do;
+  /// - mon chi co trong CTDT ATTT va/hoac KTDL (khong co trong CNTT) -> ATTT
+  ///   va/hoac KTDL.
+  /// Mon con lai (dai cuong, co so nganh dung chung) khong gan bo mon.
+  static Future<Map<String, Set<String>>> _courseDepartmentCodes() async {
+    final catalog =
+        jsonDecode(
+              await _CatalogSeed._bundledFile(
+                'data/curricula.json',
+              ).readAsString(),
+            )
+            as Map<String, dynamic>;
+    final result = <String, Set<String>>{};
+    final programsByCourse = <String, Set<String>>{};
+    for (final version in catalog['versions'] as List<dynamic>) {
+      final program = (version as Map<String, dynamic>)['program'] as String;
+      for (final course in version['courses'] as List<dynamic>) {
+        final code = (course as Map<String, dynamic>)['code'] as String;
+        programsByCourse
+            .putIfAbsent(code, () => {})
+            .add(program == 'CNTT-JP' ? 'CNTT' : program);
+        for (final group in course['groups'] as List<dynamic>) {
+          final specialization =
+              (group as Map<String, dynamic>)['specialization'] as String?;
+          if (specialization != null &&
+              _departments.containsKey(specialization)) {
+            result.putIfAbsent(code, () => {}).add(specialization);
+          }
+        }
+      }
+    }
+    for (final entry in programsByCourse.entries) {
+      if (entry.value.contains('CNTT') || result.containsKey(entry.key)) {
+        continue;
+      }
+      for (final program in entry.value) {
+        if (_departments.containsKey(program)) {
+          result.putIfAbsent(entry.key, () => {}).add(program);
+        }
+      }
+    }
+    return result;
   }
 }
 
@@ -122,7 +430,6 @@ class _CatalogSeed {
     await _ensureChats(session, students);
     await _ensureAudit(session, admins.first, students.first);
     final history = await _ensureAcademicHistory(session, lecturers, students);
-    await _ensureGradeEntryFixtures(session, term, lecturers.first);
     final nextTermSections = await _ensureNextTerm(session, lecturers);
     stdout.writeln(
       '[SEED] ${admins.length} admins, ${lecturers.length} lecturers, '
@@ -916,8 +1223,9 @@ class _CatalogSeed {
           );
         } else if (section.courseId != course.id ||
             section.termId != term.id ||
-            section.teachingPhase != phase ||
-            section.lecturerId != lecturer.id) {
+            section.teachingPhase != phase) {
+          // Giang vien co the da doi theo bo mon (_DepartmentSeed) hoac do
+          // Admin phan cong lai: khong coi la xung dot.
           throw StateError('Conflicting PDF section $sectionCode.');
         }
         final priorSlots = slotsBySection[section.id!] ?? [];
@@ -986,6 +1294,7 @@ class _CatalogSeed {
         'Each PDF dev section needs exactly one timetable slot.',
       );
     }
+    final seedRegisteredAt = term.startAt.subtract(const Duration(days: 14));
     for (final student in students) {
       final existingEnrollments = await Enrollment.db.find(
         session,
@@ -1020,17 +1329,32 @@ class _CatalogSeed {
           break;
         }
         if (section == null) continue;
-        final matching = existingEnrollments
+        // Moi luot hoc cua mon nay (ca luot da huy khi sinh vien doi/huy lop
+        // trong app). Chi luot con hieu luc moi duoc tinh la trung.
+        final history = existingEnrollments
             .where(
               (enrollment) => pair.any((s) => s.id == enrollment.sectionId),
             )
             .toList();
-        if (matching.length > 1) {
+        final active = history
+            .where((e) => !_cancelledStatuses.contains(e.status))
+            .toList();
+        if (active.length > 1) {
           throw StateError(
             'Duplicate PDF enrollment for ${student.studentCode}.',
           );
         }
-        final existing = matching.firstOrNull;
+        final existing = active.firstOrNull;
+        // Sinh vien da doi/huy lop qua app: giu nguyen lua chon do.
+        final changedInApp =
+            history.length > 1 ||
+            history.any((e) => e.registeredAt != seedRegisteredAt);
+        if (existing == null && history.isNotEmpty) {
+          // Da huy mon nay qua app: khong dang ky lai.
+          created++;
+          if (created >= 2) break;
+          continue;
+        }
         if (existing == null) {
           await Enrollment.db.insertRow(
             session,
@@ -1041,18 +1365,19 @@ class _CatalogSeed {
               status: 'ENROLLED',
               registrationOrigin: RegistrationOrigin.initial,
               source: EnrollmentSource.selfRegistered,
-              registeredAt: term.startAt.subtract(const Duration(days: 14)),
+              registeredAt: seedRegisteredAt,
               gradeStatus: 'NOT_ENTERED',
               resultStatus: 'PENDING',
             ),
           );
-        } else if (existing.status != 'ENROLLED' ||
-            existing.enrollmentType != 'REGULAR') {
+        } else if (existing.enrollmentType != 'REGULAR') {
           throw StateError(
             'Conflicting PDF enrollment for ${student.studentCode}.',
           );
-        } else if (existing.gradeStatus != 'NOT_ENTERED') {
-          // Grades already entered through the app: keep the class as is.
+        } else if (existing.status != 'ENROLLED' ||
+            existing.gradeStatus != 'NOT_ENTERED' ||
+            changedInApp) {
+          // Da co diem hoac sinh vien da doi lop qua app: giu nguyen lop.
           section = pair.firstWhere((s) => s.id == existing.sectionId);
         } else if (existing.sectionId != section.id) {
           await Enrollment.db.updateRow(
@@ -1071,6 +1396,9 @@ class _CatalogSeed {
       }
     }
   }
+
+  /// Luot hoc khong con hieu luc (huy/doi lop, lop bi huy).
+  static const _cancelledStatuses = {'CANCELLED', 'SECTION_CANCELLED'};
 
   static Future<void> _ensureChats(
     Session session,
@@ -1371,14 +1699,23 @@ class _CatalogSeed {
     );
   }
 
-  /// Grade entry windows for lecturer GV01 in the current term: the first
-  /// section with students is open now, the second already expired (so a
-  /// grade extension can be requested). Only fills windows that are unset.
-  static Future<void> _ensureGradeEntryFixtures(
-    Session session,
-    AcademicTerm term,
-    Lecturer lecturer,
-  ) async {
+  /// Grade entry windows for lecturer GV11001 in DEV-HK1: one section with
+  /// students open now, one already expired (so a grade extension can be
+  /// requested). Runs after the department step, which may move sections to
+  /// another lecturer. Only sets unset windows, plus the open window when the
+  /// lecturer has none (and that section has no grade or extension yet).
+  static Future<void> ensureGradeEntryFixtures(Session session) async {
+    final term = await AcademicTerm.db.findFirstRow(
+      session,
+      where: (t) =>
+          t.academicYear.equals(_seedAcademicYear) &
+          t.termName.equals(_seedTermName),
+    );
+    final lecturer = await Lecturer.db.findFirstRow(
+      session,
+      where: (t) => t.lecturerCode.equals(_lecturerCode(1)),
+    );
+    if (term == null || lecturer == null) return;
     final sections = await CourseSection.db.find(
       session,
       where: (t) =>
@@ -1395,23 +1732,48 @@ class _CatalogSeed {
             t.sectionId.equals(section.id!) & t.status.equals('ENROLLED'),
       );
       if (count > 0) withStudents.add(section);
-      if (withStudents.length == 2) break;
     }
-    final windows = [
-      (start: term.startAt, end: term.endAt.add(const Duration(days: 30))),
-      (start: term.startAt, end: term.startAt.add(const Duration(days: 30))),
-    ];
-    for (var i = 0; i < withStudents.length; i++) {
-      final section = withStudents[i];
-      if (section.gradeEntryStartAt != null) continue;
-      await CourseSection.db.updateRow(
+    final open = (
+      start: term.startAt,
+      end: term.endAt.add(const Duration(days: 30)),
+    );
+    final expired = (
+      start: term.startAt,
+      end: term.startAt.add(const Duration(days: 30)),
+    );
+    bool isOpen(CourseSection s) => s.gradeEntryEndAt == open.end;
+    bool isExpired(CourseSection s) => s.gradeEntryEndAt == expired.end;
+
+    Future<void> setWindow(
+      CourseSection section,
+      ({DateTime start, DateTime end}) window,
+    ) async {
+      final updated = await CourseSection.db.updateRow(
         session,
         section.copyWith(
-          gradeEntryStartAt: windows[i].start,
-          gradeEntryEndAt: windows[i].end,
+          gradeEntryStartAt: window.start,
+          gradeEntryEndAt: window.end,
           updatedAt: DateTime.now().toUtc(),
         ),
       );
+      withStudents[withStudents.indexOf(section)] = updated;
+    }
+
+    if (!withStudents.any(isOpen)) {
+      final target = withStudents.where((s) {
+        return s.gradeExtensionActivatedAt == null &&
+            s.gradeReopenStartAt == null;
+      }).firstOrNull;
+      if (target != null &&
+          !await GradeService.hasGrades(session, target.id!)) {
+        await setWindow(target, open);
+      }
+    }
+    if (!withStudents.any(isExpired)) {
+      final target = withStudents
+          .where((s) => s.gradeEntryStartAt == null)
+          .firstOrNull;
+      if (target != null) await setWindow(target, expired);
     }
   }
 
@@ -2762,8 +3124,298 @@ class _Seeder {
   }
 }
 
+// ===========================================================================
+// Part 3 - lop dong sinh vien de test nhap diem bang file Excel (F19/F21).
+//
+// - 1 giang vien rieng GV11020 (khong trung lich voi cac lop seed khac).
+// - 80 sinh vien CNTT khoa 2026: MSSV 26110101 .. 26110180.
+// - 2 lop OPEN trong DEV-HK1, dot 1, cua 2 mon bat buoc hoc ky 1 CTDT CNTT 2026:
+//     DEV-GRADE-<mon 1>-01: 80 sinh vien (suc chua 90)
+//     DEV-GRADE-<mon 2>-01: 50 sinh vien dau tien (suc chua 60)
+// - Thoi han nhap diem dang mo: tu dau hoc ky den 60 ngay sau khi ket thuc.
+//
+// Chay cung seed chinh (mac dinh o development, tat bang SEED_GRADE_LOAD=false).
+// Khi SEED_DATA=false, dat SEED_GRADE_LOAD=true de chi nap phan nay
+// (AppSeed.runGradeLoadOnly). Idempotent: chi them dong con thieu, khong ghi de
+// diem/thoi han da duoc sua qua ung dung.
+// ===========================================================================
+class _GradeLoadSeed {
+  _GradeLoadSeed._();
+
+  static const lecturerNumber = 20; // GV11020
+  static const studentCount = 80;
+  static const firstSequence = 101; // 26110101
+  static const admissionYear = 2026;
+  static const program = 'CNTT';
+  static const sectionPrefix = 'DEV-GRADE-';
+
+  /// (so sinh vien, suc chua, thu, tiet bat dau, tiet ket thuc, phong)
+  static const _sectionSpecs = [
+    (students: 80, capacity: 90, day: 2, start: 1, end: 3, room: 'A5-101'),
+    (students: 50, capacity: 60, day: 4, start: 7, end: 9, room: 'A5-102'),
+  ];
+
+  static Future<void> run(Session session) async {
+    final lecturerPassword =
+        Platform.environment['SEED_LECTURER_PASSWORD'] ?? '';
+    final studentPassword = Platform.environment['SEED_STUDENT_PASSWORD'] ?? '';
+    final term = await AcademicTerm.db.findFirstRow(
+      session,
+      where: (t) =>
+          t.academicYear.equals(_CatalogSeed._seedAcademicYear) &
+          t.termName.equals(_CatalogSeed._seedTermName),
+    );
+    if (term == null) {
+      throw StateError('Grade load seed needs term DEV-HK1.');
+    }
+
+    final lecturer = await _ensureLecturer(session, lecturerPassword);
+    final students = await _ensureStudents(session, studentPassword);
+    final courses = await _pickCourses(session, students.first);
+
+    final summary = <String>[];
+    for (var i = 0; i < _sectionSpecs.length; i++) {
+      final spec = _sectionSpecs[i];
+      final section = await _ensureSection(
+        session,
+        term: term,
+        lecturer: lecturer,
+        course: courses[i],
+        spec: spec,
+      );
+      final added = await _ensureEnrollments(
+        session,
+        term,
+        section,
+        students.take(spec.students).toList(),
+      );
+      summary.add('${section.sectionCode} (${spec.students} SV, +$added)');
+    }
+    stdout.writeln(
+      '[SEED] Grade load: lecturer ${lecturer.lecturerCode}, '
+      '${students.length} students, sections ${summary.join(', ')}.',
+    );
+  }
+
+  static Future<Lecturer> _ensureLecturer(
+    Session session,
+    String password,
+  ) async {
+    final code = _lecturerCode(lecturerNumber);
+    final email = _schoolEmail(code);
+    var account = await UserAccount.db.findFirstRow(
+      session,
+      where: (t) => t.schoolEmail.equals(email),
+    );
+    if (account == null) {
+      await SchoolAccountProvisioner.create(
+        session,
+        email: email,
+        password: password,
+        name: 'Giảng viên test nhập điểm (DEV)',
+        role: AccountRole.lecturer,
+        lecturerCode: code,
+      );
+      account = await UserAccount.db.findFirstRow(
+        session,
+        where: (t) => t.schoolEmail.equals(email),
+      );
+    }
+    final lecturer = account == null
+        ? null
+        : await Lecturer.db.findFirstRow(
+            session,
+            where: (t) => t.userAccountId.equals(account!.id!),
+          );
+    if (account == null ||
+        account.role != AccountRole.lecturer ||
+        lecturer == null ||
+        lecturer.lecturerCode != code ||
+        lecturer.teachingStatus != LecturerStatus.active) {
+      throw StateError('Conflicting grade load lecturer $code.');
+    }
+    return lecturer;
+  }
+
+  static Future<List<Student>> _ensureStudents(
+    Session session,
+    String password,
+  ) async {
+    final students = <Student>[];
+    for (var i = 0; i < studentCount; i++) {
+      final code = _studentCode(admissionYear, program, firstSequence + i);
+      final email = _schoolEmail(code);
+      var account = await UserAccount.db.findFirstRow(
+        session,
+        where: (t) => t.schoolEmail.equals(email),
+      );
+      if (account == null) {
+        await SchoolAccountProvisioner.create(
+          session,
+          email: email,
+          password: password,
+          name: _studentName(i),
+          role: AccountRole.student,
+          studentCode: code,
+          curriculumCode: program,
+          admissionYear: admissionYear,
+        );
+        account = await UserAccount.db.findFirstRow(
+          session,
+          where: (t) => t.schoolEmail.equals(email),
+        );
+      }
+      final student = account == null
+          ? null
+          : await Student.db.findFirstRow(
+              session,
+              where: (t) => t.userAccountId.equals(account!.id!),
+            );
+      if (account == null ||
+          account.role != AccountRole.student ||
+          student == null ||
+          student.studentCode != code ||
+          student.admissionYear != admissionYear) {
+        throw StateError('Conflicting grade load student $code.');
+      }
+      students.add(student);
+    }
+    return students;
+  }
+
+  /// Hai mon bat buoc dau tien cua hoc ky 1 trong CTDT cua sinh vien.
+  static Future<List<Course>> _pickCourses(
+    Session session,
+    Student student,
+  ) async {
+    final items = (await _seedStudyPlan(
+      session,
+      student,
+    )).where((item) => item.semester == 1).toList();
+    final ids = <int>[];
+    for (final item in items) {
+      if (!ids.contains(item.courseId)) ids.add(item.courseId);
+      if (ids.length == _sectionSpecs.length) break;
+    }
+    if (ids.length < _sectionSpecs.length) {
+      throw StateError('Grade load seed: not enough semester-1 courses.');
+    }
+    final courses = await Course.db.find(
+      session,
+      where: (t) => t.id.inSet(ids.toSet()),
+    );
+    final byId = {for (final c in courses) c.id!: c};
+    return [for (final id in ids) byId[id]!];
+  }
+
+  static Future<CourseSection> _ensureSection(
+    Session session, {
+    required AcademicTerm term,
+    required Lecturer lecturer,
+    required Course course,
+    required ({
+      int students,
+      int capacity,
+      int day,
+      int start,
+      int end,
+      String room,
+    })
+    spec,
+  }) async {
+    final code = '$sectionPrefix${course.code}-01';
+    var section = await CourseSection.db.findFirstRow(
+      session,
+      where: (t) => t.termId.equals(term.id!) & t.sectionCode.equals(code),
+    );
+    if (section == null) {
+      section = await CourseSection.db.insertRow(
+        session,
+        CourseSection(
+          courseId: course.id!,
+          termId: term.id!,
+          teachingPhase: 1,
+          lecturerId: lecturer.id!,
+          sectionCode: code,
+          capacity: spec.capacity,
+          minimumEnrollment: 15,
+          reservedSeats: 0,
+          status: 'OPEN',
+          createdAt: term.startAt.subtract(const Duration(days: 30)),
+          gradeEntryStartAt: term.startAt,
+          gradeEntryEndAt: term.endAt.add(const Duration(days: 60)),
+        ),
+      );
+      await TimetableSlot.db.insertRow(
+        session,
+        TimetableSlot(
+          courseSectionId: section.id!,
+          dayOfWeek: spec.day,
+          startPeriod: spec.start,
+          endPeriod: spec.end,
+          room: spec.room,
+        ),
+      );
+    } else if (section.courseId != course.id ||
+        section.lecturerId != lecturer.id) {
+      throw StateError('Conflicting grade load section $code.');
+    }
+    return section;
+  }
+
+  /// Tra ve so luot dang ky moi duoc them.
+  static Future<int> _ensureEnrollments(
+    Session session,
+    AcademicTerm term,
+    CourseSection section,
+    List<Student> students,
+  ) async {
+    final existing = await Enrollment.db.find(
+      session,
+      where: (t) => t.sectionId.equals(section.id!),
+    );
+    final enrolled = {for (final e in existing) e.studentId};
+    final rows = [
+      for (final student in students)
+        if (!enrolled.contains(student.id))
+          Enrollment(
+            studentId: student.id!,
+            sectionId: section.id!,
+            enrollmentType: 'REGULAR',
+            status: 'ENROLLED',
+            registrationOrigin: RegistrationOrigin.initial,
+            source: EnrollmentSource.autoAssigned,
+            registeredAt: term.startAt.subtract(const Duration(days: 14)),
+            gradeStatus: 'NOT_ENTERED',
+            resultStatus: 'PENDING',
+          ),
+    ];
+    if (rows.isNotEmpty) await Enrollment.db.insert(session, rows);
+    return rows.length;
+  }
+
+  static const _lastNames = [
+    'Nguyễn', 'Trần', 'Lê', 'Phạm', 'Hoàng', 'Huỳnh', 'Phan', 'Vũ', //
+    'Võ', 'Đặng', 'Bùi', 'Đỗ', 'Hồ', 'Ngô', 'Dương', 'Lý',
+  ];
+  static const _middleNames = [
+    'Văn', 'Thị', 'Minh', 'Ngọc', 'Gia', 'Quốc', 'Thanh', 'Hoàng', //
+  ];
+  static const _firstNames = [
+    'An', 'Bình', 'Châu', 'Dũng', 'Giang', 'Hà', 'Hải', 'Hân', 'Hiếu', //
+    'Hòa', 'Huy', 'Khang', 'Khoa', 'Linh', 'Long', 'Mai', 'Nam', 'Nhi',
+    'Phúc', 'Quân', 'Tâm', 'Thảo', 'Trang', 'Tuấn', 'Vy', 'Yến', 'Sơn',
+  ];
+
+  /// Ten co dinh theo so thu tu de chay lai seed van ra cung du lieu.
+  static String _studentName(int index) =>
+      '${_lastNames[index % _lastNames.length]} '
+      '${_middleNames[(index * 3) % _middleNames.length]} '
+      '${_firstNames[(index * 7) % _firstNames.length]}';
+}
+
 // ---------------------------------------------------------------------------
-// Helpers shared by both parts.
+// Helpers shared by all parts.
 
 const _seedSpecializations = ['CNPM', 'HTTT', 'TTNT'];
 

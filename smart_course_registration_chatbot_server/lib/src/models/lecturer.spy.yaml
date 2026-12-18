@@ -6,6 +6,9 @@ fields:
   userAccountId: int, relation(parent=app_user_account)
   lecturerCode: String
   teachingStatus: LecturerStatus
+  ### Bo mon giang vien thuoc ve; null = chua phan bo mon, chi duoc day mon
+  ### khong gan bo mon nao.
+  departmentId: int?, relation(parent=app_department, onDelete=SetNull)
 
 indexes:
   app_lecturer_account_unique:

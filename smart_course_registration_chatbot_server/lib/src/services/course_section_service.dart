@@ -2,6 +2,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import 'db_utils.dart';
+import 'department_service.dart';
 import 'enrollment_rules.dart';
 import 'teaching_schedule_rules.dart';
 import 'term_course_service.dart';
@@ -56,11 +57,6 @@ class CourseSectionService {
         input.termId,
         transaction: tx,
       );
-      final lecturer = await Lecturer.db.findById(
-        session,
-        input.lecturerId,
-        transaction: tx,
-      );
       if (course == null) {
         throw AppException(
           code: 'COURSE_NOT_FOUND',
@@ -93,20 +89,21 @@ class CourseSectionService {
           transaction: tx,
         );
       }
-      final lecturerAccount = lecturer == null
-          ? null
-          : await UserAccount.db.findById(
-              session,
-              lecturer.userAccountId,
-              transaction: tx,
-            );
-      if (lecturer == null ||
-          lecturer.teachingStatus != LecturerStatus.active ||
-          lecturerAccount?.role != AccountRole.lecturer ||
-          lecturerAccount?.status != AccountStatus.active) {
-        throw AppException(
-          code: 'LECTURER_NOT_AVAILABLE',
-          message: 'Giảng viên không tồn tại hoặc không hoạt động.',
+      final lecturer = await _requireAvailableLecturer(
+        session,
+        input.lecturerId,
+        tx,
+      );
+      // Chi kiem tra bo mon khi phan cong moi (tao lop, doi giang vien hoac
+      // doi mon); lop cu phan cong truoc quy tac van sua duoc thong tin khac.
+      if (existing == null ||
+          existing.lecturerId != input.lecturerId ||
+          existing.courseId != input.courseId) {
+        await DepartmentService.requireCanTeach(
+          session,
+          lecturer: lecturer,
+          course: course,
+          transaction: tx,
         );
       }
       requireTeachingPhaseRange(term, input.teachingPhase);
@@ -189,6 +186,236 @@ class CourseSectionService {
       }
       return saved;
     });
+  }
+
+  /// Gioi han so lop trong mot lan tao hang loat.
+  static const maxBatchCount = 50;
+
+  /// Tao [CourseSectionBatchInput.count] lop DRAFT, chua co lich, cung mon,
+  /// hoc ky, dot va cau hinh si so. Giang vien gan xoay vong theo
+  /// `lecturerIds`; de rong thi server tu chon giang vien dung bo mon, it lop
+  /// nhat. Moi giang vien phai dung bo mon cua mon. Ma lop `<tien to>-NN` noi
+  /// tiep so lon nhat da co trong hoc ky. Mot transaction: loi bat ky thi
+  /// khong tao lop nao.
+  static Future<List<CourseSection>> createBatch(
+    Session session,
+    CourseSectionBatchInput input,
+  ) async {
+    if (input.count < 1 || input.count > maxBatchCount) {
+      throw AppException(
+        code: 'INVALID_BATCH_COUNT',
+        message: 'Số lớp cần tạo phải từ 1 đến $maxBatchCount.',
+      );
+    }
+    if (input.lecturerIds.any((id) => id <= 0)) {
+      throw AppException(
+        code: 'LECTURER_NOT_AVAILABLE',
+        message: 'Giảng viên không tồn tại hoặc không hoạt động.',
+      );
+    }
+    if (input.teachingPhase != 1 && input.teachingPhase != 2) {
+      throw AppException(
+        code: 'INVALID_TEACHING_PHASE',
+        message: 'Đợt giảng dạy chỉ nhận 1 hoặc 2.',
+      );
+    }
+    if (input.capacity <= 0 ||
+        input.minimumEnrollment < 0 ||
+        input.minimumEnrollment > input.capacity ||
+        input.reservedSeats < 0 ||
+        input.reservedSeats > input.capacity) {
+      throw AppException(
+        code: 'INVALID_CAPACITY',
+        message: 'Cấu hình sĩ số hoặc chỗ dự phòng không hợp lệ.',
+      );
+    }
+    final customPrefix = input.sectionCodePrefix?.trim().toUpperCase() ?? '';
+    if (customPrefix.length > 40) {
+      throw AppException(
+        code: 'INVALID_SECTION_CODE',
+        message: 'Tiền tố mã lớp tối đa 40 ký tự.',
+      );
+    }
+
+    return session.db.transaction((tx) async {
+      // Cung thu tu khoa voi save/saveTermCourses.
+      await lockTermRow(session, tx, input.termId);
+      final course = await Course.db.findById(
+        session,
+        input.courseId,
+        transaction: tx,
+      );
+      final term = await AcademicTerm.db.findById(
+        session,
+        input.termId,
+        transaction: tx,
+      );
+      if (course == null) {
+        throw AppException(
+          code: 'COURSE_NOT_FOUND',
+          message: 'Môn học không tồn tại.',
+        );
+      }
+      if (term == null) {
+        throw AppException(
+          code: 'TERM_NOT_FOUND',
+          message: 'Không tìm thấy học kỳ.',
+        );
+      }
+      if (!course.isActive) {
+        throw AppException(
+          code: 'COURSE_INACTIVE',
+          message: 'Môn học đã ngừng hoạt động.',
+        );
+      }
+      await TermCourseService.requireOffered(
+        session,
+        input.termId,
+        input.courseId,
+        transaction: tx,
+      );
+      requireTeachingPhaseRange(term, input.teachingPhase);
+      final lecturerIds = input.lecturerIds.isEmpty
+          ? await _autoLecturers(session, tx, input)
+          : input.lecturerIds;
+      for (final lecturerId in lecturerIds.toSet()) {
+        final lecturer = await _requireAvailableLecturer(
+          session,
+          lecturerId,
+          tx,
+        );
+        await DepartmentService.requireCanTeach(
+          session,
+          lecturer: lecturer,
+          course: course,
+          transaction: tx,
+        );
+      }
+
+      final prefix = customPrefix.isEmpty
+          ? course.code.trim().toUpperCase()
+          : customPrefix;
+      final codes = await _nextSectionCodes(
+        session,
+        tx,
+        termId: input.termId,
+        prefix: prefix,
+        count: input.count,
+      );
+      final now = DateTime.now().toUtc();
+      final rows = [
+        for (var i = 0; i < codes.length; i++)
+          CourseSection(
+            courseId: input.courseId,
+            termId: input.termId,
+            teachingPhase: input.teachingPhase,
+            lecturerId: lecturerIds[i % lecturerIds.length],
+            sectionCode: codes[i],
+            capacity: input.capacity,
+            minimumEnrollment: input.minimumEnrollment,
+            reservedSeats: input.reservedSeats,
+            status: 'DRAFT',
+            createdAt: now,
+            updatedAt: now,
+          ),
+      ];
+      return CourseSection.db.insert(session, rows, transaction: tx);
+    });
+  }
+
+  /// Tu chon giang vien cho tung lop khi Admin khong chi dinh: trong so giang
+  /// vien duoc day mon (dung bo mon neu mon co gan bo mon), moi lop giao cho
+  /// nguoi dang it lop nhat trong hoc ky; bang nhau thi theo thu tu uu tien.
+  static Future<List<int>> _autoLecturers(
+    Session session,
+    Transaction tx,
+    CourseSectionBatchInput input,
+  ) async {
+    final eligible = await DepartmentService.eligibleLecturers(
+      session,
+      courseId: input.courseId,
+      termId: input.termId,
+      transaction: tx,
+    );
+    if (eligible.isEmpty) {
+      throw AppException(
+        code: 'NO_ELIGIBLE_LECTURER',
+        message: 'Không có giảng viên đang hoạt động thuộc bộ môn của môn này.',
+      );
+    }
+    final load = [for (final l in eligible) l.sectionCountInTerm];
+    final picked = <int>[];
+    for (var n = 0; n < input.count; n++) {
+      var best = 0;
+      for (var i = 1; i < eligible.length; i++) {
+        if (load[i] < load[best]) best = i;
+      }
+      picked.add(eligible[best].lecturerId);
+      load[best]++;
+    }
+    return picked;
+  }
+
+  /// [count] ma `<prefix>-NN` chua dung trong hoc ky, bat dau sau so thu tu
+  /// lon nhat dang co cua cung tien to (ke ca lop da huy).
+  static Future<List<String>> _nextSectionCodes(
+    Session session,
+    Transaction tx, {
+    required int termId,
+    required String prefix,
+    required int count,
+  }) async {
+    final existing = await CourseSection.db.find(
+      session,
+      where: (t) => t.termId.equals(termId),
+      transaction: tx,
+    );
+    final used = {for (final s in existing) s.sectionCode};
+    final pattern = RegExp('^${RegExp.escape(prefix)}-(\\d+)\$');
+    var next = 1;
+    for (final code in used) {
+      final match = pattern.firstMatch(code);
+      if (match == null) continue;
+      final number = int.parse(match.group(1)!);
+      if (number >= next) next = number + 1;
+    }
+    final codes = <String>[];
+    while (codes.length < count) {
+      final code = '$prefix-${next.toString().padLeft(2, '0')}';
+      next++;
+      if (used.contains(code)) continue;
+      codes.add(code);
+    }
+    return codes;
+  }
+
+  static Future<Lecturer> _requireAvailableLecturer(
+    Session session,
+    int lecturerId,
+    Transaction tx,
+  ) async {
+    final lecturer = await Lecturer.db.findById(
+      session,
+      lecturerId,
+      transaction: tx,
+    );
+    final account = lecturer == null
+        ? null
+        : await UserAccount.db.findById(
+            session,
+            lecturer.userAccountId,
+            transaction: tx,
+          );
+    if (lecturer == null ||
+        lecturer.teachingStatus != LecturerStatus.active ||
+        account?.role != AccountRole.lecturer ||
+        account?.status != AccountStatus.active) {
+      throw AppException(
+        code: 'LECTURER_NOT_AVAILABLE',
+        message: 'Giảng viên không tồn tại hoặc không hoạt động.',
+      );
+    }
+    return lecturer;
   }
 
   static Future<void> changeStatus(
