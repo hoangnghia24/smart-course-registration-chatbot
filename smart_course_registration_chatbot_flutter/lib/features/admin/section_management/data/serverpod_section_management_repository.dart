@@ -10,12 +10,14 @@ class ServerpodSectionManagementRepository
         getSections: client.courseSection.getSections,
         getSectionDetails: client.courseSection.getSectionDetails,
         createSection: client.courseSection.createSection,
+        createSectionsBatch: client.courseSection.createSectionsBatch,
         updateSection: client.courseSection.updateSection,
         openSection: client.courseSection.openSection,
         closeSection: client.courseSection.closeSection,
         cancelSection: client.courseSection.cancelSection,
         getTerms: client.academicTerm.getTerms,
         getTermCourses: client.academicTerm.getTermCourses,
+        getEligibleLecturers: client.department.getEligibleLecturers,
         getCoursesPage: client.course.getCoursesPage,
         searchCourses: client.course.searchCourses,
       );
@@ -34,6 +36,8 @@ class ServerpodSectionManagementRepository
     required Future<CourseSectionDto> Function(int sectionId) getSectionDetails,
     required Future<CourseSectionDto> Function(CourseSectionInput input)
     createSection,
+    Future<List<CourseSectionDto>> Function(CourseSectionBatchInput input)?
+    createSectionsBatch,
     required Future<CourseSectionDto> Function(CourseSectionInput input)
     updateSection,
     required Future<CourseSectionDto> Function(int sectionId) openSection,
@@ -41,6 +45,8 @@ class ServerpodSectionManagementRepository
     required Future<CourseSectionDto> Function(int sectionId) cancelSection,
     required Future<List<AcademicTerm>> Function() getTerms,
     Future<List<AcademicTermCourseDto>> Function(int termId)? getTermCourses,
+    Future<List<EligibleLecturerDto>> Function(int courseId, int termId)?
+    getEligibleLecturers,
     required Future<List<CourseDto>> Function(int page, int pageSize)
     getCoursesPage,
     required Future<List<CourseDto>> Function(
@@ -52,12 +58,14 @@ class ServerpodSectionManagementRepository
   }) : _getSections = getSections,
        _getSectionDetails = getSectionDetails,
        _createSection = createSection,
+       _createSectionsBatch = createSectionsBatch,
        _updateSection = updateSection,
        _openSection = openSection,
        _closeSection = closeSection,
        _cancelSection = cancelSection,
        _getTerms = getTerms,
        _getTermCourses = getTermCourses,
+       _getEligibleLecturers = getEligibleLecturers,
        _getCoursesPage = getCoursesPage,
        _searchCourses = searchCourses;
 
@@ -74,6 +82,8 @@ class ServerpodSectionManagementRepository
   final Future<CourseSectionDto> Function(int sectionId) _getSectionDetails;
   final Future<CourseSectionDto> Function(CourseSectionInput input)
   _createSection;
+  final Future<List<CourseSectionDto>> Function(CourseSectionBatchInput input)?
+  _createSectionsBatch;
   final Future<CourseSectionDto> Function(CourseSectionInput input)
   _updateSection;
   final Future<CourseSectionDto> Function(int sectionId) _openSection;
@@ -82,13 +92,18 @@ class ServerpodSectionManagementRepository
   final Future<List<AcademicTerm>> Function() _getTerms;
   final Future<List<AcademicTermCourseDto>> Function(int termId)?
   _getTermCourses;
+  final Future<List<EligibleLecturerDto>> Function(int courseId, int termId)?
+  _getEligibleLecturers;
   final Future<List<CourseDto>> Function(int page, int pageSize)
   _getCoursesPage;
   final Future<List<CourseDto>> Function(String query, int page, int pageSize)
   _searchCourses;
 
   @override
-  bool get supportsLecturerCatalog => false;
+  bool get supportsLecturerCatalog => _getEligibleLecturers != null;
+
+  @override
+  bool get supportsBatchCreation => _createSectionsBatch != null;
 
   @override
   bool get supportsAdminStudentList => false;
@@ -196,6 +211,71 @@ class ServerpodSectionManagementRepository
         hasSections: dto.hasSections,
       );
 
+  static AdminSectionLecturerOption mapEligibleLecturer(
+    EligibleLecturerDto dto,
+  ) => AdminSectionLecturerOption(
+    id: dto.lecturerId,
+    code: dto.lecturerCode,
+    name: dto.fullName,
+    departmentCode: dto.departmentCode,
+    departmentName: dto.departmentName,
+    matchesCourseDepartment: dto.matchesCourseDepartment,
+    sectionCountInTerm: dto.sectionCountInTerm,
+  );
+
+  static CourseSectionBatchInput toBatchInput(AdminSectionBatchInput input) {
+    if (input.termId <= 0 || input.courseId <= 0) {
+      throw ArgumentError('Cần chọn đầy đủ học kỳ và môn học.');
+    }
+    if (input.teachingPhase != 1 && input.teachingPhase != 2) {
+      throw ArgumentError.value(
+        input.teachingPhase,
+        'teachingPhase',
+        'Đợt giảng dạy chỉ nhận 1 hoặc 2.',
+      );
+    }
+    if (input.count < 1 || input.count > 50) {
+      throw ArgumentError.value(
+        input.count,
+        'count',
+        'Số lớp cần tạo phải từ 1 đến 50.',
+      );
+    }
+    if (input.capacity <= 0 ||
+        input.minimumEnrollment < 0 ||
+        input.minimumEnrollment > input.capacity ||
+        input.reservedSeats < 0 ||
+        input.reservedSeats > input.capacity) {
+      throw ArgumentError('Cấu hình sĩ số hoặc chỗ dự phòng không hợp lệ.');
+    }
+    if (input.lecturerIds.any((id) => id <= 0)) {
+      throw ArgumentError.value(
+        input.lecturerIds,
+        'lecturerIds',
+        'Danh sách giảng viên chứa ID không hợp lệ.',
+      );
+    }
+    final rawPrefix = input.sectionCodePrefix?.trim() ?? '';
+    if (rawPrefix.length > 40) {
+      throw ArgumentError.value(
+        input.sectionCodePrefix,
+        'sectionCodePrefix',
+        'Tiền tố mã lớp tối đa 40 ký tự.',
+      );
+    }
+    return CourseSectionBatchInput(
+      termId: input.termId,
+      courseId: input.courseId,
+      teachingPhase: input.teachingPhase,
+      count: input.count,
+      lecturerIds: List<int>.unmodifiable(input.lecturerIds),
+      capacity: input.capacity,
+      minimumEnrollment: input.minimumEnrollment,
+      reservedSeats: input.reservedSeats,
+      sectionCodePrefix: rawPrefix.isEmpty ? null : rawPrefix.toUpperCase(),
+    );
+  }
+
   @override
   Future<AdminSectionPage> getSections({
     int? termId,
@@ -237,6 +317,19 @@ class ServerpodSectionManagementRepository
   @override
   Future<AdminCourseSection> createSection(AdminCourseSection section) async =>
       mapFromRpc(await _createSection(toInput(section, create: true)));
+
+  @override
+  Future<List<AdminCourseSection>> createSectionsBatch(
+    AdminSectionBatchInput input,
+  ) async {
+    final rpc = _createSectionsBatch;
+    if (rpc == null) {
+      throw UnsupportedError('createSectionsBatch RPC chưa được cấu hình.');
+    }
+    final batchDto = toBatchInput(input);
+    final created = await rpc(batchDto);
+    return created.map(mapFromRpc).toList(growable: false);
+  }
 
   @override
   Future<AdminCourseSection> updateSection(AdminCourseSection section) async {
@@ -296,6 +389,19 @@ class ServerpodSectionManagementRepository
       .where((course) => course.id != null)
       .map(mapCourse)
       .toList(growable: false);
+
+  @override
+  Future<List<AdminSectionLecturerOption>> getEligibleLecturers({
+    required int courseId,
+    required int termId,
+  }) async {
+    if (courseId <= 0) throw ArgumentError.value(courseId, 'courseId');
+    if (termId <= 0) throw ArgumentError.value(termId, 'termId');
+    final rpc = _getEligibleLecturers;
+    if (rpc == null) return const [];
+    final items = await rpc(courseId, termId);
+    return items.map(mapEligibleLecturer).toList(growable: false);
+  }
 
   @override
   Future<List<AdminSectionLecturerOption>> getLecturers() async => const [];

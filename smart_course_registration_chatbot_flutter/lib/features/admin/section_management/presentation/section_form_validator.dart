@@ -10,6 +10,9 @@ abstract final class SectionFormValidator {
     'CANCELLED',
   };
 
+  static const maxBatchCount = 50;
+  static const maxSectionCodePrefixLength = 40;
+
   static bool slotsOverlap(AdminTimetableSlot a, AdminTimetableSlot b) {
     if (a.dayOfWeek != b.dayOfWeek) return false;
     return a.startPeriod <= b.endPeriod && b.startPeriod <= a.endPeriod;
@@ -66,6 +69,48 @@ abstract final class SectionFormValidator {
           return 'Các buổi học trong cùng lớp đang bị trùng lịch.';
         }
       }
+    }
+    return null;
+  }
+
+  static String? validateBatch(
+    AdminSectionBatchInput input, {
+    required bool manualLecturerSelection,
+  }) {
+    if (input.termId <= 0) {
+      return 'Vui lòng chọn học kỳ.';
+    }
+    if (input.courseId <= 0) {
+      return 'Vui lòng chọn môn học.';
+    }
+    if (input.teachingPhase != 1 && input.teachingPhase != 2) {
+      return 'Đợt giảng dạy chỉ nhận Đợt 1 hoặc Đợt 2.';
+    }
+    if (input.count < 1 || input.count > maxBatchCount) {
+      return 'Số lớp cần tạo phải từ 1 đến $maxBatchCount.';
+    }
+    if (input.capacity <= 0) {
+      return 'Sĩ số tối đa phải lớn hơn 0.';
+    }
+    if (input.minimumEnrollment < 0 ||
+        input.minimumEnrollment > input.capacity) {
+      return 'Sĩ số tối thiểu phải từ 0 đến sĩ số tối đa.';
+    }
+    if (input.reservedSeats < 0 || input.reservedSeats > input.capacity) {
+      return 'Chỗ dự phòng phải từ 0 đến sĩ số tối đa.';
+    }
+    final prefix = input.sectionCodePrefix?.trim() ?? '';
+    if (prefix.length > maxSectionCodePrefixLength) {
+      return 'Tiền tố mã lớp tối đa $maxSectionCodePrefixLength ký tự.';
+    }
+    if (manualLecturerSelection && input.lecturerIds.isEmpty) {
+      return 'Vui lòng chọn ít nhất một giảng viên hoặc chọn chế độ phân công tự động.';
+    }
+    if (!manualLecturerSelection && input.lecturerIds.isNotEmpty) {
+      return 'Chế độ phân công tự động không nhận danh sách giảng viên thủ công.';
+    }
+    if (input.lecturerIds.any((id) => id <= 0)) {
+      return 'Danh sách giảng viên đã chọn không hợp lệ.';
     }
     return null;
   }

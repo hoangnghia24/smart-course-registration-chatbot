@@ -142,11 +142,62 @@ class AdminSectionLecturerOption {
     required this.id,
     required this.code,
     required this.name,
+    this.departmentCode,
+    this.departmentName,
+    this.matchesCourseDepartment = false,
+    this.sectionCountInTerm = 0,
+    this.isLegacyCurrent = false,
   });
 
   final int id;
   final String code;
   final String name;
+  final String? departmentCode;
+  final String? departmentName;
+  final bool matchesCourseDepartment;
+  final int sectionCountInTerm;
+  final bool isLegacyCurrent;
 
   String get label => name.trim().isEmpty ? code : '$name ($code)';
+
+  String get departmentLabel {
+    final deptName = departmentName?.trim() ?? '';
+    final deptCode = departmentCode?.trim() ?? '';
+    if (deptName.isNotEmpty && deptCode.isNotEmpty) {
+      return '$deptName ($deptCode)';
+    }
+    if (deptName.isNotEmpty) return deptName;
+    if (deptCode.isNotEmpty) return deptCode;
+    return 'Chưa gắn bộ môn';
+  }
+
+  String get workloadLabel => '$sectionCountInTerm lớp trong kỳ';
+
+  String get detailSubtitle => isLegacyCurrent
+      ? 'Giảng viên hiện tại của lớp (ngoài danh sách đủ điều kiện)'
+      : 'Bộ môn: $departmentLabel · $workloadLabel';
+}
+
+class AdminSectionBatchInput {
+  const AdminSectionBatchInput({
+    required this.termId,
+    required this.courseId,
+    required this.teachingPhase,
+    required this.count,
+    required this.lecturerIds,
+    required this.capacity,
+    required this.minimumEnrollment,
+    this.reservedSeats = 0,
+    this.sectionCodePrefix,
+  });
+
+  final int termId;
+  final int courseId;
+  final int teachingPhase;
+  final int count;
+  final List<int> lecturerIds;
+  final int capacity;
+  final int minimumEnrollment;
+  final int reservedSeats;
+  final String? sectionCodePrefix;
 }

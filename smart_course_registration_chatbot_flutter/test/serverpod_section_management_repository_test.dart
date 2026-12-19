@@ -369,4 +369,236 @@ void main() {
       expect(mapped.last.isActive, isFalse);
     },
   );
+
+  test(
+    'getEligibleLecturers giữ đúng thứ tự ưu tiên Backend, ánh xạ bộ môn + số lớp trong kỳ và chặn ID <= 0',
+    () async {
+      (int, int)? requestedArgs;
+      final withDepartmentRpc = ServerpodSectionManagementRepository.fromRpc(
+        getSections:
+            ({
+              int? termId,
+              int? teachingPhase,
+              int? courseId,
+              int? lecturerId,
+              String? status,
+              required int page,
+              required int pageSize,
+            }) async => CourseSectionPageDto(
+              items: const [],
+              total: 0,
+              page: page,
+              pageSize: pageSize,
+            ),
+        getSectionDetails: (id) async => rpcSection(id: id),
+        createSection: (input) async => rpcSection(),
+        updateSection: (input) async => rpcSection(),
+        openSection: (id) async => rpcSection(id: id),
+        closeSection: (id) async => rpcSection(id: id),
+        cancelSection: (id) async => rpcSection(id: id),
+        getTerms: () async => const [],
+        getEligibleLecturers: (courseId, termId) async {
+          requestedArgs = (courseId, termId);
+          return [
+            EligibleLecturerDto(
+              lecturerId: 12,
+              lecturerCode: 'GV-SE-B',
+              fullName: 'Trần Thu Hà',
+              departmentCode: 'CNPM',
+              departmentName: 'Công nghệ phần mềm',
+              matchesCourseDepartment: true,
+              sectionCountInTerm: 0,
+            ),
+            EligibleLecturerDto(
+              lecturerId: 7,
+              lecturerCode: 'GV-SE-A',
+              fullName: 'Nguyễn Minh Đạo',
+              departmentCode: 'CNPM',
+              departmentName: 'Công nghệ phần mềm',
+              matchesCourseDepartment: true,
+              sectionCountInTerm: 2,
+            ),
+          ];
+        },
+        getCoursesPage: (_, _) async => const [],
+        searchCourses: (_, _, _) async => const [],
+      );
+
+      expect(withDepartmentRpc.supportsLecturerCatalog, isTrue);
+      await expectLater(
+        () => withDepartmentRpc.getEligibleLecturers(courseId: 0, termId: 2),
+        throwsA(isA<ArgumentError>()),
+      );
+      await expectLater(
+        () => withDepartmentRpc.getEligibleLecturers(courseId: 101, termId: 0),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(requestedArgs, isNull);
+
+      final lecturers = await withDepartmentRpc.getEligibleLecturers(
+        courseId: 101,
+        termId: 2,
+      );
+      expect(requestedArgs, (101, 2));
+      expect(lecturers.map((l) => l.code), ['GV-SE-B', 'GV-SE-A']);
+      expect(lecturers.first.departmentCode, 'CNPM');
+      expect(lecturers.first.departmentName, 'Công nghệ phần mềm');
+      expect(lecturers.first.matchesCourseDepartment, isTrue);
+      expect(lecturers.first.sectionCountInTerm, 0);
+      expect(lecturers.last.sectionCountInTerm, 2);
+    },
+  );
+
+  test(
+    'createSectionsBatch gọi batch RPC một lần duy nhất, chuẩn hóa tiền tố, giữ thứ tự lecturerIds/rỗng và trả danh sách DRAFT chưa có lịch',
+    () async {
+      CourseSectionBatchInput? sentBatch;
+      var batchCalls = 0;
+      var singleCreateCalls = 0;
+
+      final withBatchRpc = ServerpodSectionManagementRepository.fromRpc(
+        getSections:
+            ({
+              int? termId,
+              int? teachingPhase,
+              int? courseId,
+              int? lecturerId,
+              String? status,
+              required int page,
+              required int pageSize,
+            }) async => CourseSectionPageDto(
+              items: const [],
+              total: 0,
+              page: page,
+              pageSize: pageSize,
+            ),
+        getSectionDetails: (id) async => rpcSection(id: id),
+        createSection: (input) async {
+          singleCreateCalls++;
+          return rpcSection();
+        },
+        createSectionsBatch: (input) async {
+          batchCalls++;
+          sentBatch = input;
+          return [
+            for (var i = 0; i < input.count; i++)
+              CourseSectionDto(
+                id: 200 + i,
+                sectionCode:
+                    '${input.sectionCodePrefix ?? 'OOSE330679'}-0${i + 3}',
+                courseId: input.courseId,
+                courseCode: 'OOSE330679',
+                courseName: 'Công nghệ Phần mềm HĐT',
+                credits: 3,
+                termId: input.termId,
+                academicYear: '2026-2027',
+                termName: 'DEV-HK1',
+                teachingPhase: input.teachingPhase,
+                lecturerId: input.lecturerIds.isEmpty
+                    ? 12
+                    : input.lecturerIds[i % input.lecturerIds.length],
+                lecturerCode: 'GV-SE-B',
+                lecturerName: 'Trần Thu Hà',
+                capacity: input.capacity,
+                minimumEnrollment: input.minimumEnrollment,
+                reservedSeats: input.reservedSeats,
+                currentEnrollment: 0,
+                availableSeats: input.capacity,
+                autoAssignmentCapacity: input.capacity - input.reservedSeats,
+                status: 'DRAFT',
+                timetable: const [],
+              ),
+          ];
+        },
+        updateSection: (input) async => rpcSection(),
+        openSection: (id) async => rpcSection(id: id),
+        closeSection: (id) async => rpcSection(id: id),
+        cancelSection: (id) async => rpcSection(id: id),
+        getTerms: () async => const [],
+        getCoursesPage: (_, _) async => const [],
+        searchCourses: (_, _, _) async => const [],
+      );
+
+      expect(withBatchRpc.supportsBatchCreation, isTrue);
+
+      // Chặn count ngoài 1..50 và prefix > 40 ký tự trước khi gọi RPC
+      await expectLater(
+        () => withBatchRpc.createSectionsBatch(
+          const AdminSectionBatchInput(
+            termId: 2,
+            courseId: 101,
+            teachingPhase: 1,
+            count: 0,
+            lecturerIds: [],
+            capacity: 40,
+            minimumEnrollment: 10,
+          ),
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+      await expectLater(
+        () => withBatchRpc.createSectionsBatch(
+          const AdminSectionBatchInput(
+            termId: 2,
+            courseId: 101,
+            teachingPhase: 1,
+            count: 51,
+            lecturerIds: [],
+            capacity: 40,
+            minimumEnrollment: 10,
+          ),
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(batchCalls, 0);
+
+      // 1) Phân công tự động (lecturerIds rỗng, prefix trống -> null)
+      final autoCreated = await withBatchRpc.createSectionsBatch(
+        const AdminSectionBatchInput(
+          termId: 2,
+          courseId: 101,
+          teachingPhase: 1,
+          count: 1,
+          lecturerIds: [],
+          capacity: 45,
+          minimumEnrollment: 15,
+          reservedSeats: 5,
+          sectionCodePrefix: '   ',
+        ),
+      );
+      expect(batchCalls, 1);
+      expect(singleCreateCalls, 0);
+      expect(sentBatch!.lecturerIds, isEmpty);
+      expect(sentBatch!.sectionCodePrefix, isNull);
+      expect(autoCreated.single.sectionCode, 'OOSE330679-03');
+      expect(autoCreated.single.status, 'DRAFT');
+      expect(autoCreated.single.timetable, isEmpty);
+
+      // 2) Phân công thủ công nhiều giảng viên + tiền tố viết hoa
+      final manualCreated = await withBatchRpc.createSectionsBatch(
+        const AdminSectionBatchInput(
+          termId: 2,
+          courseId: 101,
+          teachingPhase: 2,
+          count: 3,
+          lecturerIds: [12, 7],
+          capacity: 50,
+          minimumEnrollment: 20,
+          reservedSeats: 0,
+          sectionCodePrefix: ' clc ',
+        ),
+      );
+      expect(batchCalls, 2);
+      expect(singleCreateCalls, 0);
+      expect(sentBatch!.lecturerIds, [12, 7]);
+      expect(sentBatch!.sectionCodePrefix, 'CLC');
+      expect(manualCreated.map((s) => s.sectionCode), [
+        'CLC-03',
+        'CLC-04',
+        'CLC-05',
+      ]);
+      expect(manualCreated.every((s) => s.status == 'DRAFT'), isTrue);
+      expect(manualCreated.every((s) => s.timetable.isEmpty), isTrue);
+    },
+  );
 }

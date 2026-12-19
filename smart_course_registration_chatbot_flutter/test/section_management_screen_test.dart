@@ -94,6 +94,9 @@ class _FakeSectionRepo implements SectionManagementRepository {
   bool get supportsLecturerCatalog => lecturerCatalogEnabled;
 
   @override
+  bool get supportsBatchCreation => lecturerCatalogEnabled;
+
+  @override
   bool get supportsAdminStudentList => false;
 
   @override
@@ -268,6 +271,17 @@ class _FakeSectionRepo implements SectionManagementRepository {
         )
         .toList();
   }
+
+  @override
+  Future<List<AdminCourseSection>> createSectionsBatch(
+    AdminSectionBatchInput input,
+  ) async => const [];
+
+  @override
+  Future<List<AdminSectionLecturerOption>> getEligibleLecturers({
+    required int courseId,
+    required int termId,
+  }) async => lecturerCatalogEnabled ? lecturers : const [];
 
   @override
   Future<List<AdminSectionLecturerOption>> getLecturers() async =>

@@ -1,10 +1,11 @@
 import '../domain/admin_course_section.dart';
 
 abstract class SectionManagementRepository {
-  /// Backend hiện chưa cung cấp API danh mục giảng viên chính thức cho Admin.
-  /// Trả về `false` ở Serverpod implementation để vô hiệu hóa thao tác tạo mới
-  /// cần chọn giảng viên mới mà không dùng dữ liệu giả hay nhập tay Lecturer ID.
+  /// Cho biết repository đã kết nối nguồn giảng viên đủ điều kiện theo bộ môn.
   bool get supportsLecturerCatalog => false;
+
+  /// Cho biết repository hỗ trợ tạo hàng loạt lớp học phần qua batch API.
+  bool get supportsBatchCreation => false;
 
   /// Backend hiện chỉ cho phép Giảng viên phụ trách gọi `getRegisteredStudents`.
   /// Admin không được phép gọi API này.
@@ -23,6 +24,10 @@ abstract class SectionManagementRepository {
   Future<AdminCourseSection> getSectionDetails(int sectionId);
 
   Future<AdminCourseSection> createSection(AdminCourseSection section);
+
+  Future<List<AdminCourseSection>> createSectionsBatch(
+    AdminSectionBatchInput input,
+  ) => throw UnsupportedError('Batch section creation is not configured.');
 
   Future<AdminCourseSection> updateSection(AdminCourseSection section);
 
@@ -47,6 +52,13 @@ abstract class SectionManagementRepository {
     int pageSize = 50,
   });
 
-  /// Danh mục giảng viên (chỉ trả về khi Backend có API chính thức hoặc trong test).
+  /// Danh sách giảng viên đủ điều kiện dạy môn [courseId] trong học kỳ [termId]
+  /// theo đúng thứ tự ưu tiên từ Backend.
+  Future<List<AdminSectionLecturerOption>> getEligibleLecturers({
+    required int courseId,
+    required int termId,
+  }) async => const [];
+
+  /// Giữ lại cho tương thích ngược với stub cũ (không còn được F11 sử dụng).
   Future<List<AdminSectionLecturerOption>> getLecturers() async => const [];
 }

@@ -1352,6 +1352,9 @@ class _AuthObservingSectionManagementRepository
   bool get supportsLecturerCatalog => _delegate.supportsLecturerCatalog;
 
   @override
+  bool get supportsBatchCreation => _delegate.supportsBatchCreation;
+
+  @override
   bool get supportsAdminStudentList => _delegate.supportsAdminStudentList;
 
   @override
@@ -1382,6 +1385,11 @@ class _AuthObservingSectionManagementRepository
   @override
   Future<AdminCourseSection> createSection(AdminCourseSection section) =>
       _run(() => _delegate.createSection(section));
+
+  @override
+  Future<List<AdminCourseSection>> createSectionsBatch(
+    AdminSectionBatchInput input,
+  ) => _run(() => _delegate.createSectionsBatch(input));
 
   @override
   Future<AdminCourseSection> updateSection(AdminCourseSection section) =>
@@ -1419,6 +1427,14 @@ class _AuthObservingSectionManagementRepository
     int pageSize = 50,
   }) => _run(
     () => _delegate.searchCourses(query: query, page: page, pageSize: pageSize),
+  );
+
+  @override
+  Future<List<AdminSectionLecturerOption>> getEligibleLecturers({
+    required int courseId,
+    required int termId,
+  }) => _run(
+    () => _delegate.getEligibleLecturers(courseId: courseId, termId: termId),
   );
 
   @override

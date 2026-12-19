@@ -6,6 +6,7 @@ import '../../../auth/data/f01_auth_gateway.dart';
 import '../../../auth/f01_auth_scope.dart';
 import '../data/section_management_repository.dart';
 import '../domain/admin_course_section.dart';
+import 'section_batch_form_screen.dart';
 import 'section_detail_screen.dart';
 import 'section_error_message.dart';
 import 'section_form_screen.dart';
@@ -31,6 +32,7 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
   final _search = TextEditingController();
 
   List<AdminSectionTermOption> _terms = const [];
+  List<AdminCourseSection> _recentBatchCreated = const [];
   AdminSectionPage _pageData = const AdminSectionPage(
     items: [],
     total: 0,
@@ -107,8 +109,20 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
         pageSize: widget.pageSize,
       );
       if (!mounted || request != _request) return;
+      final byId = {
+        for (final item in pageData.items)
+          if (item.id != null) item.id!: item,
+      };
       setState(() {
         _pageData = pageData;
+        if (_recentBatchCreated.isNotEmpty) {
+          _recentBatchCreated = _recentBatchCreated
+              .map(
+                (s) =>
+                    (s.id != null && byId.containsKey(s.id)) ? byId[s.id]! : s,
+              )
+              .toList(growable: false);
+        }
         _loading = false;
       });
     } catch (error) {
@@ -164,6 +178,25 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
       ),
     );
     if (changed == true && mounted) {
+      await _loadPage(page: 1);
+    }
+  }
+
+  Future<void> _openBatchCreate() async {
+    final created = await Navigator.of(context).push<List<AdminCourseSection>>(
+      MaterialPageRoute(
+        settings: AppScreen.sectionBatchCreate.settings,
+        builder: (_) => F01RoleGuard(
+          allowedRoles: const {F01Role.admin},
+          child: SectionBatchFormScreen(
+            repository: widget.repository,
+            initialTermId: _termId,
+          ),
+        ),
+      ),
+    );
+    if (created != null && created.isNotEmpty && mounted) {
+      setState(() => _recentBatchCreated = created);
       await _loadPage(page: 1);
     }
   }
@@ -286,6 +319,19 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
                       ],
                     ),
                     const SizedBox(height: 16),
+                    if (_recentBatchCreated.isNotEmpty) ...[
+                      BatchCreatedSummaryCard(
+                        sections: _recentBatchCreated,
+                        onOpenSection: (section) {
+                          if (section.id != null) {
+                            _openDetail(section.id!);
+                          }
+                        },
+                        onDismiss: () =>
+                            setState(() => _recentBatchCreated = const []),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     Row(
                       children: [
                         const Expanded(
@@ -360,18 +406,63 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
                 color: Colors.white,
                 border: Border(top: BorderSide(color: SectionUi.outline)),
               ),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  key: const ValueKey('f11-add'),
-                  onPressed: _openCreate,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: SectionUi.navy,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                  ),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Thêm lớp học phần'),
-                ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final batchButton = FilledButton.icon(
+                    key: const ValueKey('f11-add-batch'),
+                    onPressed: _openBatchCreate,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: SectionUi.blueSoft,
+                      foregroundColor: SectionUi.navy,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 13,
+                      ),
+                    ),
+                    icon: const Icon(Icons.playlist_add_rounded, size: 18),
+                    label: const Text(
+                      'Tạo nhiều lớp',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  );
+                  final singleButton = FilledButton.icon(
+                    key: const ValueKey('f11-add'),
+                    onPressed: _openCreate,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: SectionUi.navy,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 13,
+                      ),
+                    ),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text(
+                      'Thêm lớp học phần',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  );
+                  if (constraints.maxWidth < 310) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        batchButton,
+                        const SizedBox(height: 8),
+                        singleButton,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: batchButton),
+                      const SizedBox(width: 10),
+                      Expanded(child: singleButton),
+                    ],
+                  );
+                },
               ),
             ),
           ],

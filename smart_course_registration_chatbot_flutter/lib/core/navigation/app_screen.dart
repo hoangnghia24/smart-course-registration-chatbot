@@ -16,6 +16,7 @@ enum AppScreen {
   sections('Quản lý lớp học phần', Icons.bar_chart_rounded),
   sectionDetail.child('Chi tiết lớp học phần', sections),
   sectionCreate.child('Thêm lớp học phần', sections),
+  sectionBatchCreate.child('Tạo nhiều lớp học phần', sections),
   sectionEdit.child('Chỉnh sửa lớp học phần', sections),
   sectionStudents.child('Danh sách sinh viên', sections),
   adminCurricula('Quản lý chương trình đào tạo'),

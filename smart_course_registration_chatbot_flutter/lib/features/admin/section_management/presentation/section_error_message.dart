@@ -29,9 +29,18 @@ String sectionErrorMessage(Object error) {
       'COURSE_NOT_OFFERED_IN_TERM' =>
         'Môn học chưa được cấu hình mở trong học kỳ này. Vui lòng cập nhật học kỳ tại Quản lý học kỳ (F10).',
       'TERM_NOT_FOUND' => 'Không tìm thấy học kỳ đã chọn.',
+      'INVALID_BATCH_COUNT' => 'Số lớp cần tạo trong một lần phải từ 1 đến 50.',
+      'LECTURER_DEPARTMENT_MISMATCH' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Giảng viên không thuộc bộ môn phụ trách môn học này.',
+      'NO_ELIGIBLE_LECTURER' =>
+        'Không có giảng viên đang hoạt động thuộc bộ môn phụ trách môn học này.',
+      'DEPARTMENT_NOT_FOUND' => 'Không tìm thấy bộ môn.',
+      'LECTURER_NOT_FOUND' => 'Không tìm thấy giảng viên.',
       'LECTURER_NOT_AVAILABLE' =>
         'Giảng viên không tồn tại hoặc không ở trạng thái giảng dạy.',
-      'TEACHING_PHASE_NOT_CONFIGURED' =>
+      'TEACHING_PHASE_NOT_CONFIGURED' || 'TERM_PHASE_NOT_CONFIGURED' =>
         'Học kỳ chưa cấu hình thời gian cho đợt giảng dạy đã chọn.',
       'AUTH_REQUIRED' => 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
       'FORBIDDEN' ||
