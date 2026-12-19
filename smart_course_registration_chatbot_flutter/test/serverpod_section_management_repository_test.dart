@@ -601,4 +601,157 @@ void main() {
       expect(manualCreated.every((s) => s.timetable.isEmpty), isTrue);
     },
   );
+
+  test(
+    'TASK 25.2: ánh xạ LecturerDto/DepartmentDto, tìm kiếm + phân trang getLecturersPage và setLecturerDepartment',
+    () async {
+      (String?, int, int)? lastPageArgs;
+      (int, int?)? lastSetArgs;
+
+      final withLecturerDeptRpc = ServerpodSectionManagementRepository.fromRpc(
+        getSections:
+            ({
+              int? termId,
+              int? teachingPhase,
+              int? courseId,
+              int? lecturerId,
+              String? status,
+              required int page,
+              required int pageSize,
+            }) async => CourseSectionPageDto(
+              items: const [],
+              total: 0,
+              page: page,
+              pageSize: pageSize,
+            ),
+        getSectionDetails: (id) async => rpcSection(id: id),
+        createSection: (input) async => rpcSection(),
+        updateSection: (input) async => rpcSection(),
+        openSection: (id) async => rpcSection(id: id),
+        closeSection: (id) async => rpcSection(id: id),
+        cancelSection: (id) async => rpcSection(id: id),
+        getTerms: () async => const [],
+        getCoursesPage: (_, _) async => const [],
+        searchCourses: (_, _, _) async => const [],
+        getDepartments: () async => [
+          DepartmentDto(
+            id: 1,
+            code: 'CNPM',
+            name: 'Công nghệ phần mềm',
+            lecturerCount: 4,
+            courseCount: 10,
+          ),
+          DepartmentDto(
+            id: 2,
+            code: 'TTNT',
+            name: 'Trí tuệ nhân tạo',
+            lecturerCount: 2,
+            courseCount: 6,
+          ),
+        ],
+        getLecturersPage: (query, page, pageSize) async {
+          lastPageArgs = (query, page, pageSize);
+          return LecturerPageDto(
+            items: [
+              LecturerDto(
+                lecturerId: 33,
+                lecturerCode: 'GV001',
+                fullName: 'Nguyễn Minh Đạo',
+                email: 'dao@school.edu.vn',
+                isActive: true,
+                departmentCode: 'CNPM',
+                departmentName: 'Công nghệ phần mềm',
+              ),
+              LecturerDto(
+                lecturerId: 44,
+                lecturerCode: 'GV002',
+                fullName: 'Trần Thu Hà',
+                email: 'ha@school.edu.vn',
+                isActive: false,
+                departmentCode: null,
+                departmentName: null,
+              ),
+            ],
+            page: page,
+            pageSize: pageSize,
+            totalItems: 12,
+            hasMore: true,
+          );
+        },
+        setLecturerDepartment: (lecturerId, departmentId) async {
+          lastSetArgs = (lecturerId, departmentId);
+          return LecturerDto(
+            lecturerId: lecturerId,
+            lecturerCode: 'GV001',
+            fullName: 'Nguyễn Minh Đạo',
+            email: 'dao@school.edu.vn',
+            isActive: true,
+            departmentCode: departmentId == null ? null : 'TTNT',
+            departmentName: departmentId == null ? null : 'Trí tuệ nhân tạo',
+          );
+        },
+      );
+
+      expect(withLecturerDeptRpc.supportsLecturerDepartmentManagement, isTrue);
+
+      final depts = await withLecturerDeptRpc.getDepartments();
+      expect(depts.map((d) => d.code), ['CNPM', 'TTNT']);
+      expect(depts.first.name, 'Công nghệ phần mềm');
+
+      final page = await withLecturerDeptRpc.getLecturersPage(
+        query: '  GV00  ',
+        page: 2,
+        pageSize: 5,
+      );
+      expect(lastPageArgs, ('GV00', 2, 5));
+      expect(page.totalItems, 12);
+      expect(page.hasMore, isTrue);
+      expect(page.items.first.lecturerId, 33);
+      expect(page.items.first.departmentLabel, 'CNPM · Công nghệ phần mềm');
+      expect(page.items.last.isActive, isFalse);
+      expect(page.items.last.departmentLabel, 'Chưa phân bộ môn');
+
+      // Chặn phân trang và ID không hợp lệ trước khi gọi RPC
+      await expectLater(
+        () => withLecturerDeptRpc.getLecturersPage(page: 0, pageSize: 20),
+        throwsA(isA<ArgumentError>()),
+      );
+      await expectLater(
+        () => withLecturerDeptRpc.getLecturersPage(page: 1, pageSize: 101),
+        throwsA(isA<ArgumentError>()),
+      );
+      await expectLater(
+        () => withLecturerDeptRpc.setLecturerDepartment(
+          lecturerId: 0,
+          departmentId: 1,
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+      await expectLater(
+        () => withLecturerDeptRpc.setLecturerDepartment(
+          lecturerId: 33,
+          departmentId: 0,
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(lastSetArgs, isNull);
+
+      // Gán bộ môn bằng lecturerId thực tế + departmentId chính thức
+      final assigned = await withLecturerDeptRpc.setLecturerDepartment(
+        lecturerId: 33,
+        departmentId: 2,
+      );
+      expect(lastSetArgs, (33, 2));
+      expect(assigned.departmentCode, 'TTNT');
+
+      // Bỏ bộ môn (departmentId: null)
+      final cleared = await withLecturerDeptRpc.setLecturerDepartment(
+        lecturerId: 33,
+        departmentId: null,
+      );
+      expect(lastSetArgs, (33, null));
+      expect(cleared.departmentCode, isNull);
+      expect(cleared.departmentLabel, 'Chưa phân bộ môn');
+    },
+  );
 }

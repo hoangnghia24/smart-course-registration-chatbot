@@ -6,6 +6,7 @@ import '../../../auth/data/f01_auth_gateway.dart';
 import '../../../auth/f01_auth_scope.dart';
 import '../data/section_management_repository.dart';
 import '../domain/admin_course_section.dart';
+import 'lecturer_department_screen.dart';
 import 'section_batch_form_screen.dart';
 import 'section_detail_screen.dart';
 import 'section_error_message.dart';
@@ -201,6 +202,29 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
     }
   }
 
+  LecturerDepartmentRepository? get _lecturerDepartmentRepo {
+    final Object repo = widget.repository;
+    if (repo is LecturerDepartmentRepository &&
+        repo.supportsLecturerDepartmentManagement) {
+      return repo;
+    }
+    return null;
+  }
+
+  Future<void> _openLecturerDepartments() async {
+    final deptRepo = _lecturerDepartmentRepo;
+    if (deptRepo == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        settings: AppScreen.sectionLecturerDepartments.settings,
+        builder: (_) => F01RoleGuard(
+          allowedRoles: const {F01Role.admin},
+          child: LecturerDepartmentScreen(repository: deptRepo),
+        ),
+      ),
+    );
+  }
+
   void _openStudents(AdminCourseSection section) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -312,10 +336,31 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
                     const SizedBox(height: 10),
                     Wrap(
                       spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         _phaseChip(null, 'Tất cả đợt'),
                         _phaseChip(1, 'Đợt 1'),
                         _phaseChip(2, 'Đợt 2'),
+                        if (_lecturerDepartmentRepo != null)
+                          ActionChip(
+                            key: const ValueKey('f11-lecturer-departments'),
+                            avatar: const Icon(
+                              Icons.groups_outlined,
+                              size: 16,
+                              color: SectionUi.navy,
+                            ),
+                            label: const Text(
+                              'Bộ môn giảng viên',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: SectionUi.navy,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            backgroundColor: SectionUi.blueSoft,
+                            onPressed: _openLecturerDepartments,
+                          ),
                       ],
                     ),
                     const SizedBox(height: 16),

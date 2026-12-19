@@ -332,12 +332,20 @@ class _SmartCourseAppState extends State<SmartCourseApp>
         final sessionEpoch = _authSessionEpoch;
         _rawSectionManagementRepo = outerSectionManagement;
         _wrappedSectionManagementEpoch = sessionEpoch;
+        bool isCurrentSession() => _authSessionEpoch == sessionEpoch;
         _wrappedSectionManagementRepo =
-            _AuthObservingSectionManagementRepository(
-              outerSectionManagement,
-              auth,
-              () => _authSessionEpoch == sessionEpoch,
-            );
+            outerSectionManagement is LecturerDepartmentRepository
+            ? _AuthObservingSectionManagementWithLecturerDepartmentsRepository(
+                outerSectionManagement,
+                outerSectionManagement as LecturerDepartmentRepository,
+                auth,
+                isCurrentSession,
+              )
+            : _AuthObservingSectionManagementRepository(
+                outerSectionManagement,
+                auth,
+                isCurrentSession,
+              );
       }
       current = SectionManagementRepositoryScope(
         repository: _wrappedSectionManagementRepo!,
@@ -1488,6 +1496,51 @@ class _AuthObservingSectionManagementRepository
   @override
   Future<List<AdminSectionLecturerOption>> getLecturers() =>
       _run(_delegate.getLecturers);
+}
+
+class _AuthObservingSectionManagementWithLecturerDepartmentsRepository
+    extends _AuthObservingSectionManagementRepository
+    implements LecturerDepartmentRepository {
+  const _AuthObservingSectionManagementWithLecturerDepartmentsRepository(
+    super.delegate,
+    this._lecturerDepartmentDelegate,
+    super.auth, [
+    super.isCurrentSession,
+  ]);
+
+  final LecturerDepartmentRepository _lecturerDepartmentDelegate;
+
+  @override
+  bool get supportsLecturerDepartmentManagement =>
+      _lecturerDepartmentDelegate.supportsLecturerDepartmentManagement;
+
+  @override
+  Future<AdminLecturerPage> getLecturersPage({
+    String? query,
+    int page = 1,
+    int pageSize = 20,
+  }) => _run(
+    () => _lecturerDepartmentDelegate.getLecturersPage(
+      query: query,
+      page: page,
+      pageSize: pageSize,
+    ),
+  );
+
+  @override
+  Future<List<AdminDepartment>> getDepartments() =>
+      _run(_lecturerDepartmentDelegate.getDepartments);
+
+  @override
+  Future<AdminManagedLecturer> setLecturerDepartment({
+    required int lecturerId,
+    required int? departmentId,
+  }) => _run(
+    () => _lecturerDepartmentDelegate.setLecturerDepartment(
+      lecturerId: lecturerId,
+      departmentId: departmentId,
+    ),
+  );
 }
 
 class _AuthObservingCurriculumManagementRepository

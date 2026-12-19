@@ -1,3 +1,4 @@
+import '../../course_management/domain/admin_course.dart';
 import '../domain/admin_course_section.dart';
 
 abstract class SectionManagementRepository {
@@ -61,4 +62,23 @@ abstract class SectionManagementRepository {
 
   /// Giữ lại cho tương thích ngược với stub cũ (không còn được F11 sử dụng).
   Future<List<AdminSectionLecturerOption>> getLecturers() async => const [];
+}
+
+/// Contract cấu hình bộ môn cho giảng viên dành riêng cho Admin (TASK 25.2).
+/// Tái sử dụng model [AdminDepartment] từ TASK 25.1.
+abstract interface class LecturerDepartmentRepository {
+  bool get supportsLecturerDepartmentManagement;
+
+  Future<AdminLecturerPage> getLecturersPage({
+    String? query,
+    int page = 1,
+    int pageSize = 20,
+  });
+
+  Future<List<AdminDepartment>> getDepartments();
+
+  Future<AdminManagedLecturer> setLecturerDepartment({
+    required int lecturerId,
+    required int? departmentId,
+  });
 }

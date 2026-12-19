@@ -1,10 +1,11 @@
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
+import '../../course_management/domain/admin_course.dart';
 import '../domain/admin_course_section.dart';
 import 'section_management_repository.dart';
 
 class ServerpodSectionManagementRepository
-    implements SectionManagementRepository {
+    implements SectionManagementRepository, LecturerDepartmentRepository {
   ServerpodSectionManagementRepository(Client client)
     : this.fromRpc(
         getSections: client.courseSection.getSections,
@@ -18,6 +19,9 @@ class ServerpodSectionManagementRepository
         getTerms: client.academicTerm.getTerms,
         getTermCourses: client.academicTerm.getTermCourses,
         getEligibleLecturers: client.department.getEligibleLecturers,
+        getLecturersPage: client.lecturer.getLecturersPage,
+        getDepartments: client.department.getDepartments,
+        setLecturerDepartment: client.department.setLecturerDepartment,
         getCoursesPage: client.course.getCoursesPage,
         searchCourses: client.course.searchCourses,
       );
@@ -47,6 +51,11 @@ class ServerpodSectionManagementRepository
     Future<List<AcademicTermCourseDto>> Function(int termId)? getTermCourses,
     Future<List<EligibleLecturerDto>> Function(int courseId, int termId)?
     getEligibleLecturers,
+    Future<LecturerPageDto> Function(String? query, int page, int pageSize)?
+    getLecturersPage,
+    Future<List<DepartmentDto>> Function()? getDepartments,
+    Future<LecturerDto> Function(int lecturerId, int? departmentId)?
+    setLecturerDepartment,
     required Future<List<CourseDto>> Function(int page, int pageSize)
     getCoursesPage,
     required Future<List<CourseDto>> Function(
@@ -66,6 +75,9 @@ class ServerpodSectionManagementRepository
        _getTerms = getTerms,
        _getTermCourses = getTermCourses,
        _getEligibleLecturers = getEligibleLecturers,
+       _getLecturersPage = getLecturersPage,
+       _getDepartments = getDepartments,
+       _setLecturerDepartment = setLecturerDepartment,
        _getCoursesPage = getCoursesPage,
        _searchCourses = searchCourses;
 
@@ -94,6 +106,11 @@ class ServerpodSectionManagementRepository
   _getTermCourses;
   final Future<List<EligibleLecturerDto>> Function(int courseId, int termId)?
   _getEligibleLecturers;
+  final Future<LecturerPageDto> Function(String? query, int page, int pageSize)?
+  _getLecturersPage;
+  final Future<List<DepartmentDto>> Function()? _getDepartments;
+  final Future<LecturerDto> Function(int lecturerId, int? departmentId)?
+  _setLecturerDepartment;
   final Future<List<CourseDto>> Function(int page, int pageSize)
   _getCoursesPage;
   final Future<List<CourseDto>> Function(String query, int page, int pageSize)
@@ -104,6 +121,12 @@ class ServerpodSectionManagementRepository
 
   @override
   bool get supportsBatchCreation => _createSectionsBatch != null;
+
+  @override
+  bool get supportsLecturerDepartmentManagement =>
+      _getLecturersPage != null &&
+      _getDepartments != null &&
+      _setLecturerDepartment != null;
 
   @override
   bool get supportsAdminStudentList => false;
@@ -405,4 +428,80 @@ class ServerpodSectionManagementRepository
 
   @override
   Future<List<AdminSectionLecturerOption>> getLecturers() async => const [];
+
+  static AdminDepartment mapDepartment(DepartmentDto dto) => AdminDepartment(
+    id: dto.id,
+    code: dto.code,
+    name: dto.name,
+    lecturerCount: dto.lecturerCount,
+    courseCount: dto.courseCount,
+  );
+
+  static AdminManagedLecturer mapManagedLecturer(LecturerDto dto) =>
+      AdminManagedLecturer(
+        lecturerId: dto.lecturerId,
+        lecturerCode: dto.lecturerCode,
+        fullName: dto.fullName,
+        email: dto.email,
+        isActive: dto.isActive,
+        departmentCode: dto.departmentCode,
+        departmentName: dto.departmentName,
+      );
+
+  @override
+  Future<AdminLecturerPage> getLecturersPage({
+    String? query,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    if (page < 1 || pageSize < 1 || pageSize > 100) {
+      throw ArgumentError('Phân trang danh sách giảng viên không hợp lệ.');
+    }
+    final rpc = _getLecturersPage;
+    if (rpc == null) {
+      throw UnsupportedError('getLecturersPage RPC chưa được cấu hình.');
+    }
+    final cleanQuery = query?.trim();
+    final dto = await rpc(
+      cleanQuery == null || cleanQuery.isEmpty ? null : cleanQuery,
+      page,
+      pageSize,
+    );
+    return AdminLecturerPage(
+      items: dto.items.map(mapManagedLecturer).toList(growable: false),
+      page: dto.page,
+      pageSize: dto.pageSize,
+      totalItems: dto.totalItems,
+      hasMore: dto.hasMore,
+    );
+  }
+
+  @override
+  Future<List<AdminDepartment>> getDepartments() async {
+    final rpc = _getDepartments;
+    if (rpc == null) {
+      throw UnsupportedError('getDepartments RPC chưa được cấu hình.');
+    }
+    final dtos = await rpc();
+    return dtos.map(mapDepartment).toList(growable: false);
+  }
+
+  @override
+  Future<AdminManagedLecturer> setLecturerDepartment({
+    required int lecturerId,
+    required int? departmentId,
+  }) async {
+    if (lecturerId <= 0) {
+      throw ArgumentError.value(lecturerId, 'lecturerId', 'Phải > 0');
+    }
+    if (departmentId != null && departmentId <= 0) {
+      throw ArgumentError.value(departmentId, 'departmentId', 'Phải > 0');
+    }
+    final rpc = _setLecturerDepartment;
+    if (rpc == null) {
+      throw UnsupportedError('setLecturerDepartment RPC chưa được cấu hình.');
+    }
+    final updated = await rpc(lecturerId, departmentId);
+    return mapManagedLecturer(updated);
+  }
 }

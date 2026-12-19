@@ -201,3 +201,54 @@ class AdminSectionBatchInput {
   final int reservedSeats;
   final String? sectionCodePrefix;
 }
+
+class AdminManagedLecturer {
+  const AdminManagedLecturer({
+    required this.lecturerId,
+    required this.lecturerCode,
+    required this.fullName,
+    required this.email,
+    required this.isActive,
+    this.departmentCode,
+    this.departmentName,
+  });
+
+  final int lecturerId;
+  final String lecturerCode;
+  final String fullName;
+  final String email;
+  final bool isActive;
+  final String? departmentCode;
+  final String? departmentName;
+
+  String get displayName =>
+      fullName.trim().isEmpty ? lecturerCode : fullName.trim();
+
+  String get departmentLabel {
+    final code = departmentCode?.trim() ?? '';
+    final name = departmentName?.trim() ?? '';
+    if (code.isNotEmpty && name.isNotEmpty) return '$code · $name';
+    if (name.isNotEmpty) return name;
+    if (code.isNotEmpty) return code;
+    return 'Chưa phân bộ môn';
+  }
+}
+
+class AdminLecturerPage {
+  const AdminLecturerPage({
+    required this.items,
+    required this.page,
+    required this.pageSize,
+    required this.totalItems,
+    required this.hasMore,
+  });
+
+  final List<AdminManagedLecturer> items;
+  final int page;
+  final int pageSize;
+  final int totalItems;
+  final bool hasMore;
+
+  int get totalPages =>
+      totalItems <= 0 ? 1 : ((totalItems + pageSize - 1) ~/ pageSize);
+}
