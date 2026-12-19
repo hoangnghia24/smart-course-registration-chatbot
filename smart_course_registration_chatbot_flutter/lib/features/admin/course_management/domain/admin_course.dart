@@ -17,3 +17,22 @@ class AdminCourse {
     this.isActive = true,
   });
 }
+
+/// Domain model Flutter cho bộ môn phụ trách môn học (TASK 25.1).
+class AdminDepartment {
+  final int id;
+  final String code;
+  final String name;
+  final int lecturerCount;
+  final int courseCount;
+
+  const AdminDepartment({
+    required this.id,
+    required this.code,
+    required this.name,
+    this.lecturerCount = 0,
+    this.courseCount = 0,
+  });
+
+  String get label => '$code · $name';
+}

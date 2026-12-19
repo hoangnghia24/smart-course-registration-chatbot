@@ -175,5 +175,92 @@ void main() {
       await expectLater(repo.getById(0), throwsArgumentError);
       await expectLater(repo.deactivate(-1), throwsArgumentError);
     });
+
+    test(
+      'TASK 25.1: ánh xạ getDepartments, getCourseDepartments và setCourseDepartments đúng tham số RPC',
+      () async {
+        var getAllCalls = 0;
+        int? requestedCourseId;
+        int? savedCourseId;
+        List<int>? savedDeptIds;
+
+        final deptCnpm = DepartmentDto(
+          id: 1,
+          code: 'CNPM',
+          name: 'Công nghệ phần mềm',
+          lecturerCount: 5,
+          courseCount: 12,
+        );
+        final deptTtnt = DepartmentDto(
+          id: 2,
+          code: 'TTNT',
+          name: 'Trí tuệ nhân tạo',
+          lecturerCount: 3,
+          courseCount: 8,
+        );
+
+        final repo = ServerpodCourseManagementRepository.fromRpc(
+          getCoursesPage: (p, s) async => [sampleDto()],
+          searchCourses: (q, p, s) async => [sampleDto()],
+          getCourseById: (id) async => sampleDto(id: id),
+          createCourse: (dto) async => dto,
+          updateCourse: (dto) async => dto,
+          deleteCourse: (id) async => true,
+          getDepartments: () async {
+            getAllCalls++;
+            return [deptCnpm, deptTtnt];
+          },
+          getCourseDepartments: (courseId) async {
+            requestedCourseId = courseId;
+            return [deptCnpm];
+          },
+          setCourseDepartments: (courseId, departmentIds) async {
+            savedCourseId = courseId;
+            savedDeptIds = departmentIds;
+            return [
+              if (departmentIds.contains(1)) deptCnpm,
+              if (departmentIds.contains(2)) deptTtnt,
+            ];
+          },
+        );
+
+        expect(repo.supportsCourseDepartments, isTrue);
+
+        final all = await repo.getDepartments();
+        expect(getAllCalls, 1);
+        expect(all, hasLength(2));
+        expect(all.first.code, 'CNPM');
+        expect(all.first.name, 'Công nghệ phần mềm');
+        expect(all.first.lecturerCount, 5);
+        expect(all.first.courseCount, 12);
+
+        final current = await repo.getCourseDepartments(15);
+        expect(requestedCourseId, 15);
+        expect(current.single.id, 1);
+
+        // Chặn courseId <= 0 hoặc departmentId <= 0 trước khi gọi RPC
+        await expectLater(repo.getCourseDepartments(0), throwsArgumentError);
+        await expectLater(
+          repo.setCourseDepartments(0, const [1]),
+          throwsArgumentError,
+        );
+        await expectLater(
+          repo.setCourseDepartments(15, const [1, 0]),
+          throwsArgumentError,
+        );
+        expect(savedCourseId, isNull);
+
+        // Lưu nhiều bộ môn (loại bỏ ID trùng lặp)
+        final updated = await repo.setCourseDepartments(15, const [1, 2, 1]);
+        expect(savedCourseId, 15);
+        expect(savedDeptIds, [1, 2]);
+        expect(updated.map((d) => d.code), ['CNPM', 'TTNT']);
+
+        // Lưu rỗng -> môn học dùng chung
+        final cleared = await repo.setCourseDepartments(15, const []);
+        expect(savedDeptIds, isEmpty);
+        expect(cleared, isEmpty);
+      },
+    );
   });
 }

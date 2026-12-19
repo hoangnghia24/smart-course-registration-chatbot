@@ -23,3 +23,18 @@ abstract interface class CourseManagementRepository {
   /// Backend hiện dùng deleteCourse(courseId) để soft-delete.
   Future<bool> deactivate(int courseId);
 }
+
+/// Contract cấu hình bộ môn phụ trách của môn học (TASK 25.1).
+/// Tách riêng khỏi CRUD môn học để độc lập thao tác lưu và bảo toàn các fake F06 cũ.
+abstract interface class CourseDepartmentRepository {
+  bool get supportsCourseDepartments;
+
+  Future<List<AdminDepartment>> getDepartments();
+
+  Future<List<AdminDepartment>> getCourseDepartments(int courseId);
+
+  Future<List<AdminDepartment>> setCourseDepartments(
+    int courseId,
+    List<int> departmentIds,
+  );
+}

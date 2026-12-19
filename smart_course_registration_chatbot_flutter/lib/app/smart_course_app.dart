@@ -286,10 +286,17 @@ class _SmartCourseAppState extends State<SmartCourseApp>
     if (outerCourseManagement != null) {
       if (!identical(_rawCourseManagementRepo, outerCourseManagement)) {
         _rawCourseManagementRepo = outerCourseManagement;
-        _wrappedCourseManagementRepo = _AuthObservingCourseManagementRepository(
-          outerCourseManagement,
-          auth,
-        );
+        _wrappedCourseManagementRepo =
+            outerCourseManagement is CourseDepartmentRepository
+            ? _AuthObservingCourseManagementWithDepartmentsRepository(
+                outerCourseManagement,
+                outerCourseManagement as CourseDepartmentRepository,
+                auth,
+              )
+            : _AuthObservingCourseManagementRepository(
+                outerCourseManagement,
+                auth,
+              );
       }
       current = CourseManagementRepositoryScope(
         repository: _wrappedCourseManagementRepo!,
@@ -1327,6 +1334,47 @@ class _AuthObservingCourseManagementRepository
       () => _delegate.deactivate(courseId),
     );
   }
+}
+
+class _AuthObservingCourseManagementWithDepartmentsRepository
+    extends _AuthObservingCourseManagementRepository
+    implements CourseDepartmentRepository {
+  const _AuthObservingCourseManagementWithDepartmentsRepository(
+    super.delegate,
+    this._departmentDelegate,
+    super.auth,
+  );
+
+  final CourseDepartmentRepository _departmentDelegate;
+
+  @override
+  bool get supportsCourseDepartments =>
+      _departmentDelegate.supportsCourseDepartments;
+
+  @override
+  Future<List<AdminDepartment>> getDepartments() => _runGuardedRepositoryCall(
+    _auth,
+    const {F01Role.admin},
+    _departmentDelegate.getDepartments,
+  );
+
+  @override
+  Future<List<AdminDepartment>> getCourseDepartments(int courseId) =>
+      _runGuardedRepositoryCall(
+        _auth,
+        const {F01Role.admin},
+        () => _departmentDelegate.getCourseDepartments(courseId),
+      );
+
+  @override
+  Future<List<AdminDepartment>> setCourseDepartments(
+    int courseId,
+    List<int> departmentIds,
+  ) => _runGuardedRepositoryCall(
+    _auth,
+    const {F01Role.admin},
+    () => _departmentDelegate.setCourseDepartments(courseId, departmentIds),
+  );
 }
 
 class _AuthObservingSectionManagementRepository

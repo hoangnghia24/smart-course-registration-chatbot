@@ -5,6 +5,7 @@ import '../../../../core/navigation/app_screen.dart';
 import '../../../../core/widgets/shared_app_header.dart';
 import '../data/course_management_repository.dart';
 import '../domain/admin_course.dart';
+import 'course_departments_card.dart';
 import 'course_error_message.dart';
 import 'course_form_screen.dart';
 import 'f06_figma_components.dart';
@@ -28,7 +29,18 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   AdminCourse? _item;
   bool _loading = true;
   bool _mutating = false;
+  bool _deptDirty = false;
+  bool _deptSaving = false;
   String? _error;
+  int _refreshRequest = 0;
+
+  CourseDepartmentRepository? get _departmentRepository {
+    final Object repo = widget.repository;
+    if (repo is CourseDepartmentRepository && repo.supportsCourseDepartments) {
+      return repo;
+    }
+    return null;
+  }
 
   @override
   void initState() {
@@ -37,25 +49,45 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }
 
+  @override
+  void didUpdateWidget(covariant CourseDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.course.id != widget.course.id ||
+        !identical(oldWidget.repository, widget.repository)) {
+      _refreshRequest++;
+      _item = widget.course;
+      _deptDirty = false;
+      _deptSaving = false;
+      _refresh();
+    }
+  }
+
+  @override
+  void dispose() {
+    _refreshRequest++;
+    super.dispose();
+  }
+
   Future<void> _refresh() async {
     final id = widget.course.id;
     if (id == null) {
       setState(() => _loading = false);
       return;
     }
+    final req = ++_refreshRequest;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final updated = await widget.repository.getById(id);
-      if (!mounted) return;
+      if (!mounted || req != _refreshRequest) return;
       setState(() {
         _item = updated;
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || req != _refreshRequest) return;
       setState(() {
         _error = courseErrorMessage(error);
         _loading = false;
@@ -132,7 +164,10 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final course = _item;
+    final departmentRepo = _departmentRepository;
     return AppScaffold(
+      blockLeaving: _mutating || _deptSaving,
+      hasUnsavedChanges: () => _deptDirty,
       backgroundColor: F06Ui.background,
       body: SafeArea(
         child: Column(
@@ -242,6 +277,29 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 18),
+                    if (departmentRepo != null && course.id != null) ...[
+                      const F06SectionHeading(
+                        title: 'Bộ môn phụ trách',
+                        subtitle:
+                            'Giới hạn giảng viên theo bộ môn khi phân công lớp học phần',
+                      ),
+                      const SizedBox(height: 10),
+                      CourseDepartmentsCard(
+                        repository: departmentRepo,
+                        courseId: course.id!,
+                        onDirtyChanged: (dirty) {
+                          if (mounted && _deptDirty != dirty) {
+                            setState(() => _deptDirty = dirty);
+                          }
+                        },
+                        onSavingChanged: (saving) {
+                          if (mounted && _deptSaving != saving) {
+                            setState(() => _deptSaving = saving);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 18),
+                    ],
                     const F06SectionHeading(
                       title: 'Liên kết chương trình đào tạo',
                     ),
