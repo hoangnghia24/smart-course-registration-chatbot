@@ -12,6 +12,7 @@ import '../curriculum/curriculum_rules.dart';
 import '../grade_service.dart';
 import '../teaching_schedule_rules.dart';
 import '../term_course_service.dart';
+import '../term_planning_rules.dart';
 
 /// The only data seed of the server (one data set for development, testing
 /// and production demos). Documented in docs/pdf_curriculum_database.md.
@@ -428,6 +429,8 @@ class _CatalogSeed {
             as Map<String, dynamic>;
     _validateCatalog(catalog);
     final fixtureVersions = await _importCatalog(session, catalog);
+    await _markOnsiteOnlyCourses(session);
+    await _ensureRooms(session);
     stdout.writeln(
       '[SEED] Curriculum catalog ready: ${fixtureVersions.length} published '
       'versions from data/curricula.json.',
@@ -652,6 +655,38 @@ class _CatalogSeed {
           );
     }
     return result;
+  }
+
+  /// The chat, quoc phong va mon thi nghiem chi duoc hoc truc tiep.
+  static Future<void> _markOnsiteOnlyCourses(Session session) =>
+      Course.db.updateWhere(
+        session,
+        columnValues: (t) => [t.onlineAllowed(false)],
+        where: (t) =>
+            t.code.inSet(kOnsiteOnlyCourseCodes) & t.onlineAllowed.equals(true),
+      );
+
+  /// Phong hoc, san bai va nha thi dau tu data/rooms.json; phong da co giu
+  /// nguyen.
+  static Future<void> _ensureRooms(Session session) async {
+    final data =
+        jsonDecode(await _bundledFile('data/rooms.json').readAsString())
+            as Map<String, dynamic>;
+    final existing = {for (final r in await Room.db.find(session)) r.code};
+    final missing = [
+      for (final room in (data['rooms'] as List).cast<Map<String, dynamic>>())
+        if (!existing.contains(normalizeRoom(room['code'] as String)))
+          Room(
+            code: normalizeRoom(room['code'] as String),
+            building: room['building'] as String?,
+            capacity: room['capacity'] as int,
+          ),
+    ];
+    if (missing.isNotEmpty) await Room.db.insert(session, missing);
+    stdout.writeln(
+      '[SEED] Rooms ready: ${existing.length + missing.length} '
+      '(${missing.length} added from data/rooms.json).',
+    );
   }
 
   /// One Course row per code; name and credits come from the newest PDF.

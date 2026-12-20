@@ -38,12 +38,13 @@ abstract class CourseSectionDto
     required this.currentEnrollment,
     required this.availableSeats,
     required this.autoAssignmentCapacity,
+    String? deliveryMode,
     required this.status,
     this.gradeEntryStartAt,
     this.gradeEntryEndAt,
     this.gradeExtensionRequestedAt,
     required this.timetable,
-  });
+  }) : deliveryMode = deliveryMode ?? 'ONSITE';
 
   factory CourseSectionDto({
     required int id,
@@ -65,6 +66,7 @@ abstract class CourseSectionDto
     required int currentEnrollment,
     required int availableSeats,
     required int autoAssignmentCapacity,
+    String? deliveryMode,
     required String status,
     DateTime? gradeEntryStartAt,
     DateTime? gradeEntryEndAt,
@@ -94,6 +96,7 @@ abstract class CourseSectionDto
       availableSeats: jsonSerialization['availableSeats'] as int,
       autoAssignmentCapacity:
           jsonSerialization['autoAssignmentCapacity'] as int,
+      deliveryMode: jsonSerialization['deliveryMode'] as String?,
       status: jsonSerialization['status'] as String,
       gradeEntryStartAt: jsonSerialization['gradeEntryStartAt'] == null
           ? null
@@ -155,6 +158,8 @@ abstract class CourseSectionDto
 
   int autoAssignmentCapacity;
 
+  String deliveryMode;
+
   String status;
 
   DateTime? gradeEntryStartAt;
@@ -188,6 +193,7 @@ abstract class CourseSectionDto
     int? currentEnrollment,
     int? availableSeats,
     int? autoAssignmentCapacity,
+    String? deliveryMode,
     String? status,
     DateTime? gradeEntryStartAt,
     DateTime? gradeEntryEndAt,
@@ -217,6 +223,7 @@ abstract class CourseSectionDto
       'currentEnrollment': currentEnrollment,
       'availableSeats': availableSeats,
       'autoAssignmentCapacity': autoAssignmentCapacity,
+      'deliveryMode': deliveryMode,
       'status': status,
       if (gradeEntryStartAt != null)
         'gradeEntryStartAt': gradeEntryStartAt?.toJson(),
@@ -250,6 +257,7 @@ abstract class CourseSectionDto
       'currentEnrollment': currentEnrollment,
       'availableSeats': availableSeats,
       'autoAssignmentCapacity': autoAssignmentCapacity,
+      'deliveryMode': deliveryMode,
       'status': status,
       if (gradeEntryStartAt != null)
         'gradeEntryStartAt': gradeEntryStartAt?.toJson(),
@@ -289,6 +297,7 @@ class _CourseSectionDtoImpl extends CourseSectionDto {
     required int currentEnrollment,
     required int availableSeats,
     required int autoAssignmentCapacity,
+    String? deliveryMode,
     required String status,
     DateTime? gradeEntryStartAt,
     DateTime? gradeEntryEndAt,
@@ -314,6 +323,7 @@ class _CourseSectionDtoImpl extends CourseSectionDto {
          currentEnrollment: currentEnrollment,
          availableSeats: availableSeats,
          autoAssignmentCapacity: autoAssignmentCapacity,
+         deliveryMode: deliveryMode,
          status: status,
          gradeEntryStartAt: gradeEntryStartAt,
          gradeEntryEndAt: gradeEntryEndAt,
@@ -345,6 +355,7 @@ class _CourseSectionDtoImpl extends CourseSectionDto {
     int? currentEnrollment,
     int? availableSeats,
     int? autoAssignmentCapacity,
+    String? deliveryMode,
     String? status,
     Object? gradeEntryStartAt = _Undefined,
     Object? gradeEntryEndAt = _Undefined,
@@ -372,6 +383,7 @@ class _CourseSectionDtoImpl extends CourseSectionDto {
       availableSeats: availableSeats ?? this.availableSeats,
       autoAssignmentCapacity:
           autoAssignmentCapacity ?? this.autoAssignmentCapacity,
+      deliveryMode: deliveryMode ?? this.deliveryMode,
       status: status ?? this.status,
       gradeEntryStartAt: gradeEntryStartAt is DateTime?
           ? gradeEntryStartAt

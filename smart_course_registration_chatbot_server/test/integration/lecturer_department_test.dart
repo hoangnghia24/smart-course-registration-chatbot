@@ -48,7 +48,7 @@ void main() {
           dayOfWeek: day,
           startPeriod: 1,
           endPeriod: 3,
-          room: 'A101',
+          room: 'A-${lecturer.lecturerCode}',
         ),
       ],
     );
@@ -204,9 +204,9 @@ void main() {
         );
         final ids = created.map((s) => s.lecturerId).toList();
         expect(ids.toSet(), {seA.id, seB.id});
-        // Moi lop giao cho nguoi it lop nhat: seB (0) -> seB (1, uu tien thu tu)
-        // -> seA; cuoi cung ca hai deu 2 lop trong hoc ky.
-        expect(ids, [seB.id, seB.id, seA.id]);
+        // R15: theo tiet/tuan, lop chua co lich uoc luong 6 tiet.
+        // seB (0) -> seA (3) -> seB (6 < 9).
+        expect(ids, [seB.id, seA.id, seB.id]);
         expect(ids, isNot(contains(ai.id)));
       },
     );

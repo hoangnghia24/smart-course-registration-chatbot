@@ -1,0 +1,7 @@
+### Ban nhap (co the da sua giang vien/hinh thuc hoc) gui lai de kiem tra/tao.
+class: TermSectionDraftInput
+fields:
+  termId: int
+  sections: List<PlannedSectionDto>
+  ### Chap nhan cac canh bao; chi dung khi tao lop
+  acceptWarnings: bool, default=false

@@ -59,6 +59,7 @@ class CourseEndpoint extends Endpoint {
       credits: courseDto.credits,
       description: courseDto.description,
       isActive: courseDto.isActive,
+      onlineAllowed: courseDto.onlineAllowed ?? true,
     );
 
     try {
@@ -152,6 +153,8 @@ class CourseEndpoint extends Endpoint {
     course.credits = courseDto.credits;
     course.description = courseDto.description;
     course.isActive = courseDto.isActive;
+    // null: client cu khong gui, giu nguyen danh dau.
+    course.onlineAllowed = courseDto.onlineAllowed ?? course.onlineAllowed;
 
     try {
       final saved = await Course.db.updateRow(session, course);
@@ -326,5 +329,6 @@ class CourseEndpoint extends Endpoint {
     credits: course.credits,
     description: course.description,
     isActive: course.isActive,
+    onlineAllowed: course.onlineAllowed,
   );
 }

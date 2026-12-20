@@ -10,4 +10,6 @@ fields:
   minimumEnrollment: int
   reservedSeats: int, default=0
   status: String, default='DRAFT'
+  ### ONSITE/ONLINE; null = giu nguyen khi sua, ONSITE khi tao
+  deliveryMode: String?
   timetable: List<TimetableSlotDto>

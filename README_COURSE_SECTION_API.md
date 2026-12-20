@@ -123,7 +123,7 @@ Admin tạo nhiều lớp của cùng một môn, học kỳ và đợt trong m�
 - Mỗi lần tạo từ 1 đến 50 lớp. Tất cả ở trạng thái `DRAFT`, **chưa có lịch**, 0 sinh viên.
 - Mã lớp tự sinh theo dạng `<tiền tố>-NN`. Tiền tố mặc định là mã môn, được viết hoa, tối đa 40 ký tự. Số thứ tự nối tiếp số lớn nhất đã có của tiền tố đó trong học kỳ (kể cả lớp đã hủy). Ví dụ học kỳ đã có `CS201-02` thì lần tạo 3 lớp tiếp theo ra `CS201-03..05`.
 - `lecturerIds` được gán xoay vòng: lớp 1 nhận phần tử đầu, lớp 2 nhận phần tử thứ hai... Truyền 1 phần tử thì mọi lớp cùng giảng viên. Mỗi giảng viên trong danh sách đều phải đúng bộ môn của môn.
-- Để `lecturerIds` rỗng thì server tự chọn: lấy các giảng viên đang hoạt động được dạy môn này (đúng bộ môn nếu môn có gắn bộ môn), mỗi lớp giao cho người đang có ít lớp nhất trong học kỳ. Nếu không có ai phù hợp thì trả lỗi `NO_ELIGIBLE_LECTURER`.
+- Để `lecturerIds` rỗng thì server tự chọn: lấy các giảng viên đang hoạt động được dạy môn này (đúng bộ môn nếu môn có gắn bộ môn), mỗi lớp giao cho người đang có ít tiết/tuần nhất trong đợt (lớp chưa có lịch tính theo số ước lượng). Nếu không có ai phù hợp thì trả lỗi `NO_ELIGIBLE_LECTURER`.
 - Kiểm tra giống `createSection`: môn còn hoạt động và có trong danh sách môn mở của học kỳ, giảng viên đang hoạt động, học kỳ đã cấu hình đợt học, sĩ số hợp lệ. Chạy trong một transaction: có lỗi thì không tạo lớp nào.
 - Ghi một dòng nhật ký `SECTION_CREATED` cho cả lần tạo.
 
@@ -151,7 +151,29 @@ Tham số tùy chọn: `termId`, `teachingPhase`, `courseId`, `lecturerId`, `sta
 
 ### `openSection(int sectionId) -> CourseSectionDto`
 
-Lớp chỉ được mở khi đã có lịch học.
+Lớp chỉ được mở khi đã có lịch học. Lớp trực tiếp (`ONSITE`) còn phải có phòng đang hoạt động trong `app_room`, đủ sức chứa và không trùng phòng với lớp khác; lớp `ONLINE` không cần phòng. Cùng điều kiện áp dụng khi lưu lớp với `status = OPEN` và khi mở hàng loạt.
+
+### `openSections(int termId, List<int> sectionIds) -> BulkStatusResult`
+
+Mở nhiều lớp `DRAFT`; `sectionIds` rỗng nghĩa là mọi lớp `DRAFT` của kỳ. Lớp không đạt nằm trong `skipped` kèm `reasonCode`, không chặn lớp khác.
+
+### `getRooms() -> List<Room>`
+
+Phòng đang hoạt động, dùng để chọn phòng khi sửa lịch.
+
+### Hình thức học
+
+`CourseSectionInput.deliveryMode` nhận `ONSITE` hoặc `ONLINE`; bỏ trống khi tạo là `ONSITE`, khi sửa là giữ nguyên. Môn có tín chỉ thực hành hoặc `Course.onlineAllowed = false` không được học trực tuyến (`ONLINE_NOT_ALLOWED`).
+
+## Mở lớp cho cả học kỳ
+
+Chỉ dành cho Admin. Quy tắc và DTO chi tiết: [thiết kế mở lớp và phân lớp tự động](smart_course_registration_chatbot_server/docs/thiet-ke-mo-lop-va-phan-lop-tu-dong.md).
+
+1. `academicTerm.suggestTermOffering(termId)`: gợi ý môn và số lớp theo CTĐT, chỉ đếm sinh viên đúng tiến độ.
+2. `courseSection.previewTermSections(input)`: tạo bản nháp có lịch, phòng, giảng viên. Không ghi DB.
+3. `courseSection.validateTermSections(draft)` và `getDraftLecturerOptions(draft, planKey)`: kiểm tra bản nháp đã sửa, lấy giảng viên đúng bộ môn và còn rảnh cho một dòng.
+4. `courseSection.createTermSections(draft)`: kiểm tra lại rồi tạo lớp `DRAFT`. Còn lỗi chặn, hoặc còn cảnh báo mà `acceptWarnings = false`, thì trả `committed = false` và không ghi gì.
+5. `openSections(termId, [])`, sau đó `previewTermAutoAssignment(termId)` / `confirmTermAutoAssignment(termId)` để phân lớp mọi môn của mọi khóa.
 
 ### `closeSection(int sectionId) -> CourseSectionDto`
 
@@ -195,7 +217,7 @@ Gán giảng viên vào bộ môn; truyền `null` để bỏ. Không thay đổ
 
 ### `getEligibleLecturers(int courseId, int termId) -> List<EligibleLecturerDto>`
 
-Danh sách giảng viên được dạy môn trong học kỳ, theo thứ tự ưu tiên: đúng bộ môn trước, rồi ít lớp trong học kỳ trước (`sectionCountInTerm`), rồi theo mã giảng viên. Màn hình chọn giảng viên nên dùng API này thay cho `getLecturersPage`.
+Danh sách giảng viên được dạy môn trong học kỳ, theo thứ tự ưu tiên: đúng bộ môn trước, rồi ít tiết/tuần trước, rồi theo mã giảng viên. Truyền thêm `teachingPhase` (tùy chọn) để tính tiết/tuần riêng của đợt đó. Màn hình chọn giảng viên nên dùng API này thay cho `getLecturersPage`.
 
 `LecturerDto` (trong `getLecturersPage`) có thêm `departmentCode` và `departmentName`.
 
@@ -249,6 +271,8 @@ Kết quả gồm:
 }
 ```
 
+`plannedSemester` có thể bỏ trống (server tự tính) và `sectionIds` có thể rỗng (mọi lớp `DRAFT`, `OPEN`, `CLOSED` của môn trong kỳ; lớp bị loại nằm trong `skippedSections`).
+
 Hệ thống chỉ tự phân môn bắt buộc đúng học kỳ CTĐT, kiểm tra đã đạt, đăng ký hiện hữu, prerequisite, lịch học, giới hạn tín chỉ và sức chứa tự động. Lớp được chọn theo sĩ số mô phỏng thấp nhất, sau đó theo mã lớp để kết quả ổn định.
 
 ## Lỗi nghiệp vụ thường gặp
@@ -256,6 +280,8 @@ Hệ thống chỉ tự phân môn bắt buộc đúng học kỳ CTĐT, kiểm 
 - `INVALID_TIME_RANGE`, `PHASE_OUTSIDE_TERM`, `TERM_PHASE_NOT_CONFIGURED`.
 - `INVALID_CAPACITY`, `INVALID_TIMETABLE`, `SECTION_TIMETABLE_CONFLICT`.
 - `LECTURER_TIMETABLE_CONFLICT`, `SECTION_INCOMPLETE`.
+- `ROOM_CONFLICT`, `ROOM_NOT_AVAILABLE`, `ROOM_CAPACITY_EXCEEDED`, `ONLINE_NOT_ALLOWED`, `INVALID_DELIVERY_MODE`.
+- `TERM_PLAN_EMPTY`, `INVALID_TERM_PLAN`, `PHASE_CONFLICT_UNRESOLVED`, `NO_ACTIVE_ROOM`, `AUTO_ASSIGNMENT_CLOSED`.
 - `INVALID_BATCH_COUNT` (tạo hàng loạt), `LECTURER_DEPARTMENT_MISMATCH`, `NO_ELIGIBLE_LECTURER`, `DEPARTMENT_NOT_FOUND`.
 - `INVALID_AUTO_ASSIGNMENT_REQUEST`, `INVALID_AUTO_ASSIGNMENT_SECTIONS`.
 - `AUTH_REQUIRED`, `FORBIDDEN`.
@@ -292,7 +318,6 @@ dart test test/integration/course_section_endpoint_test.dart
 
 ## Giới hạn hiện tại
 
-- Chưa có rule engine đầy đủ hay tự động tạo thêm lớp khi thiếu chỗ.
-- Chưa xếp thời khóa biểu tự động và chưa quản lý phòng học thành thực thể riêng.
-- Kiểm tra xung đột phòng chưa được bật; xung đột giảng viên và sinh viên đã được kiểm tra.
+- Chưa tự động tạo thêm lớp khi thiếu chỗ.
+- Danh sách phòng (`app_room`) nạp từ `data/rooms.json`; chưa có màn hình quản lý phòng.
 - `lecturerName` tạm dùng email trường vì model hiện tại chưa có trường họ tên.

@@ -1,0 +1,23 @@
+class: TermOfferingItemDto
+fields:
+  courseId: int
+  code: String
+  name: String
+  credits: int
+  ### Dot de xuat; null = khong CTDT nao ghi, Admin phai chon
+  teachingPhase: int?
+  ### Co khoa ghi dot 1 va co khoa ghi dot 2
+  phaseConflict: bool
+  phaseOptions: List<TermOfferingPhaseDto>
+  ### Chi sinh vien dung tien do, chua hoc dat mon
+  expectedStudents: int
+  cohorts: List<TermOfferingCohortDto>
+  ### Da duoc chon mo trong hoc ky
+  alreadyOffered: bool
+  ### Lop chua huy = dot 1 + dot 2
+  existingSectionCount: int
+  existingSectionCountPhase1: int
+  existingSectionCountPhase2: int
+  ### 5 = mon co thuc hanh, 3 = mon khac
+  suggestedSessionPeriods: int
+  canOpenOnline: bool

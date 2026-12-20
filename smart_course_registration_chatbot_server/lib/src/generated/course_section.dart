@@ -25,6 +25,7 @@ abstract class CourseSection
     required this.capacity,
     this.minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     required this.status,
     required this.createdAt,
     this.updatedAt,
@@ -35,7 +36,8 @@ abstract class CourseSection
     this.gradeExtensionEndAt,
     this.gradeReopenStartAt,
     this.gradeReopenEndAt,
-  }) : reservedSeats = reservedSeats ?? 0;
+  }) : reservedSeats = reservedSeats ?? 0,
+       deliveryMode = deliveryMode ?? 'ONSITE';
 
   factory CourseSection({
     int? id,
@@ -47,6 +49,7 @@ abstract class CourseSection
     required int capacity,
     int? minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     required String status,
     required DateTime createdAt,
     DateTime? updatedAt,
@@ -70,6 +73,7 @@ abstract class CourseSection
       capacity: jsonSerialization['capacity'] as int,
       minimumEnrollment: jsonSerialization['minimumEnrollment'] as int?,
       reservedSeats: jsonSerialization['reservedSeats'] as int?,
+      deliveryMode: jsonSerialization['deliveryMode'] as String?,
       status: jsonSerialization['status'] as String,
       createdAt: _i1.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
@@ -149,6 +153,9 @@ abstract class CourseSection
   /// capacity - reservedSeats.
   int reservedSeats;
 
+  /// Hinh thuc hoc: ONSITE (truc tiep, can phong) hoac ONLINE
+  String deliveryMode;
+
   /// Trang thai lop hoc phan
   /// DRAFT, OPEN, CLOSED, IN_PROGRESS, COMPLETED, CANCELLED
   String status;
@@ -193,6 +200,7 @@ abstract class CourseSection
     int? capacity,
     int? minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     String? status,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -217,6 +225,7 @@ abstract class CourseSection
       'capacity': capacity,
       if (minimumEnrollment != null) 'minimumEnrollment': minimumEnrollment,
       'reservedSeats': reservedSeats,
+      'deliveryMode': deliveryMode,
       'status': status,
       'createdAt': createdAt.toJson(),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
@@ -249,6 +258,7 @@ abstract class CourseSection
       'capacity': capacity,
       if (minimumEnrollment != null) 'minimumEnrollment': minimumEnrollment,
       'reservedSeats': reservedSeats,
+      'deliveryMode': deliveryMode,
       'status': status,
       'createdAt': createdAt.toJson(),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
@@ -311,6 +321,7 @@ class _CourseSectionImpl extends CourseSection {
     required int capacity,
     int? minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     required String status,
     required DateTime createdAt,
     DateTime? updatedAt,
@@ -331,6 +342,7 @@ class _CourseSectionImpl extends CourseSection {
          capacity: capacity,
          minimumEnrollment: minimumEnrollment,
          reservedSeats: reservedSeats,
+         deliveryMode: deliveryMode,
          status: status,
          createdAt: createdAt,
          updatedAt: updatedAt,
@@ -357,6 +369,7 @@ class _CourseSectionImpl extends CourseSection {
     int? capacity,
     Object? minimumEnrollment = _Undefined,
     int? reservedSeats,
+    String? deliveryMode,
     String? status,
     DateTime? createdAt,
     Object? updatedAt = _Undefined,
@@ -380,6 +393,7 @@ class _CourseSectionImpl extends CourseSection {
           ? minimumEnrollment
           : this.minimumEnrollment,
       reservedSeats: reservedSeats ?? this.reservedSeats,
+      deliveryMode: deliveryMode ?? this.deliveryMode,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt is DateTime? ? updatedAt : this.updatedAt,
@@ -448,6 +462,11 @@ class CourseSectionUpdateTable extends _i1.UpdateTable<CourseSectionTable> {
 
   _i1.ColumnValue<int, int> reservedSeats(int value) => _i1.ColumnValue(
     table.reservedSeats,
+    value,
+  );
+
+  _i1.ColumnValue<String, String> deliveryMode(String value) => _i1.ColumnValue(
+    table.deliveryMode,
     value,
   );
 
@@ -550,6 +569,11 @@ class CourseSectionTable extends _i1.Table<int?> {
       this,
       hasDefault: true,
     );
+    deliveryMode = _i1.ColumnString(
+      'deliveryMode',
+      this,
+      hasDefault: true,
+    );
     status = _i1.ColumnString(
       'status',
       this,
@@ -619,6 +643,9 @@ class CourseSectionTable extends _i1.Table<int?> {
   /// capacity - reservedSeats.
   late final _i1.ColumnInt reservedSeats;
 
+  /// Hinh thuc hoc: ONSITE (truc tiep, can phong) hoac ONLINE
+  late final _i1.ColumnString deliveryMode;
+
   /// Trang thai lop hoc phan
   /// DRAFT, OPEN, CLOSED, IN_PROGRESS, COMPLETED, CANCELLED
   late final _i1.ColumnString status;
@@ -658,6 +685,7 @@ class CourseSectionTable extends _i1.Table<int?> {
     capacity,
     minimumEnrollment,
     reservedSeats,
+    deliveryMode,
     status,
     createdAt,
     updatedAt,

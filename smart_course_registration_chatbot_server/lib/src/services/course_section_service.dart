@@ -1,12 +1,17 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'app_errors.dart';
+import 'course_facts_service.dart';
 import 'db_utils.dart';
 import 'department_service.dart';
 import 'enrollment_rules.dart';
+import 'lecturer_load_service.dart';
+import 'schedule_book.dart';
+import 'section_open_rules.dart';
 import 'teaching_schedule_rules.dart';
 import 'term_course_service.dart';
-import 'app_errors.dart';
+import 'term_planning_rules.dart';
 
 class CourseSectionService {
   static const validStatuses = {
@@ -38,6 +43,24 @@ class CourseSectionService {
         throw AppException(
           code: 'SECTION_NOT_FOUND',
           message: 'Không tìm thấy lớp học phần.',
+        );
+      }
+      // Client cu khong gui hinh thuc hoc: giu nguyen gia tri dang luu.
+      final deliveryMode = requireDeliveryMode(
+        input.deliveryMode ?? existing?.deliveryMode ?? kDeliveryOnsite,
+      );
+      final isOnline = deliveryMode == kDeliveryOnline;
+      final slots = [
+        for (final slot in input.timetable)
+          (
+            slot: timetableSlotDto(slot),
+            room: isOnline ? '' : normalizeRoom(slot.room),
+          ),
+      ];
+      if (!isOnline && slots.any((s) => s.room.isEmpty)) {
+        throw AppException(
+          code: 'INVALID_ROOM',
+          message: 'Phòng học là bắt buộc.',
         );
       }
       // F10/F11: khoa hoc ky dich (va hoc ky cu neu chuyen lop) theo id tang
@@ -106,7 +129,7 @@ class CourseSectionService {
           transaction: tx,
         );
       }
-      requireTeachingPhaseRange(term, input.teachingPhase);
+      final range = requireTeachingPhaseRange(term, input.teachingPhase);
       final duplicate = await CourseSection.db.findFirstRow(
         session,
         where: (t) =>
@@ -121,15 +144,6 @@ class CourseSectionService {
           message: 'Mã lớp đã tồn tại trong học kỳ.',
         );
       }
-      await _validateSchedule(
-        session,
-        term: term,
-        teachingPhase: input.teachingPhase,
-        lecturerId: input.lecturerId,
-        sectionId: input.id,
-        slots: input.timetable,
-        transaction: tx,
-      );
       final now = DateTime.now().toUtc();
       final row = CourseSection(
         id: input.id,
@@ -141,6 +155,7 @@ class CourseSectionService {
         capacity: input.capacity,
         minimumEnrollment: input.minimumEnrollment,
         reservedSeats: input.reservedSeats,
+        deliveryMode: deliveryMode,
         status: input.status.trim().toUpperCase(),
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
@@ -152,6 +167,25 @@ class CourseSectionService {
         gradeReopenStartAt: existing?.gradeReopenStartAt,
         gradeReopenEndAt: existing?.gradeReopenEndAt,
       );
+      final rules = await SectionOpenRules.load(
+        session,
+        term,
+        {input.courseId},
+        transaction: tx,
+      );
+      // Lop truc tuyen cu cua mon vua bi danh dau chi hoc truc tiep van sua
+      // duoc khi da qua giai doan dang ky.
+      final choosesOnline =
+          isOnline &&
+          (offeringChanged ||
+              existing.deliveryMode != kDeliveryOnline ||
+              row.status == 'DRAFT' ||
+              row.status == 'OPEN');
+      if (choosesOnline) throwIfProblem(rules.onlineProblem(input.courseId));
+      _requireNoOverlap(rules.book, row, range, slots);
+      if (row.status == 'OPEN') {
+        throwIfProblem(rules.openProblem(row, slots));
+      }
       CourseSection saved;
       if (isCreate) {
         saved = await CourseSection.db.insertRow(session, row, transaction: tx);
@@ -167,14 +201,14 @@ class CourseSectionService {
       }
       if (input.timetable.isNotEmpty) {
         final timetable = <TimetableSlot>[];
-        for (final slot in input.timetable) {
+        for (final (:slot, :room) in slots) {
           timetable.add(
             TimetableSlot(
               courseSectionId: saved.id!,
-              dayOfWeek: slot.dayOfWeek,
-              startPeriod: slot.startPeriod,
-              endPeriod: slot.endPeriod,
-              room: slot.room.trim(),
+              dayOfWeek: slot.day,
+              startPeriod: slot.start,
+              endPeriod: slot.end,
+              room: room,
             ),
           );
         }
@@ -193,8 +227,8 @@ class CourseSectionService {
 
   /// Tao [CourseSectionBatchInput.count] lop DRAFT, chua co lich, cung mon,
   /// hoc ky, dot va cau hinh si so. Giang vien gan xoay vong theo
-  /// `lecturerIds`; de rong thi server tu chon giang vien dung bo mon, it lop
-  /// nhat. Moi giang vien phai dung bo mon cua mon. Ma lop `<tien to>-NN` noi
+  /// `lecturerIds`; de rong thi server tu chon giang vien dung bo mon, it tiet
+  /// day moi tuan nhat o dot cua lop. Moi giang vien phai dung bo mon cua mon. Ma lop `<tien to>-NN` noi
   /// tiep so lon nhat da co trong hoc ky. Mot transaction: loi bat ky thi
   /// khong tao lop nao.
   static Future<List<CourseSection>> createBatch(
@@ -274,9 +308,9 @@ class CourseSectionService {
         input.courseId,
         transaction: tx,
       );
-      requireTeachingPhaseRange(term, input.teachingPhase);
+      final range = requireTeachingPhaseRange(term, input.teachingPhase);
       final lecturerIds = input.lecturerIds.isEmpty
-          ? await _autoLecturers(session, tx, input)
+          ? await _autoLecturers(session, tx, input, term, range)
           : input.lecturerIds;
       for (final lecturerId in lecturerIds.toSet()) {
         final lecturer = await _requireAvailableLecturer(
@@ -295,10 +329,8 @@ class CourseSectionService {
       final prefix = customPrefix.isEmpty
           ? course.code.trim().toUpperCase()
           : customPrefix;
-      final codes = await _nextSectionCodes(
-        session,
-        tx,
-        termId: input.termId,
+      final codes = nextSectionCodes(
+        await sectionCodesInTerm(session, input.termId, transaction: tx),
         prefix: prefix,
         count: input.count,
       );
@@ -324,70 +356,58 @@ class CourseSectionService {
   }
 
   /// Tu chon giang vien cho tung lop khi Admin khong chi dinh: trong so giang
-  /// vien duoc day mon (dung bo mon neu mon co gan bo mon), moi lop giao cho
-  /// nguoi dang it lop nhat trong hoc ky; bang nhau thi theo thu tu uu tien.
+  /// vien duoc day mon, moi lop giao cho nguoi it tiet/tuan nhat o dot cua lop
+  /// (R15). Lop chua co lich nen tiet/tuan la so uoc luong.
   static Future<List<int>> _autoLecturers(
     Session session,
     Transaction tx,
     CourseSectionBatchInput input,
+    AcademicTerm term,
+    TeachingPhaseRange range,
   ) async {
-    final eligible = await DepartmentService.eligibleLecturers(
+    final facts = (await CourseFactsService.load(
       session,
-      courseId: input.courseId,
-      termId: input.termId,
+      {input.courseId},
       transaction: tx,
-    );
+    ))[input.courseId]!;
+    final eligible = [
+      for (final l in await loadActiveLecturers(session, transaction: tx))
+        if (facts.canTeach(l.departmentId)) l,
+    ];
     if (eligible.isEmpty) {
       throw AppException(
         code: 'NO_ELIGIBLE_LECTURER',
         message: 'Không có giảng viên đang hoạt động thuộc bộ môn của môn này.',
       );
     }
-    final load = [for (final l in eligible) l.sectionCountInTerm];
+    final loads = await LecturerLoads.load(
+      session,
+      await ScheduleBook.load(session, term, transaction: tx),
+      transaction: tx,
+    );
+    final weekly = facts.estimatedWeeklyPeriods(range);
     final picked = <int>[];
     for (var n = 0; n < input.count; n++) {
-      var best = 0;
-      for (var i = 1; i < eligible.length; i++) {
-        if (load[i] < load[best]) best = i;
-      }
-      picked.add(eligible[best].lecturerId);
-      load[best]++;
+      final best = loads.rank(eligible, input.teachingPhase).first;
+      loads.of(best.id, input.teachingPhase).add(weekly, isEstimate: true);
+      picked.add(best.id);
     }
     return picked;
   }
 
-  /// [count] ma `<prefix>-NN` chua dung trong hoc ky, bat dau sau so thu tu
-  /// lon nhat dang co cua cung tien to (ke ca lop da huy).
-  static Future<List<String>> _nextSectionCodes(
+  /// Moi ma lop da dung trong hoc ky, ke ca lop da huy.
+  static Future<Set<String>> sectionCodesInTerm(
     Session session,
-    Transaction tx, {
-    required int termId,
-    required String prefix,
-    required int count,
-  }) async {
-    final existing = await CourseSection.db.find(
+    int termId, {
+    Transaction? transaction,
+  }) async => {
+    for (final s in await CourseSection.db.find(
       session,
       where: (t) => t.termId.equals(termId),
-      transaction: tx,
-    );
-    final used = {for (final s in existing) s.sectionCode};
-    final pattern = RegExp('^${RegExp.escape(prefix)}-(\\d+)\$');
-    var next = 1;
-    for (final code in used) {
-      final match = pattern.firstMatch(code);
-      if (match == null) continue;
-      final number = int.parse(match.group(1)!);
-      if (number >= next) next = number + 1;
-    }
-    final codes = <String>[];
-    while (codes.length < count) {
-      final code = '$prefix-${next.toString().padLeft(2, '0')}';
-      next++;
-      if (used.contains(code)) continue;
-      codes.add(code);
-    }
-    return codes;
-  }
+      transaction: transaction,
+    ))
+      s.sectionCode,
+  };
 
   static Future<Lecturer> _requireAvailableLecturer(
     Session session,
@@ -431,19 +451,23 @@ class CourseSectionService {
       );
     }
     await session.db.transaction((tx) async {
+      await lockSectionRow(session, tx, sectionId);
       final section = await requireSection(session, sectionId, transaction: tx);
       if (target == 'OPEN') {
-        final slots = await TimetableSlot.db.find(
+        // Khoa hoc ky de hai Admin khong cung lay mot phong.
+        await lockTermRow(session, tx, section.termId);
+        final rules = await SectionOpenRules.load(
           session,
-          where: (t) => t.courseSectionId.equals(sectionId),
+          await requireTerm(session, section.termId, transaction: tx),
+          {section.courseId},
           transaction: tx,
         );
-        if (slots.isEmpty) {
-          throw AppException(
-            code: 'SECTION_INCOMPLETE',
-            message: 'Lớp phải có lịch học trước khi mở.',
-          );
-        }
+        throwIfProblem(
+          rules.openProblem(
+            section,
+            await _roomSlots(session, sectionId, tx),
+          ),
+        );
       }
       if (target == 'CANCELLED') {
         final enrollments = await Enrollment.db.find(
@@ -470,6 +494,99 @@ class CourseSectionService {
       );
     });
   }
+
+  /// Mo nhieu lop DRAFT cua hoc ky trong mot lan; [sectionIds] rong = moi lop
+  /// DRAFT. Lop chua du dieu kien duoc bo qua kem ly do, cac lop khac van mo.
+  static Future<BulkStatusResult> openSections(
+    Session session,
+    int termId,
+    List<int> sectionIds,
+  ) => session.db.transaction((tx) async {
+    await requireTerm(session, termId, transaction: tx);
+    final requested = sectionIds.toSet();
+    final targets = await CourseSection.db.find(
+      session,
+      where: (t) {
+        final ofTerm = t.termId.equals(termId);
+        return requested.isEmpty
+            ? ofTerm & t.status.equals('DRAFT')
+            : ofTerm & t.id.inSet(requested);
+      },
+      transaction: tx,
+    );
+    if (targets.length < requested.length) {
+      failWith(
+        'SECTION_NOT_FOUND',
+        'Có lớp không tồn tại hoặc không thuộc học kỳ này.',
+      );
+    }
+    final ids = {for (final s in targets) s.id!};
+    await lockSectionRows(session, tx, ids);
+    await lockTermRow(session, tx, termId);
+    final rules = await SectionOpenRules.load(
+      session,
+      await requireTerm(session, termId, transaction: tx),
+      {for (final s in targets) s.courseId},
+      transaction: tx,
+    );
+    final booked = {for (final s in rules.book.ofTerm) s.id: s};
+    // Doc lai sau khi khoa: trang thai co the vua doi.
+    final sections = ids.isEmpty
+        ? <CourseSection>[]
+        : await CourseSection.db.find(
+            session,
+            where: (t) => t.id.inSet(ids),
+            orderBy: (t) => t.sectionCode,
+            transaction: tx,
+          );
+    final now = DateTime.now().toUtc();
+    final opened = <CourseSection>[];
+    final skipped = <BulkStatusSkipped>[];
+    for (final section in sections) {
+      final entry = booked[section.id];
+      final problem = section.status != 'DRAFT'
+          ? (
+              code: 'INVALID_SECTION_STATUS',
+              message: 'Lớp không ở trạng thái nháp.',
+            )
+          : rules.openProblem(section, entry?.slots ?? const []);
+      if (problem != null) {
+        skipped.add(
+          BulkStatusSkipped(
+            sectionId: section.id!,
+            sectionCode: section.sectionCode,
+            reasonCode: problem.code,
+            reason: problem.message,
+          ),
+        );
+        continue;
+      }
+      final open = section.copyWith(status: 'OPEN', updatedAt: now);
+      // Lop vua mo giu phong va giang vien so voi cac lop xet sau.
+      entry!.section = open;
+      opened.add(open);
+    }
+    if (opened.isNotEmpty) {
+      await CourseSection.db.update(session, opened, transaction: tx);
+    }
+    return BulkStatusResult(
+      opened: [for (final s in opened) s.sectionCode],
+      skipped: skipped,
+    );
+  });
+
+  static Future<List<RoomSlot>> _roomSlots(
+    Session session,
+    int sectionId,
+    Transaction tx,
+  ) async => [
+    for (final slot in await TimetableSlot.db.find(
+      session,
+      where: (t) => t.courseSectionId.equals(sectionId),
+      transaction: tx,
+    ))
+      (slot: timetableSlot(slot), room: normalizeRoom(slot.room)),
+  ];
 
   static Future<CourseSectionDto> toDto(
     Session session,
@@ -591,6 +708,7 @@ class CourseSectionService {
           ? section.capacity - currentEnrollment
           : 0,
       autoAssignmentCapacity: section.capacity - section.reservedSeats,
+      deliveryMode: section.deliveryMode,
       status: section.status,
       gradeEntryStartAt: section.gradeEntryStartAt,
       gradeEntryEndAt: section.gradeEntryEndAt,
@@ -657,12 +775,6 @@ class CourseSectionService {
           message: 'Ngày hoặc tiết học không hợp lệ.',
         );
       }
-      if (slot.room.trim().isEmpty) {
-        throw AppException(
-          code: 'INVALID_ROOM',
-          message: 'Phòng học là bắt buộc.',
-        );
-      }
     }
     for (var i = 0; i < input.timetable.length; i++) {
       for (var j = i + 1; j < input.timetable.length; j++) {
@@ -679,35 +791,31 @@ class CourseSectionService {
     }
   }
 
-  static Future<void> _validateSchedule(
-    Session session, {
-    required AcademicTerm term,
-    required int teachingPhase,
-    required int lecturerId,
-    required int? sectionId,
-    required List<TimetableSlotDto> slots,
-    required Transaction transaction,
-  }) async {
-    if (slots.isEmpty) return;
-    final otherSections = await CourseSection.db.find(
-      session,
-      where: (t) =>
-          t.lecturerId.equals(lecturerId) &
-          t.status.notEquals('CANCELLED') &
-          (sectionId == null ? t.id.notEquals(-1) : t.id.notEquals(sectionId)),
-      transaction: transaction,
+  /// Giang vien va phong khong duoc trung gio voi lop khac, ke ca lop nhap.
+  static void _requireNoOverlap(
+    ScheduleBook book,
+    CourseSection row,
+    TeachingPhaseRange range,
+    List<RoomSlot> slots,
+  ) {
+    final busy = book.lecturerConflict(
+      lecturerId: row.lecturerId,
+      range: range,
+      slots: [for (final s in slots) s.slot],
+      exceptSectionId: row.id,
     );
-    final conflict = await findScheduleConflict(
-      session,
-      range: requireTeachingPhaseRange(term, teachingPhase),
-      slots: slots.map(timetableSlotDto).toList(),
-      others: otherSections,
-      transaction: transaction,
+    if (busy != null) {
+      throwIfProblem(SectionOpenRules.lecturerConflict(busy.sectionCode));
+    }
+    if (row.status == 'CANCELLED' || row.status == 'COMPLETED') return;
+    final taken = book.roomConflict(
+      teachingPhase: row.teachingPhase,
+      slots: slots,
+      exceptSectionId: row.id,
     );
-    if (conflict != null) {
-      throw AppException(
-        code: 'LECTURER_TIMETABLE_CONFLICT',
-        message: 'Giảng viên bị trùng lịch với lớp ${conflict.sectionCode}.',
+    if (taken != null) {
+      throwIfProblem(
+        SectionOpenRules.roomConflict(taken.room, taken.section.sectionCode),
       );
     }
   }

@@ -19,6 +19,7 @@ fields:
   currentEnrollment: int
   availableSeats: int
   autoAssignmentCapacity: int
+  deliveryMode: String, default='ONSITE'
   status: String
   gradeEntryStartAt: DateTime?
   gradeEntryEndAt: DateTime?

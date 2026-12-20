@@ -1,0 +1,10 @@
+class: IncompleteSectionDto
+fields:
+  planKey: String
+  sectionCode: String
+  courseId: int
+  missingSchedule: bool
+  ### true = lop se khong duoc tao
+  missingLecturer: bool
+  reasonCodes: List<String>
+  message: String

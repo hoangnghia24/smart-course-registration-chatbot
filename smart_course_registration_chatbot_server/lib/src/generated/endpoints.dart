@@ -34,12 +34,16 @@ import 'package:smart_course_registration_chatbot_server/src/generated/course_se
     as _i18;
 import 'package:smart_course_registration_chatbot_server/src/generated/course_section_batch_input.dart'
     as _i19;
-import 'package:smart_course_registration_chatbot_server/src/generated/auto_assignment_request.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/term_section_plan_input.dart'
     as _i20;
-import 'package:serverpod_auth_idp_server/serverpod_auth_idp_server.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/term_section_draft_input.dart'
     as _i21;
-import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/auto_assignment_request.dart'
     as _i22;
+import 'package:serverpod_auth_idp_server/serverpod_auth_idp_server.dart'
+    as _i23;
+import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
+    as _i24;
 
 class Endpoints extends _i1.EndpointDispatch {
   @override
@@ -268,6 +272,25 @@ class Endpoints extends _i1.EndpointDispatch {
                     session,
                     params['termId'],
                     params['courseIds'],
+                  ),
+        ),
+        'suggestTermOffering': _i1.MethodConnector(
+          name: 'suggestTermOffering',
+          params: {
+            'termId': _i1.ParameterDescription(
+              name: 'termId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['academicTerm'] as _i3.AcademicTermEndpoint)
+                  .suggestTermOffering(
+                    session,
+                    params['termId'],
                   ),
         ),
         'getTerms': _i1.MethodConnector(
@@ -1072,12 +1095,175 @@ class Endpoints extends _i1.EndpointDispatch {
                         params['sectionId'],
                       ),
         ),
+        'openSections': _i1.MethodConnector(
+          name: 'openSections',
+          params: {
+            'termId': _i1.ParameterDescription(
+              name: 'termId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'sectionIds': _i1.ParameterDescription(
+              name: 'sectionIds',
+              type: _i1.getType<List<int>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .openSections(
+                        session,
+                        params['termId'],
+                        params['sectionIds'],
+                      ),
+        ),
+        'getRooms': _i1.MethodConnector(
+          name: 'getRooms',
+          params: {},
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .getRooms(session),
+        ),
+        'previewTermSections': _i1.MethodConnector(
+          name: 'previewTermSections',
+          params: {
+            'input': _i1.ParameterDescription(
+              name: 'input',
+              type: _i1.getType<_i20.TermSectionPlanInput>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .previewTermSections(
+                        session,
+                        params['input'],
+                      ),
+        ),
+        'validateTermSections': _i1.MethodConnector(
+          name: 'validateTermSections',
+          params: {
+            'draft': _i1.ParameterDescription(
+              name: 'draft',
+              type: _i1.getType<_i21.TermSectionDraftInput>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .validateTermSections(
+                        session,
+                        params['draft'],
+                      ),
+        ),
+        'getDraftLecturerOptions': _i1.MethodConnector(
+          name: 'getDraftLecturerOptions',
+          params: {
+            'draft': _i1.ParameterDescription(
+              name: 'draft',
+              type: _i1.getType<_i21.TermSectionDraftInput>(),
+              nullable: false,
+            ),
+            'planKey': _i1.ParameterDescription(
+              name: 'planKey',
+              type: _i1.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .getDraftLecturerOptions(
+                        session,
+                        params['draft'],
+                        params['planKey'],
+                      ),
+        ),
+        'createTermSections': _i1.MethodConnector(
+          name: 'createTermSections',
+          params: {
+            'draft': _i1.ParameterDescription(
+              name: 'draft',
+              type: _i1.getType<_i21.TermSectionDraftInput>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .createTermSections(
+                        session,
+                        params['draft'],
+                      ),
+        ),
+        'previewTermAutoAssignment': _i1.MethodConnector(
+          name: 'previewTermAutoAssignment',
+          params: {
+            'termId': _i1.ParameterDescription(
+              name: 'termId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .previewTermAutoAssignment(
+                        session,
+                        params['termId'],
+                      ),
+        ),
+        'confirmTermAutoAssignment': _i1.MethodConnector(
+          name: 'confirmTermAutoAssignment',
+          params: {
+            'termId': _i1.ParameterDescription(
+              name: 'termId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .confirmTermAutoAssignment(
+                        session,
+                        params['termId'],
+                      ),
+        ),
         'previewAutoAssignment': _i1.MethodConnector(
           name: 'previewAutoAssignment',
           params: {
             'request': _i1.ParameterDescription(
               name: 'request',
-              type: _i1.getType<_i20.AutoAssignmentRequest>(),
+              type: _i1.getType<_i22.AutoAssignmentRequest>(),
               nullable: false,
             ),
           },
@@ -1097,7 +1283,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'request': _i1.ParameterDescription(
               name: 'request',
-              type: _i1.getType<_i20.AutoAssignmentRequest>(),
+              type: _i1.getType<_i22.AutoAssignmentRequest>(),
               nullable: false,
             ),
           },
@@ -1412,6 +1598,11 @@ class Endpoints extends _i1.EndpointDispatch {
               type: _i1.getType<int>(),
               nullable: false,
             ),
+            'teachingPhase': _i1.ParameterDescription(
+              name: 'teachingPhase',
+              type: _i1.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1422,6 +1613,7 @@ class Endpoints extends _i1.EndpointDispatch {
                     session,
                     params['courseId'],
                     params['termId'],
+                    teachingPhase: params['teachingPhase'],
                   ),
         ),
       },
@@ -1886,9 +2078,9 @@ class Endpoints extends _i1.EndpointDispatch {
         ),
       },
     );
-    modules['serverpod_auth_idp'] = _i21.Endpoints()
+    modules['serverpod_auth_idp'] = _i23.Endpoints()
       ..initializeEndpoints(server);
-    modules['serverpod_auth_core'] = _i22.Endpoints()
+    modules['serverpod_auth_core'] = _i24.Endpoints()
       ..initializeEndpoints(server);
   }
 }

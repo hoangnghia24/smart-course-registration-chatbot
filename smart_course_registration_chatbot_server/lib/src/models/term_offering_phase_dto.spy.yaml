@@ -1,0 +1,6 @@
+class: TermOfferingPhaseDto
+fields:
+  ### 1, 2 hoac null (CTDT khong ghi)
+  teachingPhase: int?
+  expectedStudents: int
+  cohorts: List<TermOfferingCohortDto>

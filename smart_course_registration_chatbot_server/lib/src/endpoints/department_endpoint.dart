@@ -101,12 +101,14 @@ class DepartmentEndpoint extends Endpoint {
   }
 
   /// Giang vien duoc phep day mon [courseId] trong hoc ky [termId], theo thu
-  /// tu uu tien: dung bo mon, it lop trong hoc ky, ma giang vien.
+  /// tu uu tien: it tiet/tuan nhat o dot [teachingPhase] (khong truyen thi tinh
+  /// tong hai dot), roi ma giang vien.
   Future<List<EligibleLecturerDto>> getEligibleLecturers(
     Session session,
     int courseId,
-    int termId,
-  ) async {
+    int termId, {
+    int? teachingPhase,
+  }) async {
     await AccountGuard.requireAdminId(session);
     await _requireCourse(session, courseId);
     await requireTerm(session, termId);
@@ -114,6 +116,7 @@ class DepartmentEndpoint extends Endpoint {
       session,
       courseId: courseId,
       termId: termId,
+      teachingPhase: teachingPhase,
     );
   }
 

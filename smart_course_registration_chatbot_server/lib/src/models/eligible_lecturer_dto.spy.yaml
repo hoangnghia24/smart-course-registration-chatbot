@@ -12,3 +12,6 @@ fields:
   matchesCourseDepartment: bool
   ### So lop (khong tinh lop da huy) giang vien dang day trong hoc ky
   sectionCountInTerm: int
+  ### Tiet/tuan dang day o tung dot cua hoc ky (lop chua co lich: uoc luong)
+  weeklyPeriodsPhase1: int, default=0
+  weeklyPeriodsPhase2: int, default=0

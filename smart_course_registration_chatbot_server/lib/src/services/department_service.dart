@@ -1,6 +1,10 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'app_errors.dart';
+import 'course_facts_service.dart';
+import 'lecturer_load_service.dart';
+import 'schedule_book.dart';
 
 /// Quy tac phan cong giang vien theo bo mon.
 ///
@@ -66,62 +70,49 @@ class DepartmentService {
     );
   }
 
-  /// Giang vien dang hoat dong duoc day mon [courseId], theo thu tu uu tien:
-  /// dung bo mon truoc, it lop trong hoc ky [termId] truoc, roi ma giang vien.
-  /// Mon co gan bo mon thi chi tra giang vien dung bo mon.
+  /// Giang vien dang hoat dong duoc day mon [courseId], it tiet/tuan truoc
+  /// roi ma giang vien (R15). Mon co gan bo mon thi chi tra giang vien dung bo
+  /// mon. [teachingPhase] null: chua biet dot nen so theo tong hai dot.
   static Future<List<EligibleLecturerDto>> eligibleLecturers(
     Session session, {
     required int courseId,
     required int termId,
-    Transaction? transaction,
+    int? teachingPhase,
   }) async {
-    final departments = await courseDepartments(
-      session,
+    final term = await requireTerm(session, termId);
+    final facts = (await CourseFactsService.load(session, {
       courseId,
-      transaction: transaction,
+    }))[courseId]!;
+    final loads = await LecturerLoads.load(
+      session,
+      await ScheduleBook.load(session, term),
     );
-    final departmentIds = {for (final d in departments) d.id!};
-    final rows = await session.db.unsafeQuery(
-      '''
-      SELECT l.id, l."lecturerCode", COALESCE(u.name, u."schoolEmail"),
-             d.id, d.code, d.name,
-             (SELECT COUNT(*) FROM app_course_section s
-               WHERE s."lecturerId" = l.id AND s."termId" = @termId
-                 AND s.status <> 'CANCELLED')
-      FROM app_lecturer l
-      JOIN app_user_account u ON u.id = l."userAccountId"
-      LEFT JOIN app_department d ON d.id = l."departmentId"
-      WHERE l."teachingStatus" = 'active' AND u.status = 'active'
-        AND u.role = 'lecturer'
-      ''',
-      parameters: QueryParameters.named({'termId': termId}),
-      transaction: transaction,
-    );
-    final result = <EligibleLecturerDto>[];
-    for (final row in rows) {
-      final departmentId = row[3] as int?;
-      final matches =
-          departmentId != null && departmentIds.contains(departmentId);
-      if (departmentIds.isNotEmpty && !matches) continue;
-      result.add(
-        EligibleLecturerDto(
-          lecturerId: row[0] as int,
-          lecturerCode: row[1] as String,
-          fullName: row[2] as String,
-          departmentCode: row[4] as String?,
-          departmentName: row[5] as String?,
-          matchesCourseDepartment: matches,
-          sectionCountInTerm: row[6] as int,
-        ),
-      );
-    }
+    final result = [
+      for (final l in await loadActiveLecturers(session))
+        if (facts.canTeach(l.departmentId))
+          EligibleLecturerDto(
+            lecturerId: l.id,
+            lecturerCode: l.code,
+            fullName: l.fullName,
+            departmentCode: l.departmentCode,
+            departmentName: l.departmentName,
+            matchesCourseDepartment: facts.departmentIds.contains(
+              l.departmentId,
+            ),
+            sectionCountInTerm:
+                loads.of(l.id, 1).sections + loads.of(l.id, 2).sections,
+            weeklyPeriodsPhase1: loads.of(l.id, 1).periods,
+            weeklyPeriodsPhase2: loads.of(l.id, 2).periods,
+          ),
+    ];
+    int load(EligibleLecturerDto l) => switch (teachingPhase) {
+      1 => l.weeklyPeriodsPhase1,
+      2 => l.weeklyPeriodsPhase2,
+      _ => l.weeklyPeriodsPhase1 + l.weeklyPeriodsPhase2,
+    };
     result.sort((a, b) {
-      if (a.matchesCourseDepartment != b.matchesCourseDepartment) {
-        return a.matchesCourseDepartment ? -1 : 1;
-      }
-      final byLoad = a.sectionCountInTerm.compareTo(b.sectionCountInTerm);
-      if (byLoad != 0) return byLoad;
-      return a.lecturerCode.compareTo(b.lecturerCode);
+      final byLoad = load(a).compareTo(load(b));
+      return byLoad != 0 ? byLoad : a.lecturerCode.compareTo(b.lecturerCode);
     });
     return result;
   }

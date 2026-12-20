@@ -1,0 +1,30 @@
+### Mot lop trong ban nhap ke hoach, chua luu vao DB.
+class: PlannedSectionDto
+fields:
+  ### On dinh trong ban nhap: <courseId>-<dot>-<so thu tu>
+  planKey: String
+  sectionCode: String
+  courseId: int
+  courseCode: String
+  courseName: String
+  teachingPhase: int
+  sessionPeriods: int
+  capacity: int
+  reservedSeats: int
+  minimumEnrollment: int
+  ### ONSITE, ONLINE
+  deliveryMode: String
+  ### null = chua co giang vien; lop nay se khong duoc tao
+  lecturerId: int?
+  lecturerCode: String?
+  lecturerName: String?
+  ### AUTO, MANUAL, NONE
+  lecturerSource: String
+  ### Tu lich; chua co lich thi la so uoc luong
+  weeklyPeriods: int
+  ### Rong = chua co lich. room rong = lop truc tuyen hoac lop truc tiep
+  ### chua tim duoc phong.
+  timetable: List<TimetableSlotDto>
+  ### Vi sao chua co lich: NO_FREE_SLOT_COHORT, NO_FREE_LECTURER,
+  ### SCHEDULE_SKIPPED. Client gui lai nguyen gia tri.
+  scheduleReasonCode: String?

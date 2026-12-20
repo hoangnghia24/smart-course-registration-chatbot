@@ -25,7 +25,10 @@ abstract class EligibleLecturerDto
     this.departmentName,
     required this.matchesCourseDepartment,
     required this.sectionCountInTerm,
-  });
+    int? weeklyPeriodsPhase1,
+    int? weeklyPeriodsPhase2,
+  }) : weeklyPeriodsPhase1 = weeklyPeriodsPhase1 ?? 0,
+       weeklyPeriodsPhase2 = weeklyPeriodsPhase2 ?? 0;
 
   factory EligibleLecturerDto({
     required int lecturerId,
@@ -35,6 +38,8 @@ abstract class EligibleLecturerDto
     String? departmentName,
     required bool matchesCourseDepartment,
     required int sectionCountInTerm,
+    int? weeklyPeriodsPhase1,
+    int? weeklyPeriodsPhase2,
   }) = _EligibleLecturerDtoImpl;
 
   factory EligibleLecturerDto.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -48,6 +53,8 @@ abstract class EligibleLecturerDto
         jsonSerialization['matchesCourseDepartment'],
       ),
       sectionCountInTerm: jsonSerialization['sectionCountInTerm'] as int,
+      weeklyPeriodsPhase1: jsonSerialization['weeklyPeriodsPhase1'] as int?,
+      weeklyPeriodsPhase2: jsonSerialization['weeklyPeriodsPhase2'] as int?,
     );
   }
 
@@ -68,6 +75,11 @@ abstract class EligibleLecturerDto
   /// So lop (khong tinh lop da huy) giang vien dang day trong hoc ky
   int sectionCountInTerm;
 
+  /// Tiet/tuan dang day o tung dot cua hoc ky (lop chua co lich: uoc luong)
+  int weeklyPeriodsPhase1;
+
+  int weeklyPeriodsPhase2;
+
   /// Returns a shallow copy of this [EligibleLecturerDto]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -79,6 +91,8 @@ abstract class EligibleLecturerDto
     String? departmentName,
     bool? matchesCourseDepartment,
     int? sectionCountInTerm,
+    int? weeklyPeriodsPhase1,
+    int? weeklyPeriodsPhase2,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -91,6 +105,8 @@ abstract class EligibleLecturerDto
       if (departmentName != null) 'departmentName': departmentName,
       'matchesCourseDepartment': matchesCourseDepartment,
       'sectionCountInTerm': sectionCountInTerm,
+      'weeklyPeriodsPhase1': weeklyPeriodsPhase1,
+      'weeklyPeriodsPhase2': weeklyPeriodsPhase2,
     };
   }
 
@@ -105,6 +121,8 @@ abstract class EligibleLecturerDto
       if (departmentName != null) 'departmentName': departmentName,
       'matchesCourseDepartment': matchesCourseDepartment,
       'sectionCountInTerm': sectionCountInTerm,
+      'weeklyPeriodsPhase1': weeklyPeriodsPhase1,
+      'weeklyPeriodsPhase2': weeklyPeriodsPhase2,
     };
   }
 
@@ -125,6 +143,8 @@ class _EligibleLecturerDtoImpl extends EligibleLecturerDto {
     String? departmentName,
     required bool matchesCourseDepartment,
     required int sectionCountInTerm,
+    int? weeklyPeriodsPhase1,
+    int? weeklyPeriodsPhase2,
   }) : super._(
          lecturerId: lecturerId,
          lecturerCode: lecturerCode,
@@ -133,6 +153,8 @@ class _EligibleLecturerDtoImpl extends EligibleLecturerDto {
          departmentName: departmentName,
          matchesCourseDepartment: matchesCourseDepartment,
          sectionCountInTerm: sectionCountInTerm,
+         weeklyPeriodsPhase1: weeklyPeriodsPhase1,
+         weeklyPeriodsPhase2: weeklyPeriodsPhase2,
        );
 
   /// Returns a shallow copy of this [EligibleLecturerDto]
@@ -147,6 +169,8 @@ class _EligibleLecturerDtoImpl extends EligibleLecturerDto {
     Object? departmentName = _Undefined,
     bool? matchesCourseDepartment,
     int? sectionCountInTerm,
+    int? weeklyPeriodsPhase1,
+    int? weeklyPeriodsPhase2,
   }) {
     return EligibleLecturerDto(
       lecturerId: lecturerId ?? this.lecturerId,
@@ -161,6 +185,8 @@ class _EligibleLecturerDtoImpl extends EligibleLecturerDto {
       matchesCourseDepartment:
           matchesCourseDepartment ?? this.matchesCourseDepartment,
       sectionCountInTerm: sectionCountInTerm ?? this.sectionCountInTerm,
+      weeklyPeriodsPhase1: weeklyPeriodsPhase1 ?? this.weeklyPeriodsPhase1,
+      weeklyPeriodsPhase2: weeklyPeriodsPhase2 ?? this.weeklyPeriodsPhase2,
     );
   }
 }

@@ -33,6 +33,7 @@ abstract class AcademicTerm
     this.round2SeniorStartAt,
     this.round2JuniorStartAt,
     this.round2EndAt,
+    this.autoAssignmentConfirmedAt,
   });
 
   factory AcademicTerm({
@@ -53,6 +54,7 @@ abstract class AcademicTerm
     DateTime? round2SeniorStartAt,
     DateTime? round2JuniorStartAt,
     DateTime? round2EndAt,
+    DateTime? autoAssignmentConfirmedAt,
   }) = _AcademicTermImpl;
 
   factory AcademicTerm.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -115,6 +117,12 @@ abstract class AcademicTerm
           : _i1.DateTimeJsonExtension.fromJson(
               jsonSerialization['round2EndAt'],
             ),
+      autoAssignmentConfirmedAt:
+          jsonSerialization['autoAssignmentConfirmedAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['autoAssignmentConfirmedAt'],
+            ),
     );
   }
 
@@ -158,6 +166,8 @@ abstract class AcademicTerm
 
   DateTime? round2EndAt;
 
+  DateTime? autoAssignmentConfirmedAt;
+
   @override
   _i1.Table<int?> get table => t;
 
@@ -182,6 +192,7 @@ abstract class AcademicTerm
     DateTime? round2SeniorStartAt,
     DateTime? round2JuniorStartAt,
     DateTime? round2EndAt,
+    DateTime? autoAssignmentConfirmedAt,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -208,6 +219,8 @@ abstract class AcademicTerm
       if (round2JuniorStartAt != null)
         'round2JuniorStartAt': round2JuniorStartAt?.toJson(),
       if (round2EndAt != null) 'round2EndAt': round2EndAt?.toJson(),
+      if (autoAssignmentConfirmedAt != null)
+        'autoAssignmentConfirmedAt': autoAssignmentConfirmedAt?.toJson(),
     };
   }
 
@@ -236,6 +249,8 @@ abstract class AcademicTerm
       if (round2JuniorStartAt != null)
         'round2JuniorStartAt': round2JuniorStartAt?.toJson(),
       if (round2EndAt != null) 'round2EndAt': round2EndAt?.toJson(),
+      if (autoAssignmentConfirmedAt != null)
+        'autoAssignmentConfirmedAt': autoAssignmentConfirmedAt?.toJson(),
     };
   }
 
@@ -290,6 +305,7 @@ class _AcademicTermImpl extends AcademicTerm {
     DateTime? round2SeniorStartAt,
     DateTime? round2JuniorStartAt,
     DateTime? round2EndAt,
+    DateTime? autoAssignmentConfirmedAt,
   }) : super._(
          id: id,
          academicYear: academicYear,
@@ -308,6 +324,7 @@ class _AcademicTermImpl extends AcademicTerm {
          round2SeniorStartAt: round2SeniorStartAt,
          round2JuniorStartAt: round2JuniorStartAt,
          round2EndAt: round2EndAt,
+         autoAssignmentConfirmedAt: autoAssignmentConfirmedAt,
        );
 
   /// Returns a shallow copy of this [AcademicTerm]
@@ -332,6 +349,7 @@ class _AcademicTermImpl extends AcademicTerm {
     Object? round2SeniorStartAt = _Undefined,
     Object? round2JuniorStartAt = _Undefined,
     Object? round2EndAt = _Undefined,
+    Object? autoAssignmentConfirmedAt = _Undefined,
   }) {
     return AcademicTerm(
       id: id is int? ? id : this.id,
@@ -363,6 +381,9 @@ class _AcademicTermImpl extends AcademicTerm {
           ? round2JuniorStartAt
           : this.round2JuniorStartAt,
       round2EndAt: round2EndAt is DateTime? ? round2EndAt : this.round2EndAt,
+      autoAssignmentConfirmedAt: autoAssignmentConfirmedAt is DateTime?
+          ? autoAssignmentConfirmedAt
+          : this.autoAssignmentConfirmedAt,
     );
   }
 }
@@ -461,6 +482,13 @@ class AcademicTermUpdateTable extends _i1.UpdateTable<AcademicTermTable> {
         table.round2EndAt,
         value,
       );
+
+  _i1.ColumnValue<DateTime, DateTime> autoAssignmentConfirmedAt(
+    DateTime? value,
+  ) => _i1.ColumnValue(
+    table.autoAssignmentConfirmedAt,
+    value,
+  );
 }
 
 class AcademicTermTable extends _i1.Table<int?> {
@@ -531,6 +559,10 @@ class AcademicTermTable extends _i1.Table<int?> {
       'round2EndAt',
       this,
     );
+    autoAssignmentConfirmedAt = _i1.ColumnDateTime(
+      'autoAssignmentConfirmedAt',
+      this,
+    );
   }
 
   late final AcademicTermUpdateTable updateTable;
@@ -568,6 +600,8 @@ class AcademicTermTable extends _i1.Table<int?> {
 
   late final _i1.ColumnDateTime round2EndAt;
 
+  late final _i1.ColumnDateTime autoAssignmentConfirmedAt;
+
   @override
   List<_i1.Column> get columns => [
     id,
@@ -587,6 +621,7 @@ class AcademicTermTable extends _i1.Table<int?> {
     round2SeniorStartAt,
     round2JuniorStartAt,
     round2EndAt,
+    autoAssignmentConfirmedAt,
   ];
 }
 

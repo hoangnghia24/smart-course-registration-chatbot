@@ -6,6 +6,7 @@ import '../services/audit_service.dart';
 import '../services/db_utils.dart';
 import '../services/enrollment_rules.dart';
 import '../services/term_course_service.dart';
+import '../services/term_offering_service.dart';
 import '../services/app_errors.dart';
 
 class AcademicTermEndpoint extends Endpoint {
@@ -70,11 +71,14 @@ class AcademicTermEndpoint extends Endpoint {
     final courseIds = input.courseIds;
     if (courseIds != null) TermCourseService.normalizeCourseIds(courseIds);
     final (term, change) = await session.db.transaction((tx) async {
-      await _lockTerm(session, tx, input.id!);
+      final current = await _lockTerm(session, tx, input.id!);
       await _ensureTermUnique(session, input, transaction: tx);
       final updated = await AcademicTerm.db.updateRow(
         session,
-        _fromInput(input),
+        // Input khong co truong nay: giu lan xac nhan phan lop ca ky truoc do.
+        _fromInput(input).copyWith(
+          autoAssignmentConfirmedAt: current.autoAssignmentConfirmedAt,
+        ),
         transaction: tx,
       );
       // courseIds == null: client cu, giu nguyen danh sach mon.
@@ -135,6 +139,16 @@ class AcademicTermEndpoint extends Endpoint {
     });
     await _logCourseChange(session, term, change);
     return courses;
+  }
+
+  /// Goi y mon mo trong hoc ky: mon ke hoach cua cac khoa (chi dem sinh vien
+  /// dung tien do) va moi mon da chon mo. Chi doc; luu bang [saveTermCourses].
+  Future<TermOfferingSuggestionDto> suggestTermOffering(
+    Session session,
+    int termId,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    return TermOfferingService.suggest(session, termId);
   }
 
   /// Khoa dong hoc ky (quy tac khoa chung voi F11) roi doc lai.

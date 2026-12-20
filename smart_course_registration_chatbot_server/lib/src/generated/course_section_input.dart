@@ -29,6 +29,7 @@ abstract class CourseSectionInput
     required this.minimumEnrollment,
     int? reservedSeats,
     String? status,
+    this.deliveryMode,
     required this.timetable,
   }) : reservedSeats = reservedSeats ?? 0,
        status = status ?? 'DRAFT';
@@ -44,6 +45,7 @@ abstract class CourseSectionInput
     required int minimumEnrollment,
     int? reservedSeats,
     String? status,
+    String? deliveryMode,
     required List<_i2.TimetableSlotDto> timetable,
   }) = _CourseSectionInputImpl;
 
@@ -59,6 +61,7 @@ abstract class CourseSectionInput
       minimumEnrollment: jsonSerialization['minimumEnrollment'] as int,
       reservedSeats: jsonSerialization['reservedSeats'] as int?,
       status: jsonSerialization['status'] as String?,
+      deliveryMode: jsonSerialization['deliveryMode'] as String?,
       timetable: _i3.Protocol().deserialize<List<_i2.TimetableSlotDto>>(
         jsonSerialization['timetable'],
       ),
@@ -85,6 +88,9 @@ abstract class CourseSectionInput
 
   String status;
 
+  /// ONSITE/ONLINE; null = giu nguyen khi sua, ONSITE khi tao
+  String? deliveryMode;
+
   List<_i2.TimetableSlotDto> timetable;
 
   /// Returns a shallow copy of this [CourseSectionInput]
@@ -101,6 +107,7 @@ abstract class CourseSectionInput
     int? minimumEnrollment,
     int? reservedSeats,
     String? status,
+    String? deliveryMode,
     List<_i2.TimetableSlotDto>? timetable,
   });
   @override
@@ -117,6 +124,7 @@ abstract class CourseSectionInput
       'minimumEnrollment': minimumEnrollment,
       'reservedSeats': reservedSeats,
       'status': status,
+      if (deliveryMode != null) 'deliveryMode': deliveryMode,
       'timetable': timetable.toJson(valueToJson: (v) => v.toJson()),
     };
   }
@@ -135,6 +143,7 @@ abstract class CourseSectionInput
       'minimumEnrollment': minimumEnrollment,
       'reservedSeats': reservedSeats,
       'status': status,
+      if (deliveryMode != null) 'deliveryMode': deliveryMode,
       'timetable': timetable.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
@@ -159,6 +168,7 @@ class _CourseSectionInputImpl extends CourseSectionInput {
     required int minimumEnrollment,
     int? reservedSeats,
     String? status,
+    String? deliveryMode,
     required List<_i2.TimetableSlotDto> timetable,
   }) : super._(
          id: id,
@@ -171,6 +181,7 @@ class _CourseSectionInputImpl extends CourseSectionInput {
          minimumEnrollment: minimumEnrollment,
          reservedSeats: reservedSeats,
          status: status,
+         deliveryMode: deliveryMode,
          timetable: timetable,
        );
 
@@ -189,6 +200,7 @@ class _CourseSectionInputImpl extends CourseSectionInput {
     int? minimumEnrollment,
     int? reservedSeats,
     String? status,
+    Object? deliveryMode = _Undefined,
     List<_i2.TimetableSlotDto>? timetable,
   }) {
     return CourseSectionInput(
@@ -202,6 +214,7 @@ class _CourseSectionInputImpl extends CourseSectionInput {
       minimumEnrollment: minimumEnrollment ?? this.minimumEnrollment,
       reservedSeats: reservedSeats ?? this.reservedSeats,
       status: status ?? this.status,
+      deliveryMode: deliveryMode is String? ? deliveryMode : this.deliveryMode,
       timetable:
           timetable ?? this.timetable.map((e0) => e0.copyWith()).toList(),
     );

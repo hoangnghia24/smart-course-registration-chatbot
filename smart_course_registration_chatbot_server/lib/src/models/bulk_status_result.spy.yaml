@@ -1,0 +1,5 @@
+### Ket qua mo lop hang loat.
+class: BulkStatusResult
+fields:
+  opened: List<String>
+  skipped: List<BulkStatusSkipped>

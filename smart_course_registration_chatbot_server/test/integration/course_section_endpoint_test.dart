@@ -26,6 +26,8 @@ void main() {
     setUp(() async {
       setup = sessionBuilder.build();
       await _account(setup, 'admin-course-section', AccountRole.admin);
+      // R19: chi mo duoc lop co phong nam trong danh sach phong.
+      await Room.db.insertRow(setup, Room(code: 'A101', capacity: 500));
       adminSession = sessionBuilder
           .copyWith(
             authentication: AuthenticationOverride.authenticationInfo(

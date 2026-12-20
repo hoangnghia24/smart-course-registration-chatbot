@@ -25,3 +25,4 @@
 20261213190551913-study-roadmap-v11
 20261214073541528-registration-rounds
 20261218185909003-lecturer-departments
+20261220023644367-term-section-planning

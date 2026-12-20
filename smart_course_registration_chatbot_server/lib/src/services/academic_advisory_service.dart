@@ -8,6 +8,7 @@ import 'enrollment_rules.dart';
 import 'prerequisite_rules.dart';
 import 'registration_plan_rules.dart';
 import 'student_registration_service.dart';
+import 'term_planning_rules.dart';
 
 /// A snapshot for one request. No advisory state is stored in the database.
 class StudentAcademicContext {
@@ -95,9 +96,10 @@ class OpenCourseOffer {
     if (progress != null) 'curriculumSemester': progress!.semester,
     if (progress != null) 'required': progress!.isRequired,
     if (progress != null) 'studentStatus': progress!.status,
-    'phases': {for (final e in sections) e['phase']}.toList()..sort(
-      (a, b) => (a as int).compareTo(b as int),
-    ),
+    'phases': {for (final e in sections) e['phase']}.toList()
+      ..sort(
+        (a, b) => (a as int).compareTo(b as int),
+      ),
     'openSectionCount': sections.length,
     'availableSeats': availableSeats,
     if (withSections) 'sections': sections,
@@ -516,7 +518,9 @@ class AcademicAdvisoryService {
           'dayOfWeek': slot.dayOfWeek,
           'startPeriod': slot.startPeriod,
           'endPeriod': slot.endPeriod,
-          'room': slot.room,
+          'room': section.deliveryMode == kDeliveryOnline
+              ? 'Trực tuyến'
+              : slot.room,
         });
       }
       if (!sectionsByCourse.containsKey(section.courseId)) {
@@ -756,7 +760,8 @@ class AcademicAdvisoryService {
     return {
       'status': registration?.status ?? 'UNKNOWN',
       'currentTerm': context.currentTerm,
-      if (term != null) 'registrationTerm': '${term.academicYear} ${term.termName}',
+      if (term != null)
+        'registrationTerm': '${term.academicYear} ${term.termName}',
       if (registration?.roundNumber != null) 'round': registration!.roundNumber,
       if (registration?.windowStartAt != null)
         'windowStartAt': registration!.windowStartAt!.toIso8601String(),

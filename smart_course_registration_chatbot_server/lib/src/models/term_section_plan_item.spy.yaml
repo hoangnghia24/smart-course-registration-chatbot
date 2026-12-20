@@ -1,0 +1,17 @@
+class: TermSectionPlanItem
+fields:
+  courseId: int
+  ### So lop can THEM, khong tinh lop da co
+  sectionCount: int
+  teachingPhase: int
+  ### Admin da xu ly viec CTDT ghi dot khac nhau
+  phaseConfirmed: bool, default=false
+  ### So tiet mot buoi: 3 hoac 5
+  sessionPeriods: int
+  capacity: int
+  reservedSeats: int
+  minimumEnrollment: int
+  ### Trong sectionCount, bao nhieu lop hoc truc tuyen (cac lop cuoi)
+  onlineSectionCount: int, default=0
+  ### Rong = server tu chon
+  lecturerIds: List<int>

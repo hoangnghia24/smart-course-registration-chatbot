@@ -24,6 +24,7 @@ abstract class CourseSection implements _i1.SerializableModel {
     required this.capacity,
     this.minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     required this.status,
     required this.createdAt,
     this.updatedAt,
@@ -34,7 +35,8 @@ abstract class CourseSection implements _i1.SerializableModel {
     this.gradeExtensionEndAt,
     this.gradeReopenStartAt,
     this.gradeReopenEndAt,
-  }) : reservedSeats = reservedSeats ?? 0;
+  }) : reservedSeats = reservedSeats ?? 0,
+       deliveryMode = deliveryMode ?? 'ONSITE';
 
   factory CourseSection({
     int? id,
@@ -46,6 +48,7 @@ abstract class CourseSection implements _i1.SerializableModel {
     required int capacity,
     int? minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     required String status,
     required DateTime createdAt,
     DateTime? updatedAt,
@@ -69,6 +72,7 @@ abstract class CourseSection implements _i1.SerializableModel {
       capacity: jsonSerialization['capacity'] as int,
       minimumEnrollment: jsonSerialization['minimumEnrollment'] as int?,
       reservedSeats: jsonSerialization['reservedSeats'] as int?,
+      deliveryMode: jsonSerialization['deliveryMode'] as String?,
       status: jsonSerialization['status'] as String,
       createdAt: _i1.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
@@ -146,6 +150,9 @@ abstract class CourseSection implements _i1.SerializableModel {
   /// capacity - reservedSeats.
   int reservedSeats;
 
+  /// Hinh thuc hoc: ONSITE (truc tiep, can phong) hoac ONLINE
+  String deliveryMode;
+
   /// Trang thai lop hoc phan
   /// DRAFT, OPEN, CLOSED, IN_PROGRESS, COMPLETED, CANCELLED
   String status;
@@ -187,6 +194,7 @@ abstract class CourseSection implements _i1.SerializableModel {
     int? capacity,
     int? minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     String? status,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -211,6 +219,7 @@ abstract class CourseSection implements _i1.SerializableModel {
       'capacity': capacity,
       if (minimumEnrollment != null) 'minimumEnrollment': minimumEnrollment,
       'reservedSeats': reservedSeats,
+      'deliveryMode': deliveryMode,
       'status': status,
       'createdAt': createdAt.toJson(),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
@@ -249,6 +258,7 @@ class _CourseSectionImpl extends CourseSection {
     required int capacity,
     int? minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     required String status,
     required DateTime createdAt,
     DateTime? updatedAt,
@@ -269,6 +279,7 @@ class _CourseSectionImpl extends CourseSection {
          capacity: capacity,
          minimumEnrollment: minimumEnrollment,
          reservedSeats: reservedSeats,
+         deliveryMode: deliveryMode,
          status: status,
          createdAt: createdAt,
          updatedAt: updatedAt,
@@ -295,6 +306,7 @@ class _CourseSectionImpl extends CourseSection {
     int? capacity,
     Object? minimumEnrollment = _Undefined,
     int? reservedSeats,
+    String? deliveryMode,
     String? status,
     DateTime? createdAt,
     Object? updatedAt = _Undefined,
@@ -318,6 +330,7 @@ class _CourseSectionImpl extends CourseSection {
           ? minimumEnrollment
           : this.minimumEnrollment,
       reservedSeats: reservedSeats ?? this.reservedSeats,
+      deliveryMode: deliveryMode ?? this.deliveryMode,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt is DateTime? ? updatedAt : this.updatedAt,

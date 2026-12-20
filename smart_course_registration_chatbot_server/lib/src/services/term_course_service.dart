@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'course_facts_service.dart';
 
 /// Ket qua dong bo danh sach mon du kien mo cua mot hoc ky.
 class TermCourseChange {
@@ -165,6 +166,11 @@ class TermCourseService {
       courseIds,
       transaction: transaction,
     );
+    final facts = await CourseFactsService.load(
+      session,
+      courseIds,
+      transaction: transaction,
+    );
     return [
       for (final course in courses)
         AcademicTermCourseDto(
@@ -174,6 +180,7 @@ class TermCourseService {
           credits: course.credits,
           isActive: course.isActive,
           hasSections: withSections.contains(course.id),
+          canOpenOnline: facts[course.id]!.canOpenOnline,
         ),
     ];
   }

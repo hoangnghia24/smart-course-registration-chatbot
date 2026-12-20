@@ -8,7 +8,10 @@ import '../services/auto_assignment_service.dart';
 import '../services/course_section_service.dart';
 import '../services/enrollment_rules.dart';
 import '../services/grade_service.dart';
+import '../services/section_open_rules.dart';
 import '../services/student_registration_service.dart';
+import '../services/term_auto_assignment_service.dart';
+import '../services/term_section_plan_service.dart';
 
 class CourseSectionEndpoint extends Endpoint {
   @override
@@ -452,6 +455,128 @@ class CourseSectionEndpoint extends Endpoint {
     return CourseSectionService.toDto(session, section);
   }
 
+  /// Mo nhieu lop nhap cua hoc ky; [sectionIds] rong = moi lop DRAFT. Lop chua
+  /// du dieu kien (lich, phong, giang vien) duoc bo qua kem ly do.
+  Future<BulkStatusResult> openSections(
+    Session session,
+    int termId,
+    List<int> sectionIds,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    final result = await CourseSectionService.openSections(
+      session,
+      termId,
+      sectionIds,
+    );
+    if (result.opened.isNotEmpty) {
+      await AuditService.log(
+        session,
+        action: AuditService.sectionOpened,
+        details:
+            'Mở hàng loạt ${result.opened.length} lớp '
+            '${await _termName(session, termId)} '
+            '(bỏ qua ${result.skipped.length})',
+      );
+    }
+    return result;
+  }
+
+  /// Phong hoc dang su dung, de chon khi nhap lich (chi doc).
+  Future<List<Room>> getRooms(Session session) async {
+    await AccountGuard.requireAdminId(session);
+    return loadActiveRooms(session);
+  }
+
+  // ===========================================================================
+  // Tao lop cho ca hoc ky: xem truoc -> sua ban nhap -> tao
+  // ===========================================================================
+
+  /// Xep lich, phong va giang vien cho ke hoach; khong ghi DB.
+  Future<TermSectionPlanResult> previewTermSections(
+    Session session,
+    TermSectionPlanInput input,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    return TermSectionPlanService.preview(session, input);
+  }
+
+  /// Kiem tra lai ban nhap da sua; khong ghi DB.
+  Future<TermSectionPlanResult> validateTermSections(
+    Session session,
+    TermSectionDraftInput draft,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    return TermSectionPlanService.validate(session, draft);
+  }
+
+  /// Giang vien co the thay cho lop [planKey] cua ban nhap, va nguoi dang ban.
+  Future<DraftLecturerOptionsDto> getDraftLecturerOptions(
+    Session session,
+    TermSectionDraftInput draft,
+    String planKey,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    return TermSectionPlanService.lecturerOptions(session, draft, planKey);
+  }
+
+  /// Tao cac lop DRAFT dung nhu ban nhap. Xem `committed` va `issues`: con loi
+  /// chan hoac canh bao chua chap nhan thi khong ghi gi.
+  Future<TermSectionPlanResult> createTermSections(
+    Session session,
+    TermSectionDraftInput draft,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    final result = await TermSectionPlanService.create(session, draft);
+    if (result.committed) {
+      final unscheduled = result.incompleteSections
+          .where((s) => s.missingSchedule && !s.missingLecturer)
+          .length;
+      await AuditService.log(
+        session,
+        action: AuditService.sectionCreated,
+        details:
+            'Tạo ${result.createdSectionIds.length} lớp cho '
+            '${await _termName(session, draft.termId)} '
+            '($unscheduled lớp chưa có lịch, bỏ qua '
+            '${result.skippedPlanKeys.length} lớp chưa có giảng viên)',
+      );
+    }
+    return result;
+  }
+
+  /// Xem truoc phan lop tu dong cho moi khoa va moi mon ke hoach cua hoc ky.
+  Future<TermAutoAssignmentResult> previewTermAutoAssignment(
+    Session session,
+    int termId,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    return TermAutoAssignmentService.preview(session, termId);
+  }
+
+  /// Xac nhan phan lop tu dong ca ky; chi truoc khi dot dang ky 1 mo.
+  Future<TermAutoAssignmentResult> confirmTermAutoAssignment(
+    Session session,
+    int termId,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    final result = await TermAutoAssignmentService.confirm(session, termId);
+    await AuditService.log(
+      session,
+      action: AuditService.autoAssignmentConfirmed,
+      details:
+          'Phân lớp tự động ${await _termName(session, termId)}: '
+          'xếp ${result.assignedEnrollments} lượt; '
+          'chưa xếp ${result.unassignedEnrollments} lượt của '
+          '${result.unassignedStudents} sinh viên',
+    );
+    return result;
+  }
+
+  static Future<String> _termName(Session session, int termId) async {
+    final term = await requireTerm(session, termId);
+    return '${term.termName} ${term.academicYear}';
+  }
+
   Future<AutoAssignmentResult> previewAutoAssignment(
     Session session,
     AutoAssignmentRequest request,
@@ -471,7 +596,7 @@ class CourseSectionEndpoint extends Endpoint {
       action: AuditService.autoAssignmentConfirmed,
       details:
           'Xác nhận phân lớp tự động: học kỳ #${request.termId}, '
-          'môn #${request.courseId}, ${request.sectionIds.length} lớp',
+          'môn #${request.courseId}, ${result.sections.length} lớp',
     );
     return result;
   }

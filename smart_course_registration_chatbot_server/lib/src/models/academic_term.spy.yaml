@@ -34,6 +34,10 @@ fields:
   round2JuniorStartAt: DateTime?
   round2EndAt: DateTime?
 
+  # Lan xac nhan phan lop tu dong CA KY gan nhat (UTC); null = chua xac nhan.
+  # Phan lop tung mon khong ghi truong nay.
+  autoAssignmentConfirmedAt: DateTime?
+
 indexes:
   academic_term_year_name_unique_idx:
     fields: academicYear, termName

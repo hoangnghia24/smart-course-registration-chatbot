@@ -22,7 +22,7 @@ abstract class AutoAssignmentRequest
     required this.courseId,
     required this.curriculumVersionId,
     required this.admissionYear,
-    required this.plannedSemester,
+    this.plannedSemester,
     required this.sectionIds,
   });
 
@@ -31,7 +31,7 @@ abstract class AutoAssignmentRequest
     required int courseId,
     required int curriculumVersionId,
     required int admissionYear,
-    required int plannedSemester,
+    int? plannedSemester,
     required List<int> sectionIds,
   }) = _AutoAssignmentRequestImpl;
 
@@ -43,7 +43,7 @@ abstract class AutoAssignmentRequest
       courseId: jsonSerialization['courseId'] as int,
       curriculumVersionId: jsonSerialization['curriculumVersionId'] as int,
       admissionYear: jsonSerialization['admissionYear'] as int,
-      plannedSemester: jsonSerialization['plannedSemester'] as int,
+      plannedSemester: jsonSerialization['plannedSemester'] as int?,
       sectionIds: _i2.Protocol().deserialize<List<int>>(
         jsonSerialization['sectionIds'],
       ),
@@ -58,8 +58,10 @@ abstract class AutoAssignmentRequest
 
   int admissionYear;
 
-  int plannedSemester;
+  /// null = server tu tinh theo khoa tuyen sinh va hoc ky
+  int? plannedSemester;
 
+  /// Rong = moi lop DRAFT/OPEN/CLOSED cua mon trong hoc ky
   List<int> sectionIds;
 
   /// Returns a shallow copy of this [AutoAssignmentRequest]
@@ -81,7 +83,7 @@ abstract class AutoAssignmentRequest
       'courseId': courseId,
       'curriculumVersionId': curriculumVersionId,
       'admissionYear': admissionYear,
-      'plannedSemester': plannedSemester,
+      if (plannedSemester != null) 'plannedSemester': plannedSemester,
       'sectionIds': sectionIds.toJson(),
     };
   }
@@ -94,7 +96,7 @@ abstract class AutoAssignmentRequest
       'courseId': courseId,
       'curriculumVersionId': curriculumVersionId,
       'admissionYear': admissionYear,
-      'plannedSemester': plannedSemester,
+      if (plannedSemester != null) 'plannedSemester': plannedSemester,
       'sectionIds': sectionIds.toJson(),
     };
   }
@@ -105,13 +107,15 @@ abstract class AutoAssignmentRequest
   }
 }
 
+class _Undefined {}
+
 class _AutoAssignmentRequestImpl extends AutoAssignmentRequest {
   _AutoAssignmentRequestImpl({
     required int termId,
     required int courseId,
     required int curriculumVersionId,
     required int admissionYear,
-    required int plannedSemester,
+    int? plannedSemester,
     required List<int> sectionIds,
   }) : super._(
          termId: termId,
@@ -131,7 +135,7 @@ class _AutoAssignmentRequestImpl extends AutoAssignmentRequest {
     int? courseId,
     int? curriculumVersionId,
     int? admissionYear,
-    int? plannedSemester,
+    Object? plannedSemester = _Undefined,
     List<int>? sectionIds,
   }) {
     return AutoAssignmentRequest(
@@ -139,7 +143,9 @@ class _AutoAssignmentRequestImpl extends AutoAssignmentRequest {
       courseId: courseId ?? this.courseId,
       curriculumVersionId: curriculumVersionId ?? this.curriculumVersionId,
       admissionYear: admissionYear ?? this.admissionYear,
-      plannedSemester: plannedSemester ?? this.plannedSemester,
+      plannedSemester: plannedSemester is int?
+          ? plannedSemester
+          : this.plannedSemester,
       sectionIds: sectionIds ?? this.sectionIds.map((e0) => e0).toList(),
     );
   }

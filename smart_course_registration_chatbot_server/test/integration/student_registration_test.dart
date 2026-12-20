@@ -1326,6 +1326,10 @@ void main() {
     setUp(() async {
       s = builder.build();
       f = await _Fixture.create(s);
+      await Room.db.insert(s, [
+        Room(code: 'A', capacity: 100),
+        Room(code: 'B', capacity: 100),
+      ]);
       studentSession = builder
           .copyWith(
             authentication: AuthenticationOverride.authenticationInfo(
@@ -1644,6 +1648,7 @@ void main() {
         s,
         'SECOND-SEMESTER',
         course: secondCourse,
+        room: 'B',
       );
       final plan = await StudentEndpoint().getRegistrationPlan(
         studentSession,
@@ -2099,6 +2104,7 @@ class _Fixture {
     String code, {
     Course? course,
     AcademicTerm? inTerm,
+    String room = 'A',
   }) async {
     final section = await CourseSection.db.insertRow(
       s,
@@ -2121,7 +2127,7 @@ class _Fixture {
         dayOfWeek: 2,
         startPeriod: 1,
         endPeriod: 3,
-        room: 'A',
+        room: room,
       ),
     );
     return section;

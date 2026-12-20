@@ -1,0 +1,10 @@
+class: DraftLecturerOptionDto
+fields:
+  lecturerId: int
+  lecturerCode: String
+  fullName: String
+  departmentCode: String?
+  isCurrent: bool
+  ### Tiet/tuan o dot cua lop, khong tinh lop dang doi
+  weeklyPeriodsBefore: int
+  weeklyPeriodsAfter: int
