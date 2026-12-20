@@ -20,7 +20,7 @@ Future<List<Room>> loadActiveRooms(
 );
 
 /// Dieu kien mo lop, dung chung cho mo mot lop, mo hang loat, luu lop voi
-/// trang thai OPEN va phan lop tu dong, de khong con duong nao lach duoc.
+/// trang thai OPEN, de khong con duong nao lach duoc.
 ///
 /// So trung phong/giang vien chi xet lop khong con la DRAFT: hai lop nhap
 /// trung nhau thi lop mo truoc duoc mo, lop sau bi tu choi.
@@ -76,13 +76,12 @@ class SectionOpenRules {
     return busy == null ? null : lecturerConflict(busy.sectionCode);
   }
 
-  /// Ly do khong duoc phan lop tu dong vao lop. Lop DRAFT phai du dieu kien
-  /// mo; lop da mo truoc khi co quy tac chi bi xet lich va phong.
+  /// Ly do khong duoc phan lop tu dong vao lop. Dang ky co hieu luc ngay nen
+  /// chi nhan lop chinh thuc; lop DRAFT phai duoc Admin mo truoc.
   SectionProblem? assignProblem(CourseSection section, List<RoomSlot> slots) {
+    if (section.status == 'DRAFT') return notOpened;
     if (slots.isEmpty) return missingSchedule;
-    return section.status == 'DRAFT'
-        ? openProblem(section, slots)
-        : roomProblem(section, slots);
+    return roomProblem(section, slots);
   }
 
   /// Dieu kien phong (R19); lop truc tuyen luon dat.
@@ -135,6 +134,11 @@ class SectionOpenRules {
   static const SectionProblem missingSchedule = (
     code: 'SECTION_INCOMPLETE',
     message: 'Lớp phải có lịch học trước khi mở.',
+  );
+
+  static const SectionProblem notOpened = (
+    code: 'SECTION_NOT_OPENED',
+    message: 'Lớp còn là bản nháp, cần mở lớp trước khi phân lớp.',
   );
 
   static SectionProblem onlineNotAllowed(String courseCode) => (

@@ -7,6 +7,7 @@ import 'db_utils.dart';
 import 'department_service.dart';
 import 'enrollment_rules.dart';
 import 'lecturer_load_service.dart';
+import 'previous_term_grades.dart';
 import 'schedule_book.dart';
 import 'section_open_rules.dart';
 import 'teaching_schedule_rules.dart';
@@ -91,6 +92,10 @@ class CourseSectionService {
           code: 'TERM_NOT_FOUND',
           message: 'Không tìm thấy học kỳ.',
         );
+      }
+      // Tao lop, ke ca dua lop cu sang hoc ky nay, can diem ky truoc da chot.
+      if (existing?.termId != input.termId) {
+        await requirePreviousTermGrades(session, term, transaction: tx);
       }
       // Chi kiem tra mon/hoc ky khi tao lop hoac doi mon/hoc ky; sua thong tin
       // khac cua lop cu (ke ca khi mon da ngung hoat dong) van duoc phep.
@@ -308,6 +313,7 @@ class CourseSectionService {
         input.courseId,
         transaction: tx,
       );
+      await requirePreviousTermGrades(session, term, transaction: tx);
       final range = requireTeachingPhaseRange(term, input.teachingPhase);
       final lecturerIds = input.lecturerIds.isEmpty
           ? await _autoLecturers(session, tx, input, term, range)

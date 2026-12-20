@@ -38,6 +38,8 @@ dựa trên các quy tắc nghiệp vụ đã chốt ở mục 1.
 | R21 | **Môn có phần thực hành, giáo dục thể chất (gồm các môn thể thao) và giáo dục quốc phòng không được mở lớp trực tuyến**, kể cả khi hết phòng: lớp nằm ở `DRAFT` đến khi có phòng. Phần thực hành tính cả môn thuần thực hành lẫn môn lý thuyết kèm thực hành như `3(2+1)` (mục 3.7.2). |
 | R22 | **Môn có thực hành học ca 5 tiết**, các môn khác học ca 3 tiết (mục 3.4, bước 1–2). Áp dụng khi xếp lịch tự động; Admin nhập lịch tay thì không bị ép độ dài ca. |
 | R23 | **Học vượt không yêu cầu GPA và không giới hạn số môn**; vẫn phải đạt tiên quyết, không trùng lịch và không quá 28 tín chỉ/kỳ. |
+| R24 | **Phân lớp tự động chỉ xếp vào lớp chính thức (đã mở) và có hiệu lực ngay.** Lớp `DRAFT` bị bỏ qua và nằm trong `skippedSections`; Admin phải mở lớp trước. (Chốt 2026-12-21) |
+| R25 | **Chỉ tạo lớp và phân lớp khi giảng viên đã chốt hết điểm kỳ trước**: học kỳ gần nhất có sinh viên học trước kỳ đang mở phải có điểm đã công bố cho mọi sinh viên của mọi lớp không bị hủy. Còn thiếu → `PREVIOUS_GRADES_NOT_FINAL` kèm mã lớp. Xem trước kế hoạch tạo lớp vẫn được. (Chốt 2026-12-21) |
 
 Giữ nguyên, không đổi: quy tắc đợt đăng ký, giới hạn 28 tín chỉ, tiên quyết,
 cho phép học cải thiện (`improvementAllowed = true`), cho phép môn ngoài CTĐT.
@@ -119,7 +121,7 @@ expectedStudents(cohort, courseId) -> int
 | Trường | Thay đổi |
 |---|---|
 | `plannedSemester` | Đổi thành `int?`. Không truyền → server tự tính. Có truyền mà khác giá trị server tính → giữ lỗi `INVALID_AUTO_ASSIGNMENT_REQUEST` như cũ. |
-| `sectionIds` | Cho phép rỗng → server lấy mọi lớp của môn trong kỳ có trạng thái `DRAFT`/`OPEN`/`CLOSED` và đã có lịch; từ giai đoạn 3 thêm điều kiện đủ phòng (R19), vì trước đó chưa có `app_room`. Lớp không đạt trả về trong `skippedSections` thay vì làm lỗi cả yêu cầu. |
+| `sectionIds` | Cho phép rỗng → server lấy mọi lớp của môn trong kỳ có trạng thái `DRAFT`/`OPEN`/`CLOSED` và đã có lịch; từ giai đoạn 3 thêm điều kiện đủ phòng (R19), vì trước đó chưa có `app_room`. Lớp không đạt trả về trong `skippedSections` thay vì làm lỗi cả yêu cầu. Lớp `DRAFT` luôn bị bỏ qua (R24). |
 
 Phân lớp từng môn dùng chung điều kiện R2, R3 với 3.1 (`autoAssignmentItemProblem`,
 `SpecializationFilter`, `retakeCourseIds`). Sinh viên bị loại nằm trong `unassigned` kèm lý do,
@@ -708,6 +710,7 @@ còn tối đa 52 môn mở trực tuyến được.
 
 | Mã | Khi nào |
 |---|---|
+| `PREVIOUS_GRADES_NOT_FINAL` | Tạo lớp hoặc phân lớp khi kỳ trước còn lớp chưa công bố hết điểm (R25). |
 | `ROOM_CONFLICT` | Lưu/mở lớp trùng phòng với lớp khác (R11). |
 | `ROOM_NOT_AVAILABLE` | Mở lớp trực tiếp mà phòng trống, không có trong `app_room` hoặc đã ngừng dùng (R19). |
 | `ROOM_CAPACITY_EXCEEDED` | Mở lớp trực tiếp có sức chứa lớn hơn sức chứa phòng (R19). |

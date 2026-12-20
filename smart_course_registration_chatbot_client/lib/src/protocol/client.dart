@@ -529,6 +529,8 @@ class EndpointCourseSection extends _i1.EndpointRef {
         {'sectionId': sectionId},
       );
 
+  /// Danh sach sinh vien cua lop, gom ca sinh vien da co diem cong bo
+  /// (Admin hoac giang vien phu trach).
   _i2.Future<List<_i19.RegisteredStudentDto>> getRegisteredStudents(
     int sectionId,
   ) => caller.callServerEndpoint<List<_i19.RegisteredStudentDto>>(
@@ -565,12 +567,15 @@ class EndpointCourseSection extends _i1.EndpointRef {
     {'input': input},
   );
 
+  /// [query] tim theo ma lop, ma mon hoac ten mon; khong phan biet hoa thuong
+  /// va dau tieng Viet. Rong = khong loc.
   _i2.Future<_i22.CourseSectionPageDto> getSections({
     int? termId,
     int? teachingPhase,
     int? courseId,
     int? lecturerId,
     String? status,
+    String? query,
     required int page,
     required int pageSize,
   }) => caller.callServerEndpoint<_i22.CourseSectionPageDto>(
@@ -582,6 +587,7 @@ class EndpointCourseSection extends _i1.EndpointRef {
       'courseId': courseId,
       'lecturerId': lecturerId,
       'status': status,
+      'query': query,
       'page': page,
       'pageSize': pageSize,
     },
@@ -746,7 +752,10 @@ class EndpointCourseSection extends _i1.EndpointRef {
       );
 
   /// Tìm lớp đang mở đăng ký của học kỳ [termId] theo mã/tên học phần hoặc
-  /// mã lớp. [scope]: IN_CURRICULUM, OUTSIDE_CURRICULUM (mặc định) hoặc ALL.
+  /// mã lớp, không phân biệt dấu. [scope]: IN_CURRICULUM, OUTSIDE_CURRICULUM
+  /// (mặc định) hoặc ALL. "Trong CTĐT" là học phần chung và học phần của
+  /// chuyên ngành sinh viên đã chọn, đúng với kế hoạch đăng ký; học phần của
+  /// chuyên ngành khác nằm ở OUTSIDE_CURRICULUM.
   /// Chỉ trả lớp OPEN, thuộc đợt giảng dạy được sửa trong đợt đăng ký hiện
   /// tại. Lớp đầy vẫn trả để tham khảo nhưng canAttemptRegistration = false.
   _i2.Future<_i32.RegistrationSectionSearchPageDto> searchAvailableSections({

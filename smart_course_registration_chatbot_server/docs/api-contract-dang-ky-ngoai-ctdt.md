@@ -42,8 +42,8 @@ Future<RegistrationSectionSearchPageDto> searchAvailableSections({
 | Tham số | Ý nghĩa |
 |---|---|
 | `termId` | Phải là học kỳ đang mở trong context đăng ký của sinh viên |
-| `query` | Mã môn, tên môn hoặc mã lớp. Bỏ khoảng trắng đầu/cuối, không phân biệt hoa thường. Rỗng = lấy tất cả |
-| `scope` | `OUTSIDE_CURRICULUM` (mặc định), `IN_CURRICULUM`, `ALL` |
+| `query` | Mã môn, tên môn hoặc mã lớp. Bỏ khoảng trắng đầu/cuối, không phân biệt hoa thường và dấu tiếng Việt. Rỗng = lấy tất cả |
+| `scope` | `OUTSIDE_CURRICULUM` (mặc định), `IN_CURRICULUM`, `ALL`. Môn chỉ dành cho chuyên ngành khác trong cùng CTĐT thuộc `OUTSIDE_CURRICULUM` |
 | `page`, `pageSize` | `page >= 1`, `1 <= pageSize <= 100` |
 
 Quy tắc:

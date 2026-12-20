@@ -43,7 +43,7 @@ Gợi ý các môn chưa đạt hoặc chưa học trong CTĐT đã công bố, 
 
 ### `CourseSectionEndpoint.getRegisteredStudents(int sectionId) -> List<RegisteredStudentDto>`
 
-Chỉ giảng viên được phân công lớp đó xem sinh viên có đăng ký `ENROLLED`.
+Giảng viên phụ trách lớp và Admin xem được. Danh sách gồm sinh viên `ENROLLED` và `COMPLETED`, nên lớp đã công bố điểm vẫn còn đủ sinh viên.
 
 ## AcademicTermEndpoint
 
@@ -112,9 +112,11 @@ Trạng thái lớp: `DRAFT`, `OPEN`, `CLOSED`, `IN_PROGRESS`, `COMPLETED`, `CAN
 
 Các trường sĩ số trả về:
 
-- `currentEnrollment`: đếm trực tiếp Enrollment có trạng thái `ENROLLED`.
+- `currentEnrollment`: đếm Enrollment có trạng thái `ENROLLED` hoặc `COMPLETED` (sinh viên đã có điểm vẫn giữ chỗ).
 - `availableSeats = max(0, capacity - currentEnrollment)`.
 - `autoAssignmentCapacity = capacity - reservedSeats`.
+
+**Chốt điểm trước khi tạo lớp:** chỉ tạo được lớp (tạo một lớp, tạo hàng loạt, tạo cho cả kỳ, hoặc chuyển lớp cũ sang kỳ khác) khi học kỳ gần nhất có sinh viên học trước đó đã công bố điểm cho mọi sinh viên của mọi lớp không bị hủy. Còn thiếu thì trả lỗi `PREVIOUS_GRADES_NOT_FINAL`; `message` nêu số lớp và mã các lớp chưa chốt. Sửa hoặc mở lớp đã có thì không bị chặn.
 
 ### `createSectionsBatch(CourseSectionBatchInput input) -> List<CourseSectionDto>`
 
@@ -145,7 +147,7 @@ Lỗi riêng: `INVALID_BATCH_COUNT`, `INVALID_SECTION_CODE` (tiền tố quá d�
 
 ### `getSections(...) -> CourseSectionPageDto`
 
-Tham số tùy chọn: `termId`, `teachingPhase`, `courseId`, `lecturerId`, `status`; phân trang `page` mặc định `1`, `pageSize` mặc định `20`, tối đa `100`.
+Tham số tùy chọn: `termId`, `teachingPhase`, `courseId`, `lecturerId`, `status`, `query` (mã lớp, mã môn hoặc tên môn; không phân biệt hoa thường và dấu, tối đa 64 ký tự); phân trang `page` mặc định `1`, `pageSize` mặc định `20`, tối đa `100`.
 
 ### `getSectionDetails(int sectionId) -> CourseSectionDto`
 
@@ -170,7 +172,7 @@ Phòng đang hoạt động, dùng để chọn phòng khi sửa lịch.
 Chỉ dành cho Admin. Quy tắc và DTO chi tiết: [thiết kế mở lớp và phân lớp tự động](smart_course_registration_chatbot_server/docs/thiet-ke-mo-lop-va-phan-lop-tu-dong.md).
 
 1. `academicTerm.suggestTermOffering(termId)`: gợi ý môn và số lớp theo CTĐT, chỉ đếm sinh viên đúng tiến độ.
-2. `courseSection.previewTermSections(input)`: tạo bản nháp có lịch, phòng, giảng viên. Không ghi DB.
+2. `courseSection.previewTermSections(input)`: tạo bản nháp có lịch, phòng, giảng viên. Không ghi DB. Kỳ trước chưa chốt điểm thì vẫn xem trước được, nhưng `issues` có lỗi chặn `PREVIOUS_GRADES_NOT_FINAL` (không gắn `planKey`) và bước 4 không tạo lớp.
 3. `courseSection.validateTermSections(draft)` và `getDraftLecturerOptions(draft, planKey)`: kiểm tra bản nháp đã sửa, lấy giảng viên đúng bộ môn và còn rảnh cho một dòng.
 4. `courseSection.createTermSections(draft)`: kiểm tra lại rồi tạo lớp `DRAFT`. Còn lỗi chặn, hoặc còn cảnh báo mà `acceptWarnings = false`, thì trả `committed = false` và không ghi gì.
 5. `openSections(termId, [])`, sau đó `previewTermAutoAssignment(termId)` / `confirmTermAutoAssignment(termId)` để phân lớp mọi môn của mọi khóa.
@@ -225,11 +227,11 @@ Danh sách giảng viên được dạy môn trong học kỳ, theo thứ tự �
 
 ### `previewAutoAssignment(AutoAssignmentRequest request) -> AutoAssignmentResult`
 
-Không ghi database.
+Không ghi database. Cũng như khi xác nhận, học kỳ trước phải đã chốt hết điểm (`PREVIOUS_GRADES_NOT_FINAL`).
 
 ### `confirmAutoAssignment(AutoAssignmentRequest request) -> AutoAssignmentResult`
 
-Tính lại toàn bộ điều kiện và ghi Enrollment trong transaction. Enrollment mới có `source = autoAssigned`. Chạy lại không tạo đăng ký trùng và không chuyển lớp sinh viên đã có đăng ký hiệu lực.
+Tính lại toàn bộ điều kiện và ghi Enrollment trong transaction. Enrollment mới có `source = autoAssigned`. Đăng ký có hiệu lực ngay, sinh viên thấy lớp trong lịch học. Chạy lại không tạo đăng ký trùng và không chuyển lớp sinh viên đã có đăng ký hiệu lực.
 
 ```json
 {
@@ -271,7 +273,7 @@ Kết quả gồm:
 }
 ```
 
-`plannedSemester` có thể bỏ trống (server tự tính) và `sectionIds` có thể rỗng (mọi lớp `DRAFT`, `OPEN`, `CLOSED` của môn trong kỳ; lớp bị loại nằm trong `skippedSections`).
+`plannedSemester` có thể bỏ trống (server tự tính) và `sectionIds` có thể rỗng (mọi lớp `DRAFT`, `OPEN`, `CLOSED` của môn trong kỳ). Chỉ lớp chính thức nhận sinh viên: lớp `DRAFT` và lớp bị loại vì lý do khác nằm trong `skippedSections`, Admin cần mở lớp trước khi phân lớp.
 
 Hệ thống chỉ tự phân môn bắt buộc, có xếp lịch, tính vào tốt nghiệp, đúng học kỳ CTĐT và đúng chuyên ngành của sinh viên. Sinh viên đã đạt hoặc thuộc diện học lại (đã có điểm `FAILED` công bố) không được phân tự động. Hệ thống còn kiểm tra đã đạt, đăng ký hiện hữu, prerequisite, lịch học, giới hạn tín chỉ và sức chứa tự động. Lớp được chọn theo sĩ số mô phỏng thấp nhất, sau đó theo mã lớp để kết quả ổn định.
 
@@ -281,7 +283,7 @@ Hệ thống chỉ tự phân môn bắt buộc, có xếp lịch, tính vào t�
 - `INVALID_CAPACITY`, `INVALID_TIMETABLE`, `SECTION_TIMETABLE_CONFLICT`.
 - `LECTURER_TIMETABLE_CONFLICT`, `SECTION_INCOMPLETE`.
 - `ROOM_CONFLICT`, `ROOM_NOT_AVAILABLE`, `ROOM_CAPACITY_EXCEEDED`, `ONLINE_NOT_ALLOWED`, `INVALID_DELIVERY_MODE`.
-- `TERM_PLAN_EMPTY`, `INVALID_TERM_PLAN`, `PHASE_CONFLICT_UNRESOLVED`, `NO_ACTIVE_ROOM`, `AUTO_ASSIGNMENT_CLOSED`.
+- `TERM_PLAN_EMPTY`, `INVALID_TERM_PLAN`, `PHASE_CONFLICT_UNRESOLVED`, `NO_ACTIVE_ROOM`, `AUTO_ASSIGNMENT_CLOSED`, `PREVIOUS_GRADES_NOT_FINAL`.
 - `INVALID_BATCH_COUNT` (tạo hàng loạt), `LECTURER_DEPARTMENT_MISMATCH`, `NO_ELIGIBLE_LECTURER`, `DEPARTMENT_NOT_FOUND`.
 - `INVALID_AUTO_ASSIGNMENT_REQUEST`, `INVALID_AUTO_ASSIGNMENT_SECTIONS`.
 - `AUTH_REQUIRED`, `FORBIDDEN`.

@@ -29,16 +29,7 @@ class AcademicProgressService {
         if (group.id != null) group.id!: group,
     };
     final memberships = await loadItemMemberships(session, allItems);
-    final items = allItems
-        .where(
-          (item) => belongsToSpecialization(
-            item,
-            memberships,
-            groupsById,
-            student.specializationId,
-          ),
-        )
-        .toList();
+    final items = _itemsForStudent(allItems, memberships, groupsById, student);
     final courseIds = items.map((e) => e.courseId).toSet();
     final coursesById = {
       if (courseIds.isNotEmpty)
@@ -494,3 +485,43 @@ CurriculumGroup? _electiveRoot(
   }
   return found;
 }
+
+/// Hoc phan trong ke hoach cua [student]: hoc phan chung va hoc phan cua chuyen
+/// nganh da chon. Rong neu chua duoc gan CTDT.
+Future<List<CurriculumItem>> studentPlanItems(
+  Session session,
+  Student student,
+) async {
+  final versionId = student.curriculumVersionId;
+  if (versionId == null) return const [];
+  final items = await CurriculumItem.db.find(
+    session,
+    where: (t) => t.curriculumVersionId.equals(versionId),
+  );
+  final groups = await CurriculumGroup.db.find(
+    session,
+    where: (t) => t.curriculumVersionId.equals(versionId),
+  );
+  return _itemsForStudent(
+    items,
+    await loadItemMemberships(session, items),
+    {for (final group in groups) group.id!: group},
+    student,
+  );
+}
+
+List<CurriculumItem> _itemsForStudent(
+  List<CurriculumItem> items,
+  List<CurriculumItemMembership> memberships,
+  Map<int, CurriculumGroup> groupsById,
+  Student student,
+) => [
+  for (final item in items)
+    if (belongsToSpecialization(
+      item,
+      memberships,
+      groupsById,
+      student.specializationId,
+    ))
+      item,
+];

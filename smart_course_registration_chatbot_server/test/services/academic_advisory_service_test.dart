@@ -90,6 +90,41 @@ GradeRecord grade(
 );
 
 void main() {
+  test('semester follows the calendar, not the furthest course studied', () {
+    StudentAcademicContext at({int? registering}) {
+      final base = context([course(1, 1, 'PASSED'), course(2, 7, 'PASSED')]);
+      return StudentAcademicContext(
+        student: base.student,
+        version: base.version,
+        curriculum: base.curriculum,
+        progress: base.progress,
+        prerequisites: const {},
+        prerequisiteNames: const {},
+        creditLimit: 28,
+        currentPlannedSemester: 5,
+        registrationPlannedSemester: registering,
+        registration: registering == null
+            ? null
+            : RegistrationContextDto(
+                status: 'OPEN',
+                serverTime: DateTime.utc(2026, 12, 21),
+              ),
+      );
+    }
+
+    expect(AcademicAdvisoryService.nextSemester(at()), 6);
+    final open = at(registering: 5);
+    int target(String q) =>
+        AcademicAdvisoryService.defaultTargetSemester(open, q);
+    expect(target('Tôi nên đăng ký môn gì?'), 5);
+    expect(target('Kỳ tới tôi nên học gì?'), 6);
+    expect(target('Học kỳ tôi đang học có môn gì?'), 5);
+    expect(
+      AcademicAdvisoryService.studentProfile(open)['currentCurriculumSemester'],
+      5,
+    );
+  });
+
   test('passed and currently enrolled courses are never recommended', () {
     final plans = AcademicAdvisoryService.buildStudyPlan(
       context([

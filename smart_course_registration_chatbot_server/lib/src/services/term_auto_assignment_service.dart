@@ -7,6 +7,7 @@ import 'app_errors.dart';
 import 'cohort_demand_service.dart';
 import 'db_utils.dart';
 import 'enrollment_rules.dart';
+import 'previous_term_grades.dart';
 import 'schedule_book.dart';
 import 'section_open_rules.dart';
 import 'teaching_schedule_rules.dart';
@@ -97,6 +98,7 @@ class TermAutoAssignmentService {
     Set<int>? onlySectionIds,
     Transaction? transaction,
   }) async {
+    await requirePreviousTermGrades(session, term, transaction: transaction);
     final demand = await CohortDemandService.load(
       session,
       term,

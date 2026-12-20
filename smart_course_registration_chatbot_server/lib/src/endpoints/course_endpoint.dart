@@ -2,8 +2,8 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
 import '../services/audit_service.dart';
-import '../services/db_utils.dart';
 import '../services/app_errors.dart';
+import '../services/text_search.dart';
 
 class CourseEndpoint extends Endpoint {
   @override
@@ -259,39 +259,28 @@ class CourseEndpoint extends Endpoint {
       );
     }
 
-    // 6. Tạo mẫu tìm kiếm.
-    final escapedKeyword = escapeLikePattern(keyword);
-    final pattern = '%$escapedKeyword%';
-
-    // 7. Tính offset.
-    final offset = (page - 1) * pageSize;
-
-    // 8. Truy vấn database theo vai trò.
+    // 6. Lọc theo vai trò ở database; danh mục môn nhỏ nên so khớp không dấu
+    // và phân trang trong bộ nhớ.
+    final folded = foldText(keyword);
+    final activeOnly = account.role == AccountRole.admin ? isActive : true;
     final courses = await Course.db.find(
       session,
-      where: (t) {
-        final searchCondition = t.code.ilike(pattern) | t.name.ilike(pattern);
-
-        // Admin được xem cả môn học ngừng hoạt động.
-        if (account.role == AccountRole.admin) {
-          return isActive == null
-              ? searchCondition
-              : searchCondition & t.isActive.equals(isActive);
-        }
-
-        // Student và Lecturer chỉ xem môn đang hoạt động.
-        return searchCondition & t.isActive.equals(true);
-      },
+      where: activeOnly == null ? null : (t) => t.isActive.equals(activeOnly),
       orderByList: (t) => [
         Order(column: t.code, orderDescending: false),
         Order(column: t.id, orderDescending: false),
       ],
-      limit: pageSize,
-      offset: offset,
     );
 
-    // 9. Chuyển sang DTO.
-    return courses.map(_toDto).toList();
+    // 7. Chuyển sang DTO.
+    return [
+      for (final course
+          in courses
+              .where((c) => matchesText(folded, [c.code, c.name]))
+              .skip((page - 1) * pageSize)
+              .take(pageSize))
+        _toDto(course),
+    ];
   }
 
   Future<CourseDto> getCourseById(

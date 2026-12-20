@@ -7,6 +7,7 @@ import 'course_facts_service.dart';
 import 'course_section_service.dart';
 import 'db_utils.dart';
 import 'lecturer_load_service.dart';
+import 'previous_term_grades.dart';
 import 'schedule_book.dart';
 import 'section_open_rules.dart';
 import 'teaching_schedule_rules.dart';
@@ -283,6 +284,12 @@ class TermSectionPlanService {
   ) async {
     final rows = [for (final s in sections) _DraftRow(ctx, s)];
     final existing = await ctx.existingLoads(session);
+    // Van cho xem truoc ke hoach, nhung chua tao duoc lop.
+    final gradesProblem = await previousTermGradesProblem(
+      session,
+      ctx.term,
+      transaction: ctx.transaction,
+    );
     return TermSectionPlanResult(
       committed: false,
       sections: [for (final r in rows) r.toDto()],
@@ -293,7 +300,15 @@ class TermSectionPlanService {
       ],
       incompleteSections: [for (final r in rows) ?_incomplete(ctx, rows, r)],
       lecturerWorkloads: _workloads(ctx, rows, existing),
-      issues: _issues(ctx, rows),
+      issues: [
+        if (gradesProblem != null)
+          TermPlanIssueDto(
+            severity: 'BLOCKING',
+            code: gradesProblem.code,
+            message: gradesProblem.message,
+          ),
+        ..._issues(ctx, rows),
+      ],
     );
   }
 

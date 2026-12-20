@@ -301,6 +301,117 @@ void main() {
       );
     });
 
+    test('creating and assigning wait for the previous term grades', () async {
+      final student = (await w.addStudents(s, 1)).single;
+      final open = await w.addSection(s, w.math, 'M-01', status: 'OPEN');
+      await w.addResult(s, student, w.extra, 'PASSED', gradeStatus: 'DRAFT');
+      final pending = await CourseSection.db.findFirstRow(
+        s,
+        where: (t) => t.termId.equals(w.past.id!),
+      );
+      // Ky trong nam giua hai ky khong lam mat dieu kien.
+      final gapStart = w.term.startAt.subtract(const Duration(days: 100));
+      await AcademicTerm.db.insertRow(
+        s,
+        w.past.copyWith(
+          id: null,
+          termName: '${w.key}-gap',
+          startAt: gapStart,
+          endAt: gapStart.add(const Duration(days: 60)),
+        ),
+      );
+      const code = 'PREVIOUS_GRADES_NOT_FINAL';
+      final request = AutoAssignmentRequest(
+        termId: w.term.id!,
+        courseId: w.math.id!,
+        curriculumVersionId: w.version.id!,
+        admissionYear: 2026,
+        sectionIds: [],
+      );
+      final batch = CourseSectionBatchInput(
+        termId: w.term.id!,
+        courseId: w.math.id!,
+        teachingPhase: 1,
+        lecturerIds: [],
+        count: 1,
+        capacity: 40,
+        minimumEnrollment: 1,
+        reservedSeats: 0,
+      );
+
+      await expectLater(
+        sections.createSection(admin, w.sectionInput(w.math, 'M-02', day: 3)),
+        throwsA(
+          isA<AppException>()
+              .having((e) => e.code, 'code', code)
+              .having(
+                (e) => e.message,
+                'message',
+                contains(pending!.sectionCode),
+              ),
+        ),
+      );
+      await expectLater(
+        sections.createSectionsBatch(admin, batch),
+        _appError(code),
+      );
+      for (final call in [
+        sections.previewAutoAssignment,
+        sections.confirmAutoAssignment,
+      ]) {
+        await expectLater(call(admin, request), _appError(code));
+      }
+      for (final call in [
+        sections.previewTermAutoAssignment,
+        sections.confirmTermAutoAssignment,
+      ]) {
+        await expectLater(call(admin, w.term.id!), _appError(code));
+      }
+      // Van xem truoc duoc ke hoach, nhung khong ghi lop nao.
+      final plan = await preview([item(w.english)]);
+      expect(plan.issues.single.code, code);
+      expect(plan.issues.single.severity, 'BLOCKING');
+      final blocked = await sections.createTermSections(
+        admin,
+        draft(plan.sections, accept: true),
+      );
+      expect(blocked.committed, isFalse);
+      expect(await CourseSection.db.count(s, where: w.ofTerm), 1);
+      // Sua lop da co khong bi chan.
+      await sections.updateSection(
+        admin,
+        w.sectionInput(w.math, 'M-01', status: 'OPEN').copyWith(id: open.id),
+      );
+
+      // Giang vien cong bo diem xong thi tao lop va phan lop duoc.
+      final grade = (await Enrollment.db.find(
+        s,
+        where: (t) => t.sectionId.equals(pending.id!),
+      )).single;
+      await Enrollment.db.updateRow(
+        s,
+        grade.copyWith(gradeStatus: 'PUBLISHED', publishedAt: w.past.endAt),
+      );
+      final created = await sections.createTermSections(
+        admin,
+        draft(plan.sections),
+      );
+      expect(created.committed, isTrue);
+
+      // Phan lop vao lop chinh thuc co hieu luc ngay, bo qua lop nhap.
+      final result = await sections.confirmTermAutoAssignment(
+        admin,
+        w.term.id!,
+      );
+      expect(result.assignedEnrollments, 1);
+      final enrolled = (await Enrollment.db.find(
+        s,
+        where: (t) => t.sectionId.equals(open.id!),
+      )).single;
+      expect(enrolled.status, 'ENROLLED');
+      expect(result.skippedSections.single.reason, contains('bản nháp'));
+    });
+
     group('lecturers', () {
       test('busy everywhere: section kept in draft but not created', () async {
         await w.setDepartment(s, w.math, w.single);
@@ -866,22 +977,15 @@ void main() {
       test('a failed course of the current planned semester is a retake in '
           'all three flows', () async {
         // Tat ca deu la K26, math van thuoc hoc ky ke hoach hien tai.
-        final [fresh, passed, failed, recovered, pending, cancelled] = await w
+        final [fresh, passed, failed, recovered, newcomer, cancelled] = await w
             .addStudents(s, 6);
         await w.addResult(s, passed, w.math, 'PASSED');
         await w.addResult(s, failed, w.math, 'FAILED');
         await w.addResult(s, recovered, w.math, 'FAILED');
         await w.addResult(s, recovered, w.math, 'PASSED');
-        // Diem chua cong bo va luot hoc da huy khong phai ket qua chinh thuc.
-        await w.addResult(
-          s,
-          pending,
-          w.math,
-          'FAILED',
-          gradeStatus: 'DRAFT',
-        );
+        // Luot hoc da huy khong phai ket qua chinh thuc.
         await w.addResult(s, cancelled, w.math, 'FAILED', status: 'CANCELLED');
-        final firstTimers = {fresh.id, pending.id, cancelled.id};
+        final firstTimers = {fresh.id, newcomer.id, cancelled.id};
 
         // 1. Goi y mo lop.
         expect(await expectedIn(w.math), 3);

@@ -455,6 +455,7 @@ void main() {
           reserved: 1,
         ),
       );
+      // Lop nhap khong nhan sinh vien; mo lop roi moi phan lop duoc.
       final request = AutoAssignmentRequest(
         termId: term.id!,
         courseId: course.id!,
@@ -463,6 +464,13 @@ void main() {
         plannedSemester: 1,
         sectionIds: [section.id],
       );
+      final draft = await sectionEndpoint.previewAutoAssignment(
+        adminSession,
+        request,
+      );
+      expect(draft.assignedStudents, 0);
+      expect(draft.skippedSections.single.reason, contains('bản nháp'));
+      await _markOpen(setup, section.id);
       final preview = await sectionEndpoint.previewAutoAssignment(
         adminSession,
         request,
@@ -591,6 +599,7 @@ void main() {
             reserved: 0,
           ),
         );
+        await _markOpen(setup, section.id);
         final preview = await sectionEndpoint.previewAutoAssignment(
           adminSession,
           AutoAssignmentRequest(
@@ -1984,6 +1993,11 @@ CourseSectionInput _sectionInput(
     ),
   ],
 );
+
+Future<void> _markOpen(Session session, int sectionId) async {
+  final row = await CourseSection.db.findById(session, sectionId);
+  await CourseSection.db.updateRow(session, row!.copyWith(status: 'OPEN'));
+}
 
 Future<UserAccount> _account(
   Session session,

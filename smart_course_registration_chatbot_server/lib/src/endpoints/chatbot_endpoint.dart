@@ -6,6 +6,7 @@ import '../services/ai/ai_service.dart';
 import '../services/ai/chatbot_conversation_rules.dart';
 import '../services/ai/rag_service.dart';
 import '../services/academic_advisory_service.dart';
+import '../services/student_question_service.dart';
 
 typedef ChatbotAnswerGenerator =
     Future<String> Function(
@@ -48,6 +49,13 @@ class ChatbotEndpoint extends Endpoint {
       if (quick != null) return quick;
     }
 
+    // Môn học trước, lớp còn chỗ, môn đang đăng ký, điều kiện đăng ký: đáp án
+    // nằm trong database nên trả lời thẳng, không để LLM diễn đạt lại.
+    final factual = student == null
+        ? null
+        : await StudentQuestionService.answer(session, student, question);
+    if (factual != null) return factual;
+
     final retrievalQuery = await AiService.instance.rewriteRetrievalQuery(
       question,
       history,
@@ -87,7 +95,7 @@ class ChatbotEndpoint extends Endpoint {
   ) {
     final target =
         _requestedSemester(retrievalQuery) ??
-        AcademicAdvisoryService.nextSemester(academic);
+        AcademicAdvisoryService.defaultTargetSemester(academic, question);
     final advisoryData = AcademicAdvisoryService.buildPromptData(
       academic,
       retrievalQuery,

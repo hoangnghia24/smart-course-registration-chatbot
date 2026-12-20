@@ -71,6 +71,17 @@ void main() {
       expect(await courses.searchCourses(admin, 'flt', 1, 50), hasLength(5));
     });
 
+    test('search ignores case and Vietnamese accents', () async {
+      final admin = await signIn('admin-accent', AccountRole.admin);
+      for (final query in ['mon flt0', 'MÔN FLT0', 'môn  flt0']) {
+        expect(await courses.searchCourses(admin, query, 1, 50), hasLength(5));
+      }
+      expect(codes(await courses.searchCourses(admin, 'mon flt', 2, 2)), [
+        'FLT03',
+        'FLT04',
+      ]);
+    });
+
     test('students cannot see hidden courses through the filter', () async {
       final student = await signIn('student-filter', AccountRole.student);
       expect(

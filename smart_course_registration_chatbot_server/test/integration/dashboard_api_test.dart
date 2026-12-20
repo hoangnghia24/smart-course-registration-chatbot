@@ -120,6 +120,7 @@ void main() {
       final graded = await section('graded', 10, 'OPEN');
       await section('empty', 0, 'OPEN');
       await section('cancelled', 5, 'CANCELLED');
+      await section('draft', 30, 'DRAFT');
       final over = await section('over', 2, 'COMPLETED');
       for (final student in students) {
         await Enrollment.db.insertRow(
@@ -181,7 +182,7 @@ void main() {
         asUser('admin'),
         termId: term.id,
       )).termSummary!;
-      expect(summary.totalSectionCount, 4);
+      expect(summary.totalSectionCount, 5);
       expect(summary.sectionCountsByStatus.length, 6);
       expect(
         summary.sectionCountsByStatus
@@ -190,15 +191,16 @@ void main() {
         1,
       );
       expect(summary.officialEnrollmentCount, 8);
-      expect(summary.totalCapacity, 17);
-      expect(summary.fillRatePercent, closeTo(800 / 17, 0.01));
+      // Lớp đã hủy (5 chỗ) và lớp nháp (30 chỗ) không tính vào sức chứa và phân bố sĩ số.
+      expect(summary.totalCapacity, 12);
+      expect(summary.fillRatePercent, closeTo(800 / 12, 0.01));
       expect(summary.occupancyDistribution.zeroCapacity, 1);
-      expect(summary.occupancyDistribution.under50, 1);
+      expect(summary.occupancyDistribution.under50, 0);
       expect(summary.occupancyDistribution.from50To79, 1);
       expect(summary.occupancyDistribution.overCapacity, 1);
       expect(summary.registrationWindow.status, 'OPEN');
       expect(summary.gradeCompletedCount, 1);
-      expect(summary.gradeNotStartedCount, 2);
+      expect(summary.gradeNotStartedCount, 3);
 
       final emptyTerm = await AcademicTerm.db.insertRow(
         session,
@@ -240,8 +242,8 @@ void main() {
         termId: term.id!,
       );
       expect(lecturerSummary.completedCount, 1);
-      expect(lecturerSummary.notStartedCount, 2);
-      expect(lecturerSummary.sections.length, 3);
+      expect(lecturerSummary.notStartedCount, 3);
+      expect(lecturerSummary.sections.length, 4);
       await expectLater(
         LecturerEndpoint().getMyGradeSummary(
           asUser('student0'),

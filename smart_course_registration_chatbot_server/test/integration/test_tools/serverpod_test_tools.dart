@@ -1595,6 +1595,7 @@ class _CourseSectionEndpoint {
     int? courseId,
     int? lecturerId,
     String? status,
+    String? query,
     required int page,
     required int pageSize,
   }) async {
@@ -1615,6 +1616,7 @@ class _CourseSectionEndpoint {
             'courseId': courseId,
             'lecturerId': lecturerId,
             'status': status,
+            'query': query,
             'page': page,
             'pageSize': pageSize,
           }),

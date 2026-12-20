@@ -999,6 +999,11 @@ class Endpoints extends _i1.EndpointDispatch {
               type: _i1.getType<String?>(),
               nullable: true,
             ),
+            'query': _i1.ParameterDescription(
+              name: 'query',
+              type: _i1.getType<String?>(),
+              nullable: true,
+            ),
             'page': _i1.ParameterDescription(
               name: 'page',
               type: _i1.getType<int>(),
@@ -1023,6 +1028,7 @@ class Endpoints extends _i1.EndpointDispatch {
                         courseId: params['courseId'],
                         lecturerId: params['lecturerId'],
                         status: params['status'],
+                        query: params['query'],
                         page: params['page'],
                         pageSize: params['pageSize'],
                       ),

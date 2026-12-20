@@ -6,6 +6,7 @@ import '../generated/protocol.dart';
 import 'cohort_demand_service.dart';
 import 'db_utils.dart';
 import 'enrollment_rules.dart';
+import 'previous_term_grades.dart';
 import 'registration_plan_rules.dart';
 import 'teaching_schedule_rules.dart';
 import 'prerequisite_rules.dart';
@@ -115,6 +116,7 @@ class AutoAssignmentService {
         message: 'Học kỳ, môn học hoặc CTĐT không hợp lệ.',
       );
     }
+    await requirePreviousTermGrades(session, term, transaction: transaction);
     final plannedSemester = resolveCohortPlannedSemester(
       request.admissionYear,
       version,
