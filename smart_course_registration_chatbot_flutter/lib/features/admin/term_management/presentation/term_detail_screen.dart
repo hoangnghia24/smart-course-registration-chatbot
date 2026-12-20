@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 import '../../../../core/navigation/app_screen.dart';
 import '../../../../core/widgets/app_scaffold.dart';
@@ -18,6 +19,7 @@ import 'term_auto_assignment_step_view.dart';
 import 'term_courses_step_view.dart';
 import 'term_error_message.dart';
 import 'term_form_screen.dart';
+import 'term_section_plan_view.dart';
 import 'term_ui.dart';
 import 'term_wide_auto_assignment_view.dart';
 
@@ -54,11 +56,14 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
   late final Set<int> _mountedSteps;
 
   List<AdminTermCourse> _termCourses = const [];
+  TermOfferingSuggestionDto? _offeringSuggestion;
   bool _termCoursesLoaded = false;
   int? _sectionTotal;
   int? _focusedCourseId;
   int _coursesReloadToken = 0;
   int _sectionsReloadToken = 0;
+  int _step3Mode = 0; // 0 = Danh sách lớp HP, 1 = Lập kế hoạch mở lớp
+  bool _step3PlanMounted = false;
   int _autoAssignMode = 0; // 0 = Cả học kỳ (mặc định), 1 = Từng môn
   bool _singleCourseModeMounted = false;
   int _assignmentRevision = 0;
@@ -569,6 +574,10 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
           }
         });
       },
+      onSuggestionLoaded: (suggestion) {
+        if (!mounted) return;
+        setState(() => _offeringSuggestion = suggestion);
+      },
       onCreateSectionForCourse: hasSectionRepo ? _createSectionForCourse : null,
       onCreateBatchForCourse: hasSectionRepo ? _createBatchForCourse : null,
     );
@@ -591,7 +600,7 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
         ),
       );
     }
-    return SectionManagementScreen(
+    final sectionsList = SectionManagementScreen(
       repository: sectionRepo,
       termId: widget.termId,
       courseId: _focusedCourseId,
@@ -610,6 +619,75 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
           _coursesReloadToken++;
         });
       },
+    );
+
+    final Object repoObj = sectionRepo;
+    final planningRepo =
+        repoObj is TermSectionPlanningRepository &&
+            repoObj.supportsTermSectionPlanning
+        ? repoObj
+        : null;
+    if (planningRepo == null) {
+      return sectionsList;
+    }
+
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(bottom: BorderSide(color: TermUi.outline)),
+          ),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              ChoiceChip(
+                key: const ValueKey('f10-step3-mode-list'),
+                label: const Text(
+                  'Danh sách lớp học phần',
+                  style: TextStyle(fontSize: 12),
+                ),
+                selected: _step3Mode == 0,
+                onSelected: (_) => setState(() => _step3Mode = 0),
+              ),
+              ChoiceChip(
+                key: const ValueKey('f10-step3-mode-plan'),
+                label: const Text(
+                  'Lập kế hoạch mở lớp',
+                  style: TextStyle(fontSize: 12),
+                ),
+                selected: _step3Mode == 1,
+                onSelected: (_) => setState(() {
+                  _step3Mode = 1;
+                  _step3PlanMounted = true;
+                }),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: IndexedStack(
+            index: _step3Mode,
+            children: [
+              sectionsList,
+              if (_step3PlanMounted)
+                TermSectionPlanView(
+                  termId: widget.termId,
+                  termCourses: _termCourses,
+                  sectionRepository: sectionRepo,
+                  planningRepository: planningRepo,
+                  suggestion: _offeringSuggestion,
+                  invalidationToken: _assignmentRevision,
+                )
+              else
+                const SizedBox.shrink(),
+            ],
+          ),
+        ),
+      ],
     );
   }
 

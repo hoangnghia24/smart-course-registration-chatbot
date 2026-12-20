@@ -146,6 +146,8 @@ class AdminSectionLecturerOption {
     this.departmentName,
     this.matchesCourseDepartment = false,
     this.sectionCountInTerm = 0,
+    this.weeklyPeriodsPhase1 = 0,
+    this.weeklyPeriodsPhase2 = 0,
     this.isLegacyCurrent = false,
   });
 
@@ -156,6 +158,8 @@ class AdminSectionLecturerOption {
   final String? departmentName;
   final bool matchesCourseDepartment;
   final int sectionCountInTerm;
+  final int weeklyPeriodsPhase1;
+  final int weeklyPeriodsPhase2;
   final bool isLegacyCurrent;
 
   String get label => name.trim().isEmpty ? code : '$name ($code)';

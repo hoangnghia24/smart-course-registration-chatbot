@@ -1,3 +1,5 @@
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
+
 import '../../course_management/domain/admin_course.dart';
 import '../domain/admin_course_section.dart';
 
@@ -81,4 +83,13 @@ abstract interface class LecturerDepartmentRepository {
     required int lecturerId,
     required int? departmentId,
   });
+}
+
+/// Contract mở rộng Giai đoạn 3 (mục 3.4): xem trước kế hoạch tạo lớp cả kỳ.
+abstract interface class TermSectionPlanningRepository {
+  bool get supportsTermSectionPlanning;
+
+  Future<TermSectionPlanResult> previewTermSections(
+    TermSectionPlanInput input,
+  );
 }
