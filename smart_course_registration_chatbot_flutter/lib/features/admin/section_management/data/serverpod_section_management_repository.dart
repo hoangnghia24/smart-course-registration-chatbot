@@ -5,7 +5,10 @@ import '../domain/admin_course_section.dart';
 import 'section_management_repository.dart';
 
 class ServerpodSectionManagementRepository
-    implements SectionManagementRepository, LecturerDepartmentRepository {
+    implements
+        SectionManagementRepository,
+        LecturerDepartmentRepository,
+        TermSectionPlanningRepository {
   ServerpodSectionManagementRepository(Client client)
     : this.fromRpc(
         getSections: client.courseSection.getSections,
@@ -24,6 +27,7 @@ class ServerpodSectionManagementRepository
         setLecturerDepartment: client.department.setLecturerDepartment,
         getCoursesPage: client.course.getCoursesPage,
         searchCourses: client.course.searchCourses,
+        previewTermSections: client.courseSection.previewTermSections,
       );
 
   ServerpodSectionManagementRepository.fromRpc({
@@ -64,6 +68,8 @@ class ServerpodSectionManagementRepository
       int pageSize,
     )
     searchCourses,
+    Future<TermSectionPlanResult> Function(TermSectionPlanInput input)?
+    previewTermSections,
   }) : _getSections = getSections,
        _getSectionDetails = getSectionDetails,
        _createSection = createSection,
@@ -79,7 +85,8 @@ class ServerpodSectionManagementRepository
        _getDepartments = getDepartments,
        _setLecturerDepartment = setLecturerDepartment,
        _getCoursesPage = getCoursesPage,
-       _searchCourses = searchCourses;
+       _searchCourses = searchCourses,
+       _previewTermSections = previewTermSections;
 
   final Future<CourseSectionPageDto> Function({
     int? termId,
@@ -106,6 +113,8 @@ class ServerpodSectionManagementRepository
   _getTermCourses;
   final Future<List<EligibleLecturerDto>> Function(int courseId, int termId)?
   _getEligibleLecturers;
+  final Future<TermSectionPlanResult> Function(TermSectionPlanInput input)?
+  _previewTermSections;
   final Future<LecturerPageDto> Function(String? query, int page, int pageSize)?
   _getLecturersPage;
   final Future<List<DepartmentDto>> Function()? _getDepartments;
@@ -244,6 +253,8 @@ class ServerpodSectionManagementRepository
     departmentName: dto.departmentName,
     matchesCourseDepartment: dto.matchesCourseDepartment,
     sectionCountInTerm: dto.sectionCountInTerm,
+    weeklyPeriodsPhase1: dto.weeklyPeriodsPhase1,
+    weeklyPeriodsPhase2: dto.weeklyPeriodsPhase2,
   );
 
   static CourseSectionBatchInput toBatchInput(AdminSectionBatchInput input) {
@@ -503,5 +514,22 @@ class ServerpodSectionManagementRepository
     }
     final updated = await rpc(lecturerId, departmentId);
     return mapManagedLecturer(updated);
+  }
+
+  @override
+  bool get supportsTermSectionPlanning => _previewTermSections != null;
+
+  @override
+  Future<TermSectionPlanResult> previewTermSections(
+    TermSectionPlanInput input,
+  ) {
+    if (input.termId <= 0) {
+      throw ArgumentError.value(input.termId, 'termId', 'Phải > 0');
+    }
+    final rpc = _previewTermSections;
+    if (rpc == null) {
+      throw UnsupportedError('previewTermSections RPC chưa được cấu hình.');
+    }
+    return rpc(input);
   }
 }

@@ -14,10 +14,12 @@ class SectionBatchFormScreen extends StatefulWidget {
     super.key,
     required this.repository,
     this.initialTermId,
+    this.initialCourseId,
   });
 
   final SectionManagementRepository repository;
   final int? initialTermId;
+  final int? initialCourseId;
 
   @override
   State<SectionBatchFormScreen> createState() => _SectionBatchFormScreenState();
@@ -163,19 +165,33 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
         return;
       }
 
+      final initialCourse = widget.initialCourseId == null
+          ? null
+          : loadedCourses
+                .where((c) => c.id == widget.initialCourseId && c.isActive)
+                .cast<AdminSectionCourseOption?>()
+                .firstOrNull;
       setState(() {
         _terms = terms;
         _termId = preferredTerm;
         _courses = loadedCourses;
         _termCoursesError = termCoursesError;
         _termCoursesLoading = false;
-        _selectedCourse = null;
+        _selectedCourse = initialCourse;
         _lecturers = const [];
         _selectedLecturerIds.clear();
         _initialForm = _formValues;
         _loadedOnce = true;
         _loading = false;
       });
+      if (initialCourse != null &&
+          preferredTerm != null &&
+          widget.repository.supportsLecturerCatalog) {
+        await _loadEligibleLecturers(
+          courseId: initialCourse.id,
+          termId: preferredTerm,
+        );
+      }
     } catch (error) {
       if (!mounted || request != _request) return;
       setState(() {

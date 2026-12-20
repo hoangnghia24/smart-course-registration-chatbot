@@ -6,6 +6,7 @@ class AdminTermCourse {
     required this.credits,
     this.isActive = true,
     this.hasSections = false,
+    this.canOpenOnline = false,
   });
 
   final int courseId;
@@ -14,4 +15,5 @@ class AdminTermCourse {
   final int credits;
   final bool isActive;
   final bool hasSections;
+  final bool canOpenOnline;
 }

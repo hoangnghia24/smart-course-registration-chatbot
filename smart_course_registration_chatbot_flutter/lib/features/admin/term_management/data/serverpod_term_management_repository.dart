@@ -3,7 +3,8 @@ import '../domain/admin_academic_term.dart';
 import '../domain/admin_term_course.dart';
 import 'term_management_repository.dart';
 
-class ServerpodTermManagementRepository implements TermManagementRepository {
+class ServerpodTermManagementRepository
+    implements TermManagementRepository, TermOfferingSuggestionRepository {
   ServerpodTermManagementRepository(Client client)
     : this.fromRpc(
         getTerms: client.academicTerm.getTerms,
@@ -12,6 +13,7 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
         updateTerm: client.academicTerm.updateTerm,
         getTermCourses: client.academicTerm.getTermCourses,
         saveTermCourses: client.academicTerm.saveTermCourses,
+        suggestTermOffering: client.academicTerm.suggestTermOffering,
         getCoursesPage: client.course.getCoursesPage,
         searchCourses: client.course.searchCourses,
       );
@@ -24,6 +26,7 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
     Future<List<AcademicTermCourseDto>> Function(int)? getTermCourses,
     Future<List<AcademicTermCourseDto>> Function(int, List<int>)?
     saveTermCourses,
+    Future<TermOfferingSuggestionDto> Function(int)? suggestTermOffering,
     Future<List<CourseDto>> Function(int, int)? getCoursesPage,
     Future<List<CourseDto>> Function(String, int, int)? searchCourses,
   }) : _getTerms = getTerms,
@@ -32,6 +35,7 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
        _updateTerm = updateTerm,
        _getTermCourses = getTermCourses,
        _saveTermCourses = saveTermCourses,
+       _suggestTermOffering = suggestTermOffering,
        _getCoursesPage = getCoursesPage,
        _searchCourses = searchCourses;
 
@@ -42,11 +46,15 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
   final Future<List<AcademicTermCourseDto>> Function(int)? _getTermCourses;
   final Future<List<AcademicTermCourseDto>> Function(int, List<int>)?
   _saveTermCourses;
+  final Future<TermOfferingSuggestionDto> Function(int)? _suggestTermOffering;
   final Future<List<CourseDto>> Function(int, int)? _getCoursesPage;
   final Future<List<CourseDto>> Function(String, int, int)? _searchCourses;
 
   @override
   bool get supportsTermCoursePersistence => true;
+
+  @override
+  bool get supportsTermOfferingSuggestion => _suggestTermOffering != null;
 
   static AdminAcademicTerm mapFromRpc(AcademicTerm term) => AdminAcademicTerm(
     id: term.id,
@@ -66,6 +74,7 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
     round2SeniorStartAt: term.round2SeniorStartAt,
     round2JuniorStartAt: term.round2JuniorStartAt,
     round2EndAt: term.round2EndAt,
+    autoAssignmentConfirmedAt: term.autoAssignmentConfirmedAt,
   );
 
   static AcademicTermInput toInput(
@@ -127,6 +136,7 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
         credits: dto.credits,
         isActive: dto.isActive,
         hasSections: dto.hasSections,
+        canOpenOnline: dto.canOpenOnline,
       );
 
   static AdminTermCourse mapCatalogCourseFromRpc(CourseDto dto) =>
@@ -189,6 +199,16 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
       termId,
       uniqueIds,
     )).map(mapTermCourseFromRpc).toList(growable: false);
+  }
+
+  @override
+  Future<TermOfferingSuggestionDto> suggestTermOffering(int termId) {
+    if (termId <= 0) throw ArgumentError.value(termId, 'termId');
+    final rpc = _suggestTermOffering;
+    if (rpc == null) {
+      throw UnsupportedError('suggestTermOffering RPC chưa được cấu hình.');
+    }
+    return rpc(termId);
   }
 
   @override

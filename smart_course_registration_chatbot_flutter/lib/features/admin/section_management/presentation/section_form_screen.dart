@@ -37,10 +37,14 @@ class SectionFormScreen extends StatefulWidget {
     super.key,
     required this.repository,
     this.sectionId,
+    this.initialTermId,
+    this.initialCourseId,
   });
 
   final SectionManagementRepository repository;
   final int? sectionId;
+  final int? initialTermId;
+  final int? initialCourseId;
 
   @override
   State<SectionFormScreen> createState() => _SectionFormScreenState();
@@ -235,9 +239,12 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
 
       if (!mounted || request != _request) return;
 
-      final targetTermId = existing != null
-          ? existing.termId
+      final preferredTerm =
+          widget.initialTermId != null &&
+              terms.any((t) => t.id == widget.initialTermId)
+          ? widget.initialTermId
           : (terms.isNotEmpty ? terms.first.id : null);
+      final targetTermId = existing != null ? existing.termId : preferredTerm;
 
       List<AdminSectionCourseOption> loadedTermCourses = const [];
       String? termCoursesError;
@@ -325,7 +332,12 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
         _initialLecturerId = null;
         _initialLecturerCode = '';
         _initialLecturerName = null;
-        _selectedCourse = null;
+        _selectedCourse = widget.initialCourseId == null
+            ? null
+            : loadedTermCourses
+                  .where((c) => c.id == widget.initialCourseId && c.isActive)
+                  .cast<AdminSectionCourseOption?>()
+                  .firstOrNull;
         _lecturerId = null;
         _lecturerCode = '';
         _lecturerName = null;
@@ -347,6 +359,15 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
         _loadedOnce = true;
         _loading = false;
       });
+      if (!_editing &&
+          _selectedCourse != null &&
+          _termId != null &&
+          widget.repository.supportsLecturerCatalog) {
+        await _loadEligibleLecturers(
+          courseId: _selectedCourse!.id,
+          termId: _termId!,
+        );
+      }
     } catch (error) {
       if (!mounted || request != _request) return;
       setState(() {
