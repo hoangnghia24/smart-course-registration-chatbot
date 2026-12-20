@@ -310,6 +310,38 @@ class _FakeAutoAssignRepo implements AutoAssignmentRepository {
     if (confirmError != null) throw confirmError!;
     return confirmResult!;
   }
+
+  @override
+  Future<TermAutoAssignmentResult> previewTermAutoAssignment(
+    int termId,
+  ) async => TermAutoAssignmentResult(
+    termId: termId,
+    confirmed: false,
+    totalStudents: 0,
+    assignedEnrollments: 0,
+    alreadyEnrolledEnrollments: 0,
+    unassignedEnrollments: 0,
+    unassignedStudents: 0,
+    courses: const [],
+    unassigned: const [],
+    skippedSections: const [],
+  );
+
+  @override
+  Future<TermAutoAssignmentResult> confirmTermAutoAssignment(
+    int termId,
+  ) async => TermAutoAssignmentResult(
+    termId: termId,
+    confirmed: true,
+    totalStudents: 0,
+    assignedEnrollments: 0,
+    alreadyEnrolledEnrollments: 0,
+    unassignedEnrollments: 0,
+    unassignedStudents: 0,
+    courses: const [],
+    unassigned: const [],
+    skippedSections: const [],
+  );
 }
 
 AdminAcademicTerm _sampleTerm({
@@ -769,11 +801,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Đang mở'), findsOneWidget);
 
-        // Chuyển sang Bước 4 -> vẫn giữ termId=10
+        // Chuyển sang Bước 4 -> mặc định chế độ Phân lớp cả học kỳ, giữ termId=10
         await tester.tap(find.byKey(const ValueKey('f10-step-tab-3')));
         await tester.pumpAndSettle();
         expect(
-          find.text('Thiết lập phân lớp tự động theo môn'),
+          find.text('Phân lớp tự động cho cả học kỳ'),
           findsOneWidget,
         );
 
@@ -948,6 +980,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        // Chuyển sang chế độ Phân lớp từng môn
+        await tester.tap(find.byKey(const ValueKey('f10-aa-mode-course')));
+        await tester.pumpAndSettle();
+
         // Chỉ hiện CTĐT PUBLISHED (không hiện Ngành Nháp)
         expect(find.text('Ngành Nháp'), findsNothing);
         // Phiên bản CNTT-2026 được tự động điền cho khóa 2026
@@ -1042,7 +1078,10 @@ void main() {
         // KHÔNG đánh dấu hoàn thành phân lớp toàn học kỳ trên thanh bước 4!
         final step4Tab = find.byKey(const ValueKey('f10-step-tab-3'));
         expect(
-          find.descendant(of: step4Tab, matching: find.text('Chưa xong')),
+          find.descendant(
+            of: step4Tab,
+            matching: find.text('Chưa hoàn thành'),
+          ),
           findsOneWidget,
         );
       },

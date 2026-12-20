@@ -18,6 +18,10 @@ abstract interface class AutoAssignmentRepository {
   Future<AutoAssignmentResult> confirmAutoAssignment(
     AutoAssignmentRequest request,
   );
+
+  Future<TermAutoAssignmentResult> previewTermAutoAssignment(int termId);
+
+  Future<TermAutoAssignmentResult> confirmTermAutoAssignment(int termId);
 }
 
 class ServerpodAutoAssignmentRepository implements AutoAssignmentRepository {
@@ -29,6 +33,10 @@ class ServerpodAutoAssignmentRepository implements AutoAssignmentRepository {
         getVersion: client.curriculumAdmin.getVersion,
         previewAutoAssignment: client.courseSection.previewAutoAssignment,
         confirmAutoAssignment: client.courseSection.confirmAutoAssignment,
+        previewTermAutoAssignment:
+            client.courseSection.previewTermAutoAssignment,
+        confirmTermAutoAssignment:
+            client.courseSection.confirmTermAutoAssignment,
       );
 
   ServerpodAutoAssignmentRepository.fromRpc({
@@ -40,11 +48,15 @@ class ServerpodAutoAssignmentRepository implements AutoAssignmentRepository {
     previewAutoAssignment,
     required Future<AutoAssignmentResult> Function(AutoAssignmentRequest)
     confirmAutoAssignment,
+    Future<TermAutoAssignmentResult> Function(int)? previewTermAutoAssignment,
+    Future<TermAutoAssignmentResult> Function(int)? confirmTermAutoAssignment,
   }) : _listCurriculums = listCurriculums,
        _previewVersionForAdmission = previewVersionForAdmission,
        _getVersion = getVersion,
        _previewAutoAssignment = previewAutoAssignment,
-       _confirmAutoAssignment = confirmAutoAssignment;
+       _confirmAutoAssignment = confirmAutoAssignment,
+       _previewTermAutoAssignment = previewTermAutoAssignment,
+       _confirmTermAutoAssignment = confirmTermAutoAssignment;
 
   final Future<List<AdminCurriculumDto>> Function() _listCurriculums;
   final Future<AdminCurriculumVersionSummaryDto?> Function(String, int)
@@ -54,6 +66,10 @@ class ServerpodAutoAssignmentRepository implements AutoAssignmentRepository {
   _previewAutoAssignment;
   final Future<AutoAssignmentResult> Function(AutoAssignmentRequest)
   _confirmAutoAssignment;
+  final Future<TermAutoAssignmentResult> Function(int)?
+  _previewTermAutoAssignment;
+  final Future<TermAutoAssignmentResult> Function(int)?
+  _confirmTermAutoAssignment;
 
   @override
   Future<List<AdminCurriculumDto>> listCurriculums() => _listCurriculums();
@@ -77,6 +93,30 @@ class ServerpodAutoAssignmentRepository implements AutoAssignmentRepository {
   Future<AutoAssignmentResult> confirmAutoAssignment(
     AutoAssignmentRequest request,
   ) => _confirmAutoAssignment(request);
+
+  @override
+  Future<TermAutoAssignmentResult> previewTermAutoAssignment(int termId) {
+    if (termId <= 0) throw ArgumentError.value(termId, 'termId');
+    final rpc = _previewTermAutoAssignment;
+    if (rpc == null) {
+      throw UnsupportedError(
+        'previewTermAutoAssignment RPC chưa được cấu hình.',
+      );
+    }
+    return rpc(termId);
+  }
+
+  @override
+  Future<TermAutoAssignmentResult> confirmTermAutoAssignment(int termId) {
+    if (termId <= 0) throw ArgumentError.value(termId, 'termId');
+    final rpc = _confirmTermAutoAssignment;
+    if (rpc == null) {
+      throw UnsupportedError(
+        'confirmTermAutoAssignment RPC chưa được cấu hình.',
+      );
+    }
+    return rpc(termId);
+  }
 }
 
 class AutoAssignmentScope extends InheritedWidget {

@@ -19,6 +19,7 @@ import 'term_courses_step_view.dart';
 import 'term_error_message.dart';
 import 'term_form_screen.dart';
 import 'term_ui.dart';
+import 'term_wide_auto_assignment_view.dart';
 
 class TermDetailScreen extends StatefulWidget {
   const TermDetailScreen({
@@ -58,6 +59,8 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
   int? _focusedCourseId;
   int _coursesReloadToken = 0;
   int _sectionsReloadToken = 0;
+  int _autoAssignMode = 0; // 0 = Cả học kỳ (mặc định), 1 = Từng môn
+  bool _singleCourseModeMounted = false;
   int _assignmentRevision = 0;
 
   @override
@@ -105,6 +108,20 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
     }
   }
 
+  Future<void> _reloadTermSilently() async {
+    final request = ++_request;
+    try {
+      final term = await widget.repository.getTermDetails(widget.termId);
+      if (!mounted || request != _request) return;
+      setState(() {
+        _term = term;
+        _changed = true;
+      });
+    } catch (_) {
+      // Giữ nguyên dữ liệu hiện tại nếu không tải lại được chi tiết học kỳ.
+    }
+  }
+
   Future<void> _edit() async {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -120,7 +137,10 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
     );
     if (changed == true && mounted) {
       _changed = true;
-      setState(() => _coursesReloadToken++);
+      setState(() {
+        _coursesReloadToken++;
+        _assignmentRevision++;
+      });
       await _load();
     }
   }
@@ -202,10 +222,10 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
       term.round2EndAt != null;
 
   String _step4Badge(AdminAcademicTerm term) {
-    if (term.autoAssignmentConfirmedAt != null) return 'Đã xong';
+    if (term.autoAssignmentConfirmedAt != null) return 'Xong';
     final deadline = term.round1SeniorStartAt;
-    if (deadline != null && !_now.isBefore(deadline)) return 'Quá hạn';
-    return 'Chưa xong';
+    if (deadline != null && !_now.isBefore(deadline)) return 'Đã quá hạn';
+    return 'Chưa hoàn thành';
   }
 
   List<AdminSectionCourseOption> get _sectionCourseOptions => _termCourses
@@ -532,9 +552,17 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
       reloadToken: _coursesReloadToken,
       onCoursesUpdated: (courses) {
         if (!mounted) return;
+        final prevIds = _termCourses.map((c) => c.courseId).toSet();
+        final nextIds = courses.map((c) => c.courseId).toSet();
+        final changed =
+            _termCoursesLoaded &&
+            (prevIds.length != nextIds.length || !prevIds.containsAll(nextIds));
         setState(() {
           _termCourses = courses;
           _termCoursesLoaded = true;
+          if (changed) {
+            _assignmentRevision++;
+          }
           if (_focusedCourseId != null &&
               !courses.any((c) => c.courseId == _focusedCourseId)) {
             _focusedCourseId = null;
@@ -589,21 +617,86 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
     if (!_mountedSteps.contains(3)) {
       return const SizedBox.shrink();
     }
-    return TermAutoAssignmentStepView(
-      term: term,
-      termCourses: _termCourses,
-      revision: _assignmentRevision,
-      repository: _autoAssignmentRepo,
-      nowProvider: widget.nowProvider,
-      onJumpToSections: _sectionRepo == null
-          ? null
-          : (courseId) {
-              setState(() {
-                _focusedCourseId = courseId;
-                _step = 2;
-                _mountedSteps.add(2);
-              });
-            },
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(bottom: BorderSide(color: TermUi.outline)),
+          ),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              ChoiceChip(
+                key: const ValueKey('f10-aa-mode-term'),
+                label: const Text(
+                  'Phân lớp cả học kỳ',
+                  style: TextStyle(fontSize: 12),
+                ),
+                selected: _autoAssignMode == 0,
+                onSelected: (_) => setState(() => _autoAssignMode = 0),
+              ),
+              ChoiceChip(
+                key: const ValueKey('f10-aa-mode-course'),
+                label: const Text(
+                  'Phân lớp từng môn',
+                  style: TextStyle(fontSize: 12),
+                ),
+                selected: _autoAssignMode == 1,
+                onSelected: (_) => setState(() {
+                  _autoAssignMode = 1;
+                  _singleCourseModeMounted = true;
+                }),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: IndexedStack(
+            index: _autoAssignMode,
+            children: [
+              TermWideAutoAssignmentView(
+                term: term,
+                repository: _autoAssignmentRepo,
+                nowProvider: widget.nowProvider,
+                invalidationToken: _assignmentRevision,
+                onTermConfirmed: _reloadTermSilently,
+                onJumpToSections: _sectionRepo == null
+                    ? null
+                    : (courseId) {
+                        setState(() {
+                          _focusedCourseId = courseId;
+                          _step = 2;
+                          _mountedSteps.add(2);
+                        });
+                      },
+              ),
+              if (_singleCourseModeMounted)
+                TermAutoAssignmentStepView(
+                  term: term,
+                  termCourses: _termCourses,
+                  revision: _assignmentRevision,
+                  repository: _autoAssignmentRepo,
+                  nowProvider: widget.nowProvider,
+                  onJumpToSections: _sectionRepo == null
+                      ? null
+                      : (courseId) {
+                          setState(() {
+                            _focusedCourseId = courseId;
+                            _step = 2;
+                            _mountedSteps.add(2);
+                          });
+                        },
+                )
+              else
+                const SizedBox.shrink(),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
