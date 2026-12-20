@@ -66,6 +66,7 @@ class ServerpodTermManagementRepository implements TermManagementRepository {
     round2SeniorStartAt: term.round2SeniorStartAt,
     round2JuniorStartAt: term.round2JuniorStartAt,
     round2EndAt: term.round2EndAt,
+    autoAssignmentConfirmedAt: term.autoAssignmentConfirmedAt,
   );
 
   static AcademicTermInput toInput(
