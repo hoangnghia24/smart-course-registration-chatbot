@@ -22,7 +22,7 @@ dựa trên các quy tắc nghiệp vụ đã chốt ở mục 1.
 | R5 | Phân lớp tự động chỉ dùng `capacity − reservedSeats`. Phần **chỗ giữ lại** dành cho học lại, học bù, học vượt và học cải thiện (đã có trong `_validateCapacity`). |
 | R6 | Chỉ được **xác nhận** phân lớp tự động **trước giờ mở đợt đăng ký 1 của năm 3+** (`round1SeniorStartAt`). Xem trước thì được lúc nào cũng được. |
 | R7 | Sinh viên được tự hủy hoặc đổi lớp đã được phân, theo quy tắc khóa đợt hiện tại (đợt 1 sửa được môn đợt giảng dạy 1 và 2, đợt 2 chỉ sửa được môn đợt giảng dạy 2). |
-| R8 | **Gợi ý mở lớp chỉ tính sinh viên đúng tiến độ**: số sinh viên dự kiến của một môn = sinh viên `STUDYING` thuộc các khóa có học kỳ kế hoạch chứa môn đó (theo R2) và chưa học đạt môn. **Không cộng** sinh viên học lại / học bù. Admin tự tăng số lớp hoặc chỗ giữ lại nếu cần. |
+| R8 | **Gợi ý mở lớp chỉ tính sinh viên đúng tiến độ**: số sinh viên dự kiến của một môn = sinh viên `STUDYING` thuộc các khóa có học kỳ kế hoạch chứa môn đó (theo R2) và **chưa từng có kết quả chính thức** của môn. **Không cộng** sinh viên học lại / học bù, kể cả khi môn đã rớt vẫn nằm trong học kỳ kế hoạch hiện tại. Admin tự tăng số lớp hoặc chỗ giữ lại nếu cần. |
 | R9 | Số lớp gợi ý = `ceil(số sinh viên dự kiến / (sức chứa − chỗ giữ lại))`, tối thiểu 1 nếu có sinh viên dự kiến. **Sức chứa và chỗ giữ lại do Admin nhập**, dự án không đặt mức mặc định cho toàn trường. |
 | R10 | Lớp do hệ thống tạo luôn ở trạng thái `DRAFT`; Admin xem lại rồi mới mở. Lớp phải có lịch học mới mở được (giữ nguyên quy tắc `SECTION_INCOMPLETE`) và thỏa R19 về phòng. |
 | R11 | Không được xếp hai lớp **cùng phòng, cùng đợt giảng dạy, trùng thứ và trùng tiết** (quy tắc mới, áp dụng cho cả tạo/sửa thủ công). |
@@ -107,7 +107,9 @@ plannedCourses(cohort) -> List<CurriculumItem>
 
 expectedStudents(cohort, courseId) -> int
   - Sinh viên của khóa có môn trong plannedCourses của mình
-    và chưa học đạt môn (passedCourseIds).
+    và chưa học đạt môn (passedCourseIds), không thuộc diện học lại (retakeCourseIds).
+  - Diện học lại = có điểm FAILED đã công bố và chưa lần nào đạt. Điểm chưa công bố
+    và lượt học đã hủy không tính.
 ```
 
 ### 3.2 Sửa API phân lớp hiện có (giải quyết P2, phần nhỏ)
@@ -118,6 +120,11 @@ expectedStudents(cohort, courseId) -> int
 |---|---|
 | `plannedSemester` | Đổi thành `int?`. Không truyền → server tự tính. Có truyền mà khác giá trị server tính → giữ lỗi `INVALID_AUTO_ASSIGNMENT_REQUEST` như cũ. |
 | `sectionIds` | Cho phép rỗng → server lấy mọi lớp của môn trong kỳ có trạng thái `DRAFT`/`OPEN`/`CLOSED` và đã có lịch; từ giai đoạn 3 thêm điều kiện đủ phòng (R19), vì trước đó chưa có `app_room`. Lớp không đạt trả về trong `skippedSections` thay vì làm lỗi cả yêu cầu. |
+
+Phân lớp từng môn dùng chung điều kiện R2, R3 với 3.1 (`autoAssignmentItemProblem`,
+`SpecializationFilter`, `retakeCourseIds`). Sinh viên bị loại nằm trong `unassigned` kèm lý do,
+ví dụ "Sinh viên thuộc diện học lại môn này, cần tự đăng ký.". Ở API cả kỳ, sinh viên
+học lại không nằm trong `expectedStudents` lẫn `unassigned`.
 
 Thêm vào `AutoAssignmentResult`: `skippedSections: List<AutoAssignmentSkippedSection>`
 (`sectionId`, `sectionCode`, `reason`).

@@ -43,6 +43,18 @@ Set<int> passedCourseIds(
   return passed;
 }
 
+/// Mon da co ket qua chinh thuc nhung chua dat lan nao: sinh vien thuoc dien
+/// hoc lai, tu dang ky chu khong duoc phan lop tu dong (R3, R8).
+Set<int> retakeCourseIds(
+  Iterable<Enrollment> enrollments,
+  Map<int, CourseSection> sections,
+) => {
+  for (final enrollment in enrollments)
+    if (countsInAcademicHistory(enrollment, sections[enrollment.sectionId]) &&
+        isOfficialResult(enrollment))
+      sections[enrollment.sectionId]!.courseId,
+}.difference(passedCourseIds(enrollments, sections));
+
 /// Sinh vien phai dang hoc (STUDYING) moi duoc dang ky/xem lop mo.
 Student requireStudyingStudent(Student? student) {
   if (student == null || student.academicStatus != 'STUDYING') {

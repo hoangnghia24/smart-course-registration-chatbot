@@ -839,6 +839,246 @@ void main() {
       });
     });
 
+    group('who is assigned automatically (R2, R3, R8)', () {
+      AutoAssignmentRequest requestFor(Course course) => AutoAssignmentRequest(
+        termId: w.term.id!,
+        courseId: course.id!,
+        curriculumVersionId: w.version.id!,
+        admissionYear: 2026,
+        sectionIds: [],
+      );
+
+      Future<int> expectedIn(Course course) async =>
+          (await terms.suggestTermOffering(admin, w.term.id!)).items
+              .where((i) => i.courseId == course.id)
+              .firstOrNull
+              ?.expectedStudents ??
+          0;
+
+      Future<Set<int>> enrolledIn(CourseSection section) async => {
+        for (final e in await Enrollment.db.find(
+          s,
+          where: (t) => t.sectionId.equals(section.id!),
+        ))
+          e.studentId,
+      };
+
+      test('a failed course of the current planned semester is a retake in '
+          'all three flows', () async {
+        // Tat ca deu la K26, math van thuoc hoc ky ke hoach hien tai.
+        final [fresh, passed, failed, recovered, pending, cancelled] = await w
+            .addStudents(s, 6);
+        await w.addResult(s, passed, w.math, 'PASSED');
+        await w.addResult(s, failed, w.math, 'FAILED');
+        await w.addResult(s, recovered, w.math, 'FAILED');
+        await w.addResult(s, recovered, w.math, 'PASSED');
+        // Diem chua cong bo va luot hoc da huy khong phai ket qua chinh thuc.
+        await w.addResult(
+          s,
+          pending,
+          w.math,
+          'FAILED',
+          gradeStatus: 'DRAFT',
+        );
+        await w.addResult(s, cancelled, w.math, 'FAILED', status: 'CANCELLED');
+        final firstTimers = {fresh.id, pending.id, cancelled.id};
+
+        // 1. Goi y mo lop.
+        expect(await expectedIn(w.math), 3);
+        expect(await expectedIn(w.english), 6);
+
+        final math = await w.addSection(s, w.math, 'M-01', status: 'OPEN');
+        final english = await w.addSection(
+          s,
+          w.english,
+          'E-01',
+          slots: const [(day: 3, start: 1, end: 3)],
+          status: 'OPEN',
+        );
+
+        // 2. Phan lop tung mon.
+        final one = await sections.previewAutoAssignment(
+          admin,
+          requestFor(w.math),
+        );
+        expect(one.totalStudents, 6);
+        expect(one.eligibleStudents, 3);
+        expect({for (final a in one.assignments) a.studentId}, firstTimers);
+        final reasons = {
+          for (final u in one.unassigned) u.studentId: u.reason,
+        };
+        expect(reasons, {
+          passed.id: 'Sinh viên đã học đạt môn này.',
+          recovered.id: 'Sinh viên đã học đạt môn này.',
+          failed.id: 'Sinh viên thuộc diện học lại môn này, cần tự đăng ký.',
+        });
+
+        // 3. Phan lop ca ky: xem truoc va xac nhan xet cung sinh vien.
+        final before = await sections.previewTermAutoAssignment(
+          admin,
+          w.term.id!,
+        );
+        final after = await sections.confirmTermAutoAssignment(
+          admin,
+          w.term.id!,
+        );
+        for (final result in [before, after]) {
+          final row = result.courses.firstWhere(
+            (c) => c.courseId == w.math.id,
+          );
+          expect(row.expectedStudents, 3);
+          expect(row.assignedStudents, 3);
+          expect(
+            result.unassigned.where((u) => u.courseId == w.math.id),
+            isEmpty,
+          );
+        }
+        expect(await enrolledIn(math), firstTimers);
+        // Hoc lai mot mon khong lam mat cac mon khac cua sinh vien.
+        expect(await enrolledIn(english), contains(failed.id));
+      });
+
+      test(
+        'one-course confirmation skips the retake like the preview',
+        () async {
+          final [fresh, failed] = await w.addStudents(s, 2);
+          await w.addResult(s, failed, w.math, 'FAILED');
+          final math = await w.addSection(s, w.math, 'M-01', status: 'OPEN');
+          final request = requestFor(w.math);
+          final before = await sections.previewAutoAssignment(admin, request);
+          final after = await sections.confirmAutoAssignment(admin, request);
+          expect(
+            after.assignments.map((a) => a.studentId),
+            before.assignments.map((a) => a.studentId),
+          );
+          expect(
+            after.unassigned.map((u) => (u.studentId, u.reason)),
+            before.unassigned.map((u) => (u.studentId, u.reason)),
+          );
+          expect(await enrolledIn(math), {fresh.id});
+        },
+      );
+
+      test('a course needed only by retakes has no planned demand', () async {
+        final [failed] = await w.addStudents(s, 1);
+        await w.addResult(s, failed, w.math, 'FAILED');
+        final result = await terms.suggestTermOffering(admin, w.term.id!);
+        final math = result.items.firstWhere((i) => i.courseId == w.math.id);
+        expect(math.expectedStudents, 0);
+        expect(math.cohorts, isEmpty);
+      });
+
+      test('courses that are elective, unscheduled or outside the degree are '
+          'refused in all three flows', () async {
+        await w.addStudents(s, 2);
+        final cases = [
+          (
+            await w.addCourse(s, 'ELEC'),
+            (CurriculumItem i) => i.copyWith(isRequired: false),
+            'Không tự động phân lớp môn tự chọn.',
+          ),
+          (
+            await w.addCourse(s, 'NOSC'),
+            (CurriculumItem i) => i.copyWith(isScheduled: false),
+            'Môn không xếp lịch học nên không phân lớp tự động.',
+          ),
+          (
+            await w.addCourse(s, 'NODG'),
+            (CurriculumItem i) => i.copyWith(countsTowardDegree: false),
+            'Môn không tính vào tốt nghiệp nên không phân lớp tự động.',
+          ),
+        ];
+        for (final (course, change, reason) in cases) {
+          await w.addItem(s, course);
+          final item = (await CurriculumItem.db.findFirstRow(
+            s,
+            where: (t) => t.courseId.equals(course.id!),
+          ))!;
+          await CurriculumItem.db.updateRow(s, change(item));
+          await w.addSection(s, course, 'S-${course.id}', status: 'OPEN');
+          final one = await sections.previewAutoAssignment(
+            admin,
+            requestFor(course),
+          );
+          expect(one.eligibleStudents, 0);
+          expect({for (final u in one.unassigned) u.reason}, {reason});
+          expect(await expectedIn(course), 0);
+        }
+        final whole = await sections.previewTermAutoAssignment(
+          admin,
+          w.term.id!,
+        );
+        final ids = {for (final (course, _, _) in cases) course.id};
+        expect(whole.courses.where((c) => ids.contains(c.courseId)), isEmpty);
+      });
+
+      test('a specialization course only takes its own students', () async {
+        Future<Specialization> specialization(String code) =>
+            Specialization.db.insertRow(
+              s,
+              Specialization(
+                curriculumVersionId: w.version.id!,
+                code: code,
+                name: code,
+                startSemester: 1,
+              ),
+            );
+        final own = await specialization('CNPM');
+        final other = await specialization('HTTT');
+        final group = await CurriculumGroup.db.insertRow(
+          s,
+          CurriculumGroup(
+            curriculumVersionId: w.version.id!,
+            groupCode: 'SPEC',
+            groupName: 'Chuyên ngành',
+            groupOrder: 1,
+            specializationId: own.id,
+          ),
+        );
+        final course = await w.addCourse(s, 'SPEC');
+        await w.addItem(s, course);
+        final item = (await CurriculumItem.db.findFirstRow(
+          s,
+          where: (t) => t.courseId.equals(course.id!),
+        ))!;
+        await CurriculumItem.db.updateRow(s, item.copyWith(groupId: group.id));
+        final [inside, outside, undecided] = await w.addStudents(s, 3);
+        await Student.db.updateRow(
+          s,
+          inside.copyWith(specializationId: own.id),
+        );
+        await Student.db.updateRow(
+          s,
+          outside.copyWith(specializationId: other.id),
+        );
+        final section = await w.addSection(s, course, 'S-01', status: 'OPEN');
+
+        expect(await expectedIn(course), 1);
+        final whole = await sections.previewTermAutoAssignment(
+          admin,
+          w.term.id!,
+        );
+        expect(
+          whole.courses
+              .firstWhere((c) => c.courseId == course.id)
+              .expectedStudents,
+          1,
+        );
+        final one = await sections.confirmAutoAssignment(
+          admin,
+          requestFor(course),
+        );
+        expect(
+          {for (final u in one.unassigned) u.studentId: u.reason},
+          {
+            for (final x in [outside, undecided])
+              x.id: 'Môn không thuộc chuyên ngành của sinh viên.',
+          },
+        );
+        expect(await enrolledIn(section), {inside.id});
+      });
+    });
+
     test('updating a course without onlineAllowed keeps the flag', () async {
       final courses = CourseEndpoint();
       final dto = await courses.getCourseById(admin, w.extra.id!);
@@ -1288,12 +1528,14 @@ class _World {
     Session s,
     Student student,
     Course course,
-    String result,
-  ) async {
+    String result, {
+    String gradeStatus = 'PUBLISHED',
+    String status = 'COMPLETED',
+  }) async {
     final section = await addSection(
       s,
       course,
-      'PAST-${student.id}-${course.id}',
+      'PAST-${student.id}-${course.id}-$result',
       inTerm: past,
       status: 'COMPLETED',
       slots: const [],
@@ -1304,13 +1546,13 @@ class _World {
         studentId: student.id!,
         sectionId: section.id!,
         enrollmentType: 'REGULAR',
-        status: 'COMPLETED',
+        status: status,
         registrationOrigin: RegistrationOrigin.initial,
         registeredAt: past.startAt,
         score: result == 'PASSED' ? 8 : 3,
-        gradeStatus: 'PUBLISHED',
+        gradeStatus: gradeStatus,
         resultStatus: result,
-        publishedAt: past.endAt,
+        publishedAt: gradeStatus == 'PUBLISHED' ? past.endAt : null,
       ),
     );
   }

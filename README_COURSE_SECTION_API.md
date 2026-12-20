@@ -273,7 +273,7 @@ Kết quả gồm:
 
 `plannedSemester` có thể bỏ trống (server tự tính) và `sectionIds` có thể rỗng (mọi lớp `DRAFT`, `OPEN`, `CLOSED` của môn trong kỳ; lớp bị loại nằm trong `skippedSections`).
 
-Hệ thống chỉ tự phân môn bắt buộc đúng học kỳ CTĐT, kiểm tra đã đạt, đăng ký hiện hữu, prerequisite, lịch học, giới hạn tín chỉ và sức chứa tự động. Lớp được chọn theo sĩ số mô phỏng thấp nhất, sau đó theo mã lớp để kết quả ổn định.
+Hệ thống chỉ tự phân môn bắt buộc, có xếp lịch, tính vào tốt nghiệp, đúng học kỳ CTĐT và đúng chuyên ngành của sinh viên. Sinh viên đã đạt hoặc thuộc diện học lại (đã có điểm `FAILED` công bố) không được phân tự động. Hệ thống còn kiểm tra đã đạt, đăng ký hiện hữu, prerequisite, lịch học, giới hạn tín chỉ và sức chứa tự động. Lớp được chọn theo sĩ số mô phỏng thấp nhất, sau đó theo mã lớp để kết quả ổn định.
 
 ## Lỗi nghiệp vụ thường gặp
 

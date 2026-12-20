@@ -526,6 +526,11 @@ class Endpoints extends _i1.EndpointDispatch {
               type: _i1.getType<int>(),
               nullable: false,
             ),
+            'isActive': _i1.ParameterDescription(
+              name: 'isActive',
+              type: _i1.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -536,6 +541,7 @@ class Endpoints extends _i1.EndpointDispatch {
                     session,
                     params['page'],
                     params['pageSize'],
+                    isActive: params['isActive'],
                   ),
         ),
         'createCourse': _i1.MethodConnector(
@@ -613,6 +619,11 @@ class Endpoints extends _i1.EndpointDispatch {
               type: _i1.getType<int>(),
               nullable: false,
             ),
+            'isActive': _i1.ParameterDescription(
+              name: 'isActive',
+              type: _i1.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -624,6 +635,7 @@ class Endpoints extends _i1.EndpointDispatch {
                     params['query'],
                     params['page'],
                     params['pageSize'],
+                    isActive: params['isActive'],
                   ),
         ),
         'getCourseById': _i1.MethodConnector(

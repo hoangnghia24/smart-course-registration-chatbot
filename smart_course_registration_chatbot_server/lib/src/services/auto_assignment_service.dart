@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'cohort_demand_service.dart';
 import 'db_utils.dart';
 import 'enrollment_rules.dart';
 import 'registration_plan_rules.dart';
@@ -150,10 +151,11 @@ class AutoAssignmentService {
       orderBy: (t) => t.studentCode,
       transaction: transaction,
     );
-    if (curriculumItem == null || !curriculumItem.isRequired) {
-      final reason = curriculumItem == null
-          ? 'Môn không thuộc học kỳ CTĐT đã chọn.'
-          : 'Không tự động phân lớp môn tự chọn.';
+    final itemProblem = curriculumItem == null
+        ? 'Môn không thuộc học kỳ CTĐT đã chọn.'
+        : autoAssignmentItemProblem(curriculumItem);
+    if (curriculumItem == null || itemProblem != null) {
+      final reason = itemProblem!;
       final unassigned = [
         for (final student in students) _unassigned(student, reason),
       ];
@@ -170,6 +172,11 @@ class AutoAssignmentService {
       );
     }
 
+    final specializations = await SpecializationFilter.load(
+      session,
+      [curriculumItem],
+      transaction: transaction,
+    );
     final loaded = await _loadSections(session, request, transaction);
     final loadedIds = {for (final s in loaded) s.id!};
     final sectionSlots = <int, List<TimetableSlot>>{};
@@ -237,6 +244,12 @@ class AutoAssignmentService {
       if (student.academicStatus != 'STUDYING') {
         unassigned.add(
           _unassigned(student, 'Sinh viên không ở trạng thái được đăng ký.'),
+        );
+        continue;
+      }
+      if (!specializations.allows(curriculumItem, student)) {
+        unassigned.add(
+          _unassigned(student, 'Môn không thuộc chuyên ngành của sinh viên.'),
         );
         continue;
       }
@@ -439,6 +452,9 @@ class AutoAssignmentService {
       termId: request.termId,
     )) {
       return 'Sinh viên đã có đăng ký môn này trong học kỳ.';
+    }
+    if (retakeCourseIds(enrollments, sectionById).contains(request.courseId)) {
+      return 'Sinh viên thuộc diện học lại môn này, cần tự đăng ký.';
     }
     for (final prerequisite in prerequisites) {
       if (!passed.contains(prerequisite.prerequisiteCourseId)) {

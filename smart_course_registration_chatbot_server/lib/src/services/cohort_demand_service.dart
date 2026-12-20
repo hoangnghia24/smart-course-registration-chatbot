@@ -25,7 +25,8 @@ class TermCohort {
   /// Sap theo ma sinh vien.
   final List<Student> students;
 
-  /// Mon ke hoach tung sinh vien con phai hoc (chua hoc dat).
+  /// Mon ke hoach tung sinh vien con phai hoc lan dau (chua dat, khong thuoc
+  /// dien hoc lai).
   final itemsByStudent = <int, List<CurriculumItem>>{};
 
   /// So sinh vien du kien va dot ghi trong CTDT, theo mon.
@@ -84,6 +85,60 @@ class TermDemand {
     }
     return result;
   }
+}
+
+/// Vi sao mon trong CTDT khong thuoc dien phan lop tu dong (R2); null = thuoc.
+/// Dung chung cho phan lop tung mon, ca ky va goi y mo lop.
+String? autoAssignmentItemProblem(CurriculumItem item) {
+  if (!item.isRequired) return 'Không tự động phân lớp môn tự chọn.';
+  if (!item.isScheduled) {
+    return 'Môn không xếp lịch học nên không phân lớp tự động.';
+  }
+  if (!item.countsTowardDegree) {
+    return 'Môn không tính vào tốt nghiệp nên không phân lớp tự động.';
+  }
+  return null;
+}
+
+/// Mon chung hoac dung chuyen nganh cua sinh vien (R2).
+class SpecializationFilter {
+  SpecializationFilter._(this._memberships, this._groups);
+
+  final Map<int, List<CurriculumItemMembership>> _memberships;
+  final Map<int, CurriculumGroup> _groups;
+
+  static Future<SpecializationFilter> load(
+    Session session,
+    List<CurriculumItem> items, {
+    Transaction? transaction,
+  }) async {
+    final memberships = <int, List<CurriculumItemMembership>>{};
+    if (items.isEmpty) return SpecializationFilter._(memberships, const {});
+    final versionIds = {for (final i in items) i.curriculumVersionId};
+    final itemIds = {for (final i in items) i.id!};
+    for (final m in await CurriculumItemMembership.db.find(
+      session,
+      where: (t) => t.curriculumItemId.inSet(itemIds),
+      transaction: transaction,
+    )) {
+      memberships.putIfAbsent(m.curriculumItemId, () => []).add(m);
+    }
+    return SpecializationFilter._(memberships, {
+      for (final g in await CurriculumGroup.db.find(
+        session,
+        where: (t) => t.curriculumVersionId.inSet(versionIds),
+        transaction: transaction,
+      ))
+        g.id!: g,
+    });
+  }
+
+  bool allows(CurriculumItem item, Student student) => belongsToSpecialization(
+    item,
+    _memberships[item.id] ?? const [],
+    _groups,
+    student.specializationId,
+  );
 }
 
 class CohortDemandService {
@@ -164,8 +219,13 @@ class CohortDemandService {
     await _fillPlannedCourses(
       session,
       cohorts,
-      (studentId) =>
-          passedCourseIds(byStudent[studentId] ?? const [], sections),
+      (studentId) {
+        final enrollments = byStudent[studentId] ?? const <Enrollment>[];
+        return passedCourseIds(
+          enrollments,
+          sections,
+        ).union(retakeCourseIds(enrollments, sections));
+      },
       transaction,
     );
     return TermDemand(
@@ -220,40 +280,26 @@ class CohortDemandService {
   static Future<void> _fillPlannedCourses(
     Session session,
     List<TermCohort> cohorts,
-    Set<int> Function(int studentId) passedBy,
+    Set<int> Function(int studentId) studiedBy,
     Transaction? transaction,
   ) async {
     final versionIds = {for (final c in cohorts) c.version.id!};
     if (versionIds.isEmpty) return;
-    final items = await CurriculumItem.db.find(
-      session,
-      where: (t) =>
-          t.curriculumVersionId.inSet(versionIds) &
-          t.isRequired.equals(true) &
-          t.isScheduled.equals(true) &
-          t.countsTowardDegree.equals(true),
-      orderBy: (t) => t.id,
-      transaction: transaction,
-    );
-    final groups = {
-      for (final g in await CurriculumGroup.db.find(
+    final items = [
+      for (final i in await CurriculumItem.db.find(
         session,
-        where: (t) => t.curriculumVersionId.inSet(versionIds),
+        where: (t) =>
+            t.curriculumVersionId.inSet(versionIds) & t.isRequired.equals(true),
+        orderBy: (t) => t.id,
         transaction: transaction,
       ))
-        g.id!: g,
-    };
-    final itemIds = {for (final i in items) i.id!};
-    final memberships = <int, List<CurriculumItemMembership>>{};
-    if (itemIds.isNotEmpty) {
-      for (final m in await CurriculumItemMembership.db.find(
-        session,
-        where: (t) => t.curriculumItemId.inSet(itemIds),
-        transaction: transaction,
-      )) {
-        memberships.putIfAbsent(m.curriculumItemId, () => []).add(m);
-      }
-    }
+        if (autoAssignmentItemProblem(i) == null) i,
+    ];
+    final specializations = await SpecializationFilter.load(
+      session,
+      items,
+      transaction: transaction,
+    );
 
     for (final cohort in cohorts) {
       final planned = [
@@ -263,16 +309,11 @@ class CohortDemandService {
             i,
       ];
       for (final student in cohort.students) {
-        final passed = passedBy(student.id!);
+        final studied = studiedBy(student.id!);
         final own = [
           for (final item in planned)
-            if (!passed.contains(item.courseId) &&
-                belongsToSpecialization(
-                  item,
-                  memberships[item.id] ?? const [],
-                  groups,
-                  student.specializationId,
-                ))
+            if (!studied.contains(item.courseId) &&
+                specializations.allows(item, student))
               item,
         ];
         cohort.itemsByStudent[student.id!] = own;

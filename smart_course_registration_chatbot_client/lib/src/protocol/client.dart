@@ -351,15 +351,19 @@ class EndpointCourse extends _i1.EndpointRef {
   @override
   String get name => 'course';
 
+  /// Danh mục môn học có phân trang, chỉ dành cho Admin.
+  /// [isActive] = null lấy mọi trạng thái.
   _i2.Future<List<_i13.CourseDto>> getCoursesPage(
     int page,
-    int pageSize,
-  ) => caller.callServerEndpoint<List<_i13.CourseDto>>(
+    int pageSize, {
+    bool? isActive,
+  }) => caller.callServerEndpoint<List<_i13.CourseDto>>(
     'course',
     'getCoursesPage',
     {
       'page': page,
       'pageSize': pageSize,
+      'isActive': isActive,
     },
   );
 
@@ -389,17 +393,20 @@ class EndpointCourse extends _i1.EndpointRef {
   /// Tìm kiếm môn học có phân trang.
   /// Admin: Xem tất cả môn học.
   /// Student, Lecturer: Chỉ xem môn học đang hoạt động.
+  /// [isActive] chỉ có tác dụng với Admin; null lấy mọi trạng thái.
   _i2.Future<List<_i13.CourseDto>> searchCourses(
     String query,
     int page,
-    int pageSize,
-  ) => caller.callServerEndpoint<List<_i13.CourseDto>>(
+    int pageSize, {
+    bool? isActive,
+  }) => caller.callServerEndpoint<List<_i13.CourseDto>>(
     'course',
     'searchCourses',
     {
       'query': query,
       'page': page,
       'pageSize': pageSize,
+      'isActive': isActive,
     },
   );
 

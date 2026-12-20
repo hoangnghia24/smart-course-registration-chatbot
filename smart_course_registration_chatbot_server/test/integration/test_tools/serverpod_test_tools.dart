@@ -953,8 +953,9 @@ class _CourseEndpoint {
   _i3.Future<List<_i14.CourseDto>> getCoursesPage(
     _i1.TestSessionBuilder sessionBuilder,
     int page,
-    int pageSize,
-  ) async {
+    int pageSize, {
+    bool? isActive,
+  }) async {
     return _i1.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
@@ -969,6 +970,7 @@ class _CourseEndpoint {
           parameters: _i1.testObjectToJson({
             'page': page,
             'pageSize': pageSize,
+            'isActive': isActive,
           }),
           serializationManager: _serializationManager,
         );
@@ -1082,8 +1084,9 @@ class _CourseEndpoint {
     _i1.TestSessionBuilder sessionBuilder,
     String query,
     int page,
-    int pageSize,
-  ) async {
+    int pageSize, {
+    bool? isActive,
+  }) async {
     return _i1.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
@@ -1099,6 +1102,7 @@ class _CourseEndpoint {
             'query': query,
             'page': page,
             'pageSize': pageSize,
+            'isActive': isActive,
           }),
           serializationManager: _serializationManager,
         );

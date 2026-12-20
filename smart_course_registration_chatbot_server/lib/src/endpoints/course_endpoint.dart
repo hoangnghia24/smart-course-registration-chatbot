@@ -10,11 +10,14 @@ class CourseEndpoint extends Endpoint {
   bool get requireLogin => true;
 
   //lấy một trang danh sách môn học với phân trang
+  /// Danh mục môn học có phân trang, chỉ dành cho Admin.
+  /// [isActive] = null lấy mọi trạng thái.
   Future<List<CourseDto>> getCoursesPage(
     Session session,
     int page,
-    int pageSize,
-  ) async {
+    int pageSize, {
+    bool? isActive,
+  }) async {
     await AccountGuard.requireRole(
       session,
       allowedRoles: {AccountRole.admin},
@@ -24,6 +27,7 @@ class CourseEndpoint extends Endpoint {
 
     final courses = await Course.db.find(
       session,
+      where: isActive == null ? null : (t) => t.isActive.equals(isActive),
       orderBy: (t) => t.code,
       limit: pageSize,
       offset: (page - 1) * pageSize,
@@ -218,12 +222,14 @@ class CourseEndpoint extends Endpoint {
   /// Tìm kiếm môn học có phân trang.
   /// Admin: Xem tất cả môn học.
   /// Student, Lecturer: Chỉ xem môn học đang hoạt động.
+  /// [isActive] chỉ có tác dụng với Admin; null lấy mọi trạng thái.
   Future<List<CourseDto>> searchCourses(
     Session session,
     String query,
     int page,
-    int pageSize,
-  ) async {
+    int pageSize, {
+    bool? isActive,
+  }) async {
     // 1. Xác thực và kiểm tra quyền.
     final account = await AccountGuard.requireRole(
       session,
@@ -268,7 +274,9 @@ class CourseEndpoint extends Endpoint {
 
         // Admin được xem cả môn học ngừng hoạt động.
         if (account.role == AccountRole.admin) {
-          return searchCondition;
+          return isActive == null
+              ? searchCondition
+              : searchCondition & t.isActive.equals(isActive);
         }
 
         // Student và Lecturer chỉ xem môn đang hoạt động.
