@@ -874,7 +874,9 @@ class _AuthObservingLecturerTimetableRepository
 }
 
 class _AuthObservingStudentRegistrationRepository
-    implements StudentRegistrationRepository {
+    implements
+        StudentRegistrationRepository,
+        StudentCancelledSectionsRepository {
   const _AuthObservingStudentRegistrationRepository(
     this._delegate,
     this._auth,
@@ -989,6 +991,27 @@ class _AuthObservingStudentRegistrationRepository
   @override
   Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId) =>
       _run(() => _delegate.cancelRegistration(enrollmentId));
+
+  StudentCancelledSectionsRepository? get _cancelledSectionsDelegate {
+    final Object delegate = _delegate;
+    return delegate is StudentCancelledSectionsRepository ? delegate : null;
+  }
+
+  @override
+  bool get supportsCancelledSections =>
+      _cancelledSectionsDelegate?.supportsCancelledSections ?? false;
+
+  @override
+  Future<List<StudentEnrollmentDto>> getMyCancelledSections({int? termId}) =>
+      _run(() {
+        final delegate = _cancelledSectionsDelegate;
+        if (delegate == null || !delegate.supportsCancelledSections) {
+          throw UnsupportedError(
+            'getMyCancelledSections chưa được cấu hình trên repository.',
+          );
+        }
+        return delegate.getMyCancelledSections(termId: termId);
+      });
 }
 
 class _AuthObservingCourseLookupRepository implements CourseLookupRepository {
@@ -1533,8 +1556,8 @@ class _AuthObservingSectionManagementRepository
       _run(() => _delegate.closeSection(sectionId));
 
   @override
-  Future<AdminCourseSection> cancelSection(int sectionId) =>
-      _run(() => _delegate.cancelSection(sectionId));
+  Future<AdminCourseSection> cancelSection(int sectionId, {String? reason}) =>
+      _run(() => _delegate.cancelSection(sectionId, reason: reason));
 
   @override
   Future<List<AdminSectionTermOption>> getTerms() => _run(_delegate.getTerms);

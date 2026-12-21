@@ -339,7 +339,7 @@ class _FakeBatchDeptRepo implements SectionManagementRepository {
       throw UnimplementedError();
 
   @override
-  Future<AdminCourseSection> cancelSection(int sectionId) =>
+  Future<AdminCourseSection> cancelSection(int sectionId, {String? reason}) =>
       throw UnimplementedError();
 
   @override

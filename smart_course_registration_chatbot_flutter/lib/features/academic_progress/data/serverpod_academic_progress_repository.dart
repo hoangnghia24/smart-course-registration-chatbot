@@ -96,6 +96,8 @@ class ServerpodAcademicProgressRepository
       gpa: _doubleOrNull(dto.gpa),
       gpa4: _doubleOrNull(dto.gpa4),
       gpaStatus: dto.gpaStatus,
+      academicStatus: dto.academicStatus,
+      academicStatusLabel: dto.academicStatusLabel,
       courses: mapped,
     );
   }

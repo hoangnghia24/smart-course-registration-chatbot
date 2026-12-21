@@ -184,7 +184,7 @@ class _FakeRoomSectionRepo extends SectionManagementRepository
       throw UnimplementedError();
 
   @override
-  Future<AdminCourseSection> cancelSection(int sectionId) =>
+  Future<AdminCourseSection> cancelSection(int sectionId, {String? reason}) =>
       throw UnimplementedError();
 
   @override
@@ -472,7 +472,7 @@ void main() {
           updateSection: (input) async => _sampleOnlineSectionDto(),
           openSection: (_) async => _sampleOnlineSectionDto(),
           closeSection: (_) async => _sampleOnlineSectionDto(),
-          cancelSection: (_) async => _sampleOnlineSectionDto(),
+          cancelSection: (_, {reason}) async => _sampleOnlineSectionDto(),
           getTerms: () async => const [],
           getCoursesPage: (_, _) async => const [],
           searchCourses: (_, _, _) async => const [],

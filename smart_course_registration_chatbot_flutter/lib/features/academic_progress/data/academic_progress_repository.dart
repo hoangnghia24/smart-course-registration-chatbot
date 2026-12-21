@@ -12,6 +12,8 @@ class AcademicProgressDetails {
     this.gpa,
     this.gpa4,
     required this.gpaStatus,
+    this.academicStatus,
+    this.academicStatusLabel,
     required this.courses,
   });
 
@@ -23,6 +25,8 @@ class AcademicProgressDetails {
   final double? gpa;
   final double? gpa4;
   final String gpaStatus;
+  final String? academicStatus;
+  final String? academicStatusLabel;
   final List<AcademicCourseProgress> courses;
 }
 

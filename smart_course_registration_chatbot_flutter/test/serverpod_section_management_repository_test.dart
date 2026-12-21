@@ -125,7 +125,7 @@ void main() {
         closeCalls++;
         return rpcSection(id: id, status: 'CLOSED');
       },
-      cancelSection: (id) async {
+      cancelSection: (id, {reason}) async {
         cancelCalls++;
         return rpcSection(id: id, status: 'CANCELLED');
       },
@@ -330,7 +330,7 @@ void main() {
         updateSection: (input) async => rpcSection(),
         openSection: (id) async => rpcSection(id: id),
         closeSection: (id) async => rpcSection(id: id),
-        cancelSection: (id) async => rpcSection(id: id),
+        cancelSection: (id, {reason}) async => rpcSection(id: id),
         getTerms: () async => const [],
         getTermCourses: (termId) async {
           requestedTermId = termId;
@@ -400,7 +400,7 @@ void main() {
         updateSection: (input) async => rpcSection(),
         openSection: (id) async => rpcSection(id: id),
         closeSection: (id) async => rpcSection(id: id),
-        cancelSection: (id) async => rpcSection(id: id),
+        cancelSection: (id, {reason}) async => rpcSection(id: id),
         getTerms: () async => const [],
         getEligibleLecturers: (courseId, termId) async {
           requestedArgs = (courseId, termId);
@@ -519,7 +519,7 @@ void main() {
         updateSection: (input) async => rpcSection(),
         openSection: (id) async => rpcSection(id: id),
         closeSection: (id) async => rpcSection(id: id),
-        cancelSection: (id) async => rpcSection(id: id),
+        cancelSection: (id, {reason}) async => rpcSection(id: id),
         getTerms: () async => const [],
         getCoursesPage: (_, _) async => const [],
         searchCourses: (_, _, _) async => const [],
@@ -636,7 +636,7 @@ void main() {
         updateSection: (input) async => rpcSection(),
         openSection: (id) async => rpcSection(id: id),
         closeSection: (id) async => rpcSection(id: id),
-        cancelSection: (id) async => rpcSection(id: id),
+        cancelSection: (id, {reason}) async => rpcSection(id: id),
         getTerms: () async => const [],
         getCoursesPage: (_, _) async => const [],
         searchCourses: (_, _, _) async => const [],
@@ -810,7 +810,8 @@ void main() {
           return BulkStatusResult(opened: ['SEC01'], skipped: const []);
         },
         closeSection: (id) async => rpcSection(id: id, status: 'CLOSED'),
-        cancelSection: (id) async => rpcSection(id: id, status: 'CANCELLED'),
+        cancelSection: (id, {reason}) async =>
+            rpcSection(id: id, status: 'CANCELLED'),
         getTerms: () async => const [],
         getCoursesPage: (_, _) async => const [],
         searchCourses: (_, _, _) async => const [],
@@ -901,7 +902,8 @@ void main() {
         updateSection: (_) async => rpcSection(),
         openSection: (id) async => rpcSection(id: id, status: 'OPEN'),
         closeSection: (id) async => rpcSection(id: id, status: 'CLOSED'),
-        cancelSection: (id) async => rpcSection(id: id, status: 'CANCELLED'),
+        cancelSection: (id, {reason}) async =>
+            rpcSection(id: id, status: 'CANCELLED'),
         getTerms: () async => const [],
         getCoursesPage: (_, _) async => const [],
         searchCourses: (_, _, _) async => const [],

@@ -107,13 +107,24 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
   Future<void> _changeStatus(SectionStatusAction action) async {
     final current = _section;
     if (current == null || _mutating || _loading) return;
-    final confirmed = await showSectionStatusConfirmDialog(
-      context,
-      action: action,
-      sectionCode: current.sectionCode,
-      currentEnrollment: current.currentEnrollment,
-    );
-    if (!confirmed || !mounted) return;
+    String? cancelReason;
+    if (action == SectionStatusAction.cancel) {
+      final result = await showSectionCancelConfirmDialog(
+        context,
+        sectionCode: current.sectionCode,
+        currentEnrollment: current.currentEnrollment,
+      );
+      if (!result.confirmed || !mounted) return;
+      cancelReason = result.reason;
+    } else {
+      final confirmed = await showSectionStatusConfirmDialog(
+        context,
+        action: action,
+        sectionCode: current.sectionCode,
+        currentEnrollment: current.currentEnrollment,
+      );
+      if (!confirmed || !mounted) return;
+    }
 
     setState(() => _mutating = true);
     try {
@@ -126,6 +137,7 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
         ),
         SectionStatusAction.cancel => await widget.repository.cancelSection(
           widget.sectionId,
+          reason: cancelReason,
         ),
       };
       if (!mounted) return;
@@ -369,8 +381,13 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
         _row(
           'Đã đăng ký / Còn trống',
           '${section.currentEnrollment} / ${section.availableSeats} SV',
-          divider: false,
+          divider:
+              section.status.toUpperCase() == 'CANCELLED' &&
+              (section.cancelReason?.trim().isNotEmpty ?? false),
         ),
+        if (section.status.toUpperCase() == 'CANCELLED' &&
+            (section.cancelReason?.trim().isNotEmpty ?? false))
+          _row('Lý do hủy', section.cancelReason!.trim(), divider: false),
       ],
     ),
   );

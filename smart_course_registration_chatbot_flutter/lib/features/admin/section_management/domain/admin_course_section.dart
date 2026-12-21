@@ -51,6 +51,7 @@ class AdminCourseSection {
     this.autoAssignmentCapacity = 0,
     required this.status,
     this.deliveryMode = 'ONSITE',
+    this.cancelReason,
     required this.timetable,
   });
 
@@ -75,6 +76,7 @@ class AdminCourseSection {
   final int autoAssignmentCapacity;
   final String status;
   final String deliveryMode;
+  final String? cancelReason;
   final List<AdminTimetableSlot> timetable;
 
   bool get isOnline => deliveryMode.toUpperCase() == 'ONLINE';
