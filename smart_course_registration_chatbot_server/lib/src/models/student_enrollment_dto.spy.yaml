@@ -9,3 +9,5 @@ fields:
   registrationOrigin: RegistrationOrigin
   registeredAt: DateTime
   cancelledAt: DateTime?
+  ### Ly do huy lop khi status = SECTION_CANCELLED; null neu khong co
+  cancelReason: String?

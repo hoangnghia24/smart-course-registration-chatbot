@@ -89,6 +89,17 @@ List<String> nextSectionCodes(
   return codes;
 }
 
+/// Nhan dia diem cua mot buoi hoc de hien thi (chatbot, thong bao):
+/// lop ONLINE -> "Trực tuyến" thay cho phong; lop ONSITE chua xep phong ->
+/// "chưa xếp phòng".
+String slotPlaceLabel(String deliveryMode, String room) {
+  if (deliveryMode.trim().toUpperCase() == kDeliveryOnline) {
+    return 'Trực tuyến';
+  }
+  final value = room.trim();
+  return value.isEmpty ? 'chưa xếp phòng' : 'phòng $value';
+}
+
 /// Hinh thuc hoc hop le; nem `INVALID_DELIVERY_MODE` neu khac ONSITE/ONLINE.
 String requireDeliveryMode(String value) {
   final mode = value.trim().toUpperCase();

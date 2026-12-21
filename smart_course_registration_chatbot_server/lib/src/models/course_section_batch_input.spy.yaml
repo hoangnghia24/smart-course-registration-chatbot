@@ -26,3 +26,7 @@ fields:
   ### Tien to ma lop, mac dinh la ma mon. Ma lop = <tien to>-<so thu tu 2 chu so>,
   ### so thu tu noi tiep ma lon nhat da co trong hoc ky (vd CS101-03, CS101-04).
   sectionCodePrefix: String?
+
+  ### Hinh thuc hoc ap dung cho moi lop: ONSITE (mac dinh) hoac ONLINE.
+  ### Lop ONLINE khong can phong khi them lich va mo lop.
+  deliveryMode: String?

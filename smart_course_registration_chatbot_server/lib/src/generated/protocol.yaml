@@ -65,6 +65,7 @@ courseSection:
 curriculumAdmin:
   - listCurriculums:
   - getVersion:
+  - saveDraftVersion:
   - previewVersionForAdmission:
   - getStudentAssignment:
 department:
@@ -94,6 +95,7 @@ student:
   - cancelRegistration:
   - switchSection:
   - getMyRegistrations:
+  - getMyCancelledSections:
   - getMyTimetable:
   - getRegistrationRecommendations:
   - getRegistrationAdvisory:

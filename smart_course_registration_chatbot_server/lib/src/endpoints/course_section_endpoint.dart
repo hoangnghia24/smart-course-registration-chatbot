@@ -452,16 +452,27 @@ class CourseSectionEndpoint extends Endpoint {
   Future<CourseSectionDto> closeSection(Session session, int sectionId) =>
       _changeStatus(session, sectionId, 'CLOSED');
 
-  Future<CourseSectionDto> cancelSection(Session session, int sectionId) =>
-      _changeStatus(session, sectionId, 'CANCELLED');
+  /// Huy lop; [reason] (tuy chon, toi da 500 ky tu) duoc luu va hien thi cho
+  /// sinh vien co dang ky bi huy theo lop (SECTION_CANCELLED).
+  Future<CourseSectionDto> cancelSection(
+    Session session,
+    int sectionId, {
+    String? reason,
+  }) => _changeStatus(session, sectionId, 'CANCELLED', cancelReason: reason);
 
   Future<CourseSectionDto> _changeStatus(
     Session session,
     int sectionId,
-    String status,
-  ) async {
+    String status, {
+    String? cancelReason,
+  }) async {
     await AccountGuard.requireAdminId(session);
-    await CourseSectionService.changeStatus(session, sectionId, status);
+    await CourseSectionService.changeStatus(
+      session,
+      sectionId,
+      status,
+      cancelReason: cancelReason,
+    );
     final section = await CourseSection.db.findById(session, sectionId);
     final action = switch (status) {
       'OPEN' => AuditService.sectionOpened,
@@ -471,7 +482,9 @@ class CourseSectionEndpoint extends Endpoint {
     await AuditService.log(
       session,
       action: action,
-      details: 'Lớp ${section!.sectionCode} chuyển sang $status',
+      details:
+          'Lớp ${section!.sectionCode} chuyển sang $status'
+          '${section.cancelReason == null ? '' : ' (lý do: ${section.cancelReason})'}',
     );
     return CourseSectionService.toDto(session, section);
   }

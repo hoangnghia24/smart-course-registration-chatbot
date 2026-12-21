@@ -26,3 +26,4 @@
 20261214073541528-registration-rounds
 20261218185909003-lecturer-departments
 20261220023644367-term-section-planning
+20261221052405758-section-cancel-reason

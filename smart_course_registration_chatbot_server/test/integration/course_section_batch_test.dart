@@ -26,6 +26,7 @@ void main() {
       int reserved = 4,
       int phase = 1,
       int? courseId,
+      String? deliveryMode,
     }) => CourseSectionBatchInput(
       termId: term.id!,
       courseId: courseId ?? course.id!,
@@ -36,6 +37,7 @@ void main() {
       minimumEnrollment: minimum,
       reservedSeats: reserved,
       sectionCodePrefix: prefix,
+      deliveryMode: deliveryMode,
     );
 
     Matcher appError(String code) =>
@@ -155,7 +157,45 @@ void main() {
       );
     });
 
+    test('creates ONLINE sections that open without a room', () async {
+      final created = await sectionEndpoint.createSectionsBatch(
+        adminSession,
+        batch(count: 2, deliveryMode: 'online'),
+      );
+      expect(created.map((s) => s.deliveryMode), ['ONLINE', 'ONLINE']);
+      final updated = await sectionEndpoint.updateSection(
+        adminSession,
+        _sectionInput(
+          course,
+          term,
+          lecturerA,
+          created[0].sectionCode,
+          day: 4,
+        ).copyWith(id: created[0].id),
+      );
+      expect(updated.deliveryMode, 'ONLINE');
+      expect(updated.timetable.single.room, isEmpty);
+      final opened = await sectionEndpoint.openSection(
+        adminSession,
+        created[0].id,
+      );
+      expect(opened.status, 'OPEN');
+
+      final onsite = await sectionEndpoint.createSectionsBatch(
+        adminSession,
+        batch(count: 1),
+      );
+      expect(onsite.single.deliveryMode, 'ONSITE');
+    });
+
     test('rejects invalid input', () async {
+      await expectLater(
+        sectionEndpoint.createSectionsBatch(
+          adminSession,
+          batch(deliveryMode: 'HYBRID'),
+        ),
+        appError('INVALID_DELIVERY_MODE'),
+      );
       await expectLater(
         sectionEndpoint.createSectionsBatch(adminSession, batch(count: 0)),
         appError('INVALID_BATCH_COUNT'),

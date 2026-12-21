@@ -439,12 +439,8 @@ class StudentQuestionService {
             .map(
               (t) =>
                   '${weekdayLabel(t.dayOfWeek)} tiết '
-                  '${t.startPeriod}–${t.endPeriod}'
-                  '${s.deliveryMode == kDeliveryOnline
-                      ? ' (trực tuyến)'
-                      : t.room.isEmpty
-                      ? ''
-                      : ' phòng ${t.room}'}',
+                  '${t.startPeriod}–${t.endPeriod}, '
+                  '${slotPlaceLabel(s.deliveryMode, t.room)}',
             )
             .join('; ');
 }

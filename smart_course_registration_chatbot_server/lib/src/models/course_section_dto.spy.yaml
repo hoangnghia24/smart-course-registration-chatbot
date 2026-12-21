@@ -21,6 +21,8 @@ fields:
   autoAssignmentCapacity: int
   deliveryMode: String, default='ONSITE'
   status: String
+  ### Ly do huy lop; null neu lop chua bi huy hoac Admin khong ghi ly do
+  cancelReason: String?
   gradeEntryStartAt: DateTime?
   gradeEntryEndAt: DateTime?
   gradeExtensionRequestedAt: DateTime?

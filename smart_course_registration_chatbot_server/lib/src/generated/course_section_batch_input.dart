@@ -30,6 +30,7 @@ abstract class CourseSectionBatchInput
     required this.minimumEnrollment,
     int? reservedSeats,
     this.sectionCodePrefix,
+    this.deliveryMode,
   }) : reservedSeats = reservedSeats ?? 0;
 
   factory CourseSectionBatchInput({
@@ -42,6 +43,7 @@ abstract class CourseSectionBatchInput
     required int minimumEnrollment,
     int? reservedSeats,
     String? sectionCodePrefix,
+    String? deliveryMode,
   }) = _CourseSectionBatchInputImpl;
 
   factory CourseSectionBatchInput.fromJson(
@@ -59,6 +61,7 @@ abstract class CourseSectionBatchInput
       minimumEnrollment: jsonSerialization['minimumEnrollment'] as int,
       reservedSeats: jsonSerialization['reservedSeats'] as int?,
       sectionCodePrefix: jsonSerialization['sectionCodePrefix'] as String?,
+      deliveryMode: jsonSerialization['deliveryMode'] as String?,
     );
   }
 
@@ -89,6 +92,10 @@ abstract class CourseSectionBatchInput
   /// so thu tu noi tiep ma lon nhat da co trong hoc ky (vd CS101-03, CS101-04).
   String? sectionCodePrefix;
 
+  /// Hinh thuc hoc ap dung cho moi lop: ONSITE (mac dinh) hoac ONLINE.
+  /// Lop ONLINE khong can phong khi them lich va mo lop.
+  String? deliveryMode;
+
   /// Returns a shallow copy of this [CourseSectionBatchInput]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -102,6 +109,7 @@ abstract class CourseSectionBatchInput
     int? minimumEnrollment,
     int? reservedSeats,
     String? sectionCodePrefix,
+    String? deliveryMode,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -116,6 +124,7 @@ abstract class CourseSectionBatchInput
       'minimumEnrollment': minimumEnrollment,
       'reservedSeats': reservedSeats,
       if (sectionCodePrefix != null) 'sectionCodePrefix': sectionCodePrefix,
+      if (deliveryMode != null) 'deliveryMode': deliveryMode,
     };
   }
 
@@ -132,6 +141,7 @@ abstract class CourseSectionBatchInput
       'minimumEnrollment': minimumEnrollment,
       'reservedSeats': reservedSeats,
       if (sectionCodePrefix != null) 'sectionCodePrefix': sectionCodePrefix,
+      if (deliveryMode != null) 'deliveryMode': deliveryMode,
     };
   }
 
@@ -154,6 +164,7 @@ class _CourseSectionBatchInputImpl extends CourseSectionBatchInput {
     required int minimumEnrollment,
     int? reservedSeats,
     String? sectionCodePrefix,
+    String? deliveryMode,
   }) : super._(
          termId: termId,
          courseId: courseId,
@@ -164,6 +175,7 @@ class _CourseSectionBatchInputImpl extends CourseSectionBatchInput {
          minimumEnrollment: minimumEnrollment,
          reservedSeats: reservedSeats,
          sectionCodePrefix: sectionCodePrefix,
+         deliveryMode: deliveryMode,
        );
 
   /// Returns a shallow copy of this [CourseSectionBatchInput]
@@ -180,6 +192,7 @@ class _CourseSectionBatchInputImpl extends CourseSectionBatchInput {
     int? minimumEnrollment,
     int? reservedSeats,
     Object? sectionCodePrefix = _Undefined,
+    Object? deliveryMode = _Undefined,
   }) {
     return CourseSectionBatchInput(
       termId: termId ?? this.termId,
@@ -193,6 +206,7 @@ class _CourseSectionBatchInputImpl extends CourseSectionBatchInput {
       sectionCodePrefix: sectionCodePrefix is String?
           ? sectionCodePrefix
           : this.sectionCodePrefix,
+      deliveryMode: deliveryMode is String? ? deliveryMode : this.deliveryMode,
     );
   }
 }

@@ -32,6 +32,10 @@ Chỉ chuyển sang lớp khác cùng môn, cùng học kỳ. Lớp đích phả
 
 Chỉ khả dụng trong cửa sổ đăng ký hoặc điều chỉnh của học kỳ duy nhất đang mở. Trả đăng ký và lịch sử của kỳ này, kèm lớp, giảng viên, lịch học, `status` và `isOfficial`. `termId` khác kỳ mở hoặc hết hạn trả `REGISTRATION_CLOSED`. FE chỉ hiển thị bản ghi `isOfficial`.
 
+### `StudentEndpoint.getMyCancelledSections({int? termId}) -> List<StudentEnrollmentDto>`
+
+Chỉ đọc, **không phụ thuộc đợt đăng ký**: dùng được cả sau khi đóng đợt để hiển thị cảnh báo trên Student Dashboard. Trả các đăng ký `SECTION_CANCELLED` của sinh viên (mới hủy trước), kèm `cancelledAt` và `cancelReason` (nullable; cũng có ở `section.cancelReason`). `termId` null = mọi học kỳ; `termId` không tồn tại trả `TERM_NOT_FOUND`.
+
 ### `StudentEndpoint.getMyTimetable(int termId) -> List<StudentEnrollmentDto>`
 
 Trả các lớp đang đăng ký hiệu lực trong kỳ, gồm các tiết học và giảng viên.
@@ -127,6 +131,7 @@ Admin tạo nhiều lớp của cùng một môn, học kỳ và đợt trong m�
 - `lecturerIds` được gán xoay vòng: lớp 1 nhận phần tử đầu, lớp 2 nhận phần tử thứ hai... Truyền 1 phần tử thì mọi lớp cùng giảng viên. Mỗi giảng viên trong danh sách đều phải đúng bộ môn của môn.
 - Để `lecturerIds` rỗng thì server tự chọn: lấy các giảng viên đang hoạt động được dạy môn này (đúng bộ môn nếu môn có gắn bộ môn), mỗi lớp giao cho người đang có ít tiết/tuần nhất trong đợt (lớp chưa có lịch tính theo số ước lượng). Nếu không có ai phù hợp thì trả lỗi `NO_ELIGIBLE_LECTURER`.
 - Kiểm tra giống `createSection`: môn còn hoạt động và có trong danh sách môn mở của học kỳ, giảng viên đang hoạt động, học kỳ đã cấu hình đợt học, sĩ số hợp lệ. Chạy trong một transaction: có lỗi thì không tạo lớp nào.
+- `deliveryMode` (tùy chọn): `ONSITE` (mặc định khi null) hoặc `ONLINE`, áp dụng cho mọi lớp được tạo. Lớp `ONLINE` không cần phòng khi thêm lịch và mở lớp. Giá trị khác trả `INVALID_DELIVERY_MODE`.
 - Ghi một dòng nhật ký `SECTION_CREATED` cho cả lần tạo.
 
 ```json
@@ -139,11 +144,12 @@ Admin tạo nhiều lớp của cùng một môn, học kỳ và đợt trong m�
   "capacity": 60,
   "minimumEnrollment": 15,
   "reservedSeats": 5,
-  "sectionCodePrefix": null
+  "sectionCodePrefix": null,
+  "deliveryMode": "ONLINE"
 }
 ```
 
-Lỗi riêng: `INVALID_BATCH_COUNT`, `INVALID_SECTION_CODE` (tiền tố quá dài), `LECTURER_NOT_AVAILABLE` (có giảng viên không hoạt động), `LECTURER_DEPARTMENT_MISMATCH`, `NO_ELIGIBLE_LECTURER`.
+Lỗi riêng: `INVALID_BATCH_COUNT`, `INVALID_DELIVERY_MODE`, `INVALID_SECTION_CODE` (tiền tố quá dài), `LECTURER_NOT_AVAILABLE` (có giảng viên không hoạt động), `LECTURER_DEPARTMENT_MISMATCH`, `NO_ELIGIBLE_LECTURER`.
 
 ### `getSections(...) -> CourseSectionPageDto`
 
@@ -179,9 +185,9 @@ Chỉ dành cho Admin. Quy tắc và DTO chi tiết: [thiết kế mở lớp v�
 
 ### `closeSection(int sectionId) -> CourseSectionDto`
 
-### `cancelSection(int sectionId) -> CourseSectionDto`
+### `cancelSection(int sectionId, {String? reason}) -> CourseSectionDto`
 
-Khi hủy lớp, các Enrollment `ENROLLED` được chuyển thành `SECTION_CANCELLED` trong cùng transaction; không xóa cứng.
+Khi hủy lớp, các Enrollment `ENROLLED` được chuyển thành `SECTION_CANCELLED` trong cùng transaction; không xóa cứng. `reason` tùy chọn (cắt khoảng trắng, tối đa 500 ký tự, quá dài trả `INVALID_CANCEL_REASON`) được lưu vào lớp và trả trong `CourseSectionDto.cancelReason` / `StudentEnrollmentDto.cancelReason`; gọi cũ không truyền `reason` vẫn hợp lệ (`cancelReason = null`).
 
 ### `getMyTeachingSections() -> List<CourseSectionDto>`
 

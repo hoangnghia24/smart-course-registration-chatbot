@@ -34,6 +34,9 @@ fields:
   ### DRAFT, OPEN, CLOSED, IN_PROGRESS, COMPLETED, CANCELLED
   status: String
 
+  ### Ly do Admin huy lop (chi co khi status = CANCELLED), hien thi cho sinh vien
+  cancelReason: String?
+
   ### Thoi gian tao lop
   createdAt: DateTime
 

@@ -133,6 +133,8 @@ class AcademicProgressService {
       gpa: gpa,
       gpa4: gpa4,
       gpaStatus: gpa == null ? 'NO_DATA' : 'AVAILABLE',
+      academicStatus: student.academicStatus,
+      academicStatusLabel: academicStatusLabel(student.academicStatus),
       courses: progressCourses,
     );
   }
@@ -343,6 +345,45 @@ int defaultTotalCreditsFor(Curriculum? curriculum) {
 }
 
 typedef GpaCourse = ({double score, int credits});
+
+/// Nhan tieng Viet cua trang thai hoc tap sinh vien; ma la -> giu nguyen ma.
+String? academicStatusLabel(String? status) => switch (status?.toUpperCase()) {
+  null => null,
+  'STUDYING' => 'Đang học',
+  'SUSPENDED' => 'Đình chỉ học tập',
+  'RESERVED' => 'Bảo lưu',
+  'GRADUATED' => 'Đã tốt nghiệp',
+  'DROPPED' => 'Thôi học',
+  _ => status,
+};
+
+/// Mot ket qua trong hoc ky de tinh GPA hoc ky.
+typedef TermGpaEntry = ({double? score, int credits, bool published});
+
+/// GPA hoc ky (F22 mo rong): trung binh trong so tin chi cua moi luot hoc
+/// trong hoc ky co diem tong ket da cong bo. Khong lay diem cao nhat giua cac
+/// hoc ky nhu GPA tich luy. Trang thai: AVAILABLE / PARTIAL / PENDING / NO_DATA.
+({double? gpa, double? gpa4, String status}) calculateTermGpa(
+  Iterable<TermGpaEntry> entries,
+) {
+  final counted = [
+    for (final e in entries)
+      if (e.credits > 0) e,
+  ];
+  if (counted.isEmpty) return (gpa: null, gpa4: null, status: 'NO_DATA');
+  final published = <GpaCourse>[
+    for (final e in counted)
+      if (e.published && e.score != null) (score: e.score!, credits: e.credits),
+  ];
+  final gpa = calculateGpa(published);
+  final gpa4 = calculateGpa4(published);
+  final status = published.isEmpty
+      ? 'PENDING'
+      : published.length == counted.length
+      ? 'AVAILABLE'
+      : 'PARTIAL';
+  return (gpa: gpa, gpa4: gpa4, status: status);
+}
 
 /// Quy đổi điểm học phần thang 10 sang thang 4 theo bảng mô tả điểm của
 /// HCMUTE: A+ 9.0-10 → 4.0, A 8.5-8.9 → 3.7, B+ 8.0-8.4 → 3.5,

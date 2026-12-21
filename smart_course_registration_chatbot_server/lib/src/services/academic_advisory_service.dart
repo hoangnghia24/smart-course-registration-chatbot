@@ -533,9 +533,7 @@ class AcademicAdvisoryService {
       final timetable = <String>[];
       for (final slot in slots) {
         if (slot.courseSectionId != section.id) continue;
-        final room = section.deliveryMode == kDeliveryOnline
-            ? 'trực tuyến'
-            : 'phòng ${slot.room}';
+        final room = slotPlaceLabel(section.deliveryMode, slot.room);
         timetable.add(
           '${weekdayLabel(slot.dayOfWeek)}, '
           'tiết ${slot.startPeriod}–${slot.endPeriod}, $room',
@@ -548,6 +546,9 @@ class AcademicAdvisoryService {
       sectionsByCourse[section.courseId]!.add({
         'sectionCode': section.sectionCode,
         'phase': section.teachingPhase,
+        'deliveryMode': section.deliveryMode == kDeliveryOnline
+            ? 'Trực tuyến'
+            : 'Trực tiếp',
         'availableSeats': seats < 0 ? 0 : seats,
         'status': section.status,
         'lecturer': lecturersById[section.lecturerId],

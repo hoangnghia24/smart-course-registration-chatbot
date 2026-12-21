@@ -275,6 +275,9 @@ class CourseSectionService {
         message: 'Tiền tố mã lớp tối đa 40 ký tự.',
       );
     }
+    final deliveryMode = requireDeliveryMode(
+      input.deliveryMode ?? kDeliveryOnsite,
+    );
 
     return session.db.transaction((tx) async {
       // Cung thu tu khoa voi save/saveTermCourses.
@@ -352,6 +355,7 @@ class CourseSectionService {
             capacity: input.capacity,
             minimumEnrollment: input.minimumEnrollment,
             reservedSeats: input.reservedSeats,
+            deliveryMode: deliveryMode,
             status: 'DRAFT',
             createdAt: now,
             updatedAt: now,
@@ -444,16 +448,29 @@ class CourseSectionService {
     return lecturer;
   }
 
+  /// Do dai toi da cua ly do huy lop.
+  static const maxCancelReasonLength = 500;
+
+  /// [cancelReason] chi dung khi chuyen sang CANCELLED (rong = khong ghi);
+  /// chuyen sang trang thai khac thi xoa ly do cu.
   static Future<void> changeStatus(
     Session session,
     int sectionId,
-    String status,
-  ) async {
+    String status, {
+    String? cancelReason,
+  }) async {
     final target = status.toUpperCase();
     if (!validStatuses.contains(target)) {
       throw AppException(
         code: 'INVALID_SECTION_STATUS',
         message: 'Trạng thái lớp không hợp lệ.',
+      );
+    }
+    final reason = cancelReason?.trim() ?? '';
+    if (reason.runes.length > maxCancelReasonLength) {
+      throw AppException(
+        code: 'INVALID_CANCEL_REASON',
+        message: 'Lý do hủy lớp tối đa $maxCancelReasonLength ký tự.',
       );
     }
     await session.db.transaction((tx) async {
@@ -495,7 +512,13 @@ class CourseSectionService {
       }
       await CourseSection.db.updateRow(
         session,
-        section.copyWith(status: target, updatedAt: DateTime.now().toUtc()),
+        section.copyWith(
+          status: target,
+          cancelReason: target == 'CANCELLED' && reason.isNotEmpty
+              ? reason
+              : null,
+          updatedAt: DateTime.now().toUtc(),
+        ),
         transaction: tx,
       );
     });
@@ -716,6 +739,7 @@ class CourseSectionService {
       autoAssignmentCapacity: section.capacity - section.reservedSeats,
       deliveryMode: section.deliveryMode,
       status: section.status,
+      cancelReason: section.status == 'CANCELLED' ? section.cancelReason : null,
       gradeEntryStartAt: section.gradeEntryStartAt,
       gradeEntryEndAt: section.gradeEntryEndAt,
       gradeExtensionRequestedAt: section.gradeExtensionRequestedAt,

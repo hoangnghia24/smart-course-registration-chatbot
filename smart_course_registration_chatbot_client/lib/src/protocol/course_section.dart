@@ -26,6 +26,7 @@ abstract class CourseSection implements _i1.SerializableModel {
     int? reservedSeats,
     String? deliveryMode,
     required this.status,
+    this.cancelReason,
     required this.createdAt,
     this.updatedAt,
     this.gradeEntryStartAt,
@@ -50,6 +51,7 @@ abstract class CourseSection implements _i1.SerializableModel {
     int? reservedSeats,
     String? deliveryMode,
     required String status,
+    String? cancelReason,
     required DateTime createdAt,
     DateTime? updatedAt,
     DateTime? gradeEntryStartAt,
@@ -74,6 +76,7 @@ abstract class CourseSection implements _i1.SerializableModel {
       reservedSeats: jsonSerialization['reservedSeats'] as int?,
       deliveryMode: jsonSerialization['deliveryMode'] as String?,
       status: jsonSerialization['status'] as String,
+      cancelReason: jsonSerialization['cancelReason'] as String?,
       createdAt: _i1.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
       ),
@@ -157,6 +160,9 @@ abstract class CourseSection implements _i1.SerializableModel {
   /// DRAFT, OPEN, CLOSED, IN_PROGRESS, COMPLETED, CANCELLED
   String status;
 
+  /// Ly do Admin huy lop (chi co khi status = CANCELLED), hien thi cho sinh vien
+  String? cancelReason;
+
   /// Thoi gian tao lop
   DateTime createdAt;
 
@@ -196,6 +202,7 @@ abstract class CourseSection implements _i1.SerializableModel {
     int? reservedSeats,
     String? deliveryMode,
     String? status,
+    String? cancelReason,
     DateTime? createdAt,
     DateTime? updatedAt,
     DateTime? gradeEntryStartAt,
@@ -221,6 +228,7 @@ abstract class CourseSection implements _i1.SerializableModel {
       'reservedSeats': reservedSeats,
       'deliveryMode': deliveryMode,
       'status': status,
+      if (cancelReason != null) 'cancelReason': cancelReason,
       'createdAt': createdAt.toJson(),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
       if (gradeEntryStartAt != null)
@@ -260,6 +268,7 @@ class _CourseSectionImpl extends CourseSection {
     int? reservedSeats,
     String? deliveryMode,
     required String status,
+    String? cancelReason,
     required DateTime createdAt,
     DateTime? updatedAt,
     DateTime? gradeEntryStartAt,
@@ -281,6 +290,7 @@ class _CourseSectionImpl extends CourseSection {
          reservedSeats: reservedSeats,
          deliveryMode: deliveryMode,
          status: status,
+         cancelReason: cancelReason,
          createdAt: createdAt,
          updatedAt: updatedAt,
          gradeEntryStartAt: gradeEntryStartAt,
@@ -308,6 +318,7 @@ class _CourseSectionImpl extends CourseSection {
     int? reservedSeats,
     String? deliveryMode,
     String? status,
+    Object? cancelReason = _Undefined,
     DateTime? createdAt,
     Object? updatedAt = _Undefined,
     Object? gradeEntryStartAt = _Undefined,
@@ -332,6 +343,7 @@ class _CourseSectionImpl extends CourseSection {
       reservedSeats: reservedSeats ?? this.reservedSeats,
       deliveryMode: deliveryMode ?? this.deliveryMode,
       status: status ?? this.status,
+      cancelReason: cancelReason is String? ? cancelReason : this.cancelReason,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt is DateTime? ? updatedAt : this.updatedAt,
       gradeEntryStartAt: gradeEntryStartAt is DateTime?

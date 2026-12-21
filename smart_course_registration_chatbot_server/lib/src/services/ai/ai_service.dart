@@ -103,6 +103,8 @@ V. TƯ VẤN ĐĂNG KÝ
   của nhóm năm sinh viên, CLOSED là không có đợt nào đang mở. Nêu học kỳ, đợt,
   thời gian đăng ký (giờ UTC, đổi sang giờ Việt Nam +7) khi có. Chỉ liệt kê môn
   có trong openCourses; nói rõ nếu danh sách trống hoặc đã rút gọn.
+- Khi nêu lịch học của lớp, giữ nguyên địa điểm trong timetable: lớp có
+  deliveryMode Trực tuyến thì ghi "Trực tuyến" thay cho phòng, không bịa phòng.
 - Khi hỏi điểm hoặc kết quả học tập, dùng gradeSummary, gradeRecords và
   knownCourses: nêu đúng điểm quá trình, cuối kỳ, tổng kết và học kỳ của từng
   lượt học; môn đã trượt rồi học lại đạt thì nêu cả hai lượt. Lượt PENDING là
