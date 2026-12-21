@@ -17,6 +17,7 @@ class ServerpodSectionManagementRepository
         createSectionsBatch: client.courseSection.createSectionsBatch,
         updateSection: client.courseSection.updateSection,
         openSection: client.courseSection.openSection,
+        openSections: client.courseSection.openSections,
         closeSection: client.courseSection.closeSection,
         cancelSection: client.courseSection.cancelSection,
         getTerms: client.academicTerm.getTerms,
@@ -28,6 +29,9 @@ class ServerpodSectionManagementRepository
         getCoursesPage: client.course.getCoursesPage,
         searchCourses: client.course.searchCourses,
         previewTermSections: client.courseSection.previewTermSections,
+        validateTermSections: client.courseSection.validateTermSections,
+        getDraftLecturerOptions: client.courseSection.getDraftLecturerOptions,
+        createTermSections: client.courseSection.createTermSections,
       );
 
   ServerpodSectionManagementRepository.fromRpc({
@@ -37,6 +41,7 @@ class ServerpodSectionManagementRepository
       int? courseId,
       int? lecturerId,
       String? status,
+      String? query,
       required int page,
       required int pageSize,
     })
@@ -49,6 +54,8 @@ class ServerpodSectionManagementRepository
     required Future<CourseSectionDto> Function(CourseSectionInput input)
     updateSection,
     required Future<CourseSectionDto> Function(int sectionId) openSection,
+    Future<BulkStatusResult> Function(int termId, List<int> sectionIds)?
+    openSections,
     required Future<CourseSectionDto> Function(int sectionId) closeSection,
     required Future<CourseSectionDto> Function(int sectionId) cancelSection,
     required Future<List<AcademicTerm>> Function() getTerms,
@@ -70,12 +77,22 @@ class ServerpodSectionManagementRepository
     searchCourses,
     Future<TermSectionPlanResult> Function(TermSectionPlanInput input)?
     previewTermSections,
+    Future<TermSectionPlanResult> Function(TermSectionDraftInput draft)?
+    validateTermSections,
+    Future<DraftLecturerOptionsDto> Function(
+      TermSectionDraftInput draft,
+      String planKey,
+    )?
+    getDraftLecturerOptions,
+    Future<TermSectionPlanResult> Function(TermSectionDraftInput draft)?
+    createTermSections,
   }) : _getSections = getSections,
        _getSectionDetails = getSectionDetails,
        _createSection = createSection,
        _createSectionsBatch = createSectionsBatch,
        _updateSection = updateSection,
        _openSection = openSection,
+       _openSections = openSections,
        _closeSection = closeSection,
        _cancelSection = cancelSection,
        _getTerms = getTerms,
@@ -86,7 +103,10 @@ class ServerpodSectionManagementRepository
        _setLecturerDepartment = setLecturerDepartment,
        _getCoursesPage = getCoursesPage,
        _searchCourses = searchCourses,
-       _previewTermSections = previewTermSections;
+       _previewTermSections = previewTermSections,
+       _validateTermSections = validateTermSections,
+       _getDraftLecturerOptions = getDraftLecturerOptions,
+       _createTermSections = createTermSections;
 
   final Future<CourseSectionPageDto> Function({
     int? termId,
@@ -94,6 +114,7 @@ class ServerpodSectionManagementRepository
     int? courseId,
     int? lecturerId,
     String? status,
+    String? query,
     required int page,
     required int pageSize,
   })
@@ -106,6 +127,8 @@ class ServerpodSectionManagementRepository
   final Future<CourseSectionDto> Function(CourseSectionInput input)
   _updateSection;
   final Future<CourseSectionDto> Function(int sectionId) _openSection;
+  final Future<BulkStatusResult> Function(int termId, List<int> sectionIds)?
+  _openSections;
   final Future<CourseSectionDto> Function(int sectionId) _closeSection;
   final Future<CourseSectionDto> Function(int sectionId) _cancelSection;
   final Future<List<AcademicTerm>> Function() _getTerms;
@@ -115,6 +138,15 @@ class ServerpodSectionManagementRepository
   _getEligibleLecturers;
   final Future<TermSectionPlanResult> Function(TermSectionPlanInput input)?
   _previewTermSections;
+  final Future<TermSectionPlanResult> Function(TermSectionDraftInput draft)?
+  _validateTermSections;
+  final Future<DraftLecturerOptionsDto> Function(
+    TermSectionDraftInput draft,
+    String planKey,
+  )?
+  _getDraftLecturerOptions;
+  final Future<TermSectionPlanResult> Function(TermSectionDraftInput draft)?
+  _createTermSections;
   final Future<LecturerPageDto> Function(String? query, int page, int pageSize)?
   _getLecturersPage;
   final Future<List<DepartmentDto>> Function()? _getDepartments;
@@ -311,18 +343,23 @@ class ServerpodSectionManagementRepository
   }
 
   @override
+  bool get supportsBulkOpen => _openSections != null;
+
+  @override
   Future<AdminSectionPage> getSections({
     int? termId,
     int? teachingPhase,
     int? courseId,
     int? lecturerId,
     String? status,
+    String? query,
     int page = 1,
     int pageSize = 20,
   }) async {
     if (page < 1 || pageSize < 1 || pageSize > 100) {
       throw ArgumentError('Phân trang không hợp lệ.');
     }
+    final cleanQuery = query?.trim();
     final dto = await _getSections(
       termId: termId,
       teachingPhase: teachingPhase,
@@ -331,6 +368,7 @@ class ServerpodSectionManagementRepository
       status: status == null || status.trim().isEmpty
           ? null
           : status.trim().toUpperCase(),
+      query: cleanQuery == null || cleanQuery.isEmpty ? null : cleanQuery,
       page: page,
       pageSize: pageSize,
     );
@@ -377,6 +415,21 @@ class ServerpodSectionManagementRepository
   Future<AdminCourseSection> openSection(int sectionId) async {
     if (sectionId <= 0) throw ArgumentError.value(sectionId, 'sectionId');
     return mapFromRpc(await _openSection(sectionId));
+  }
+
+  @override
+  Future<BulkStatusResult> openSections(int termId, List<int> sectionIds) {
+    if (termId <= 0) throw ArgumentError.value(termId, 'termId', 'Phải > 0');
+    final rpc = _openSections;
+    if (rpc == null) {
+      throw UnsupportedError('openSections RPC chưa được cấu hình.');
+    }
+    final normalized = <int>[];
+    for (final id in sectionIds) {
+      if (id <= 0) throw ArgumentError.value(id, 'sectionIds', 'Phải > 0');
+      if (!normalized.contains(id)) normalized.add(id);
+    }
+    return rpc(termId, normalized);
   }
 
   @override
@@ -531,5 +584,52 @@ class ServerpodSectionManagementRepository
       throw UnsupportedError('previewTermSections RPC chưa được cấu hình.');
     }
     return rpc(input);
+  }
+
+  @override
+  Future<TermSectionPlanResult> validateTermSections(
+    TermSectionDraftInput draft,
+  ) {
+    if (draft.termId <= 0) {
+      throw ArgumentError.value(draft.termId, 'termId', 'Phải > 0');
+    }
+    final rpc = _validateTermSections;
+    if (rpc == null) {
+      throw UnsupportedError('validateTermSections RPC chưa được cấu hình.');
+    }
+    return rpc(draft);
+  }
+
+  @override
+  Future<DraftLecturerOptionsDto> getDraftLecturerOptions(
+    TermSectionDraftInput draft,
+    String planKey,
+  ) {
+    if (draft.termId <= 0) {
+      throw ArgumentError.value(draft.termId, 'termId', 'Phải > 0');
+    }
+    final cleanKey = planKey.trim();
+    if (cleanKey.isEmpty) {
+      throw ArgumentError.value(planKey, 'planKey', 'Không được rỗng');
+    }
+    final rpc = _getDraftLecturerOptions;
+    if (rpc == null) {
+      throw UnsupportedError('getDraftLecturerOptions RPC chưa được cấu hình.');
+    }
+    return rpc(draft, cleanKey);
+  }
+
+  @override
+  Future<TermSectionPlanResult> createTermSections(
+    TermSectionDraftInput draft,
+  ) {
+    if (draft.termId <= 0) {
+      throw ArgumentError.value(draft.termId, 'termId', 'Phải > 0');
+    }
+    final rpc = _createTermSections;
+    if (rpc == null) {
+      throw UnsupportedError('createTermSections RPC chưa được cấu hình.');
+    }
+    return rpc(draft);
   }
 }

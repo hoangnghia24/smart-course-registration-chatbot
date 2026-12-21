@@ -143,6 +143,9 @@ class _FakeBatchDeptRepo implements SectionManagementRepository {
   bool get supportsBatchCreation => true;
 
   @override
+  bool get supportsBulkOpen => false;
+
+  @override
   bool get supportsAdminStudentList => false;
 
   @override
@@ -152,6 +155,7 @@ class _FakeBatchDeptRepo implements SectionManagementRepository {
     int? courseId,
     int? lecturerId,
     String? status,
+    String? query,
     int page = 1,
     int pageSize = 20,
   }) async {
@@ -179,6 +183,10 @@ class _FakeBatchDeptRepo implements SectionManagementRepository {
   @override
   Future<AdminCourseSection> getSectionDetails(int sectionId) async =>
       rows.firstWhere((r) => r.id == sectionId);
+
+  @override
+  Future<BulkStatusResult> openSections(int termId, List<int> sectionIds) =>
+      throw UnimplementedError();
 
   @override
   Future<AdminCourseSection> createSection(AdminCourseSection section) async {

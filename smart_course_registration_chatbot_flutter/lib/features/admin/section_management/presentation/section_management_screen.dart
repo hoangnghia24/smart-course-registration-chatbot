@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/navigation/app_screen.dart';
@@ -45,9 +48,14 @@ class SectionManagementScreen extends StatefulWidget {
 
 class _SectionManagementScreenState extends State<SectionManagementScreen> {
   final _search = TextEditingController();
+  Timer? _searchDebounce;
 
   List<AdminSectionTermOption> _terms = const [];
   List<AdminCourseSection> _recentBatchCreated = const [];
+  final Set<int> _selectedDraftIds = <int>{};
+  BulkStatusResult? _bulkOpenResult;
+  String? _bulkOpenError;
+  bool _openingBulk = false;
   AdminSectionPage _pageData = const AdminSectionPage(
     items: [],
     total: 0,
@@ -102,6 +110,7 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
   @override
   void dispose() {
     _request++;
+    _searchDebounce?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -121,6 +130,7 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
         courseId: _courseId,
         teachingPhase: _teachingPhase,
         status: _status.isEmpty ? null : _status,
+        query: _query.isEmpty ? null : _query,
         page: _page,
         pageSize: widget.pageSize,
       );
@@ -154,6 +164,7 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
         courseId: _courseId,
         teachingPhase: _teachingPhase,
         status: _status.isEmpty ? null : _status,
+        query: _query.isEmpty ? null : _query,
         page: targetPage,
         pageSize: widget.pageSize,
       );
@@ -184,19 +195,92 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
     }
   }
 
-  List<AdminCourseSection> get _visible {
-    final q = _query.trim().toLowerCase();
-    if (q.isEmpty) return _pageData.items;
-    return _pageData.items
-        .where(
-          (section) =>
-              section.sectionCode.toLowerCase().contains(q) ||
-              section.courseCode.toLowerCase().contains(q) ||
-              section.courseName.toLowerCase().contains(q) ||
-              section.lecturerCode.toLowerCase().contains(q) ||
-              (section.lecturerName?.toLowerCase().contains(q) ?? false),
-        )
-        .toList(growable: false);
+  void _onSearchChanged(String value) {
+    final trimmed = value.trim();
+    if (trimmed == _query) return;
+    setState(() => _query = trimmed);
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
+      _loadPage(page: 1);
+    });
+  }
+
+  void _submitSearchNow() {
+    _searchDebounce?.cancel();
+    final trimmed = _search.text.trim();
+    setState(() => _query = trimmed);
+    _loadPage(page: 1);
+  }
+
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    _search.clear();
+    setState(() => _query = '');
+    _loadPage(page: 1);
+  }
+
+  bool get _canBulkOpen =>
+      widget.repository.supportsBulkOpen && _termId != null;
+
+  List<int> get _pageDraftIds => _pageData.items
+      .where((s) => s.status == 'DRAFT' && s.id != null)
+      .map((s) => s.id!)
+      .toList(growable: false);
+
+  Future<void> _runBulkOpen({required bool allDrafts}) async {
+    final termId = _termId;
+    if (!_canBulkOpen || termId == null || _openingBulk) return;
+    final ids = allDrafts
+        ? const <int>[]
+        : (_selectedDraftIds.toList()..sort());
+    if (!allDrafts && ids.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Mở lớp học phần hàng loạt'),
+        content: Text(
+          allDrafts
+              ? 'Mở tất cả các lớp nháp (DRAFT) của học kỳ này? Lớp chưa đủ điều kiện (lịch, phòng, giảng viên) sẽ được bỏ qua kèm lý do.'
+              : 'Mở ${ids.length} lớp nháp đã chọn? Lớp chưa đủ điều kiện (lịch, phòng, giảng viên) sẽ được bỏ qua kèm lý do.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            key: const ValueKey('f11-bulk-open-confirm'),
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: const Text('Xác nhận mở lớp'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _openingBulk = true;
+      _bulkOpenError = null;
+    });
+    try {
+      final result = await widget.repository.openSections(termId, ids);
+      if (!mounted) return;
+      setState(() {
+        _openingBulk = false;
+        _bulkOpenResult = result;
+        _selectedDraftIds.clear();
+      });
+      await _loadPage();
+      widget.onSectionsChanged?.call();
+    } catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _openingBulk = false;
+        _bulkOpenError = sectionErrorMessage(err);
+      });
+    }
   }
 
   Future<void> _openDetail(int sectionId) async {
@@ -296,7 +380,7 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = _visible;
+    final visible = _pageData.items;
     final totalPages = _pageData.totalPages;
     final content = SafeArea(
       child: Column(
@@ -360,17 +444,22 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
                   TextField(
                     key: const ValueKey('f11-search'),
                     controller: _search,
-                    onChanged: (value) => setState(() => _query = value.trim()),
+                    textInputAction: TextInputAction.search,
+                    onChanged: _onSearchChanged,
+                    onSubmitted: (_) => _submitSearchNow(),
                     decoration: InputDecoration(
-                      prefixIcon: const Icon(Icons.search),
-                      hintText: 'Tìm tên môn, mã lớp...',
+                      prefixIcon: IconButton(
+                        key: const ValueKey('f11-search-submit'),
+                        tooltip: 'Tìm kiếm',
+                        onPressed: _submitSearchNow,
+                        icon: const Icon(Icons.search),
+                      ),
+                      hintText: 'Tìm tên môn, mã môn, mã lớp...',
                       suffixIcon: _query.isEmpty
                           ? null
                           : IconButton(
-                              onPressed: () {
-                                _search.clear();
-                                setState(() => _query = '');
-                              },
+                              key: const ValueKey('f11-search-clear'),
+                              onPressed: _clearSearch,
                               icon: const Icon(Icons.close),
                             ),
                       filled: true,
@@ -442,6 +531,33 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
                     ),
                     const SizedBox(height: 14),
                   ],
+                  if (_canBulkOpen) ...[
+                    _buildBulkOpenToolbar(),
+                    const SizedBox(height: 10),
+                  ],
+                  if (_bulkOpenError != null) ...[
+                    Container(
+                      key: const ValueKey('f11-bulk-open-error'),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF1F1),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFF3B7B7)),
+                      ),
+                      child: Text(
+                        _bulkOpenError!,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFFB3261E),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (_bulkOpenResult != null) ...[
+                    _buildBulkOpenResultCard(_bulkOpenResult!),
+                    const SizedBox(height: 12),
+                  ],
                   Row(
                     children: [
                       const Expanded(
@@ -485,18 +601,15 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
                         ],
                       ),
                     )
-                  else if (_pageData.items.isEmpty)
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text('Chưa có lớp học phần nào.'),
-                      ),
-                    )
                   else if (visible.isEmpty)
-                    const Center(
+                    Center(
                       child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text('Không tìm thấy lớp học phần phù hợp.'),
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          _query.isNotEmpty
+                              ? 'Không tìm thấy lớp học phần phù hợp.'
+                              : 'Chưa có lớp học phần nào.',
+                        ),
                       ),
                     )
                   else ...[
@@ -616,6 +729,9 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
       ],
       onChanged: (value) {
         _termId = value;
+        _selectedDraftIds.clear();
+        _bulkOpenResult = null;
+        _bulkOpenError = null;
         _loadPage(page: 1);
       },
     );
@@ -744,64 +860,241 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
     ),
   );
 
-  Widget _sectionCard(AdminCourseSection section) => SectionUi.accentCard(
-    Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                section.courseName,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: SectionUi.ink,
+  Widget _buildBulkOpenToolbar() {
+    final pageDraftIds = _pageDraftIds;
+    final allPageSelected =
+        pageDraftIds.isNotEmpty &&
+        pageDraftIds.every(_selectedDraftIds.contains);
+    return Container(
+      key: const ValueKey('f11-bulk-open-toolbar'),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: SectionUi.outline),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (pageDraftIds.isNotEmpty)
+            OutlinedButton.icon(
+              key: const ValueKey('f11-bulk-select-all-drafts'),
+              onPressed: _openingBulk
+                  ? null
+                  : () {
+                      setState(() {
+                        if (allPageSelected) {
+                          _selectedDraftIds.removeAll(pageDraftIds);
+                        } else {
+                          _selectedDraftIds.addAll(pageDraftIds);
+                        }
+                      });
+                    },
+              icon: Icon(
+                allPageSelected
+                    ? Icons.deselect_rounded
+                    : Icons.select_all_rounded,
+                size: 16,
+              ),
+              label: Text(
+                allPageSelected
+                    ? 'Bỏ chọn trang này'
+                    : 'Chọn ${pageDraftIds.length} lớp nháp',
+                style: const TextStyle(fontSize: 11),
+              ),
+            ),
+          FilledButton.icon(
+            key: const ValueKey('f11-bulk-open-selected'),
+            onPressed: _selectedDraftIds.isEmpty || _openingBulk
+                ? null
+                : () => _runBulkOpen(allDrafts: false),
+            style: FilledButton.styleFrom(backgroundColor: SectionUi.navy),
+            icon: _openingBulk
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.lock_open_rounded, size: 16),
+            label: Text(
+              'Mở lớp đã chọn (${_selectedDraftIds.length})',
+              style: const TextStyle(fontSize: 11),
+            ),
+          ),
+          OutlinedButton.icon(
+            key: const ValueKey('f11-bulk-open-all'),
+            onPressed: _openingBulk
+                ? null
+                : () => _runBulkOpen(allDrafts: true),
+            icon: const Icon(Icons.done_all_rounded, size: 16),
+            label: const Text(
+              'Mở tất cả nháp của kỳ',
+              style: TextStyle(fontSize: 11),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBulkOpenResultCard(BulkStatusResult result) {
+    return Container(
+      key: const ValueKey('f11-bulk-open-result'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: result.skipped.isEmpty
+            ? const Color(0xFFEAF7F0)
+            : const Color(0xFFFFFBF2),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: result.skipped.isEmpty
+              ? const Color(0xFF8BD3AE)
+              : const Color(0xFFF3C677),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Kết quả mở lớp hàng loạt: ${result.opened.length} đã mở, ${result.skipped.length} bị bỏ qua',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: SectionUi.ink,
+                  ),
                 ),
               ),
-            ),
-            SectionUi.statusPill(section.status, isFull: section.isFull),
-          ],
-        ),
-        const SizedBox(height: 3),
-        Text(
-          '${section.sectionCode} · ${section.credits} TC',
-          style: const TextStyle(fontSize: 11, color: SectionUi.secondary),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          '${section.termDisplay} · Đợt ${section.teachingPhase} · ${section.lecturerDisplay}',
-          style: const TextStyle(fontSize: 11, color: SectionUi.secondary),
-        ),
-        const SizedBox(height: 5),
-        Text(
-          SectionUi.primarySchedule(section.timetable),
-          style: const TextStyle(fontSize: 12, color: SectionUi.ink),
-        ),
-        const SizedBox(height: 10),
-        SectionUi.occupancyBar(section),
-        const Divider(height: 18),
-        Row(
-          children: [
-            Flexible(
-              child: TextButton(
-                onPressed: section.id == null
-                    ? null
-                    : () => _openDetail(section.id!),
-                child: const Text('Xem chi tiết lớp'),
+              IconButton(
+                key: const ValueKey('f11-bulk-open-result-dismiss'),
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() => _bulkOpenResult = null),
+                icon: const Icon(Icons.close, size: 16),
               ),
-            ),
-            const Spacer(),
-            Flexible(
-              child: TextButton(
-                onPressed: () => _openStudents(section),
-                child: const Text('Xem danh sách SV ›'),
-              ),
+            ],
+          ),
+          if (result.opened.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Đã mở: ${result.opened.join(', ')}',
+              style: const TextStyle(fontSize: 11, color: Color(0xFF0A6640)),
             ),
           ],
-        ),
-      ],
-    ),
-    accent: SectionUi.statusAccent(section.status, isFull: section.isFull),
-  );
+          if (result.skipped.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            const Text(
+              'Lớp bị bỏ qua:',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF7A4B0A),
+              ),
+            ),
+            for (final item in result.skipped)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  '• ${item.sectionCode} (${item.reasonCode}): ${item.reason}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF7A4B0A),
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionCard(AdminCourseSection section) {
+    final selectableDraft =
+        _canBulkOpen && section.status == 'DRAFT' && section.id != null;
+    final selected = selectableDraft && _selectedDraftIds.contains(section.id!);
+    return SectionUi.accentCard(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (selectableDraft)
+                Checkbox(
+                  key: ValueKey('f11-select-draft-${section.id}'),
+                  visualDensity: VisualDensity.compact,
+                  value: selected,
+                  onChanged: _openingBulk
+                      ? null
+                      : (checked) {
+                          setState(() {
+                            if (checked == true) {
+                              _selectedDraftIds.add(section.id!);
+                            } else {
+                              _selectedDraftIds.remove(section.id!);
+                            }
+                          });
+                        },
+                ),
+              Expanded(
+                child: Text(
+                  section.courseName,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: SectionUi.ink,
+                  ),
+                ),
+              ),
+              SectionUi.statusPill(section.status, isFull: section.isFull),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            '${section.sectionCode} · ${section.credits} TC',
+            style: const TextStyle(fontSize: 11, color: SectionUi.secondary),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            '${section.termDisplay} · Đợt ${section.teachingPhase} · ${section.lecturerDisplay}',
+            style: const TextStyle(fontSize: 11, color: SectionUi.secondary),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            SectionUi.primarySchedule(section.timetable),
+            style: const TextStyle(fontSize: 12, color: SectionUi.ink),
+          ),
+          const SizedBox(height: 10),
+          SectionUi.occupancyBar(section),
+          const Divider(height: 18),
+          Row(
+            children: [
+              Flexible(
+                child: TextButton(
+                  onPressed: section.id == null
+                      ? null
+                      : () => _openDetail(section.id!),
+                  child: const Text('Xem chi tiết lớp'),
+                ),
+              ),
+              const Spacer(),
+              Flexible(
+                child: TextButton(
+                  onPressed: () => _openStudents(section),
+                  child: const Text('Xem danh sách SV ›'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      accent: SectionUi.statusAccent(section.status, isFull: section.isFull),
+    );
+  }
 }

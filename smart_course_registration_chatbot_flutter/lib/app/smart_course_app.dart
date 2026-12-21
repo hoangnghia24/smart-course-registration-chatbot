@@ -1394,7 +1394,7 @@ class _AuthObservingCourseManagementWithDepartmentsRepository
 }
 
 class _AuthObservingSectionManagementRepository
-    implements SectionManagementRepository {
+    implements SectionManagementRepository, TermSectionPlanningRepository {
   const _AuthObservingSectionManagementRepository(
     this._delegate,
     this._auth, [
@@ -1419,6 +1419,9 @@ class _AuthObservingSectionManagementRepository
   bool get supportsBatchCreation => _delegate.supportsBatchCreation;
 
   @override
+  bool get supportsBulkOpen => _delegate.supportsBulkOpen;
+
+  @override
   bool get supportsAdminStudentList => _delegate.supportsAdminStudentList;
 
   @override
@@ -1428,6 +1431,7 @@ class _AuthObservingSectionManagementRepository
     int? courseId,
     int? lecturerId,
     String? status,
+    String? query,
     int page = 1,
     int pageSize = 20,
   }) => _run(
@@ -1437,6 +1441,7 @@ class _AuthObservingSectionManagementRepository
       courseId: courseId,
       lecturerId: lecturerId,
       status: status,
+      query: query,
       page: page,
       pageSize: pageSize,
     ),
@@ -1462,6 +1467,10 @@ class _AuthObservingSectionManagementRepository
   @override
   Future<AdminCourseSection> openSection(int sectionId) =>
       _run(() => _delegate.openSection(sectionId));
+
+  @override
+  Future<BulkStatusResult> openSections(int termId, List<int> sectionIds) =>
+      _run(() => _delegate.openSections(termId, sectionIds));
 
   @override
   Future<AdminCourseSection> closeSection(int sectionId) =>
@@ -1504,6 +1513,60 @@ class _AuthObservingSectionManagementRepository
   @override
   Future<List<AdminSectionLecturerOption>> getLecturers() =>
       _run(_delegate.getLecturers);
+
+  TermSectionPlanningRepository? get _planningDelegate {
+    final Object delegate = _delegate;
+    return delegate is TermSectionPlanningRepository ? delegate : null;
+  }
+
+  @override
+  bool get supportsTermSectionPlanning =>
+      _planningDelegate?.supportsTermSectionPlanning ?? false;
+
+  @override
+  Future<TermSectionPlanResult> previewTermSections(
+    TermSectionPlanInput input,
+  ) => _run(() {
+    final planning = _planningDelegate;
+    if (planning == null) {
+      throw UnsupportedError('previewTermSections RPC chưa được cấu hình.');
+    }
+    return planning.previewTermSections(input);
+  });
+
+  @override
+  Future<TermSectionPlanResult> validateTermSections(
+    TermSectionDraftInput draft,
+  ) => _run(() {
+    final planning = _planningDelegate;
+    if (planning == null) {
+      throw UnsupportedError('validateTermSections RPC chưa được cấu hình.');
+    }
+    return planning.validateTermSections(draft);
+  });
+
+  @override
+  Future<DraftLecturerOptionsDto> getDraftLecturerOptions(
+    TermSectionDraftInput draft,
+    String planKey,
+  ) => _run(() {
+    final planning = _planningDelegate;
+    if (planning == null) {
+      throw UnsupportedError('getDraftLecturerOptions RPC chưa được cấu hình.');
+    }
+    return planning.getDraftLecturerOptions(draft, planKey);
+  });
+
+  @override
+  Future<TermSectionPlanResult> createTermSections(
+    TermSectionDraftInput draft,
+  ) => _run(() {
+    final planning = _planningDelegate;
+    if (planning == null) {
+      throw UnsupportedError('createTermSections RPC chưa được cấu hình.');
+    }
+    return planning.createTermSections(draft);
+  });
 }
 
 class _AuthObservingSectionManagementWithLecturerDepartmentsRepository

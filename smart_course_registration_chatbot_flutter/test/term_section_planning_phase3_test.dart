@@ -100,9 +100,16 @@ class _FakeSectionPlanningRepo extends SectionManagementRepository
   });
 
   TermSectionPlanResult previewResult;
+  TermSectionPlanResult? validateResult;
+  TermSectionPlanResult? createResult;
+  DraftLecturerOptionsDto? lecturerOptionsResult;
+  Object? createError;
   final List<AdminSectionLecturerOption> lecturers;
   Completer<TermSectionPlanResult>? pendingPreview;
   final List<TermSectionPlanInput> previewInputs = [];
+  final List<TermSectionDraftInput> validateInputs = [];
+  final List<(TermSectionDraftInput, String)> lecturerOptionCalls = [];
+  final List<TermSectionDraftInput> createInputs = [];
 
   @override
   bool get supportsLecturerCatalog => true;
@@ -120,6 +127,56 @@ class _FakeSectionPlanningRepo extends SectionManagementRepository
   }
 
   @override
+  Future<TermSectionPlanResult> validateTermSections(
+    TermSectionDraftInput draft,
+  ) async {
+    validateInputs.add(draft);
+    return validateResult ??
+        TermSectionPlanResult(
+          committed: false,
+          sections: draft.sections,
+          createdSectionIds: const [],
+          skippedPlanKeys: const [],
+          incompleteSections: previewResult.incompleteSections,
+          lecturerWorkloads: previewResult.lecturerWorkloads,
+          issues: previewResult.issues,
+        );
+  }
+
+  @override
+  Future<DraftLecturerOptionsDto> getDraftLecturerOptions(
+    TermSectionDraftInput draft,
+    String planKey,
+  ) async {
+    lecturerOptionCalls.add((draft, planKey));
+    return lecturerOptionsResult ??
+        DraftLecturerOptionsDto(
+          planKey: planKey,
+          scheduleKnown: true,
+          options: const [],
+          busyLecturers: const [],
+        );
+  }
+
+  @override
+  Future<TermSectionPlanResult> createTermSections(
+    TermSectionDraftInput draft,
+  ) async {
+    createInputs.add(draft);
+    if (createError != null) throw createError!;
+    return createResult ??
+        TermSectionPlanResult(
+          committed: true,
+          sections: draft.sections,
+          createdSectionIds: const [901],
+          skippedPlanKeys: const [],
+          incompleteSections: const [],
+          lecturerWorkloads: previewResult.lecturerWorkloads,
+          issues: const [],
+        );
+  }
+
+  @override
   Future<List<AdminSectionLecturerOption>> getEligibleLecturers({
     required int courseId,
     required int termId,
@@ -132,6 +189,7 @@ class _FakeSectionPlanningRepo extends SectionManagementRepository
     int? courseId,
     int? lecturerId,
     String? status,
+    String? query,
     int page = 1,
     int pageSize = 20,
   }) async => AdminSectionPage(
@@ -585,6 +643,7 @@ void main() {
                 int? courseId,
                 int? lecturerId,
                 String? status,
+                String? query,
                 required int page,
                 required int pageSize,
               }) => throw UnimplementedError(),
@@ -984,6 +1043,399 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('f10-step3-mode-plan')));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'TASK 28.2: đổi giảng viên bản nháp, hoàn tác, kiểm tra lại, chấp nhận cảnh báo và xác nhận tạo lớp',
+      (tester) async {
+        tester.view.physicalSize = const Size(900, 1400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final baseSec = PlannedSectionDto(
+          planKey: 'K1',
+          courseId: 101,
+          courseCode: 'OOPR230279',
+          courseName: 'Lập trình hướng đối tượng',
+          teachingPhase: 1,
+          sessionPeriods: 3,
+          sectionCode: 'OOPR230279_01',
+          capacity: 50,
+          minimumEnrollment: 10,
+          reservedSeats: 0,
+          deliveryMode: 'ONSITE',
+          lecturerId: 7,
+          lecturerCode: 'GV001',
+          lecturerName: 'Nguyễn Văn A',
+          lecturerSource: 'AUTO',
+          weeklyPeriods: 3,
+          timetable: [
+            TimetableSlotDto(
+              dayOfWeek: 1,
+              startPeriod: 1,
+              endPeriod: 3,
+              room: 'A101',
+            ),
+          ],
+        );
+
+        final sectionRepo =
+            _FakeSectionPlanningRepo(
+                previewResult: TermSectionPlanResult(
+                  committed: false,
+                  sections: [baseSec],
+                  createdSectionIds: const [],
+                  skippedPlanKeys: const [],
+                  incompleteSections: const [],
+                  lecturerWorkloads: const [],
+                  issues: [
+                    TermPlanIssueDto(
+                      severity: 'WARNING',
+                      code: 'WORKLOAD_HIGH',
+                      message: 'Giảng viên vượt ngưỡng khuyến nghị.',
+                    ),
+                  ],
+                ),
+              )
+              ..lecturerOptionsResult = DraftLecturerOptionsDto(
+                planKey: 'K1',
+                scheduleKnown: false,
+                options: [
+                  DraftLecturerOptionDto(
+                    lecturerId: 8,
+                    lecturerCode: 'GV002',
+                    fullName: 'Trần Thị B',
+                    departmentCode: 'CNPM',
+                    isCurrent: false,
+                    weeklyPeriodsBefore: 3,
+                    weeklyPeriodsAfter: 6,
+                  ),
+                ],
+                busyLecturers: [
+                  BusyLecturerDto(
+                    lecturerId: 9,
+                    lecturerCode: 'GV003',
+                    fullName: 'Lê Văn C',
+                    conflictSectionCode: 'CS101_02',
+                  ),
+                ],
+              )
+              ..createResult = TermSectionPlanResult(
+                committed: true,
+                sections: [
+                  baseSec.copyWith(
+                    lecturerId: 8,
+                    lecturerCode: 'GV002',
+                    lecturerName: 'Trần Thị B',
+                  ),
+                ],
+                createdSectionIds: const [501, 502],
+                skippedPlanKeys: const ['K2'],
+                incompleteSections: const [],
+                lecturerWorkloads: const [],
+                issues: const [],
+              );
+
+        TermSectionPlanResult? createdCallbackResult;
+        await tester.pumpWidget(
+          _wrapAdmin(
+            Scaffold(
+              body: TermSectionPlanView(
+                termId: 10,
+                termCourses: const [
+                  AdminTermCourse(
+                    courseId: 101,
+                    code: 'OOPR230279',
+                    name: 'Lập trình hướng đối tượng',
+                    credits: 3,
+                    hasSections: false,
+                    canOpenOnline: false,
+                  ),
+                ],
+                sectionRepository: sectionRepo,
+                planningRepository: sectionRepo,
+                suggestion: TermOfferingSuggestionDto(
+                  termId: 10,
+                  items: [
+                    TermOfferingItemDto(
+                      courseId: 101,
+                      code: 'OOPR230279',
+                      name: 'Lập trình hướng đối tượng',
+                      credits: 3,
+                      teachingPhase: 1,
+                      phaseConflict: false,
+                      phaseOptions: const [],
+                      expectedStudents: 50,
+                      cohorts: const [],
+                      alreadyOffered: false,
+                      existingSectionCount: 0,
+                      existingSectionCountPhase1: 0,
+                      existingSectionCountPhase2: 0,
+                      suggestedSessionPeriods: 3,
+                      canOpenOnline: false,
+                    ),
+                  ],
+                  unresolvedCohorts: const [],
+                ),
+                onSectionsCreated: (res) => createdCallbackResult = res,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final listScroll = find.byType(Scrollable).first;
+        // Nhập sức chứa và xem trước
+        await tester.enterText(
+          find.byKey(const ValueKey('f10-step3-bulk-capacity')),
+          '50',
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('f10-step3-plan-apply-all')),
+        );
+        await tester.pumpAndSettle();
+        final addField = find.byKey(const ValueKey('f10-step3-add-101-single'));
+        await tester.scrollUntilVisible(addField, 200, scrollable: listScroll);
+        await tester.enterText(addField, '1');
+        await tester.pumpAndSettle();
+        final previewBtn = find.byKey(
+          const ValueKey('f10-step3-plan-preview-btn'),
+        );
+        await tester.scrollUntilVisible(
+          previewBtn,
+          200,
+          scrollable: listScroll,
+        );
+        await tester.tap(previewBtn);
+        await tester.pumpAndSettle();
+
+        // Mở dialog đổi giảng viên -> kiểm tra scheduleKnown=false + busyLecturers + chọn GV002
+        final changeBtn = find.byKey(
+          const ValueKey('f10-step3-change-lecturer-K1'),
+        );
+        await tester.scrollUntilVisible(changeBtn, 250, scrollable: listScroll);
+        await tester.tap(changeBtn);
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Lớp chưa có lịch học nên chưa thể kiểm tra'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('trùng lịch lớp CS101_02'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const ValueKey('f10-step3-draft-lec-opt-8')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Trần Thị B'), findsOneWidget);
+
+        // Hoàn tác -> quay về Nguyễn Văn A
+        final undoBtn = find.byKey(const ValueKey('f10-step3-undo-draft'));
+        await tester.scrollUntilVisible(undoBtn, -250, scrollable: listScroll);
+        await tester.tap(undoBtn);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(changeBtn, 250, scrollable: listScroll);
+        expect(find.textContaining('Nguyễn Văn A'), findsOneWidget);
+
+        // Đổi lại sang GV002 và bấm Kiểm tra lại kế hoạch
+        await tester.tap(changeBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('f10-step3-draft-lec-opt-8')),
+        );
+        await tester.pumpAndSettle();
+
+        final validateBtn = find.byKey(
+          const ValueKey('f10-step3-validate-draft'),
+        );
+        await tester.scrollUntilVisible(
+          validateBtn,
+          -250,
+          scrollable: listScroll,
+        );
+        await tester.tap(validateBtn);
+        await tester.pumpAndSettle();
+        expect(sectionRepo.validateInputs, hasLength(1));
+        expect(sectionRepo.validateInputs.single.sections.single.lecturerId, 8);
+
+        // Có WARNING -> nút Xác nhận tạo lớp bị khóa cho đến khi tích acceptWarnings
+        final createBtn = find.byKey(
+          const ValueKey('f10-step3-create-sections'),
+        );
+        await tester.scrollUntilVisible(createBtn, 150, scrollable: listScroll);
+        expect(tester.widget<FilledButton>(createBtn).onPressed, isNull);
+        final acceptCb = find.byKey(
+          const ValueKey('f10-step3-accept-warnings'),
+        );
+        await tester.scrollUntilVisible(acceptCb, 150, scrollable: listScroll);
+        await tester.tap(acceptCb);
+        await tester.pumpAndSettle();
+        expect(tester.widget<FilledButton>(createBtn).onPressed, isNotNull);
+
+        await tester.tap(createBtn);
+        await tester.pumpAndSettle();
+        expect(sectionRepo.createInputs, hasLength(1));
+        expect(sectionRepo.createInputs.single.acceptWarnings, isTrue);
+        expect(createdCallbackResult?.committed, isTrue);
+        final successCard = find.byKey(
+          const ValueKey('f10-step3-create-success'),
+        );
+        await tester.scrollUntilVisible(
+          successCard,
+          -200,
+          scrollable: listScroll,
+        );
+        expect(successCard, findsOneWidget);
+        expect(
+          find.textContaining('Đã tạo 2 lớp học phần nháp'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Bỏ qua 1 lớp'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'TASK 28.2: lỗi chặn PREVIOUS_GRADES_NOT_FINAL (R25) khóa nút xác nhận tạo lớp và map lỗi R24/R25',
+      (tester) async {
+        tester.view.physicalSize = const Size(900, 1400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        expect(
+          termSectionPlanErrorMessage(
+            AppException(
+              code: 'PREVIOUS_GRADES_NOT_FINAL',
+              message: 'Còn 2 lớp kỳ trước chưa chốt điểm: CS101_01, CS102_01.',
+            ),
+          ),
+          contains('CS101_01'),
+        );
+        expect(
+          termSectionPlanErrorMessage(
+            AppException(
+              code: 'SECTION_NOT_OPENED',
+              message: '',
+            ),
+          ),
+          contains('bản nháp'),
+        );
+
+        final sectionRepo = _FakeSectionPlanningRepo(
+          previewResult: TermSectionPlanResult(
+            committed: false,
+            sections: const [],
+            createdSectionIds: const [],
+            skippedPlanKeys: const [],
+            incompleteSections: const [],
+            lecturerWorkloads: const [],
+            issues: [
+              TermPlanIssueDto(
+                severity: 'BLOCKING',
+                code: 'PREVIOUS_GRADES_NOT_FINAL',
+                message: 'Kỳ trước còn lớp chưa chốt điểm.',
+              ),
+            ],
+          ),
+        );
+
+        await tester.pumpWidget(
+          _wrapAdmin(
+            Scaffold(
+              body: TermSectionPlanView(
+                termId: 10,
+                termCourses: const [
+                  AdminTermCourse(
+                    courseId: 101,
+                    code: 'OOPR230279',
+                    name: 'Lập trình hướng đối tượng',
+                    credits: 3,
+                    hasSections: false,
+                    canOpenOnline: false,
+                  ),
+                ],
+                sectionRepository: sectionRepo,
+                planningRepository: sectionRepo,
+                suggestion: TermOfferingSuggestionDto(
+                  termId: 10,
+                  items: [
+                    TermOfferingItemDto(
+                      courseId: 101,
+                      code: 'OOPR230279',
+                      name: 'Lập trình hướng đối tượng',
+                      credits: 3,
+                      teachingPhase: 1,
+                      phaseConflict: false,
+                      phaseOptions: const [],
+                      expectedStudents: 50,
+                      cohorts: const [],
+                      alreadyOffered: false,
+                      existingSectionCount: 0,
+                      existingSectionCountPhase1: 0,
+                      existingSectionCountPhase2: 0,
+                      suggestedSessionPeriods: 3,
+                      canOpenOnline: false,
+                    ),
+                  ],
+                  unresolvedCohorts: const [],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final listScroll = find.byType(Scrollable).first;
+        await tester.enterText(
+          find.byKey(const ValueKey('f10-step3-bulk-capacity')),
+          '50',
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('f10-step3-plan-apply-all')),
+        );
+        await tester.pumpAndSettle();
+        final addField = find.byKey(const ValueKey('f10-step3-add-101-single'));
+        await tester.scrollUntilVisible(addField, 200, scrollable: listScroll);
+        await tester.enterText(addField, '1');
+        await tester.pumpAndSettle();
+        final previewBtn = find.byKey(
+          const ValueKey('f10-step3-plan-preview-btn'),
+        );
+        await tester.scrollUntilVisible(
+          previewBtn,
+          200,
+          scrollable: listScroll,
+        );
+        await tester.tap(previewBtn);
+        await tester.pumpAndSettle();
+
+        final blockingCard = find.byKey(
+          const ValueKey('f10-step3-preview-blocking-issues'),
+        );
+        await tester.scrollUntilVisible(
+          blockingCard,
+          250,
+          scrollable: listScroll,
+        );
+        expect(blockingCard, findsOneWidget);
+        expect(
+          find.textContaining('PREVIOUS_GRADES_NOT_FINAL'),
+          findsOneWidget,
+        );
+        final createBtn = find.byKey(
+          const ValueKey('f10-step3-create-sections'),
+        );
+        await tester.scrollUntilVisible(
+          createBtn,
+          -200,
+          scrollable: listScroll,
+        );
+        expect(tester.widget<FilledButton>(createBtn).onPressed, isNull);
       },
     );
   });

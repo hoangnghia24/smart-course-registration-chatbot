@@ -122,6 +122,7 @@ class _FakeSectionRepo extends SectionManagementRepository {
     int? courseId,
     int? lecturerId,
     String? status,
+    String? query,
     int page = 1,
     int pageSize = 20,
   }) async {

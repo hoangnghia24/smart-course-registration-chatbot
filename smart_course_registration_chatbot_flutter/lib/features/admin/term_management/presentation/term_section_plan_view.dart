@@ -56,6 +56,16 @@ String termSectionPlanErrorMessage(Object error) {
       'ONLINE_NOT_ALLOWED' =>
         'Có môn chỉ được học trực tiếp nhưng đang cấu hình lớp trực tuyến.',
       'TERM_PLAN_EMPTY' => 'Kế hoạch chưa có lớp nào để xem trước.',
+      'PREVIOUS_GRADES_NOT_FINAL' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Học kỳ trước còn lớp chưa công bố hết điểm. Vui lòng chốt điểm trước khi tạo lớp.',
+      'SECTION_NOT_OPENED' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Lớp còn là bản nháp, cần mở lớp trước khi phân lớp.',
+      'PLAN_KEY_NOT_FOUND' => 'Không tìm thấy dòng lớp trong bản nháp.',
+      'DRAFT_SECTION_DUPLICATE' => 'Mã lớp trong bản nháp đang bị trùng.',
       _ => sectionErrorMessage(error),
     };
   }
@@ -151,6 +161,8 @@ class TermSectionPlanView extends StatefulWidget {
     required this.planningRepository,
     this.suggestion,
     this.invalidationToken = 0,
+    this.onSectionsCreated,
+    this.onSwitchToSectionsList,
   });
 
   final int termId;
@@ -159,6 +171,8 @@ class TermSectionPlanView extends StatefulWidget {
   final TermSectionPlanningRepository planningRepository;
   final TermOfferingSuggestionDto? suggestion;
   final int invalidationToken;
+  final ValueChanged<TermSectionPlanResult>? onSectionsCreated;
+  final VoidCallback? onSwitchToSectionsList;
 
   @override
   State<TermSectionPlanView> createState() => _TermSectionPlanViewState();
@@ -172,13 +186,23 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
   final List<_CoursePlanRowState> _rows = [];
   bool _autoSchedule = true;
   bool _previewing = false;
+  bool _validating = false;
+  bool _creating = false;
+  String? _loadingLecturerPlanKey;
+  bool _acceptWarnings = false;
+  bool _draftDirty = false;
   String? _validationError;
   String? _previewError;
+  String? _actionError;
   String? _invalidationNotice;
+  TermSectionPlanResult? _initialPreviewResult;
   TermSectionPlanResult? _previewResult;
+  TermSectionPlanResult? _commitResult;
+  List<PlannedSectionDto> _draftSections = const [];
   String _previewFilter = 'ALL'; // ALL, NO_SCHEDULE, NO_LECTURER, NO_ROOM
 
   int _previewRequest = 0;
+  int _draftActionRequest = 0;
 
   @override
   void initState() {
@@ -206,6 +230,9 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
     if (termChanged || coursesChanged || suggestionChanged) {
       _syncRows(resetPreview: true);
     } else if (tokenChanged) {
+      if (_commitResult?.committed == true) {
+        return;
+      }
       _invalidatePreview(
         notice:
             'Dữ liệu học kỳ hoặc lớp học phần vừa thay đổi. Vui lòng xem trước lại kế hoạch.',
@@ -216,6 +243,7 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
   @override
   void dispose() {
     _previewRequest++;
+    _draftActionRequest++;
     _bulkCapacityCtrl.dispose();
     _bulkReservedCtrl.dispose();
     _bulkMinEnrollCtrl.dispose();
@@ -291,21 +319,41 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
 
   void _invalidatePreview({String? notice}) {
     _previewRequest++;
+    _draftActionRequest++;
     if (!mounted) return;
     setState(() {
       _previewing = false;
+      _validating = false;
+      _creating = false;
+      _loadingLecturerPlanKey = null;
+      _acceptWarnings = false;
+      _draftDirty = false;
+      _initialPreviewResult = null;
       _previewResult = null;
+      _commitResult = null;
+      _draftSections = const [];
       _previewError = null;
+      _actionError = null;
       _invalidationNotice = notice;
     });
   }
 
   void _onPlanMutated() {
     _previewRequest++;
+    _draftActionRequest++;
     setState(() {
       _previewing = false;
+      _validating = false;
+      _creating = false;
+      _loadingLecturerPlanKey = null;
+      _acceptWarnings = false;
+      _draftDirty = false;
+      _initialPreviewResult = null;
       _previewResult = null;
+      _commitResult = null;
+      _draftSections = const [];
       _previewError = null;
+      _actionError = null;
       _validationError = null;
       _invalidationNotice = null;
     });
@@ -666,7 +714,7 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
   }
 
   Future<void> _runPreview() async {
-    if (_previewing) return;
+    if (_previewing || _validating || _creating) return;
     final (:input, :error) = _validateAndBuildInput();
     if (error != null || input == null) {
       setState(() => _validationError = error);
@@ -674,19 +722,31 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
     }
 
     final reqId = ++_previewRequest;
+    _draftActionRequest++;
     setState(() {
       _previewing = true;
+      _validating = false;
+      _creating = false;
+      _loadingLecturerPlanKey = null;
+      _acceptWarnings = false;
+      _draftDirty = false;
       _validationError = null;
       _previewError = null;
+      _actionError = null;
       _invalidationNotice = null;
+      _initialPreviewResult = null;
       _previewResult = null;
+      _commitResult = null;
+      _draftSections = const [];
       _previewFilter = 'ALL';
     });
     try {
       final result = await widget.planningRepository.previewTermSections(input);
       if (!mounted || reqId != _previewRequest) return;
       setState(() {
+        _initialPreviewResult = result;
         _previewResult = result;
+        _draftSections = result.sections.map((s) => s.copyWith()).toList();
         _previewing = false;
       });
     } catch (err) {
@@ -694,6 +754,273 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
       setState(() {
         _previewError = termSectionPlanErrorMessage(err);
         _previewing = false;
+      });
+    }
+  }
+
+  bool get _hasDraftChanges {
+    final initial = _initialPreviewResult?.sections;
+    if (initial == null || initial.length != _draftSections.length) {
+      return false;
+    }
+    for (var i = 0; i < initial.length; i++) {
+      if (initial[i].lecturerId != _draftSections[i].lecturerId ||
+          initial[i].deliveryMode != _draftSections[i].deliveryMode) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  TermSectionDraftInput _buildDraftInput({bool acceptWarnings = false}) =>
+      TermSectionDraftInput(
+        termId: widget.termId,
+        sections: _draftSections.map((s) => s.copyWith()).toList(),
+        acceptWarnings: acceptWarnings,
+      );
+
+  Future<void> _openDraftLecturerPicker(PlannedSectionDto sec) async {
+    if (_validating || _creating || _loadingLecturerPlanKey != null) return;
+    final reqId = ++_draftActionRequest;
+    setState(() {
+      _loadingLecturerPlanKey = sec.planKey;
+      _actionError = null;
+    });
+    try {
+      final optionsDto = await widget.planningRepository
+          .getDraftLecturerOptions(_buildDraftInput(), sec.planKey);
+      if (!mounted || reqId != _draftActionRequest) return;
+      setState(() => _loadingLecturerPlanKey = null);
+
+      final picked = await showDialog<DraftLecturerOptionDto>(
+        context: context,
+        builder: (dialogCtx) => AlertDialog(
+          title: Text(
+            'Đổi giảng viên · ${sec.sectionCode}',
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (!optionsDto.scheduleKnown)
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF0D8),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFF3C677)),
+                      ),
+                      child: const Text(
+                        'Lớp chưa có lịch học nên chưa thể kiểm tra trùng giờ giảng dạy.',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF7A4B0A),
+                        ),
+                      ),
+                    ),
+                  if (optionsDto.options.isEmpty)
+                    const Text(
+                      'Không có giảng viên phù hợp đang rảnh cho lớp này.',
+                      style: TextStyle(fontSize: 12, color: TermUi.secondary),
+                    )
+                  else ...[
+                    const Text(
+                      'Giảng viên có thể phân công',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: TermUi.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    for (final opt in optionsDto.options)
+                      ListTile(
+                        key: ValueKey(
+                          'f10-step3-draft-lec-opt-${opt.lecturerId}',
+                        ),
+                        dense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                        ),
+                        title: Text(
+                          '${opt.fullName} (${opt.lecturerCode})${opt.isCurrent ? ' · Hiện tại' : ''}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: opt.isCurrent
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${opt.departmentCode == null ? '' : '${opt.departmentCode} · '}Tải đợt ${sec.teachingPhase}: ${opt.weeklyPeriodsBefore} → ${opt.weeklyPeriodsAfter} tiết/tuần',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        trailing: opt.isCurrent
+                            ? const Icon(
+                                Icons.check_circle,
+                                size: 18,
+                                color: TermUi.navy,
+                              )
+                            : const Icon(Icons.chevron_right, size: 18),
+                        onTap: () => Navigator.of(dialogCtx).pop(opt),
+                      ),
+                  ],
+                  if (optionsDto.busyLecturers.isNotEmpty) ...[
+                    const Divider(height: 16),
+                    Text(
+                      'Giảng viên đang bận (${optionsDto.busyLecturers.length})',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: TermUi.secondary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    for (final busy in optionsDto.busyLecturers)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Text(
+                          '• ${busy.fullName} (${busy.lecturerCode}) — trùng lịch lớp ${busy.conflictSectionCode}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: TermUi.secondary,
+                          ),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+              child: const Text('Đóng'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || picked == null || picked.lecturerId == sec.lecturerId) {
+        return;
+      }
+      setState(() {
+        _draftSections = _draftSections
+            .map(
+              (item) => item.planKey == sec.planKey
+                  ? item.copyWith(
+                      lecturerId: picked.lecturerId,
+                      lecturerCode: picked.lecturerCode,
+                      lecturerName: picked.fullName,
+                    )
+                  : item,
+            )
+            .toList();
+        _draftDirty = true;
+        _acceptWarnings = false;
+        _actionError = null;
+      });
+    } catch (err) {
+      if (!mounted || reqId != _draftActionRequest) return;
+      setState(() {
+        _loadingLecturerPlanKey = null;
+        _actionError = termSectionPlanErrorMessage(err);
+      });
+    }
+  }
+
+  void _undoDraftChanges() {
+    final initial = _initialPreviewResult;
+    if (initial == null || _validating || _creating) return;
+    _draftActionRequest++;
+    setState(() {
+      _previewResult = initial;
+      _draftSections = initial.sections.map((s) => s.copyWith()).toList();
+      _draftDirty = false;
+      _acceptWarnings = false;
+      _actionError = null;
+    });
+  }
+
+  Future<void> _validateDraft() async {
+    if (_validating || _creating || _previewResult == null) return;
+    final reqId = ++_draftActionRequest;
+    setState(() {
+      _validating = true;
+      _actionError = null;
+    });
+    try {
+      final result = await widget.planningRepository.validateTermSections(
+        _buildDraftInput(),
+      );
+      if (!mounted || reqId != _draftActionRequest) return;
+      setState(() {
+        _previewResult = result;
+        _draftSections = result.sections.map((s) => s.copyWith()).toList();
+        _draftDirty = false;
+        _acceptWarnings = false;
+        _validating = false;
+      });
+    } catch (err) {
+      if (!mounted || reqId != _draftActionRequest) return;
+      setState(() {
+        _validating = false;
+        _actionError = termSectionPlanErrorMessage(err);
+      });
+    }
+  }
+
+  Future<void> _confirmCreateSections() async {
+    if (_creating || _validating || _previewResult == null) return;
+    final reqId = ++_draftActionRequest;
+    setState(() {
+      _creating = true;
+      _actionError = null;
+    });
+    try {
+      final result = await widget.planningRepository.createTermSections(
+        _buildDraftInput(acceptWarnings: _acceptWarnings),
+      );
+      if (!mounted || reqId != _draftActionRequest) return;
+      if (!result.committed) {
+        final hasBlocking = result.issues.any(
+          (i) => i.severity.toUpperCase() == 'BLOCKING',
+        );
+        final hasWarnings = result.issues.any(
+          (i) => i.severity.toUpperCase() != 'BLOCKING',
+        );
+        setState(() {
+          _previewResult = result;
+          _draftSections = result.sections.map((s) => s.copyWith()).toList();
+          _draftDirty = false;
+          _creating = false;
+          _actionError = hasBlocking
+              ? 'Chưa thể tạo lớp vì còn lỗi chặn trong kế hoạch.'
+              : hasWarnings
+              ? 'Kế hoạch có cảnh báo. Vui lòng tích chấp nhận cảnh báo rồi xác nhận lại.'
+              : 'Máy chủ chưa xác nhận tạo lớp (committed = false).';
+        });
+        return;
+      }
+      setState(() {
+        _previewResult = result;
+        _commitResult = result;
+        _draftSections = result.sections.map((s) => s.copyWith()).toList();
+        _draftDirty = false;
+        _creating = false;
+        _actionError = null;
+      });
+      widget.onSectionsCreated?.call(result);
+    } catch (err) {
+      if (!mounted || reqId != _draftActionRequest) return;
+      setState(() {
+        _creating = false;
+        _actionError = termSectionPlanErrorMessage(err);
       });
     }
   }
@@ -1209,14 +1536,18 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
   }
 
   Widget _buildPreviewResultSection(TermSectionPlanResult result) {
+    final sections = _draftSections.isNotEmpty
+        ? _draftSections
+        : result.sections;
     final blockingIssues = result.issues
         .where((i) => i.severity.toUpperCase() == 'BLOCKING')
         .toList(growable: false);
     final warningIssues = result.issues
         .where((i) => i.severity.toUpperCase() != 'BLOCKING')
         .toList(growable: false);
+    final committed = _commitResult?.committed == true;
 
-    final filteredSections = result.sections
+    final filteredSections = sections
         .where((s) {
           return switch (_previewFilter) {
             'NO_SCHEDULE' => s.timetable.isEmpty,
@@ -1230,16 +1561,85 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
         })
         .toList(growable: false);
 
+    final canCreate =
+        !committed &&
+        !_creating &&
+        !_validating &&
+        !_previewing &&
+        !_draftDirty &&
+        blockingIssues.isEmpty &&
+        (warningIssues.isEmpty || _acceptWarnings);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (_commitResult != null && _commitResult!.committed) ...[
+          Container(
+            key: const ValueKey('f10-step3-create-success'),
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF7F0),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF8BD3AE)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Đã tạo ${_commitResult!.createdSectionIds.length} lớp học phần nháp (DRAFT).',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0A6640),
+                  ),
+                ),
+                if (_commitResult!.skippedPlanKeys.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Bỏ qua ${_commitResult!.skippedPlanKeys.length} lớp (chưa có giảng viên): ${_commitResult!.skippedPlanKeys.join(', ')}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF7A4B0A),
+                    ),
+                  ),
+                ],
+                if (_commitResult!.incompleteSections.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Có ${_commitResult!.incompleteSections.length} lớp chưa đầy đủ lịch/phòng — cần bổ sung trước khi mở lớp.',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF7A4B0A),
+                    ),
+                  ),
+                ],
+                if (widget.onSwitchToSectionsList != null) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    key: const ValueKey('f10-step3-go-sections-list'),
+                    onPressed: widget.onSwitchToSectionsList,
+                    icon: const Icon(Icons.list_alt_rounded, size: 16),
+                    label: const Text(
+                      'Chuyển sang Danh sách lớp học phần',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
         TermUi.card(
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Bản xem trước kế hoạch tạo lớp (chưa ghi vào hệ thống)',
-                style: TextStyle(
+              Text(
+                committed
+                    ? 'Kết quả kế hoạch đã tạo lớp'
+                    : 'Bản xem trước kế hoạch tạo lớp (chưa ghi vào hệ thống)',
+                style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: TermUi.ink,
@@ -1251,7 +1651,7 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
                 runSpacing: 6,
                 children: [
                   _summaryPill(
-                    'Tổng lớp dự kiến: ${result.sections.length}',
+                    'Tổng lớp dự kiến: ${sections.length}',
                     TermUi.navy,
                   ),
                   _summaryPill(
@@ -1259,11 +1659,115 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
                     const Color(0xFFA46711),
                   ),
                   _summaryPill(
-                    'Sẽ không tạo: ${result.sections.where((s) => s.lecturerId == null).length}',
+                    'Sẽ không tạo: ${sections.where((s) => s.lecturerId == null).length}',
                     const Color(0xFFB3261E),
                   ),
+                  if (_draftDirty)
+                    _summaryPill(
+                      'Đã sửa bản nháp — cần kiểm tra lại',
+                      const Color(0xFF7A4B0A),
+                    ),
                 ],
               ),
+              if (!committed) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      key: const ValueKey('f10-step3-validate-draft'),
+                      onPressed: (_validating || _creating)
+                          ? null
+                          : _validateDraft,
+                      icon: _validating
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.fact_check_outlined, size: 16),
+                      label: Text(
+                        _validating
+                            ? 'Đang kiểm tra...'
+                            : 'Kiểm tra lại kế hoạch',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('f10-step3-undo-draft'),
+                      onPressed:
+                          (_hasDraftChanges || _draftDirty) &&
+                              !_validating &&
+                              !_creating
+                          ? _undoDraftChanges
+                          : null,
+                      icon: const Icon(Icons.undo_rounded, size: 16),
+                      label: const Text(
+                        'Hoàn tác',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                    FilledButton.icon(
+                      key: const ValueKey('f10-step3-create-sections'),
+                      onPressed: canCreate ? _confirmCreateSections : null,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: TermUi.navy,
+                      ),
+                      icon: _creating
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.check_circle_outline, size: 16),
+                      label: Text(
+                        _creating ? 'Đang tạo lớp...' : 'Xác nhận tạo lớp',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+                if (warningIssues.isNotEmpty && blockingIssues.isEmpty) ...[
+                  const SizedBox(height: 6),
+                  Material(
+                    color: Colors.transparent,
+                    child: CheckboxListTile(
+                      key: const ValueKey('f10-step3-accept-warnings'),
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: _acceptWarnings,
+                      onChanged: (_validating || _creating || _draftDirty)
+                          ? null
+                          : (val) =>
+                                setState(() => _acceptWarnings = val ?? false),
+                      title: const Text(
+                        'Tôi đã xem và chấp nhận các cảnh báo để tạo lớp',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF7A4B0A),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (_actionError != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _actionError!,
+                    key: const ValueKey('f10-step3-draft-action-error'),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFFB3261E),
+                    ),
+                  ),
+                ],
+              ],
             ],
           ),
         ),
@@ -1497,6 +2001,34 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
             'Lịch: $scheduleText',
             style: const TextStyle(fontSize: 11, color: TermUi.secondary),
           ),
+          if (_commitResult?.committed != true) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                key: ValueKey('f10-step3-change-lecturer-${sec.planKey}'),
+                onPressed:
+                    (_validating ||
+                        _creating ||
+                        _loadingLecturerPlanKey != null)
+                    ? null
+                    : () => _openDraftLecturerPicker(sec),
+                icon: _loadingLecturerPlanKey == sec.planKey
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.swap_horiz_rounded, size: 16),
+                label: Text(
+                  _loadingLecturerPlanKey == sec.planKey
+                      ? 'Đang tải GV...'
+                      : 'Đổi giảng viên',
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

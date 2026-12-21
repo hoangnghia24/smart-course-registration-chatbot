@@ -681,6 +681,19 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
                   planningRepository: planningRepo,
                   suggestion: _offeringSuggestion,
                   invalidationToken: _assignmentRevision,
+                  onSectionsCreated: (_) {
+                    if (!mounted) return;
+                    setState(() {
+                      _changed = true;
+                      _sectionsReloadToken++;
+                      _assignmentRevision++;
+                      _coursesReloadToken++;
+                    });
+                  },
+                  onSwitchToSectionsList: () {
+                    if (!mounted) return;
+                    setState(() => _step3Mode = 0);
+                  },
                 )
               else
                 const SizedBox.shrink(),

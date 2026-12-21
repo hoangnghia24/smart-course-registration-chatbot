@@ -170,16 +170,24 @@ class _FakeLecturerDeptRepo
   }
 
   @override
+  bool get supportsBulkOpen => false;
+
+  @override
   Future<AdminSectionPage> getSections({
     int? termId,
     int? teachingPhase,
     int? courseId,
     int? lecturerId,
     String? status,
+    String? query,
     int page = 1,
     int pageSize = 20,
   }) async =>
       const AdminSectionPage(items: [], total: 0, page: 1, pageSize: 20);
+
+  @override
+  Future<BulkStatusResult> openSections(int termId, List<int> sectionIds) =>
+      throw UnimplementedError();
 
   @override
   Future<AdminCourseSection> getSectionDetails(int sectionId) =>

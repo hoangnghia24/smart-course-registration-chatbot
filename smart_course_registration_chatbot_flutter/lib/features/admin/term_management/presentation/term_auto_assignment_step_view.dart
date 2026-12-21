@@ -76,6 +76,14 @@ String autoAssignmentErrorMessage(Object error) {
             : 'Tham số phân lớp tự động không hợp lệ.',
       'NO_ELIGIBLE_SECTIONS' =>
         'Không có lớp học phần hợp lệ (đã có lịch học) để phân lớp cho môn này.',
+      'SECTION_NOT_OPENED' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Lớp còn là bản nháp, cần mở lớp trước khi phân lớp.',
+      'PREVIOUS_GRADES_NOT_FINAL' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Học kỳ trước còn lớp chưa công bố hết điểm nên chưa thể phân lớp tự động.',
       'COURSE_NOT_OFFERED_IN_TERM' =>
         'Môn học chưa được cấu hình mở trong học kỳ này.',
       'TERM_NOT_FOUND' => 'Không tìm thấy học kỳ.',

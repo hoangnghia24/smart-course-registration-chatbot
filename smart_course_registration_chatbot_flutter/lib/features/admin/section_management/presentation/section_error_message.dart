@@ -13,6 +13,15 @@ String sectionErrorMessage(Object error) {
       'INVALID_SECTION_STATUS' => 'Trạng thái lớp học phần không hợp lệ.',
       'SECTION_INCOMPLETE' =>
         'Lớp học phần phải có ít nhất một lịch học trước khi mở.',
+      'SECTION_NOT_OPENED' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Lớp còn là bản nháp, cần mở lớp trước khi phân lớp.',
+      'PREVIOUS_GRADES_NOT_FINAL' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Học kỳ trước còn lớp chưa công bố hết điểm nên chưa thể tạo lớp hoặc phân lớp.',
+      'INVALID_SEARCH_QUERY' => 'Từ khóa tìm kiếm quá dài (tối đa 64 ký tự).',
       'INVALID_TIMETABLE' => 'Thứ hoặc tiết học không hợp lệ.',
       'INVALID_ROOM' => 'Phòng học là bắt buộc cho từng buổi học.',
       'SECTION_TIMETABLE_CONFLICT' =>

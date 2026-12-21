@@ -81,6 +81,7 @@ void main() {
             int? courseId,
             int? lecturerId,
             String? status,
+            String? query,
             required int page,
             required int pageSize,
           }) async {
@@ -91,6 +92,7 @@ void main() {
               'courseId': courseId,
               'lecturerId': lecturerId,
               'status': status,
+              'query': query,
               'page': page,
               'pageSize': pageSize,
             };
@@ -186,6 +188,7 @@ void main() {
         'courseId': 101,
         'lecturerId': null,
         'status': 'OPEN',
+        'query': null,
         'page': 2,
         'pageSize': 10,
       });
@@ -313,6 +316,7 @@ void main() {
               int? courseId,
               int? lecturerId,
               String? status,
+              String? query,
               required int page,
               required int pageSize,
             }) async => CourseSectionPageDto(
@@ -382,6 +386,7 @@ void main() {
               int? courseId,
               int? lecturerId,
               String? status,
+              String? query,
               required int page,
               required int pageSize,
             }) async => CourseSectionPageDto(
@@ -464,6 +469,7 @@ void main() {
               int? courseId,
               int? lecturerId,
               String? status,
+              String? query,
               required int page,
               required int pageSize,
             }) async => CourseSectionPageDto(
@@ -616,6 +622,7 @@ void main() {
               int? courseId,
               int? lecturerId,
               String? status,
+              String? query,
               required int page,
               required int pageSize,
             }) async => CourseSectionPageDto(
@@ -752,6 +759,119 @@ void main() {
       expect(lastSetArgs, (33, null));
       expect(cleared.departmentCode, isNull);
       expect(cleared.departmentLabel, 'Chưa phân bộ môn');
+    },
+  );
+
+  test(
+    'TASK 28.2: getSections(query), openSections và các RPC draft planning chuyển tiếp đúng tham số và validate đầu vào',
+    () async {
+      String? capturedQuery;
+      (int, List<int>)? capturedOpenArgs;
+      TermSectionDraftInput? capturedValidateDraft;
+      (TermSectionDraftInput, String)? capturedLecturerOptionsArgs;
+      TermSectionDraftInput? capturedCreateDraft;
+
+      final planResult = TermSectionPlanResult(
+        committed: true,
+        sections: const [],
+        createdSectionIds: const [101, 102],
+        skippedPlanKeys: const ['K3'],
+        incompleteSections: const [],
+        lecturerWorkloads: const [],
+        issues: const [],
+      );
+
+      final phase3Repo = ServerpodSectionManagementRepository.fromRpc(
+        getSections:
+            ({
+              int? termId,
+              int? teachingPhase,
+              int? courseId,
+              int? lecturerId,
+              String? status,
+              String? query,
+              required int page,
+              required int pageSize,
+            }) async {
+              capturedQuery = query;
+              return CourseSectionPageDto(
+                items: const [],
+                total: 0,
+                page: page,
+                pageSize: pageSize,
+              );
+            },
+        getSectionDetails: (id) async => rpcSection(id: id),
+        createSection: (_) async => rpcSection(),
+        updateSection: (_) async => rpcSection(),
+        openSection: (id) async => rpcSection(id: id, status: 'OPEN'),
+        openSections: (termId, ids) async {
+          capturedOpenArgs = (termId, ids);
+          return BulkStatusResult(opened: ['SEC01'], skipped: const []);
+        },
+        closeSection: (id) async => rpcSection(id: id, status: 'CLOSED'),
+        cancelSection: (id) async => rpcSection(id: id, status: 'CANCELLED'),
+        getTerms: () async => const [],
+        getCoursesPage: (_, _) async => const [],
+        searchCourses: (_, _, _) async => const [],
+        previewTermSections: (_) async => planResult,
+        validateTermSections: (draft) async {
+          capturedValidateDraft = draft;
+          return planResult;
+        },
+        getDraftLecturerOptions: (draft, planKey) async {
+          capturedLecturerOptionsArgs = (draft, planKey);
+          return DraftLecturerOptionsDto(
+            planKey: planKey,
+            scheduleKnown: true,
+            options: const [],
+            busyLecturers: const [],
+          );
+        },
+        createTermSections: (draft) async {
+          capturedCreateDraft = draft;
+          return planResult;
+        },
+      );
+
+      expect(phase3Repo.supportsBulkOpen, isTrue);
+
+      // getSections trim query và biến chuỗi rỗng thành null
+      await phase3Repo.getSections(query: '  CS101  ');
+      expect(capturedQuery, 'CS101');
+      await phase3Repo.getSections(query: '   ');
+      expect(capturedQuery, isNull);
+
+      // openSections khử trùng và chặn ID <= 0
+      final bulkRes = await phase3Repo.openSections(10, [5, 8, 5]);
+      expect(capturedOpenArgs?.$1, 10);
+      expect(capturedOpenArgs?.$2, [5, 8]);
+      expect(bulkRes.opened, ['SEC01']);
+      expect(() => phase3Repo.openSections(0, []), throwsArgumentError);
+      expect(() => phase3Repo.openSections(10, [0]), throwsArgumentError);
+
+      // Draft planning RPCs
+      final draft = TermSectionDraftInput(
+        termId: 10,
+        sections: const [],
+        acceptWarnings: true,
+      );
+      await phase3Repo.validateTermSections(draft);
+      expect(capturedValidateDraft?.termId, 10);
+
+      final opts = await phase3Repo.getDraftLecturerOptions(draft, '  P1  ');
+      expect(capturedLecturerOptionsArgs?.$2, 'P1');
+      expect(opts.planKey, 'P1');
+      expect(
+        () => phase3Repo.getDraftLecturerOptions(draft, '  '),
+        throwsArgumentError,
+      );
+
+      final created = await phase3Repo.createTermSections(draft);
+      expect(capturedCreateDraft?.acceptWarnings, isTrue);
+      expect(created.committed, isTrue);
+      expect(created.createdSectionIds, [101, 102]);
+      expect(created.skippedPlanKeys, ['K3']);
     },
   );
 }
