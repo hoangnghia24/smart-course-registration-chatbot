@@ -166,13 +166,6 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
                             validator: CourseFormValidator.credits,
                           ),
                           const SizedBox(height: 14),
-                          _fieldTitle('Khoa phụ trách'),
-                          const F06ReadonlyNote(
-                            title: 'Chưa có trong API F06',
-                            description:
-                                'CourseDto chưa có thông tin khoa. Không thể nhập hoặc lưu trường này ở phiên bản hiện tại.',
-                          ),
-                          const SizedBox(height: 14),
                           _fieldTitle('Trạng thái'),
                           if (!_editing)
                             DropdownButtonFormField<bool>(

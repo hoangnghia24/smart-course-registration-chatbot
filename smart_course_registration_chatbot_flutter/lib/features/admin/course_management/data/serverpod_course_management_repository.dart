@@ -9,8 +9,10 @@ import 'course_management_repository.dart';
 /// không sửa generated client thủ công hay đưa CourseDto vào UI.
 class ServerpodCourseManagementRepository
     implements CourseManagementRepository, CourseDepartmentRepository {
-  final Future<List<CourseDto>> Function(int, int) _getCoursesPage;
-  final Future<List<CourseDto>> Function(String, int, int) _searchCourses;
+  final Future<List<CourseDto>> Function(int, int, {bool? isActive})
+  _getCoursesPage;
+  final Future<List<CourseDto>> Function(String, int, int, {bool? isActive})
+  _searchCourses;
   final Future<CourseDto> Function(int) _getCourseById;
   final Future<CourseDto> Function(CourseDto) _createCourse;
   final Future<CourseDto> Function(CourseDto) _updateCourse;
@@ -35,8 +37,15 @@ class ServerpodCourseManagementRepository
 
   /// Cho phép kiểm thử mapping/forward lỗi mà không cần chạy Serverpod.
   ServerpodCourseManagementRepository.fromRpc({
-    required Future<List<CourseDto>> Function(int, int) getCoursesPage,
-    required Future<List<CourseDto>> Function(String, int, int) searchCourses,
+    required Future<List<CourseDto>> Function(int, int, {bool? isActive})
+    getCoursesPage,
+    required Future<List<CourseDto>> Function(
+      String,
+      int,
+      int, {
+      bool? isActive,
+    })
+    searchCourses,
     required Future<CourseDto> Function(int) getCourseById,
     required Future<CourseDto> Function(CourseDto) createCourse,
     required Future<CourseDto> Function(CourseDto) updateCourse,
@@ -107,9 +116,10 @@ class ServerpodCourseManagementRepository
   Future<List<AdminCourse>> getPage({
     required int page,
     int pageSize = 20,
+    bool? isActive,
   }) async {
     _checkPage(page, pageSize);
-    final dtos = await _getCoursesPage(page, pageSize);
+    final dtos = await _getCoursesPage(page, pageSize, isActive: isActive);
     return dtos.map(_fromDto).toList(growable: false);
   }
 
@@ -118,11 +128,17 @@ class ServerpodCourseManagementRepository
     required String query,
     int page = 1,
     int pageSize = 20,
+    bool? isActive,
   }) async {
     _checkPage(page, pageSize);
     final cleanQuery = query.trim();
     if (cleanQuery.isEmpty) return const <AdminCourse>[];
-    final dtos = await _searchCourses(cleanQuery, page, pageSize);
+    final dtos = await _searchCourses(
+      cleanQuery,
+      page,
+      pageSize,
+      isActive: isActive,
+    );
     return dtos.map(_fromDto).toList(growable: false);
   }
 

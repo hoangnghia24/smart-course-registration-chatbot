@@ -13,15 +13,15 @@ CourseDto sampleDto({int? id = 7, String? description = 'Mô tả'}) => CourseDt
 );
 
 ServerpodCourseManagementRepository createTestRepository({
-  Future<List<CourseDto>> Function(int, int)? page,
-  Future<List<CourseDto>> Function(String, int, int)? search,
+  Future<List<CourseDto>> Function(int, int, {bool? isActive})? page,
+  Future<List<CourseDto>> Function(String, int, int, {bool? isActive})? search,
   Future<CourseDto> Function(int)? detail,
   Future<CourseDto> Function(CourseDto)? create,
   Future<CourseDto> Function(CourseDto)? update,
   Future<bool> Function(int)? deactivate,
 }) => ServerpodCourseManagementRepository.fromRpc(
-  getCoursesPage: page ?? (p, s) async => [sampleDto()],
-  searchCourses: search ?? (q, p, s) async => [sampleDto()],
+  getCoursesPage: page ?? (p, s, {isActive}) async => [sampleDto()],
+  searchCourses: search ?? (q, p, s, {isActive}) async => [sampleDto()],
   getCourseById: detail ?? (id) async => sampleDto(id: id),
   createCourse: create ?? (dto) async => dto,
   updateCourse: update ?? (dto) async => dto,
@@ -33,16 +33,19 @@ void main() {
     test('Lấy danh sách: truyền đúng pagination và map DTO', () async {
       int? page;
       int? pageSize;
+      bool? active;
       final repo = createTestRepository(
-        page: (p, s) async {
+        page: (p, s, {isActive}) async {
           page = p;
           pageSize = s;
+          active = isActive;
           return [sampleDto(description: null)];
         },
       );
-      final items = await repo.getPage(page: 2);
+      final items = await repo.getPage(page: 2, isActive: true);
       expect(page, 2);
       expect(pageSize, 20);
+      expect(active, isTrue);
       expect(items, hasLength(1));
       expect(items.single.id, 7);
       expect(items.single.code, 'CS101');
@@ -53,8 +56,8 @@ void main() {
     test('Search trim và truyền đúng tham số', () async {
       String? received;
       final repo = createTestRepository(
-        search: (q, p, s) async {
-          received = '$q/$p/$s';
+        search: (q, p, s, {isActive}) async {
+          received = '$q/$p/$s/$isActive';
           return [sampleDto()];
         },
       );
@@ -62,15 +65,16 @@ void main() {
         query: '  CS101  ',
         page: 3,
         pageSize: 10,
+        isActive: false,
       );
-      expect(received, 'CS101/3/10');
+      expect(received, 'CS101/3/10/false');
       expect(items.single.credits, 3);
     });
 
     test('Search rỗng trả về [] mà không gửi RPC', () async {
       var calls = 0;
       final repo = createTestRepository(
-        search: (q, p, s) async {
+        search: (q, p, s, {isActive}) async {
           calls++;
           return [];
         },
@@ -158,7 +162,7 @@ void main() {
 
     test('Forward lỗi RPC, không chuyển thành danh sách rỗng', () async {
       final repo = createTestRepository(
-        page: (p, s) async {
+        page: (p, s, {isActive}) async {
           throw StateError('network failed');
         },
       );
@@ -200,8 +204,8 @@ void main() {
         );
 
         final repo = ServerpodCourseManagementRepository.fromRpc(
-          getCoursesPage: (p, s) async => [sampleDto()],
-          searchCourses: (q, p, s) async => [sampleDto()],
+          getCoursesPage: (p, s, {isActive}) async => [sampleDto()],
+          searchCourses: (q, p, s, {isActive}) async => [sampleDto()],
           getCourseById: (id) async => sampleDto(id: id),
           createCourse: (dto) async => dto,
           updateCourse: (dto) async => dto,

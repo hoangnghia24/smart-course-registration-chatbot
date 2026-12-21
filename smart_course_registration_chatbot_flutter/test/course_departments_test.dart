@@ -75,6 +75,7 @@ class _FakeCourseDeptRepo
   Future<List<AdminCourse>> getPage({
     required int page,
     int pageSize = 20,
+    bool? isActive,
   }) async => const [_courseA, _courseB];
 
   @override
@@ -82,6 +83,7 @@ class _FakeCourseDeptRepo
     required String query,
     int page = 1,
     int pageSize = 20,
+    bool? isActive,
   }) async => const [_courseA, _courseB];
 
   @override

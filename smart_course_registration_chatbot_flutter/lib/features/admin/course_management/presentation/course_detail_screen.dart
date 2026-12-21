@@ -242,7 +242,6 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                                     runSpacing: 8,
                                     children: [
                                       _infoPill('${course.credits} TC'),
-                                      const _InfoUnknown(),
                                       F06StatusPill(active: course.isActive),
                                     ],
                                   ),
@@ -259,10 +258,6 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                                   const Divider(color: F06Ui.outline),
                                   _infoRow('Mã môn', course.code),
                                   _infoRow('Số tín chỉ', '${course.credits}'),
-                                  _infoRow(
-                                    'Khoa phụ trách',
-                                    'Chưa có dữ liệu API',
-                                  ),
                                   _infoRow(
                                     'Trạng thái',
                                     course.isActive
@@ -432,23 +427,6 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
           : Text(note, style: const TextStyle(fontSize: 11)),
       trailing: const Icon(Icons.chevron_right, color: F06Ui.navy),
       onTap: callback,
-    ),
-  );
-}
-
-class _InfoUnknown extends StatelessWidget {
-  const _InfoUnknown();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-    decoration: BoxDecoration(
-      color: F06Ui.paleBlue,
-      borderRadius: BorderRadius.circular(18),
-    ),
-    child: const Text(
-      'Khoa: chờ API',
-      style: TextStyle(fontWeight: FontWeight.w700, color: F06Ui.navy),
     ),
   );
 }

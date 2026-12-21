@@ -1286,11 +1286,13 @@ class _AuthObservingCourseManagementRepository
   Future<List<AdminCourse>> getPage({
     required int page,
     int pageSize = 20,
+    bool? isActive,
   }) {
     return _runGuardedRepositoryCall(
       _auth,
       const {F01Role.admin},
-      () => _delegate.getPage(page: page, pageSize: pageSize),
+      () =>
+          _delegate.getPage(page: page, pageSize: pageSize, isActive: isActive),
     );
   }
 
@@ -1299,11 +1301,17 @@ class _AuthObservingCourseManagementRepository
     required String query,
     int page = 1,
     int pageSize = 20,
+    bool? isActive,
   }) {
     return _runGuardedRepositoryCall(
       _auth,
       const {F01Role.admin},
-      () => _delegate.search(query: query, page: page, pageSize: pageSize),
+      () => _delegate.search(
+        query: query,
+        page: page,
+        pageSize: pageSize,
+        isActive: isActive,
+      ),
     );
   }
 

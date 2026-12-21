@@ -20,12 +20,14 @@ class _FakeCourseRepository implements CourseManagementRepository {
   Future<List<AdminCourse>> getPage({
     required int page,
     int pageSize = 20,
+    bool? isActive,
   }) async => [_sample];
   @override
   Future<List<AdminCourse>> search({
     required String query,
     int page = 1,
     int pageSize = 20,
+    bool? isActive,
   }) async => [_sample];
   @override
   Future<AdminCourse> getById(int courseId) async => _sample;
@@ -56,35 +58,38 @@ void main() {
     expect(find.textContaining('DABA230101'), findsOneWidget);
   });
 
-  testWidgets('F06 chi tiết dùng cùng SharedAppHeader, không bịa khoa/CTĐT', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: CourseDetailScreen(
-          repository: _FakeCourseRepository(),
-          course: _sample,
+  testWidgets(
+    'F06 chi tiết dùng cùng SharedAppHeader, không có khoa, không bịa CTĐT',
+    (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CourseDetailScreen(
+            repository: _FakeCourseRepository(),
+            course: _sample,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(SharedAppHeader), findsOneWidget);
-    expect(find.text('Cơ sở dữ liệu'), findsOneWidget);
-    expect(find.text('Chưa có dữ liệu API'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Chờ API F07'),
-      150,
-      scrollable: find
-          .descendant(
-            of: find.byKey(const ValueKey('f06-detail-scroll')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    expect(find.text('Chờ API F07'), findsOneWidget);
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SharedAppHeader), findsOneWidget);
+      expect(find.text('Cơ sở dữ liệu'), findsOneWidget);
+      expect(find.textContaining('Khoa'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Chờ API F07'),
+        150,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const ValueKey('f06-detail-scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(find.text('Chờ API F07'), findsOneWidget);
+    },
+  );
 
-  testWidgets('F06 form dùng SharedAppHeader và ghi rõ khoa chờ API', (
+  testWidgets('F06 form dùng SharedAppHeader và không có trường khoa', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -94,7 +99,7 @@ void main() {
     expect(find.byType(SharedAppHeader), findsOneWidget);
     expect(find.text('Thêm môn học'), findsNWidgets(2));
     await tester.scrollUntilVisible(
-      find.text('Chưa có trong API F06'),
+      find.byKey(const ValueKey('f06-form-status')),
       150,
       scrollable: find
           .descendant(
@@ -103,7 +108,7 @@ void main() {
           )
           .first,
     );
-    expect(find.text('Chưa có trong API F06'), findsOneWidget);
+    expect(find.text('Khoa phụ trách'), findsNothing);
     expect(find.byKey(const ValueKey('f06-form-save')), findsOneWidget);
   });
 }
