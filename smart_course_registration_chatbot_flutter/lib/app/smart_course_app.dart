@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 import '../core/navigation/app_navigation.dart';
@@ -499,6 +500,13 @@ class _SmartCourseAppState extends State<SmartCourseApp>
           navigatorObservers: [if (_realController != null) _appNavigation],
           title: 'Đăng ký học phần thông minh',
           debugShowCheckedModeBanner: false,
+          locale: const Locale('vi', 'VN'),
+          supportedLocales: const [Locale('vi', 'VN'), Locale('en', 'US')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
           theme: buildAppTheme(),
           home: _realController != null
               ? _buildRealHome(_realController!)

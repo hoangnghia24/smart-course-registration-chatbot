@@ -329,7 +329,7 @@ class _CurriculumLookupScreenState extends State<CurriculumLookupScreen> {
             ],
           const SizedBox(height: 6),
           const Text(
-            'Khối kiến thức lấy từ phiên bản CTĐT. Các môn chưa phân nhóm được ghi chú riêng; số liệu tiến độ thuộc API F23.',
+            'Khối kiến thức lấy từ phiên bản CTĐT. Các môn chưa phân nhóm được ghi chú riêng; số liệu tiến độ lấy từ hệ thống kết quả học tập.',
             style: TextStyle(
               color: _Palette.muted,
               fontSize: 11,

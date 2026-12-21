@@ -102,11 +102,14 @@ class _AdminAuditLogScreenState extends State<AdminAuditLogScreen> {
   }
 
   Future<void> _chooseDate({required bool from}) async {
+    final isVi = Localizations.localeOf(context).languageCode == 'vi';
     final selected = await showDatePicker(
       context: context,
       initialDate: (from ? _fromDay : _toDay) ?? DateTime.now(),
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
+      cancelText: isVi ? 'Hủy' : null,
+      confirmText: isVi ? 'Xác nhận' : null,
     );
     if (!mounted || selected == null) return;
     setState(() {
@@ -298,7 +301,7 @@ class _AdminAuditLogScreenState extends State<AdminAuditLogScreen> {
     child: ListTile(
       onTap: () => _showDetail(entry),
       title: Text(
-        entry.action,
+        _actionLabel(entry.action),
         style: const TextStyle(fontWeight: FontWeight.w700),
       ),
       subtitle: Column(
@@ -328,7 +331,8 @@ class _AdminAuditLogScreenState extends State<AdminAuditLogScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('Thời gian: ${_dateTime(entry.createdAt)}'),
-            Text('Hành động: ${entry.action}'),
+            Text('Hành động: ${_actionLabel(entry.action)}'),
+            Text('Mã hành động: ${entry.action}'),
             Text('Người thực hiện: ${entry.actorLabel}'),
             Text('Mã tài khoản: ${entry.actorAccountId}'),
             if (entry.actorEmail.isNotEmpty) Text('Email: ${entry.actorEmail}'),
@@ -407,6 +411,30 @@ class _AdminAuditLogScreenState extends State<AdminAuditLogScreen> {
   String _detail(String? value) => value == null || value.trim().isEmpty
       ? 'Không có chi tiết'
       : value.trim();
+
+  String _actionLabel(String action) => switch (action.trim().toUpperCase()) {
+    'SECTION_OPENED' => 'Mở lớp học phần',
+    'SECTION_CLOSED' => 'Đóng lớp học phần',
+    'SECTION_CANCELLED' => 'Hủy lớp học phần',
+    'SECTION_CREATED' => 'Tạo lớp học phần',
+    'SECTION_UPDATED' => 'Cập nhật lớp học phần',
+    'REGISTRATION_CREATED' => 'Đăng ký học phần',
+    'REGISTRATION_CANCELLED' => 'Hủy đăng ký học phần',
+    'REGISTRATION_SWITCHED' => 'Chuyển nhóm học phần',
+    'GRADE_IMPORTED' => 'Nhập điểm từ Excel',
+    'GRADE_SUBMITTED' => 'Nộp bảng điểm',
+    'GRADE_PUBLISHED' => 'Công bố điểm',
+    'GRADE_WINDOW_UPDATED' => 'Cập nhật hạn nhập điểm',
+    'GRADE_REOPEN_APPROVED' => 'Duyệt mở lại hạn nhập điểm',
+    'GRADE_REOPEN_REJECTED' => 'Từ chối mở lại hạn nhập điểm',
+    'AUTO_ASSIGNMENT_EXECUTED' => 'Phân lớp tự động',
+    'TERM_CREATED' => 'Tạo học kỳ',
+    'TERM_UPDATED' => 'Cập nhật học kỳ',
+    'COURSE_CREATED' => 'Tạo môn học',
+    'COURSE_UPDATED' => 'Cập nhật môn học',
+    'COURSE_DEACTIVATED' => 'Tạm ẩn môn học',
+    _ => action,
+  };
 
   String _date(DateTime value) =>
       '${_two(value.day)}/${_two(value.month)}/${value.year}';

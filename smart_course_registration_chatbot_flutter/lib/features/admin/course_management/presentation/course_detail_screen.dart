@@ -306,9 +306,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                     ),
                     const SizedBox(height: 10),
                     const F06ReadonlyNote(
-                      title: 'Chờ API F07',
+                      title: 'Chưa hỗ trợ liên kết CTĐT',
                       description:
-                          'API F06 hiện chưa cung cấp các phiên bản CTĐT liên kết với môn này.',
+                          'Hệ thống chưa cung cấp danh sách phiên bản chương trình đào tạo liên kết với môn học này.',
                     ),
                     const SizedBox(height: 18),
                     const F06SectionHeading(title: 'Thao tác quản lý'),
@@ -323,7 +323,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                       Icons.account_tree_outlined,
                       'Quản lý điều kiện tiên quyết',
                       null,
-                      note: 'Chờ giao diện và API F09',
+                      note: 'Chức năng đang được phát triển',
                     ),
                     const SizedBox(height: 9),
                     _actionRow(

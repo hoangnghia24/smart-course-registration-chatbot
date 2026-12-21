@@ -346,7 +346,10 @@ class _SectionCard extends StatelessWidget {
               ),
               for (final check in eligibility!.checks)
                 Text(
-                  '${check.title}: ${check.message}',
+                  _formatEligibilityCheckLine(
+                    check,
+                    isInStudentCurriculum: item.isInStudentCurriculum,
+                  ),
                   style: TextStyle(
                     color: check.status == 'FAILED' && check.isBlocking
                         ? const Color(0xFFB91C1C)
@@ -359,6 +362,24 @@ class _SectionCard extends StatelessWidget {
       ),
     );
   }
+}
+
+String _formatEligibilityCheckLine(
+  RegistrationConditionDto check, {
+  required bool isInStudentCurriculum,
+}) {
+  final code = check.code.trim().toUpperCase();
+  if (code == 'CURRICULUM_MEMBERSHIP' && !isInStudentCurriculum) {
+    final status = check.status.trim().toUpperCase();
+    final msg = check.message.trim();
+    if (status == 'PASSED') {
+      return 'Quan hệ CTĐT: Ngoài CTĐT · Được phép đăng ký';
+    }
+    return msg.isEmpty
+        ? 'Quan hệ CTĐT: Ngoài CTĐT'
+        : 'Quan hệ CTĐT: Ngoài CTĐT ($msg)';
+  }
+  return '${check.title}: ${check.message}';
 }
 
 class _InfoCard extends StatelessWidget {

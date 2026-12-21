@@ -42,6 +42,9 @@ class _StudentRegistrationScreenState extends State<StudentRegistrationScreen>
     with WidgetsBindingObserver {
   late RegistrationController controller;
   final ScrollController _scrollController = ScrollController();
+  double? _pendingScrollOffset;
+  int? _pendingScrollTermId;
+  RegistrationWorkflowTab? _pendingScrollTab;
   AcademicProgressRepository? _progressSource;
   AcademicProgressSessionRepository? _progressSession;
   bool _ownsProgressSession = false;
@@ -73,6 +76,10 @@ class _StudentRegistrationScreenState extends State<StudentRegistrationScreen>
     final auth = F01AuthScope.maybeOf(context);
     final currentAccountId = auth?.authenticatedUser?.accountId;
     if (_hasObservedAuth && currentAccountId != _lastAccountId) {
+      _clearPendingScrollRestore();
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
       controller.resetForAccountChange();
       if (currentAccountId != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -137,12 +144,49 @@ class _StudentRegistrationScreenState extends State<StudentRegistrationScreen>
     );
   }
 
+  void _captureScrollPositionForMutation() {
+    if (!_scrollController.hasClients) return;
+    _pendingScrollOffset = _scrollController.offset;
+    _pendingScrollTermId = controller.activeTerm?.id;
+    _pendingScrollTab = controller.activeTab;
+  }
+
+  void _clearPendingScrollRestore() {
+    _pendingScrollOffset = null;
+    _pendingScrollTermId = null;
+    _pendingScrollTab = null;
+  }
+
+  void _maybeRestoreScrollPosition() {
+    final target = _pendingScrollOffset;
+    if (target == null) return;
+    if (controller.contextLoading || controller.resultsLoading) return;
+    if (controller.window.status != RegistrationWindowStatus.open ||
+        controller.results == null) {
+      _clearPendingScrollRestore();
+      return;
+    }
+    if (controller.activeTerm?.id != _pendingScrollTermId ||
+        controller.activeTab != _pendingScrollTab) {
+      _clearPendingScrollRestore();
+      return;
+    }
+    _clearPendingScrollRestore();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final maxExtent = _scrollController.position.maxScrollExtent;
+      final clamped = target.clamp(0.0, maxExtent).toDouble();
+      _scrollController.jumpTo(clamped);
+    });
+  }
+
   void _onControllerUpdated() {
     if (!mounted) return;
     if (controller.window.status == RegistrationWindowStatus.open) {
       _ensureProgressLoaded();
     }
     setState(() {});
+    _maybeRestoreScrollPosition();
   }
 
   @override
@@ -158,6 +202,7 @@ class _StudentRegistrationScreenState extends State<StudentRegistrationScreen>
     }
     if (!identical(widget.repository, oldWidget.repository) ||
         !identical(widget.elapsed, oldWidget.elapsed)) {
+      _clearPendingScrollRestore();
       controller.removeListener(_onControllerUpdated);
       controller.dispose();
       controller = _createController();
@@ -214,6 +259,7 @@ class _StudentRegistrationScreenState extends State<StudentRegistrationScreen>
               activeTab: controller.activeTab,
               onSelect: (tab) {
                 if (controller.activeTab != tab) {
+                  _clearPendingScrollRestore();
                   controller.setActiveTab(tab);
                   if (_scrollController.hasClients) {
                     _scrollController.jumpTo(0);
@@ -411,6 +457,7 @@ class _StudentRegistrationScreenState extends State<StudentRegistrationScreen>
   }
 
   Future<void> _openSwitchSectionSheet(StudentEnrollmentDto enrollment) async {
+    _captureScrollPositionForMutation();
     controller.resetSwitchSheetState();
     await showModalBottomSheet<void>(
       context: context,
@@ -441,6 +488,7 @@ class _StudentRegistrationScreenState extends State<StudentRegistrationScreen>
   Future<void> _confirmCancelRegistration(
     StudentEnrollmentDto enrollment,
   ) async {
+    _captureScrollPositionForMutation();
     final activeController = controller;
     await showDialog<void>(
       context: context,

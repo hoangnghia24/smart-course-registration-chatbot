@@ -694,7 +694,7 @@ class _TermAutoAssignmentStepViewState
           else if (_curriculums.isEmpty)
             TermUi.card(
               const Text(
-                'Chưa có chương trình đào tạo nào có phiên bản đã công bố (PUBLISHED).',
+                'Chưa có chương trình đào tạo nào có phiên bản đã công bố.',
                 style: TextStyle(fontSize: 12, color: TermUi.secondary),
               ),
             )
@@ -898,7 +898,7 @@ class _TermAutoAssignmentStepViewState
           ],
           const SizedBox(height: 10),
           const Text(
-            'Phiên bản CTĐT (PUBLISHED)',
+            'Phiên bản CTĐT đã công bố',
             style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 4),

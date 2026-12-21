@@ -29,6 +29,8 @@ dependencies:
   cupertino_icons: ^1.0.5
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   smart_course_registration_chatbot_client:
     path: ../smart_course_registration_chatbot_client
   serverpod_flutter: 3.4.13

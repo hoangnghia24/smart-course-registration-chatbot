@@ -76,7 +76,7 @@ void main() {
       expect(find.text('Cơ sở dữ liệu'), findsOneWidget);
       expect(find.textContaining('Khoa'), findsNothing);
       await tester.scrollUntilVisible(
-        find.text('Chờ API F07'),
+        find.text('Chưa hỗ trợ liên kết CTĐT'),
         150,
         scrollable: find
             .descendant(
@@ -85,7 +85,7 @@ void main() {
             )
             .first,
       );
-      expect(find.text('Chờ API F07'), findsOneWidget);
+      expect(find.text('Chưa hỗ trợ liên kết CTĐT'), findsOneWidget);
     },
   );
 

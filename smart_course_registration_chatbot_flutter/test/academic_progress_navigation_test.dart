@@ -51,7 +51,7 @@ void main() {
 
     expect(find.byType(AcademicProgressScreen), findsNothing);
     expect(
-      find.text('Chức năng F23 chưa được kết nối Serverpod.'),
+      find.text('Kết quả học tập chưa được kết nối máy chủ.'),
       findsOneWidget,
     );
   });

@@ -168,7 +168,7 @@ class _RegistrationOutsidePlanTabState
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text(
-                    'Chưa tải được điểm và khối kiến thức F23. Bạn vẫn có thể đăng ký học lại/học vượt theo kế hoạch.',
+                    'Chưa tải được điểm và khối kiến thức từ tiến độ học tập. Bạn vẫn có thể đăng ký học lại/học vượt theo kế hoạch.',
                     style: TextStyle(color: Color(0xFF92400E), fontSize: 12),
                   ),
                 ),
@@ -176,7 +176,7 @@ class _RegistrationOutsidePlanTabState
                   TextButton(
                     key: const ValueKey('reg-f23-retry-btn'),
                     onPressed: widget.onRetryF23,
-                    child: const Text('Tải F23'),
+                    child: const Text('Tải lại tiến độ'),
                   ),
               ],
             ),

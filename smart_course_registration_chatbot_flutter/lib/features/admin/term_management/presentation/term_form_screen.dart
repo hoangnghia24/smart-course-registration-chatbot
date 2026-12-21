@@ -438,11 +438,14 @@ class _TermFormScreenState extends State<TermFormScreen> {
     final civil = existing == null
         ? DateTime.now()
         : TermTime.inVietnam(existing);
+    final isVi = Localizations.localeOf(context).languageCode == 'vi';
     final pickedDate = await showDatePicker(
       context: context,
       initialDate: civil,
       firstDate: DateTime(1900),
       lastDate: DateTime(2200),
+      cancelText: isVi ? 'Hủy' : null,
+      confirmText: isVi ? 'Xác nhận' : null,
     );
     if (pickedDate == null || !mounted) return;
     final hasTime = key.startsWith('round');
@@ -451,6 +454,8 @@ class _TermFormScreenState extends State<TermFormScreen> {
       final time = await showTimePicker(
         context: context,
         initialTime: TermTime.initialTime(key, existing),
+        cancelText: isVi ? 'Hủy' : null,
+        confirmText: isVi ? 'Xác nhận' : null,
       );
       if (time == null || !mounted) return;
       instant = TermTime.fromVietnam(

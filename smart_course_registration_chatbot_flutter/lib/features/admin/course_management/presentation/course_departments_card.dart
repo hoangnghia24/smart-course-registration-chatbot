@@ -216,7 +216,21 @@ class _CourseDepartmentsCardState extends State<CourseDepartmentsCard> {
           widget.courseId != targetCourseId) {
         return;
       }
+      List<AdminDepartment>? refreshedAll;
+      try {
+        refreshedAll = await widget.repository.getDepartments();
+      } catch (_) {
+        refreshedAll = null;
+      }
+      if (!mounted ||
+          saveReq != _saveRequest ||
+          widget.courseId != targetCourseId) {
+        return;
+      }
       setState(() {
+        if (refreshedAll != null) {
+          _allDepartments = refreshedAll;
+        }
         _savedDepartments = updated;
         _draftIds
           ..clear()

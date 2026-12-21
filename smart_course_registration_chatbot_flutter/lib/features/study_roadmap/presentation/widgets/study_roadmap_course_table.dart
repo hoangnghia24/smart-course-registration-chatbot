@@ -146,20 +146,25 @@ class _StudyRoadmapCourseTableState extends State<StudyRoadmapCourseTable> {
                 ),
                 controller: _horizontalController,
                 scrollDirection: Axis.horizontal,
-                child: SizedBox(
-                  width: tableWidth,
-                  child: Table(
-                    columnWidths: columnWidths,
-                    defaultVerticalAlignment: TableCellVerticalAlignment.top,
-                    border: const TableBorder(
-                      horizontalInside: BorderSide(color: _gridBorder),
-                      verticalInside: BorderSide(color: _gridBorder),
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    bottom: tableWidth > availableWidth ? 14 : 0,
+                  ),
+                  child: SizedBox(
+                    width: tableWidth,
+                    child: Table(
+                      columnWidths: columnWidths,
+                      defaultVerticalAlignment: TableCellVerticalAlignment.top,
+                      border: const TableBorder(
+                        horizontalInside: BorderSide(color: _gridBorder),
+                        verticalInside: BorderSide(color: _gridBorder),
+                      ),
+                      children: [
+                        _buildHeaderRow(),
+                        for (var i = 0; i < widget.rows.length; i++)
+                          _buildDataRow(widget.rows[i], isOdd: i.isOdd),
+                      ],
                     ),
-                    children: [
-                      _buildHeaderRow(),
-                      for (var i = 0; i < widget.rows.length; i++)
-                        _buildDataRow(widget.rows[i], isOdd: i.isOdd),
-                    ],
                   ),
                 ),
               ),
