@@ -112,6 +112,10 @@ abstract final class SectionFormValidator {
     if (input.lecturerIds.any((id) => id <= 0)) {
       return 'Danh sách giảng viên đã chọn không hợp lệ.';
     }
+    final delivery = input.deliveryMode.trim().toUpperCase();
+    if (delivery != 'ONSITE' && delivery != 'ONLINE') {
+      return 'Hình thức giảng dạy không hợp lệ (chỉ nhận Trực tiếp hoặc Trực tuyến).';
+    }
     return null;
   }
 }

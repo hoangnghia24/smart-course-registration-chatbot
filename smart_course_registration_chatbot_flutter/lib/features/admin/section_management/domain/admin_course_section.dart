@@ -256,6 +256,7 @@ class AdminSectionBatchInput {
     required this.minimumEnrollment,
     this.reservedSeats = 0,
     this.sectionCodePrefix,
+    this.deliveryMode = 'ONSITE',
   });
 
   final int termId;
@@ -267,6 +268,9 @@ class AdminSectionBatchInput {
   final int minimumEnrollment;
   final int reservedSeats;
   final String? sectionCodePrefix;
+  final String deliveryMode;
+
+  bool get isOnline => deliveryMode.trim().toUpperCase() == 'ONLINE';
 }
 
 class AdminManagedLecturer {

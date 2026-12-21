@@ -368,6 +368,14 @@ class ServerpodSectionManagementRepository
         'Tiền tố mã lớp tối đa 40 ký tự.',
       );
     }
+    final normalizedDelivery = input.deliveryMode.trim().toUpperCase();
+    if (normalizedDelivery != 'ONSITE' && normalizedDelivery != 'ONLINE') {
+      throw ArgumentError.value(
+        input.deliveryMode,
+        'deliveryMode',
+        'Hình thức giảng dạy chỉ nhận ONSITE hoặc ONLINE.',
+      );
+    }
     return CourseSectionBatchInput(
       termId: input.termId,
       courseId: input.courseId,
@@ -378,6 +386,7 @@ class ServerpodSectionManagementRepository
       minimumEnrollment: input.minimumEnrollment,
       reservedSeats: input.reservedSeats,
       sectionCodePrefix: rawPrefix.isEmpty ? null : rawPrefix.toUpperCase(),
+      deliveryMode: normalizedDelivery,
     );
   }
 
