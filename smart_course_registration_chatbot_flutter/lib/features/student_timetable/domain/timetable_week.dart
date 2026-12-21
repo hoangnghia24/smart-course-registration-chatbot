@@ -82,8 +82,8 @@ List<TimetableMeeting> meetingsForWeek(
   final meetings = <TimetableMeeting>[];
   for (final enrollment in enrollments) {
     final section = enrollment.section;
-    if (enrollment.status != 'ENROLLED' ||
-        section.status == 'CANCELLED' ||
+    if (enrollment.status.toUpperCase() != 'ENROLLED' ||
+        section.status.toUpperCase() == 'CANCELLED' ||
         section.termId != term.id) {
       continue;
     }

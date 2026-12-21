@@ -20,6 +20,7 @@ import 'package:smart_course_registration_chatbot_flutter/features/student_regis
 import 'package:smart_course_registration_chatbot_flutter/features/student_registration/presentation/student_registration_screen.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/student_registration/student_registration_quick_access.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/student_registration/student_registration_repository_scope.dart';
+import 'package:smart_course_registration_chatbot_flutter/features/student_timetable/domain/timetable_week.dart';
 
 import 'fixtures/f17_card_fixtures.dart';
 
@@ -1675,47 +1676,61 @@ void main() {
       expect(repository.requestedTerms, [1]);
     });
 
-    testWidgets('nonofficial records never render in results', (tester) async {
-      final records = [
-        enrollment(1, 1, official: false, status: 'CANCELLED'),
-        enrollment(2, 1, official: false, status: 'SECTION_CANCELLED'),
-        enrollment(3, 1, official: false, status: 'COMPLETED'),
-        enrollment(4, 1, official: false, status: 'ENROLLED'),
-        enrollment(5, 1, official: false, status: 'OTHER'),
-        enrollment(
-          6,
-          1,
-          source: EnrollmentSource.autoAssigned,
-          type: 'IMPROVEMENT',
-        ),
-        enrollment(7, 1),
-      ];
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: RegistrationResultsSection(
-                model: RegistrationViewModel(records, 1),
+    testWidgets(
+      'nonofficial records other than SECTION_CANCELLED never render in results',
+      (tester) async {
+        final records = [
+          enrollment(1, 1, official: false, status: 'CANCELLED'),
+          enrollment(2, 1, official: false, status: 'SECTION_CANCELLED'),
+          enrollment(3, 1, official: false, status: 'COMPLETED'),
+          enrollment(4, 1, official: false, status: 'ENROLLED'),
+          enrollment(5, 1, official: false, status: 'OTHER'),
+          enrollment(
+            6,
+            1,
+            source: EnrollmentSource.autoAssigned,
+            type: 'IMPROVEMENT',
+          ),
+          enrollment(7, 1),
+        ];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: RegistrationResultsSection(
+                  model: RegistrationViewModel(records, 1),
+                ),
               ),
             ),
           ),
-        ),
-      );
-      expect(find.text('6 tín chỉ'), findsOneWidget);
-      expect(find.text('Phân lớp tự động'), findsOneWidget);
-      expect(find.text('Tự đăng ký'), findsOneWidget);
-      expect(find.text('Học cải thiện'), findsOneWidget);
-      expect(find.textContaining('Lịch sử đăng ký'), findsNothing);
-      for (final label in [
-        'Đã hủy đăng ký',
-        'Lớp học phần đã bị hủy',
-        'Đăng ký đã kết thúc',
-        'Đăng ký không còn hiệu lực',
-        'Trạng thái: OTHER',
-      ]) {
-        expect(find.text(label), findsNothing);
-      }
-    });
+        );
+        expect(find.text('6 tín chỉ'), findsOneWidget);
+        expect(find.text('Phân lớp tự động'), findsOneWidget);
+        expect(find.text('Tự đăng ký'), findsOneWidget);
+        expect(find.text('Học cải thiện'), findsOneWidget);
+        expect(find.textContaining('Lịch sử đăng ký'), findsNothing);
+        // SECTION_CANCELLED renders in its dedicated notice section.
+        expect(
+          find.byKey(const ValueKey('f17-section-cancelled-section')),
+          findsOneWidget,
+        );
+        expect(find.text('Lớp học phần đã bị hủy'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('f17-section-cancelled-2')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('f17-active-2')), findsNothing);
+        // Other non-official records never render.
+        for (final label in [
+          'Đã hủy đăng ký',
+          'Đăng ký đã kết thúc',
+          'Đăng ký không còn hiệu lực',
+          'Trạng thái: OTHER',
+        ]) {
+          expect(find.text(label), findsNothing);
+        }
+      },
+    );
 
     test(
       'card review fixtures have distinct, matching course and section data',
@@ -2189,4 +2204,285 @@ void main() {
       },
     );
   });
+
+  group('TASK 30.2 — SECTION_CANCELLED handling (Bug 8)', () {
+    testWidgets(
+      'displays active and SECTION_CANCELLED separately, excludes cancelled credits and actions',
+      (tester) async {
+        final active = enrollment(10, 1).copyWith(
+          section: enrollment(10, 1).section.copyWith(
+            courseCode: 'IT001',
+            courseName: 'Nhập môn lập trình',
+            sectionCode: 'IT001-01',
+            credits: 3,
+          ),
+        );
+        final cancelled =
+            enrollment(
+              20,
+              1,
+              official: false,
+              status: 'SECTION_CANCELLED',
+              sectionStatus: 'CANCELLED',
+            ).copyWith(
+              cancelledAt: DateTime.utc(2026, 12, 2, 10, 30),
+              section: enrollment(20, 1).section.copyWith(
+                courseCode: 'SE401',
+                courseName: 'Kiến trúc phần mềm',
+                sectionCode: 'SE401-02',
+                credits: 4,
+                status: 'CANCELLED',
+              ),
+            );
+
+        final model = RegistrationViewModel([active, cancelled], 1);
+        expect(model.active.map((e) => e.enrollmentId), [10]);
+        expect(model.sectionCancelled.map((e) => e.enrollmentId), [20]);
+        expect(model.activeCredits, 3);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: RegistrationResultsSection(
+                  model: model,
+                  onSwitchSection: (_) {},
+                  onCancel: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('3 tín chỉ'), findsOneWidget);
+        expect(find.byKey(const ValueKey('f17-active-10')), findsOneWidget);
+        expect(find.byKey(const ValueKey('f17-active-20')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('f17-section-cancelled-section')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('f17-section-cancelled-20')),
+          findsOneWidget,
+        );
+        expect(find.text('Kiến trúc phần mềm'), findsOneWidget);
+        expect(find.textContaining('SE401-02'), findsOneWidget);
+        expect(find.text('Lớp học phần đã bị hủy'), findsOneWidget);
+        expect(find.textContaining('Thời điểm hủy:'), findsOneWidget);
+        // Active card has switch/cancel; cancelled notice card has neither.
+        expect(find.byKey(const ValueKey('f17-switch-btn-10')), findsOneWidget);
+        expect(find.byKey(const ValueKey('f17-cancel-btn-10')), findsOneWidget);
+        expect(find.byKey(const ValueKey('f17-switch-btn-20')), findsNothing);
+        expect(find.byKey(const ValueKey('f17-cancel-btn-20')), findsNothing);
+      },
+    );
+
+    test(
+      'controller rejects cancelRegistration and submitSectionSwitch on SECTION_CANCELLED',
+      () async {
+        final cancelled = enrollment(
+          20,
+          1,
+          official: false,
+          status: 'SECTION_CANCELLED',
+          sectionStatus: 'CANCELLED',
+        );
+        var switchCalled = false;
+        var cancelCalled = false;
+        final repo = _TrackingRegistrationRepository(
+          contextLoader: () async => openContext(1),
+          resultLoader: (_) async => [cancelled],
+          onSwitch: () => switchCalled = true,
+          onCancel: () => cancelCalled = true,
+        );
+        final controller = RegistrationController(repo);
+        addTearDown(controller.dispose);
+        await controller.loadContext();
+
+        final cancelOutcome = await controller.cancelRegistration(cancelled);
+        expect(cancelOutcome.kind, CancelRegistrationResultKind.ignored);
+        expect(cancelCalled, isFalse);
+
+        final switchOutcome = await controller.submitSectionSwitch(
+          current: cancelled,
+          targetSectionId: 99,
+        );
+        expect(switchOutcome.kind, SwitchSectionResultKind.cancelled);
+        expect(switchCalled, isFalse);
+      },
+    );
+
+    test('meetingsForWeek excludes SECTION_CANCELLED enrollments', () {
+      final activeTerm = AcademicTerm(
+        id: 1,
+        academicYear: '2026-2027',
+        termName: 'HK1',
+        status: 'ACTIVE',
+        maxCreditsPerTerm: 24,
+        startAt: DateTime(2026, 9, 1),
+        endAt: DateTime(2026, 12, 31),
+        phase1StartAt: DateTime(2026, 9, 1),
+        phase1EndAt: DateTime(2026, 10, 31),
+        phase2StartAt: DateTime(2026, 9, 1),
+        phase2EndAt: DateTime(2026, 12, 31),
+      );
+      final slot = TimetableSlotDto(
+        dayOfWeek: 1,
+        startPeriod: 1,
+        endPeriod: 3,
+        room: 'A101',
+      );
+      final enrolled = enrollment(1, 1, timetable: [slot]);
+      final cancelled = enrollment(
+        2,
+        1,
+        official: false,
+        status: 'SECTION_CANCELLED',
+        sectionStatus: 'CANCELLED',
+        timetable: [slot],
+      );
+
+      final meetings = meetingsForWeek(
+        activeTerm,
+        [enrolled, cancelled],
+        DateTime(2026, 9, 7),
+      );
+      expect(meetings, hasLength(1));
+      expect(meetings.single.section.id, 1);
+    });
+
+    testWidgets(
+      'closed registration window hides previous active and SECTION_CANCELLED records',
+      (tester) async {
+        final repo = FakeRegistrationRepository(
+          contextLoader: () async => closedContext(),
+          resultLoader: (_) async => [
+            enrollment(1, 1),
+            enrollment(
+              2,
+              1,
+              official: false,
+              status: 'SECTION_CANCELLED',
+              sectionStatus: 'CANCELLED',
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(home: StudentRegistrationScreen(repository: repo)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('f17-window-closed')), findsOneWidget);
+        expect(find.text('Lớp học phần đã bị hủy'), findsNothing);
+        expect(find.byKey(const ValueKey('f17-active-1')), findsNothing);
+        expect(repo.requestedTerms, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'account switch clears previous student SECTION_CANCELLED data',
+      (tester) async {
+        var currentStudent = 'SV1';
+        final repo = FakeRegistrationRepository(
+          contextLoader: () async => openContext(1),
+          resultLoader: (_) async => currentStudent == 'SV1'
+              ? [
+                  enrollment(
+                    21,
+                    1,
+                    official: false,
+                    status: 'SECTION_CANCELLED',
+                    sectionStatus: 'CANCELLED',
+                  ).copyWith(
+                    section: enrollment(21, 1).section.copyWith(
+                      courseName: 'Môn bị hủy của SV1',
+                      sectionCode: 'SV1-CANCEL-01',
+                      status: 'CANCELLED',
+                    ),
+                  ),
+                ]
+              : [
+                  enrollment(31, 1).copyWith(
+                    section: enrollment(31, 1).section.copyWith(
+                      courseName: 'Môn hiệu lực của SV2',
+                      sectionCode: 'SV2-ACTIVE-01',
+                    ),
+                  ),
+                ],
+        );
+
+        const sv1 = F01User(
+          accountId: 101,
+          role: F01Role.student,
+          status: 'ACTIVE',
+          name: 'Sinh viên 1',
+          studentCode: '22110001',
+        );
+        const sv2 = F01User(
+          accountId: 202,
+          role: F01Role.student,
+          status: 'ACTIVE',
+          name: 'Sinh viên 2',
+          studentCode: '22110002',
+        );
+
+        Widget buildWithUser(F01User? user) => F01AuthScope(
+          authenticatedUser: user,
+          currentRole: user?.role,
+          isServerMode: true,
+          child: MaterialApp(home: StudentRegistrationScreen(repository: repo)),
+        );
+
+        await tester.pumpWidget(buildWithUser(sv1));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Môn bị hủy của SV1'), findsOneWidget);
+        expect(find.text('Lớp học phần đã bị hủy'), findsOneWidget);
+
+        // Sign out SV1: previous student's cancelled data must clear.
+        currentStudent = 'SV2';
+        await tester.pumpWidget(buildWithUser(null));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Môn bị hủy của SV1'), findsNothing);
+        expect(find.text('Lớp học phần đã bị hủy'), findsNothing);
+
+        // Sign in SV2: only SV2's active registration appears.
+        await tester.pumpWidget(buildWithUser(sv2));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Môn bị hủy của SV1'), findsNothing);
+        expect(find.text('Lớp học phần đã bị hủy'), findsNothing);
+        expect(find.text('Môn hiệu lực của SV2'), findsOneWidget);
+      },
+    );
+  });
+}
+
+class _TrackingRegistrationRepository extends FakeRegistrationRepository {
+  _TrackingRegistrationRepository({
+    required super.contextLoader,
+    required super.resultLoader,
+    required this.onSwitch,
+    required this.onCancel,
+  });
+
+  final VoidCallback onSwitch;
+  final VoidCallback onCancel;
+
+  @override
+  Future<StudentEnrollmentDto> switchSection(
+    int enrollmentId,
+    int targetSectionId,
+  ) {
+    onSwitch();
+    return super.switchSection(enrollmentId, targetSectionId);
+  }
+
+  @override
+  Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId) {
+    onCancel();
+    return super.cancelRegistration(enrollmentId);
+  }
 }
