@@ -331,6 +331,79 @@ void main() {
       },
     );
 
+    test(
+      'cancelling through updateSection cancels enrollments like cancelSection',
+      () async {
+        final input = _sectionInput(course, term, lecturer, 'EDIT-CANCEL');
+        final created = await sectionEndpoint.createSection(
+          adminSession,
+          input,
+        );
+        final fixture = await _studentFixture(setup, course);
+        Future<Enrollment> enroll(String status) => Enrollment.db.insertRow(
+          setup,
+          Enrollment(
+            studentId: fixture.student.id!,
+            sectionId: created.id!,
+            enrollmentType: 'REGULAR',
+            status: status,
+            registrationOrigin: RegistrationOrigin.initial,
+            registeredAt: DateTime.utc(2026, 8, 20),
+            cancelledAt: status == 'CANCELLED'
+                ? DateTime.utc(2026, 8, 21)
+                : null,
+            gradeStatus: 'NOT_ENTERED',
+            resultStatus: 'PENDING',
+          ),
+        );
+        final active = await enroll('ENROLLED');
+        final selfCancelled = await enroll('CANCELLED');
+
+        final dto = await sectionEndpoint.updateSection(
+          adminSession,
+          input.copyWith(id: created.id, status: 'CANCELLED'),
+        );
+        expect(dto.status, 'CANCELLED');
+        final activeAfter = await Enrollment.db.findById(setup, active.id!);
+        expect(activeAfter!.status, 'SECTION_CANCELLED');
+        expect(activeAfter.cancelledAt, isNotNull);
+        // Dang ky sinh vien tu huy truoc do giu nguyen lich su.
+        final selfAfter = await Enrollment.db.findById(
+          setup,
+          selfCancelled.id!,
+        );
+        expect(selfAfter!.status, 'CANCELLED');
+        expect(selfAfter.cancelledAt, DateTime.utc(2026, 8, 21));
+        final audit = await AuditLog.db.find(
+          setup,
+          where: (t) => t.action.equals(AuditService.sectionCancelled),
+        );
+        expect(audit, hasLength(1));
+
+        // Sua lai lop da huy (van CANCELLED) giu ly do huy va khong ghi
+        // them nhat ky huy lop.
+        await CourseSection.db.updateRow(
+          setup,
+          (await CourseSection.db.findById(
+            setup,
+            created.id,
+          ))!.copyWith(cancelReason: 'Không đủ sĩ số'),
+        );
+        final edited = await sectionEndpoint.updateSection(
+          adminSession,
+          input.copyWith(id: created.id, status: 'CANCELLED', capacity: 35),
+        );
+        expect(edited.cancelReason, 'Không đủ sĩ số');
+        expect(
+          await AuditLog.db.count(
+            setup,
+            where: (t) => t.action.equals(AuditService.sectionCancelled),
+          ),
+          1,
+        );
+      },
+    );
+
     test('ignores the submitted credit limit and keeps 28', () async {
       final input = _termInput();
       final created = await termEndpoint.createTerm(

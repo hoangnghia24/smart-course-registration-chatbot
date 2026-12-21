@@ -162,6 +162,10 @@ class CourseSectionService {
         reservedSeats: input.reservedSeats,
         deliveryMode: deliveryMode,
         status: input.status.trim().toUpperCase(),
+        // Sua lop da huy giu ly do cu; mo lai lop thi xoa ly do (nhu changeStatus).
+        cancelReason: input.status.trim().toUpperCase() == 'CANCELLED'
+            ? existing?.cancelReason
+            : null,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
         gradeEntryStartAt: existing?.gradeEntryStartAt,
@@ -196,6 +200,11 @@ class CourseSectionService {
         saved = await CourseSection.db.insertRow(session, row, transaction: tx);
       } else {
         saved = await CourseSection.db.updateRow(session, row, transaction: tx);
+        // Huy lop qua form sua cung huy dang ky nhu cancelSection, de sinh
+        // vien thay thong bao huy lop va dang ky duoc lop khac cua mon.
+        if (saved.status == 'CANCELLED' && existing!.status != 'CANCELLED') {
+          await _cancelSectionEnrollments(session, tx, saved.id!);
+        }
       }
       if (!isCreate) {
         await TimetableSlot.db.deleteWhere(
@@ -448,6 +457,27 @@ class CourseSectionService {
     return lecturer;
   }
 
+  /// Chuyen dang ky con hieu luc (ENROLLED) cua lop sang SECTION_CANCELLED.
+  static Future<void> _cancelSectionEnrollments(
+    Session session,
+    Transaction tx,
+    int sectionId,
+  ) async {
+    final enrollments = await Enrollment.db.find(
+      session,
+      where: (t) => t.sectionId.equals(sectionId) & t.status.equals('ENROLLED'),
+      transaction: tx,
+    );
+    final now = DateTime.now().toUtc();
+    for (final enrollment in enrollments) {
+      await Enrollment.db.updateRow(
+        session,
+        enrollment.copyWith(status: 'SECTION_CANCELLED', cancelledAt: now),
+        transaction: tx,
+      );
+    }
+  }
+
   /// Do dai toi da cua ly do huy lop.
   static const maxCancelReasonLength = 500;
 
@@ -493,22 +523,7 @@ class CourseSectionService {
         );
       }
       if (target == 'CANCELLED') {
-        final enrollments = await Enrollment.db.find(
-          session,
-          where: (t) =>
-              t.sectionId.equals(sectionId) & t.status.equals('ENROLLED'),
-          transaction: tx,
-        );
-        for (final enrollment in enrollments) {
-          await Enrollment.db.updateRow(
-            session,
-            enrollment.copyWith(
-              status: 'SECTION_CANCELLED',
-              cancelledAt: DateTime.now().toUtc(),
-            ),
-            transaction: tx,
-          );
-        }
+        await _cancelSectionEnrollments(session, tx, sectionId);
       }
       await CourseSection.db.updateRow(
         session,
