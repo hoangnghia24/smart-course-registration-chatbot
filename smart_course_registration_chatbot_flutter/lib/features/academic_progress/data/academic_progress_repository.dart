@@ -1,3 +1,5 @@
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
+
 /// Dữ liệu hiển thị F23 được ánh xạ từ API AcademicProgressDto.
 /// Các số liệu không có từ backend giữ null, KHÔNG gán giá trị mẫu.
 class AcademicProgressDetails {
@@ -8,6 +10,7 @@ class AcademicProgressDetails {
     this.remainingCredits,
     required this.creditStatus,
     this.gpa,
+    this.gpa4,
     required this.gpaStatus,
     required this.courses,
   });
@@ -18,6 +21,7 @@ class AcademicProgressDetails {
   final double? remainingCredits;
   final String creditStatus;
   final double? gpa;
+  final double? gpa4;
   final String gpaStatus;
   final List<AcademicCourseProgress> courses;
 }
@@ -116,4 +120,10 @@ class AcademicCourseAttempt {
 abstract class AcademicProgressRepository {
   /// Null khi chưa đủ quan hệ sinh viên-CTĐT/dữ liệu hợp lệ theo backend.
   Future<AcademicProgressDetails?> getMyProgress();
+}
+
+/// Giao diện tùy chọn đọc kết quả theo học kỳ & trung bình lớp từ `academic.getMyTermAnalytics`.
+abstract interface class StudentTermAnalyticsRepository {
+  bool get supportsTermAnalytics;
+  Future<StudentTermAnalyticsDto> getMyTermAnalytics({int? termId});
 }

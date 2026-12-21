@@ -1103,7 +1103,7 @@ class _AuthObservingCurriculumLookupRepository
 }
 
 class _AuthObservingAcademicProgressRepository
-    implements AcademicProgressRepository {
+    implements AcademicProgressRepository, StudentTermAnalyticsRepository {
   const _AuthObservingAcademicProgressRepository(
     this._delegate,
     this._auth,
@@ -1114,8 +1114,7 @@ class _AuthObservingAcademicProgressRepository
   final F01AuthController _auth;
   final bool Function() _isCurrentSession;
 
-  @override
-  Future<AcademicProgressDetails?> getMyProgress() async {
+  Future<T> _run<T>(Future<T> Function() action) async {
     if (!_isCurrentSession()) {
       throw AppException(
         code: 'AUTH_REQUIRED',
@@ -1137,7 +1136,7 @@ class _AuthObservingAcademicProgressRepository
       );
     }
     try {
-      final result = await _delegate.getMyProgress();
+      final result = await action();
       if (!_isCurrentSession() || _auth.user?.accountId != user.accountId) {
         throw AppException(
           code: 'AUTH_REQUIRED',
@@ -1149,6 +1148,34 @@ class _AuthObservingAcademicProgressRepository
       if (_isCurrentSession()) await _auth.handleSessionError(error);
       rethrow;
     }
+  }
+
+  @override
+  Future<AcademicProgressDetails?> getMyProgress() =>
+      _run(_delegate.getMyProgress);
+
+  @override
+  bool get supportsTermAnalytics {
+    final delegate = _delegate;
+    return delegate is StudentTermAnalyticsRepository &&
+        (delegate as StudentTermAnalyticsRepository).supportsTermAnalytics;
+  }
+
+  @override
+  Future<StudentTermAnalyticsDto> getMyTermAnalytics({int? termId}) {
+    final delegate = _delegate;
+    if (delegate is! StudentTermAnalyticsRepository) {
+      throw UnsupportedError(
+        'Repository hiện tại chưa hỗ trợ getMyTermAnalytics.',
+      );
+    }
+    final analytics = delegate as StudentTermAnalyticsRepository;
+    if (!analytics.supportsTermAnalytics) {
+      throw UnsupportedError(
+        'Repository hiện tại chưa hỗ trợ getMyTermAnalytics.',
+      );
+    }
+    return _run(() => analytics.getMyTermAnalytics(termId: termId));
   }
 }
 

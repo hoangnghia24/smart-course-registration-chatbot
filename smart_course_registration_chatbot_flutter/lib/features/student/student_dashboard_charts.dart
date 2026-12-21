@@ -97,6 +97,8 @@ class CourseScoreComparison {
     this.statusLabel,
     this.personalScore,
     this.classAverageScore,
+    this.validGradedCount,
+    this.comparisonStatus,
     this.processScore,
     this.finalExamScore,
   });
@@ -108,6 +110,8 @@ class CourseScoreComparison {
   final String? statusLabel;
   final double? personalScore;
   final double? classAverageScore;
+  final int? validGradedCount;
+  final String? comparisonStatus;
   final double? processScore;
   final double? finalExamScore;
 }

@@ -68,6 +68,10 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
   bool _registrationLoading = false;
   bool _registrationLoaded = false;
   bool _registrationError = false;
+  int _termAnalyticsGeneration = 0;
+  StudentTermAnalyticsDto? _termAnalytics;
+  bool _termAnalyticsLoading = false;
+  bool _termAnalyticsError = false;
 
   @override
   void didChangeDependencies() {
@@ -104,6 +108,10 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
     _timetableLoaded = false;
     _registration = null;
     _registrationLoaded = false;
+    _termAnalyticsGeneration++;
+    _termAnalytics = null;
+    _termAnalyticsLoading = false;
+    _termAnalyticsError = false;
     final generation = _generation;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && generation == _generation) _refresh(initial: true);
@@ -115,7 +123,23 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.user?.accountId != widget.user?.accountId) {
       _generation++;
+      _termAnalyticsGeneration++;
       _selectedTermId = null;
+      _curriculum = null;
+      _curriculumLoaded = false;
+      _curriculumError = false;
+      _todayMeetings = const [];
+      _timetableLoaded = false;
+      _timetableError = false;
+      _registration = null;
+      _registrationLoaded = false;
+      _registrationError = false;
+      _termAnalytics = null;
+      _termAnalyticsLoading = false;
+      _termAnalyticsError = false;
+      if (_ownsProgressSession) {
+        _progressSession?.clear();
+      }
       final generation = _generation;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && generation == _generation) _refresh(initial: true);
@@ -130,6 +154,7 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
   @override
   void dispose() {
     _generation++;
+    _termAnalyticsGeneration++;
     _progressSession?.removeListener(_onProgressChanged);
     if (_ownsProgressSession) _progressSession?.dispose();
     super.dispose();
@@ -146,6 +171,9 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
           onError: (Object _) {},
         ),
       );
+      if (progress.supportsTermAnalytics) {
+        unawaited(_loadTermAnalytics(termId: _selectedTermId));
+      }
     }
     if (_curriculumSource != null) {
       setState(() {
@@ -249,6 +277,54 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
         _registrationError = true;
         _registrationLoading = false;
       });
+    }
+  }
+
+  Future<void> _loadTermAnalytics({int? termId}) async {
+    final session = _progressSession;
+    if (session == null ||
+        !session.supportsTermAnalytics ||
+        widget.user == null) {
+      return;
+    }
+    final generation = ++_termAnalyticsGeneration;
+    if (mounted) {
+      setState(() {
+        _termAnalyticsLoading = true;
+        _termAnalyticsError = false;
+      });
+    }
+    try {
+      final dto = await session.getMyTermAnalytics(termId: termId);
+      if (!mounted || generation != _termAnalyticsGeneration) return;
+      setState(() {
+        _termAnalytics = dto;
+        _termAnalyticsLoading = false;
+        _termAnalyticsError = false;
+        if (termId != null) {
+          _selectedTermId = termId;
+        } else if (_selectedTermId == null && dto.selectedTermId != null) {
+          _selectedTermId = dto.selectedTermId;
+        }
+      });
+    } catch (_) {
+      if (!mounted || generation != _termAnalyticsGeneration) return;
+      setState(() {
+        _termAnalyticsLoading = false;
+        _termAnalyticsError = true;
+      });
+    }
+  }
+
+  void _onTermSelected(int? termId) {
+    if (termId == _selectedTermId) return;
+    setState(() {
+      _selectedTermId = termId;
+      _termAnalytics = null;
+      _termAnalyticsError = false;
+    });
+    if (termId != null) {
+      unawaited(_loadTermAnalytics(termId: termId));
     }
   }
 
@@ -453,13 +529,22 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
     ],
   );
 
-  Widget _gpaSummary(AcademicProgressDetails data) {
+  Widget _gpaSummary(
+    AcademicProgressDetails data, {
+    required bool hasPublishedInTerm,
+  }) {
     final available =
         data.gpaStatus == 'AVAILABLE' &&
         data.gpa != null &&
         data.gpa!.isFinite &&
         data.gpa! >= 0 &&
         data.gpa! <= 10;
+    final hasGpa4 =
+        available &&
+        data.gpa4 != null &&
+        data.gpa4!.isFinite &&
+        data.gpa4! >= 0 &&
+        data.gpa4! <= 4;
     return Wrap(
       spacing: 12,
       runSpacing: 10,
@@ -493,7 +578,9 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
               ),
               Text(
                 available
-                    ? 'Thang 10 · Đã công bố'
+                    ? (hasGpa4
+                          ? 'Thang 10 · Thang 4: ${data.gpa4!.toStringAsFixed(2)}'
+                          : 'Thang 10 · Đã công bố')
                     : data.gpaStatus == 'POLICY_PENDING'
                     ? 'Đang chờ quy tắc học vụ'
                     : 'Chưa có dữ liệu công bố',
@@ -506,26 +593,45 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
           ),
         ),
         Container(
+          key: const ValueKey('student-term-gpa-card'),
           constraints: const BoxConstraints(minWidth: 130),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: AppColors.background,
             borderRadius: BorderRadius.circular(12),
           ),
-          child: const Column(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              const Text(
                 'GPA học kỳ',
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   color: AppColors.text,
                 ),
               ),
-              SizedBox(height: 8),
+              const SizedBox(height: 4),
               Text(
-                'Chờ dữ liệu chính thức',
-                style: TextStyle(fontSize: 11, color: AppColors.mutedText),
+                _termAnalyticsLoading ? '...' : '—',
+                key: const ValueKey('student-term-gpa-value'),
+                style: const TextStyle(
+                  color: AppColors.text,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                _termAnalyticsLoading
+                    ? 'Đang tải dữ liệu học kỳ...'
+                    : _termAnalyticsError
+                    ? 'Không tải được dữ liệu học kỳ'
+                    : !hasPublishedInTerm
+                    ? 'Chưa có điểm công bố trong học kỳ'
+                    : 'Chưa có dữ liệu GPA học kỳ từ máy chủ',
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: AppColors.mutedText,
+                ),
               ),
             ],
           ),
@@ -574,6 +680,11 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
         : ordered.isEmpty
         ? null
         : ordered.first.id;
+    final analyticsByEnrollment = <int, StudentTermResultDto>{
+      if (_termAnalytics != null && _termAnalytics!.selectedTermId == selected)
+        for (final result in _termAnalytics!.results)
+          result.enrollmentId: result,
+    };
     final scores = <CourseScoreComparison>[
       for (final course in data.courses)
         for (final attempt in course.attempts)
@@ -585,16 +696,25 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
               gradeStatus: attempt.gradeStatus,
               statusLabel: studentAttemptStatusLabel(attempt),
               personalScore: attempt.totalScore,
+              classAverageScore: analyticsByEnrollment[attempt.enrollmentId]
+                  ?.classAverageScore,
+              validGradedCount:
+                  analyticsByEnrollment[attempt.enrollmentId]?.validGradedCount,
+              comparisonStatus:
+                  analyticsByEnrollment[attempt.enrollmentId]?.comparisonStatus,
               processScore: attempt.processScore,
               finalExamScore: attempt.finalExamScore,
             ),
     ];
+    final hasPublishedInTerm = scores.any(
+      (item) => item.gradeStatus == 'PUBLISHED',
+    );
     return _panel(
       'Kết quả học tập theo học kỳ',
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _gpaSummary(data),
+          _gpaSummary(data, hasPublishedInTerm: hasPublishedInTerm),
           const SizedBox(height: 16),
           if (ordered.isEmpty)
             const Text('Chưa có lần học nào có điểm được phép xem.')
@@ -611,8 +731,36 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
                 for (final term in ordered)
                   DropdownMenuItem(value: term.id, child: Text(term.label)),
               ],
-              onChanged: (value) => setState(() => _selectedTermId = value),
+              onChanged: _onTermSelected,
             ),
+            if (_termAnalyticsLoading) ...[
+              const SizedBox(height: 10),
+              const LinearProgressIndicator(
+                key: ValueKey('student-term-analytics-loading'),
+              ),
+            ] else if (_termAnalyticsError) ...[
+              const SizedBox(height: 10),
+              Row(
+                key: const ValueKey('student-term-analytics-error'),
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Không tải được điểm trung bình lớp của học kỳ này.',
+                      style: TextStyle(
+                        color: AppColors.mutedText,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    key: const ValueKey('student-term-analytics-retry'),
+                    onPressed: () =>
+                        unawaited(_loadTermAnalytics(termId: selected)),
+                    child: const Text('Thử lại'),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 14),
             CourseComparisonChart(
               items: scores,
@@ -650,16 +798,28 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
               Text('Quá trình: ${_scoreText(item.processScore)}'),
               Text('Cuối kỳ: ${_scoreText(item.finalExamScore)}'),
               Text('Tổng kết: ${_scoreText(item.personalScore)}'),
-              Text(
-                item.classAverageScore == null
-                    ? 'Trung bình lớp: Đang chờ dữ liệu chính thức'
-                    : 'Trung bình lớp: ${_scoreText(item.classAverageScore)}',
-              ),
+              Text(_classAverageText(item)),
             ],
           ),
         ),
       ),
     );
+  }
+
+  String _classAverageText(CourseScoreComparison item) {
+    if (item.classAverageScore != null) {
+      final count = item.validGradedCount;
+      final suffix = count != null && count > 0 ? ' ($count SV)' : '';
+      return 'Trung bình lớp: ${_scoreText(item.classAverageScore)}$suffix';
+    }
+    return switch (item.comparisonStatus) {
+      'PERSONAL_NOT_PUBLISHED' => 'Trung bình lớp: Điểm cá nhân chưa công bố',
+      'INSUFFICIENT_DATA' =>
+        'Trung bình lớp: Chưa đủ dữ liệu lớp (cần tối thiểu 5 SV đã công bố điểm)',
+      'NOT_PUBLISHED' => 'Trung bình lớp: Lớp chưa công bố điểm',
+      'NO_SCORE' => 'Trung bình lớp: Chưa có điểm tổng kết',
+      _ => 'Trung bình lớp: Đang chờ dữ liệu chính thức',
+    };
   }
 
   String _scoreText(double? score) =>

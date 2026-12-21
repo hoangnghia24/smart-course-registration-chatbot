@@ -5,13 +5,31 @@ import 'academic_progress_repository.dart';
 /// Nhận lại cùng Client đã có session từ F01.
 /// Không tạo Client/phiên đăng nhập mới và không dùng dữ liệu giả runtime.
 class ServerpodAcademicProgressRepository
-    implements AcademicProgressRepository {
+    implements AcademicProgressRepository, StudentTermAnalyticsRepository {
   ServerpodAcademicProgressRepository(Client client)
-    : _getProgress = client.academic.getMyProgress;
+    : _getProgress = client.academic.getMyProgress,
+      _getTermAnalytics = client.academic.getMyTermAnalytics;
 
-  const ServerpodAcademicProgressRepository.fromRpc(this._getProgress);
+  const ServerpodAcademicProgressRepository.fromRpc(
+    this._getProgress, {
+    Future<StudentTermAnalyticsDto> Function({int? termId})? getTermAnalytics,
+  }) : _getTermAnalytics = getTermAnalytics;
 
   final Future<AcademicProgressDto?> Function() _getProgress;
+  final Future<StudentTermAnalyticsDto> Function({int? termId})?
+  _getTermAnalytics;
+
+  @override
+  bool get supportsTermAnalytics => _getTermAnalytics != null;
+
+  @override
+  Future<StudentTermAnalyticsDto> getMyTermAnalytics({int? termId}) {
+    final rpc = _getTermAnalytics;
+    if (rpc == null) {
+      throw UnsupportedError('getMyTermAnalytics chưa được cấu hình RPC.');
+    }
+    return rpc(termId: termId);
+  }
 
   @override
   Future<AcademicProgressDetails?> getMyProgress() async {
@@ -76,6 +94,7 @@ class ServerpodAcademicProgressRepository
       remainingCredits: _doubleOrNull(dto.remainingCredits),
       creditStatus: dto.creditStatus,
       gpa: _doubleOrNull(dto.gpa),
+      gpa4: _doubleOrNull(dto.gpa4),
       gpaStatus: dto.gpaStatus,
       courses: mapped,
     );
