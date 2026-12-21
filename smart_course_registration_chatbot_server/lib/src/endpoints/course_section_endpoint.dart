@@ -326,14 +326,21 @@ class CourseSectionEndpoint extends Endpoint {
     CourseSectionInput input,
   ) async {
     await AccountGuard.requireAdminId(session);
+    final before = input.id == null
+        ? null
+        : await CourseSection.db.findById(session, input.id!);
     final section = await CourseSectionService.save(
       session,
       input,
       isCreate: false,
     );
+    final cancelled =
+        section.status == 'CANCELLED' && before?.status != 'CANCELLED';
     await AuditService.log(
       session,
-      action: AuditService.sectionUpdated,
+      action: cancelled
+          ? AuditService.sectionCancelled
+          : AuditService.sectionUpdated,
       details:
           'Cập nhật lớp ${section.sectionCode} '
           '(sức chứa ${section.capacity}, trạng thái ${section.status})',
