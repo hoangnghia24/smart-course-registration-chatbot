@@ -48,8 +48,10 @@ String sectionErrorMessage(Object error, {bool detail = false}) {
 
 String sectionWeekday(int day) => day == 7 ? 'Chủ nhật' : 'Thứ ${day + 1}';
 
-String sectionSchedule(TimetableSlotDto slot) =>
-    '${sectionWeekday(slot.dayOfWeek)} · Tiết ${slot.startPeriod}–${slot.endPeriod} · Phòng ${slot.room}';
+String sectionSchedule(TimetableSlotDto slot, {bool isOnline = false}) =>
+    isOnline
+    ? '${sectionWeekday(slot.dayOfWeek)} · Tiết ${slot.startPeriod}–${slot.endPeriod} · Trực tuyến'
+    : '${sectionWeekday(slot.dayOfWeek)} · Tiết ${slot.startPeriod}–${slot.endPeriod} · Phòng ${slot.room}';
 
 String sectionLecturer(CourseSectionDto section) {
   final name = section.lecturerName?.trim();
@@ -533,7 +535,14 @@ class _CourseSectionDetailSheetState extends State<CourseSectionDetailSheet> {
                           const Text('Chưa có lịch học')
                         else
                           for (final slot in section.timetable)
-                            Text(sectionSchedule(slot)),
+                            Text(
+                              sectionSchedule(
+                                slot,
+                                isOnline:
+                                    section.deliveryMode.toUpperCase() ==
+                                    'ONLINE',
+                              ),
+                            ),
                         if (_eligibilityFuture != null) ...[
                           const SizedBox(height: 16),
                           _buildEligibility(),

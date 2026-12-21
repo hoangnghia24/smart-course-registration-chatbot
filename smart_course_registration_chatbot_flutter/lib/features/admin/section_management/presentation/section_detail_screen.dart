@@ -310,6 +310,10 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
                 ),
               ),
             ),
+            if (section.isOnline) ...[
+              SectionUi.deliveryPill(section.deliveryMode),
+              const SizedBox(width: 6),
+            ],
             SectionUi.statusPill(section.status, isFull: section.isFull),
           ],
         ),
@@ -320,7 +324,10 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
         ),
         const SizedBox(height: 5),
         Text(
-          SectionUi.primarySchedule(section.timetable),
+          SectionUi.primarySchedule(
+            section.timetable,
+            isOnline: section.isOnline,
+          ),
           style: const TextStyle(fontSize: 12, color: SectionUi.ink),
         ),
         const SizedBox(height: 12),
@@ -401,7 +408,11 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
                         ),
                       ),
                       Text(
-                        'Phòng ${section.timetable[i].room}',
+                        section.isOnline
+                            ? 'Trực tuyến'
+                            : (section.timetable[i].room.trim().isEmpty
+                                  ? 'Chưa xếp phòng'
+                                  : 'Phòng ${section.timetable[i].room.trim()}'),
                         style: const TextStyle(
                           fontSize: 11,
                           color: SectionUi.secondary,

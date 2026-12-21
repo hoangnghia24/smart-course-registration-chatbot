@@ -173,6 +173,12 @@ class _FakeLecturerDeptRepo
   bool get supportsBulkOpen => false;
 
   @override
+  bool get supportsRoomCatalog => false;
+
+  @override
+  Future<List<AdminRoomOption>> getRooms() async => const [];
+
+  @override
   Future<AdminSectionPage> getSections({
     int? termId,
     int? teachingPhase,

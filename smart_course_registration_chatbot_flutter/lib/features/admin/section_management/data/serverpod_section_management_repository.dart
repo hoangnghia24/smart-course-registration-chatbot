@@ -28,6 +28,7 @@ class ServerpodSectionManagementRepository
         setLecturerDepartment: client.department.setLecturerDepartment,
         getCoursesPage: client.course.getCoursesPage,
         searchCourses: client.course.searchCourses,
+        getRooms: client.courseSection.getRooms,
         previewTermSections: client.courseSection.previewTermSections,
         validateTermSections: client.courseSection.validateTermSections,
         getDraftLecturerOptions: client.courseSection.getDraftLecturerOptions,
@@ -75,6 +76,7 @@ class ServerpodSectionManagementRepository
       int pageSize,
     )
     searchCourses,
+    Future<List<Room>> Function()? getRooms,
     Future<TermSectionPlanResult> Function(TermSectionPlanInput input)?
     previewTermSections,
     Future<TermSectionPlanResult> Function(TermSectionDraftInput draft)?
@@ -103,6 +105,7 @@ class ServerpodSectionManagementRepository
        _setLecturerDepartment = setLecturerDepartment,
        _getCoursesPage = getCoursesPage,
        _searchCourses = searchCourses,
+       _getRooms = getRooms,
        _previewTermSections = previewTermSections,
        _validateTermSections = validateTermSections,
        _getDraftLecturerOptions = getDraftLecturerOptions,
@@ -156,9 +159,13 @@ class ServerpodSectionManagementRepository
   _getCoursesPage;
   final Future<List<CourseDto>> Function(String query, int page, int pageSize)
   _searchCourses;
+  final Future<List<Room>> Function()? _getRooms;
 
   @override
   bool get supportsLecturerCatalog => _getEligibleLecturers != null;
+
+  @override
+  bool get supportsRoomCatalog => _getRooms != null;
 
   @override
   bool get supportsBatchCreation => _createSectionsBatch != null;
@@ -194,6 +201,7 @@ class ServerpodSectionManagementRepository
         availableSeats: dto.availableSeats,
         autoAssignmentCapacity: dto.autoAssignmentCapacity,
         status: dto.status,
+        deliveryMode: dto.deliveryMode,
         timetable: dto.timetable
             .map(
               (slot) => AdminTimetableSlot(
@@ -234,6 +242,7 @@ class ServerpodSectionManagementRepository
       minimumEnrollment: section.minimumEnrollment,
       reservedSeats: section.reservedSeats,
       status: section.status.trim().toUpperCase(),
+      deliveryMode: section.deliveryMode.trim().toUpperCase(),
       timetable: section.timetable
           .map(
             (slot) => TimetableSlotDto(
@@ -241,7 +250,7 @@ class ServerpodSectionManagementRepository
               dayOfWeek: slot.dayOfWeek,
               startPeriod: slot.startPeriod,
               endPeriod: slot.endPeriod,
-              room: slot.room.trim(),
+              room: section.isOnline ? '' : slot.room.trim(),
             ),
           )
           .toList(growable: false),
@@ -273,7 +282,16 @@ class ServerpodSectionManagementRepository
         credits: dto.credits,
         isActive: dto.isActive,
         hasSections: dto.hasSections,
+        canOpenOnline: dto.canOpenOnline,
       );
+
+  static AdminRoomOption mapRoom(Room room) => AdminRoomOption(
+    id: room.id,
+    code: room.code,
+    building: room.building,
+    capacity: room.capacity,
+    isActive: room.isActive,
+  );
 
   static AdminSectionLecturerOption mapEligibleLecturer(
     EligibleLecturerDto dto,
@@ -492,6 +510,14 @@ class ServerpodSectionManagementRepository
 
   @override
   Future<List<AdminSectionLecturerOption>> getLecturers() async => const [];
+
+  @override
+  Future<List<AdminRoomOption>> getRooms() async {
+    final rpc = _getRooms;
+    if (rpc == null) return const [];
+    final items = await rpc();
+    return items.map(mapRoom).toList(growable: false);
+  }
 
   static AdminDepartment mapDepartment(DepartmentDto dto) => AdminDepartment(
     id: dto.id,

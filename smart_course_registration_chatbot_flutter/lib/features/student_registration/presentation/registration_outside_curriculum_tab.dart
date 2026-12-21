@@ -289,7 +289,12 @@ class _SectionCard extends StatelessWidget {
               'Sĩ số: ${section.currentEnrollment}/${section.capacity} · Còn ${section.availableSeats} chỗ',
             ),
             for (final slot in section.timetable)
-              Text(formatRegistrationSchedule(slot)),
+              Text(
+                formatRegistrationSchedule(
+                  slot,
+                  isOnline: section.deliveryMode.toUpperCase() == 'ONLINE',
+                ),
+              ),
             const SizedBox(height: 6),
             Text(
               item.isInStudentCurriculum ? 'Thuộc CTĐT của bạn' : 'Ngoài CTĐT',

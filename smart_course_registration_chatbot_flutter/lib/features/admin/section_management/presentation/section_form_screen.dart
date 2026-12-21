@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 import '../../../../core/widgets/app_scaffold.dart';
 import '../data/section_management_repository.dart';
@@ -60,6 +61,7 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
   List<AdminSectionTermOption> _terms = const [];
   List<AdminSectionCourseOption> _courses = const [];
   List<AdminSectionLecturerOption> _lecturers = const [];
+  List<AdminRoomOption> _rooms = const [];
 
   AdminSectionCourseOption? _selectedCourse;
   AdminSectionCourseOption? _initialCourse;
@@ -73,6 +75,7 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
   String _lecturerCode = '';
   String? _lecturerName;
   String _status = 'DRAFT';
+  String _deliveryMode = 'ONSITE';
 
   bool _loading = true;
   bool _saving = false;
@@ -83,6 +86,8 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
   String? _error;
   String? _termCoursesError;
   String? _lecturersError;
+  String? _roomsError;
+  String? _scheduleError;
   int _request = 0;
   int _saveRequest = 0;
   int _termCoursesRequest = 0;
@@ -100,6 +105,7 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
     _selectedCourse?.id,
     _lecturerId,
     _status,
+    _deliveryMode,
     for (final slot in _slots)
       (
         slot.dayOfWeek,
@@ -108,6 +114,11 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
         slot.roomController.text,
       ),
   ];
+
+  bool get _isOnline => _deliveryMode == 'ONLINE';
+
+  bool get _selectedCourseCanOpenOnline =>
+      _selectedCourse?.canOpenOnline == true;
 
   bool get _editing => widget.sectionId != null;
 
@@ -233,9 +244,16 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
       final detailFuture = _editing
           ? widget.repository.getSectionDetails(widget.sectionId!)
           : Future<AdminCourseSection?>.value(null);
+      final roomsFuture = widget.repository.supportsRoomCatalog
+          ? widget.repository.getRooms().catchError((Object err) {
+              _roomsError = sectionErrorMessage(err);
+              return const <AdminRoomOption>[];
+            })
+          : Future<List<AdminRoomOption>>.value(const []);
 
       final terms = await termsFuture;
       final existing = await detailFuture;
+      final loadedRooms = await roomsFuture;
 
       if (!mounted || request != _request) return;
 
@@ -300,6 +318,9 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
         _lecturerCode = matchedLecturer?.code ?? existing.lecturerCode;
         _lecturerName = matchedLecturer?.name ?? existing.lecturerName;
         _status = existing.status.toUpperCase();
+        _deliveryMode = existing.deliveryMode.toUpperCase() == 'ONLINE'
+            ? 'ONLINE'
+            : 'ONSITE';
         final matched = loadedTermCourses
             .where((c) => c.id == existing.courseId)
             .cast<AdminSectionCourseOption?>()
@@ -343,11 +364,13 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
         _lecturerName = null;
         _teachingPhase = 1;
         _status = 'DRAFT';
+        _deliveryMode = 'ONSITE';
         _slots.add(_EditableSlot());
       }
 
       setState(() {
         _terms = terms;
+        _rooms = loadedRooms;
         _courses = loadedTermCourses;
         _termCoursesError = termCoursesError;
         _termCoursesLoading = false;
@@ -606,6 +629,12 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
       setState(() {
         _selectedCourse = chosen;
         _error = null;
+        _scheduleError = null;
+        if (courseChanged &&
+            !chosen.canOpenOnline &&
+            _deliveryMode == 'ONLINE') {
+          _deliveryMode = 'ONSITE';
+        }
         if (courseChanged && widget.repository.supportsLecturerCatalog) {
           if (_editing &&
               _termId == _initialTermId &&
@@ -702,7 +731,12 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
       minimumEnrollment: minEnroll,
       reservedSeats: res,
       status: _status,
-      timetable: parsedSlots,
+      deliveryMode: _deliveryMode,
+      timetable: _isOnline
+          ? parsedSlots
+                .map((slot) => slot.copyWith(room: ''))
+                .toList(growable: false)
+          : parsedSlots,
     );
   }
 
@@ -767,6 +801,7 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
     setState(() {
       _saving = true;
       _error = null;
+      _scheduleError = null;
     });
     try {
       if (_editing) {
@@ -790,7 +825,22 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
     } catch (error) {
       if (!mounted || saveReq != _saveRequest) return;
       final message = sectionErrorMessage(error);
-      setState(() => _error = message);
+      final isScheduleErr =
+          error is AppException &&
+          const {
+            'ROOM_CONFLICT',
+            'ROOM_NOT_AVAILABLE',
+            'ROOM_CAPACITY_EXCEEDED',
+            'ONLINE_NOT_ALLOWED',
+            'NO_ACTIVE_ROOM',
+            'SECTION_INCOMPLETE',
+            'SECTION_TIMETABLE_CONFLICT',
+            'INVALID_ROOM',
+          }.contains(error.code.toUpperCase());
+      setState(() {
+        _error = message;
+        _scheduleError = isScheduleErr ? message : null;
+      });
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(message)));
@@ -1291,7 +1341,7 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
           children: [
             const Expanded(
               child: Text(
-                'Lịch học',
+                'Lịch học & hình thức',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
@@ -1307,6 +1357,83 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
             ),
           ],
         ),
+        const SizedBox(height: 6),
+        _label('Hình thức giảng dạy *'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            ChoiceChip(
+              key: const ValueKey('f11-delivery-onsite'),
+              label: const Text('Trực tiếp', style: TextStyle(fontSize: 11)),
+              selected: !_isOnline,
+              onSelected: _saving
+                  ? null
+                  : (_) => setState(() {
+                      _deliveryMode = 'ONSITE';
+                      _scheduleError = null;
+                    }),
+            ),
+            ChoiceChip(
+              key: const ValueKey('f11-delivery-online'),
+              label: const Text('Trực tuyến', style: TextStyle(fontSize: 11)),
+              selected: _isOnline,
+              onSelected: (_saving || !_selectedCourseCanOpenOnline)
+                  ? null
+                  : (_) => setState(() {
+                      _deliveryMode = 'ONLINE';
+                      _scheduleError = null;
+                    }),
+            ),
+          ],
+        ),
+        if (_selectedCourse != null && !_selectedCourseCanOpenOnline)
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text(
+              'Môn học này chỉ được mở hình thức Trực tiếp theo quy tắc từ Backend.',
+              key: ValueKey('f11-delivery-online-locked'),
+              style: TextStyle(fontSize: 10, color: SectionUi.secondary),
+            ),
+          ),
+        if (_isOnline)
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text(
+              'Lớp trực tuyến không cần phòng học (room để trống khi lưu); vẫn cần lịch học và giảng viên.',
+              key: ValueKey('f11-delivery-online-note'),
+              style: TextStyle(fontSize: 10, color: SectionUi.green),
+            ),
+          ),
+        if (_roomsError != null && !_isOnline)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Không tải được danh mục phòng: $_roomsError',
+              style: const TextStyle(fontSize: 10, color: SectionUi.amber),
+            ),
+          ),
+        if (_scheduleError != null)
+          Container(
+            key: const ValueKey('f11-slot-room-error'),
+            width: double.infinity,
+            margin: const EdgeInsets.only(top: 8, bottom: 4),
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: SectionUi.redSoft,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFF3B7B7)),
+            ),
+            child: Text(
+              _scheduleError!,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: SectionUi.red,
+              ),
+            ),
+          ),
+        const SizedBox(height: 6),
         if (_slots.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
@@ -1397,22 +1524,96 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            _textField(
-              'Phòng học *',
-              _slots[i].roomController,
-              'Ví dụ: A2-203',
-              fieldKey: ValueKey('f11-slot-room-$i'),
-            ),
+            if (!_isOnline) ...[
+              const SizedBox(height: 8),
+              _buildRoomField(i),
+            ],
           ],
         const SizedBox(height: 8),
         const Text(
-          'Lịch và xung đột giảng viên được Backend kiểm tra khi lưu.',
+          'Lịch, phòng và xung đột giảng viên được Backend kiểm tra khi lưu.',
           style: TextStyle(fontSize: 10, color: SectionUi.secondary),
         ),
       ],
     ),
   );
+
+  Widget _buildRoomField(int index) {
+    final controller = _slots[index].roomController;
+    if (!widget.repository.supportsRoomCatalog || _rooms.isEmpty) {
+      return _textField(
+        'Phòng học *',
+        controller,
+        'Ví dụ: A2-203',
+        fieldKey: ValueKey('f11-slot-room-$index'),
+      );
+    }
+
+    final rawCurrent = controller.text.trim();
+    final normalizedCurrent = rawCurrent.toUpperCase();
+    final matchedRoom = _rooms
+        .where((r) => r.normalizedCode == normalizedCurrent)
+        .cast<AdminRoomOption?>()
+        .firstOrNull;
+    final hasLegacyInvalid = rawCurrent.isNotEmpty && matchedRoom == null;
+    final dropdownValue = matchedRoom != null
+        ? matchedRoom.code
+        : (hasLegacyInvalid ? rawCurrent : null);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _label('Phòng học *'),
+        DropdownButtonFormField<String>(
+          key: ValueKey('f11-slot-room-dropdown-$index'),
+          initialValue: dropdownValue,
+          isExpanded: true,
+          decoration: _decoration('Chọn phòng học'),
+          items: [
+            if (hasLegacyInvalid)
+              DropdownMenuItem<String>(
+                value: rawCurrent,
+                child: Text(
+                  '$rawCurrent (không còn trong danh mục phòng)',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: SectionUi.amber,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            for (final room in _rooms)
+              DropdownMenuItem<String>(
+                value: room.code,
+                child: Text(
+                  room.label,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+          ],
+          onChanged: _saving
+              ? null
+              : (value) {
+                  setState(() {
+                    controller.text = value ?? '';
+                    _scheduleError = null;
+                  });
+                },
+        ),
+        if (hasLegacyInvalid)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Phòng cũ "$rawCurrent" không còn trong danh mục phòng hoạt động. Vui lòng chọn phòng mới trước khi mở lớp.',
+              key: ValueKey('f11-slot-room-legacy-warning-$index'),
+              style: const TextStyle(fontSize: 10, color: SectionUi.amber),
+            ),
+          ),
+      ],
+    );
+  }
 
   Widget _statusCard() => SectionUi.card(
     Column(

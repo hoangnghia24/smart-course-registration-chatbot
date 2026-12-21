@@ -264,6 +264,12 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                                         ? 'Đang hoạt động'
                                         : 'Tạm ẩn',
                                   ),
+                                  _infoRow(
+                                    'Học trực tuyến',
+                                    course.onlineAllowed == false
+                                        ? 'Không cho mở trực tuyến'
+                                        : 'Theo quy tắc CTĐT',
+                                  ),
                                 ],
                               ),
                             ),

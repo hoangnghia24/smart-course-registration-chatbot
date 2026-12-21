@@ -934,6 +934,75 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
     }
   }
 
+  bool _canOpenOnlineForCourse(int courseId) {
+    for (final item in widget.suggestion?.items ?? const []) {
+      if (item.courseId == courseId) return item.canOpenOnline;
+    }
+    for (final course in widget.termCourses) {
+      if (course.courseId == courseId) return course.canOpenOnline;
+    }
+    return false;
+  }
+
+  bool _isNoRoom(PlannedSectionDto sec) =>
+      sec.scheduleReasonCode == 'NO_FREE_ROOM' ||
+      (sec.deliveryMode.toUpperCase() == 'ONSITE' &&
+          sec.timetable.any((slot) => slot.room.trim().isEmpty));
+
+  bool _canSwitchToOnline(PlannedSectionDto sec) =>
+      sec.deliveryMode.toUpperCase() != 'ONLINE' &&
+      _isNoRoom(sec) &&
+      _canOpenOnlineForCourse(sec.courseId);
+
+  void _switchSectionToOnline(String planKey) {
+    if (_validating || _creating) return;
+    _draftActionRequest++;
+    setState(() {
+      _draftSections = _draftSections
+          .map(
+            (item) => item.planKey == planKey
+                ? item.copyWith(
+                    deliveryMode: 'ONLINE',
+                    timetable: item.timetable
+                        .map((slot) => slot.copyWith(room: ''))
+                        .toList(),
+                  )
+                : item,
+          )
+          .toList();
+      _draftDirty = true;
+      _acceptWarnings = false;
+      _actionError = null;
+    });
+  }
+
+  void _switchAllNoRoomToOnline() {
+    if (_validating || _creating) return;
+    final eligibleKeys = _draftSections
+        .where(_canSwitchToOnline)
+        .map((s) => s.planKey)
+        .toSet();
+    if (eligibleKeys.isEmpty) return;
+    _draftActionRequest++;
+    setState(() {
+      _draftSections = _draftSections
+          .map(
+            (item) => eligibleKeys.contains(item.planKey)
+                ? item.copyWith(
+                    deliveryMode: 'ONLINE',
+                    timetable: item.timetable
+                        .map((slot) => slot.copyWith(room: ''))
+                        .toList(),
+                  )
+                : item,
+          )
+          .toList();
+      _draftDirty = true;
+      _acceptWarnings = false;
+      _actionError = null;
+    });
+  }
+
   void _undoDraftChanges() {
     final initial = _initialPreviewResult;
     if (initial == null || _validating || _creating) return;
@@ -1561,6 +1630,9 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
         })
         .toList(growable: false);
 
+    final noRoomCount = sections.where(_isNoRoom).length;
+    final switchableOnlineCount = sections.where(_canSwitchToOnline).length;
+
     final canCreate =
         !committed &&
         !_creating &&
@@ -1662,6 +1734,11 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
                     'Sẽ không tạo: ${sections.where((s) => s.lecturerId == null).length}',
                     const Color(0xFFB3261E),
                   ),
+                  if (noRoomCount > 0)
+                    _summaryPill(
+                      '$noRoomCount lớp hết phòng',
+                      const Color(0xFFA46711),
+                    ),
                   if (_draftDirty)
                     _summaryPill(
                       'Đã sửa bản nháp — cần kiểm tra lại',
@@ -1669,6 +1746,20 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
                     ),
                 ],
               ),
+              if (!committed && switchableOnlineCount > 0) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const ValueKey('f10-step3-switch-all-online'),
+                  onPressed: (_validating || _creating)
+                      ? null
+                      : _switchAllNoRoomToOnline,
+                  icon: const Icon(Icons.wifi_rounded, size: 16),
+                  label: Text(
+                    'Chuyển $switchableOnlineCount lớp hết phòng sang trực tuyến',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
               if (!committed) ...[
                 const SizedBox(height: 10),
                 Wrap(
@@ -2003,30 +2094,46 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
           ),
           if (_commitResult?.committed != true) ...[
             const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                key: ValueKey('f10-step3-change-lecturer-${sec.planKey}'),
-                onPressed:
-                    (_validating ||
-                        _creating ||
-                        _loadingLecturerPlanKey != null)
-                    ? null
-                    : () => _openDraftLecturerPicker(sec),
-                icon: _loadingLecturerPlanKey == sec.planKey
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.swap_horiz_rounded, size: 16),
-                label: Text(
-                  _loadingLecturerPlanKey == sec.planKey
-                      ? 'Đang tải GV...'
-                      : 'Đổi giảng viên',
-                  style: const TextStyle(fontSize: 11),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                if (_canSwitchToOnline(sec))
+                  OutlinedButton.icon(
+                    key: ValueKey('f10-step3-switch-online-${sec.planKey}'),
+                    onPressed: (_validating || _creating)
+                        ? null
+                        : () => _switchSectionToOnline(sec.planKey),
+                    icon: const Icon(Icons.wifi_rounded, size: 15),
+                    label: const Text(
+                      'Chuyển sang trực tuyến',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                  ),
+                TextButton.icon(
+                  key: ValueKey('f10-step3-change-lecturer-${sec.planKey}'),
+                  onPressed:
+                      (_validating ||
+                          _creating ||
+                          _loadingLecturerPlanKey != null)
+                      ? null
+                      : () => _openDraftLecturerPicker(sec),
+                  icon: _loadingLecturerPlanKey == sec.planKey
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.swap_horiz_rounded, size: 16),
+                  label: Text(
+                    _loadingLecturerPlanKey == sec.planKey
+                        ? 'Đang tải GV...'
+                        : 'Đổi giảng viên',
+                    style: const TextStyle(fontSize: 11),
+                  ),
                 ),
-              ),
+              ],
             ),
           ],
         ],

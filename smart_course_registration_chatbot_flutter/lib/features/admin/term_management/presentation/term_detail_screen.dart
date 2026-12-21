@@ -241,6 +241,7 @@ class _TermDetailScreenState extends State<TermDetailScreen> {
           name: c.name,
           credits: c.credits,
           isActive: c.isActive,
+          canOpenOnline: c.canOpenOnline,
         ),
       )
       .toList(growable: false);

@@ -91,6 +91,8 @@ class _FakeSectionRepo implements SectionManagementRepository {
   AdminCourseSection? lastUpdated;
   String? lastQuery;
   bool bulkOpenEnabled = false;
+  bool roomCatalogEnabled = false;
+  List<AdminRoomOption> rooms = const [];
   final List<(int, List<int>)> bulkOpenCalls = [];
   BulkStatusResult? bulkOpenResponse;
 
@@ -102,6 +104,12 @@ class _FakeSectionRepo implements SectionManagementRepository {
 
   @override
   bool get supportsBulkOpen => bulkOpenEnabled;
+
+  @override
+  bool get supportsRoomCatalog => roomCatalogEnabled;
+
+  @override
+  Future<List<AdminRoomOption>> getRooms() async => rooms;
 
   @override
   bool get supportsAdminStudentList => false;

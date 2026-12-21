@@ -7,6 +7,7 @@ class AdminCourse {
   final int credits;
   final String? description;
   final bool isActive;
+  final bool? onlineAllowed;
 
   const AdminCourse({
     this.id,
@@ -15,6 +16,7 @@ class AdminCourse {
     required this.credits,
     this.description,
     this.isActive = true,
+    this.onlineAllowed,
   });
 }
 

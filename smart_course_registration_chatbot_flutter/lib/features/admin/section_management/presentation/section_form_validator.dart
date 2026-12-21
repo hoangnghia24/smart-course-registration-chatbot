@@ -59,7 +59,7 @@ abstract final class SectionFormValidator {
           slot.endPeriod < slot.startPeriod) {
         return 'Thứ (1–7) hoặc tiết học (bắt đầu <= kết thúc) không hợp lệ.';
       }
-      if (slot.room.trim().isEmpty) {
+      if (!section.isOnline && slot.room.trim().isEmpty) {
         return 'Vui lòng nhập phòng học cho tất cả các buổi học.';
       }
     }

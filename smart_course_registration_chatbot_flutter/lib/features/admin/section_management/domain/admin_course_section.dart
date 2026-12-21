@@ -50,6 +50,7 @@ class AdminCourseSection {
     this.availableSeats = 0,
     this.autoAssignmentCapacity = 0,
     required this.status,
+    this.deliveryMode = 'ONSITE',
     required this.timetable,
   });
 
@@ -73,7 +74,10 @@ class AdminCourseSection {
   final int availableSeats;
   final int autoAssignmentCapacity;
   final String status;
+  final String deliveryMode;
   final List<AdminTimetableSlot> timetable;
+
+  bool get isOnline => deliveryMode.toUpperCase() == 'ONLINE';
 
   String get lecturerDisplay {
     final name = lecturerName?.trim() ?? '';
@@ -127,6 +131,7 @@ class AdminSectionCourseOption {
     required this.credits,
     required this.isActive,
     this.hasSections = false,
+    this.canOpenOnline = false,
   });
 
   final int id;
@@ -135,6 +140,30 @@ class AdminSectionCourseOption {
   final int credits;
   final bool isActive;
   final bool hasSections;
+  final bool canOpenOnline;
+}
+
+class AdminRoomOption {
+  const AdminRoomOption({
+    this.id,
+    required this.code,
+    this.building,
+    required this.capacity,
+    this.isActive = true,
+  });
+
+  final int? id;
+  final String code;
+  final String? building;
+  final int capacity;
+  final bool isActive;
+
+  String get normalizedCode => code.trim().toUpperCase();
+
+  String get label {
+    final b = building?.trim() ?? '';
+    return b.isEmpty ? '$code · $capacity chỗ' : '$code · $b · $capacity chỗ';
+  }
 }
 
 class AdminSectionLecturerOption {

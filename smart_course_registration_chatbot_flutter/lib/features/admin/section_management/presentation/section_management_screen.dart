@@ -1052,6 +1052,10 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
                   ),
                 ),
               ),
+              if (section.isOnline) ...[
+                SectionUi.deliveryPill(section.deliveryMode),
+                const SizedBox(width: 6),
+              ],
               SectionUi.statusPill(section.status, isFull: section.isFull),
             ],
           ),
@@ -1067,7 +1071,10 @@ class _SectionManagementScreenState extends State<SectionManagementScreen> {
           ),
           const SizedBox(height: 5),
           Text(
-            SectionUi.primarySchedule(section.timetable),
+            SectionUi.primarySchedule(
+              section.timetable,
+              isOnline: section.isOnline,
+            ),
             style: const TextStyle(fontSize: 12, color: SectionUi.ink),
           ),
           const SizedBox(height: 10),

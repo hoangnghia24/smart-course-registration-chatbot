@@ -13,6 +13,9 @@ abstract class SectionManagementRepository {
   /// Cho biết repository hỗ trợ mở nhiều lớp nháp (DRAFT) cùng lúc.
   bool get supportsBulkOpen => false;
 
+  /// Cho biết repository đã kết nối danh mục phòng học từ Backend (`getRooms`).
+  bool get supportsRoomCatalog => false;
+
   /// Backend hiện chỉ cho phép Giảng viên phụ trách gọi `getRegisteredStudents`.
   /// Admin không được phép gọi API này.
   bool get supportsAdminStudentList => false;
@@ -71,6 +74,9 @@ abstract class SectionManagementRepository {
 
   /// Giữ lại cho tương thích ngược với stub cũ (không còn được F11 sử dụng).
   Future<List<AdminSectionLecturerOption>> getLecturers() async => const [];
+
+  /// Danh sách phòng học đang hoạt động từ Backend (`courseSection.getRooms`).
+  Future<List<AdminRoomOption>> getRooms() async => const [];
 }
 
 /// Contract cấu hình bộ môn cho giảng viên dành riêng cho Admin (TASK 25.2).

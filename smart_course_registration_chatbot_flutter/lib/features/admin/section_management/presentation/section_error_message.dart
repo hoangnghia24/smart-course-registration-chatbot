@@ -13,6 +13,28 @@ String sectionErrorMessage(Object error) {
       'INVALID_SECTION_STATUS' => 'Trạng thái lớp học phần không hợp lệ.',
       'SECTION_INCOMPLETE' =>
         'Lớp học phần phải có ít nhất một lịch học trước khi mở.',
+      'ROOM_CONFLICT' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Phòng học bị trùng lịch với lớp học phần khác.',
+      'ROOM_NOT_AVAILABLE' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Phòng học không tồn tại trong danh mục hoặc đã ngừng sử dụng.',
+      'ROOM_CAPACITY_EXCEEDED' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Sức chứa của phòng học nhỏ hơn sĩ số tối đa của lớp.',
+      'ONLINE_NOT_ALLOWED' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Môn học này chỉ được học trực tiếp, không được mở lớp trực tuyến.',
+      'NO_ACTIVE_ROOM' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Chưa có phòng học đang hoạt động trong hệ thống.',
+      'INVALID_DELIVERY_MODE' =>
+        'Hình thức giảng dạy không hợp lệ (chỉ nhận Trực tiếp hoặc Trực tuyến).',
       'SECTION_NOT_OPENED' =>
         error.message.trim().isNotEmpty
             ? error.message.trim()

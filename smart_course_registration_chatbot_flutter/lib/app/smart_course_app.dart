@@ -1422,6 +1422,9 @@ class _AuthObservingSectionManagementRepository
   bool get supportsBulkOpen => _delegate.supportsBulkOpen;
 
   @override
+  bool get supportsRoomCatalog => _delegate.supportsRoomCatalog;
+
+  @override
   bool get supportsAdminStudentList => _delegate.supportsAdminStudentList;
 
   @override
@@ -1513,6 +1516,9 @@ class _AuthObservingSectionManagementRepository
   @override
   Future<List<AdminSectionLecturerOption>> getLecturers() =>
       _run(_delegate.getLecturers);
+
+  @override
+  Future<List<AdminRoomOption>> getRooms() => _run(_delegate.getRooms);
 
   TermSectionPlanningRepository? get _planningDelegate {
     final Object delegate = _delegate;

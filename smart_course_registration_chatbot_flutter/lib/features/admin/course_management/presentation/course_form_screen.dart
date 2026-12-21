@@ -35,6 +35,8 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
   bool _saving = false;
   bool _reactivate = false;
   bool _createActive = true;
+  late bool _disallowOnline;
+  bool _onlineAllowedTouched = false;
   String? _error;
 
   bool get _editing => widget.course != null;
@@ -47,6 +49,7 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
     _name = TextEditingController(text: item?.name ?? '');
     _credits = TextEditingController(text: item?.credits.toString() ?? '');
     _description = TextEditingController(text: item?.description ?? '');
+    _disallowOnline = item?.onlineAllowed == false;
   }
 
   @override
@@ -75,6 +78,11 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
       isActive: _editing
           ? (widget.course!.isActive || _reactivate)
           : _createActive,
+      onlineAllowed: _editing
+          ? (_onlineAllowedTouched
+                ? !_disallowOnline
+                : widget.course!.onlineAllowed)
+          : !_disallowOnline,
     );
     try {
       if (_editing) {
@@ -105,7 +113,8 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
             _credits.text != (course?.credits.toString() ?? '') ||
             _description.text != (course?.description ?? '') ||
             _reactivate ||
-            !_createActive;
+            !_createActive ||
+            _onlineAllowedTouched;
       },
       backgroundColor: F06Ui.background,
       body: SafeArea(
@@ -217,6 +226,34 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
                                 ),
                               ),
                           ],
+                          const SizedBox(height: 14),
+                          _fieldTitle('Hình thức học trực tuyến'),
+                          Material(
+                            color: Colors.transparent,
+                            child: CheckboxListTile(
+                              key: const ValueKey('f06-form-disallow-online'),
+                              value: _disallowOnline,
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              onChanged: _saving
+                                  ? null
+                                  : (value) => setState(() {
+                                      _disallowOnline = value ?? false;
+                                      _onlineAllowedTouched = true;
+                                    }),
+                              title: const Text(
+                                'Không cho mở trực tuyến',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: const Text(
+                                'Áp dụng cho môn thể chất, quốc phòng hoặc môn bắt buộc học trực tiếp. Môn có tín chỉ thực hành trong CTĐT luôn bị chặn mở trực tuyến theo quy tắc hệ thống.',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                            ),
+                          ),
                           const SizedBox(height: 14),
                           _fieldTitle('Mô tả môn học'),
                           TextFormField(

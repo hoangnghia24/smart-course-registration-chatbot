@@ -85,6 +85,7 @@ class ServerpodCourseManagementRepository
     credits: dto.credits,
     description: dto.description,
     isActive: dto.isActive,
+    onlineAllowed: dto.onlineAllowed,
   );
 
   static CourseDto _toDto(AdminCourse course, {required bool forCreate}) =>
@@ -95,6 +96,7 @@ class ServerpodCourseManagementRepository
         credits: course.credits,
         description: course.description,
         isActive: course.isActive,
+        onlineAllowed: course.onlineAllowed,
       );
 
   static void _checkPage(int page, int pageSize) {
