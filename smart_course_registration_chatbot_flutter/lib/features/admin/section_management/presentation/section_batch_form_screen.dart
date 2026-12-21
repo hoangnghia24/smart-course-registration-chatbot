@@ -503,9 +503,6 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
         _error = message;
         _createdSections = const [];
       });
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted && saveReq == _saveRequest) {
         setState(() => _saving = false);
@@ -541,7 +538,7 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
             SectionUi.header(context, 'Tạo nhiều lớp học phần'),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
                 children: [
                   const Text(
                     'Tạo nhiều lớp học phần',
@@ -625,12 +622,47 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
                     if (_error != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          _error!,
-                          key: const ValueKey('f11-batch-error'),
-                          style: const TextStyle(
-                            color: SectionUi.red,
-                            fontSize: 12,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 110),
+                          child: SingleChildScrollView(
+                            child: Container(
+                              key: const ValueKey('f11-batch-error'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: SectionUi.redSoft,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: const Color(0xFFF3B7B7),
+                                ),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 1),
+                                    child: Icon(
+                                      Icons.error_outline_rounded,
+                                      size: 16,
+                                      color: SectionUi.red,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _error!,
+                                      style: const TextStyle(
+                                        color: SectionUi.red,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),

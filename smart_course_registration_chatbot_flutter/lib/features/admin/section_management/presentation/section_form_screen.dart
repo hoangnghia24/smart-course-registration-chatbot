@@ -52,6 +52,9 @@ class SectionFormScreen extends StatefulWidget {
 }
 
 class _SectionFormScreenState extends State<SectionFormScreen> {
+  final _scrollController = ScrollController();
+  final _generalSectionKey = GlobalKey();
+  final _scheduleSectionKey = GlobalKey();
   final _code = TextEditingController();
   final _capacity = TextEditingController(text: '40');
   final _minEnrollment = TextEditingController(text: '0');
@@ -209,6 +212,7 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
     _saveRequest++;
     _termCoursesRequest++;
     _lecturersRequest++;
+    _scrollController.dispose();
     _code.dispose();
     _capacity.dispose();
     _minEnrollment.dispose();
@@ -740,6 +744,21 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
     );
   }
 
+  void _scrollToSection(GlobalKey? key) {
+    if (key == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = key.currentContext;
+      if (ctx == null) return;
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        alignment: 0.08,
+      );
+    });
+  }
+
   Future<void> _save() async {
     if (_saving || _loading || _createBlockedByLecturerApi) return;
     if (!_isUnchangedHistoricalOffering) {
@@ -769,11 +788,27 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
     final candidate = _buildCandidate();
     if (candidate == null) {
       setState(() {});
+      _scrollToSection(
+        _error != null && _error!.contains('Tiết')
+            ? _scheduleSectionKey
+            : _generalSectionKey,
+      );
       return;
     }
     final validation = SectionFormValidator.validate(candidate);
     if (validation != null) {
-      setState(() => _error = validation);
+      final isScheduleValidation =
+          validation.contains('lịch') ||
+          validation.contains('Tiết') ||
+          validation.contains('Phòng') ||
+          validation.contains('Thứ');
+      setState(() {
+        _error = validation;
+        _scheduleError = isScheduleValidation ? validation : null;
+      });
+      _scrollToSection(
+        isScheduleValidation ? _scheduleSectionKey : _generalSectionKey,
+      );
       return;
     }
     if (!_isUnchangedHistoricalOffering) {
@@ -825,25 +860,27 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
     } catch (error) {
       if (!mounted || saveReq != _saveRequest) return;
       final message = sectionErrorMessage(error);
-      final isScheduleErr =
-          error is AppException &&
-          const {
-            'ROOM_CONFLICT',
-            'ROOM_NOT_AVAILABLE',
-            'ROOM_CAPACITY_EXCEEDED',
-            'ONLINE_NOT_ALLOWED',
-            'NO_ACTIVE_ROOM',
-            'SECTION_INCOMPLETE',
-            'SECTION_TIMETABLE_CONFLICT',
-            'INVALID_ROOM',
-          }.contains(error.code.toUpperCase());
+      final code = error is AppException ? error.code.toUpperCase() : '';
+      final isScheduleErr = const {
+        'ROOM_CONFLICT',
+        'ROOM_NOT_AVAILABLE',
+        'ROOM_CAPACITY_EXCEEDED',
+        'ONLINE_NOT_ALLOWED',
+        'NO_ACTIVE_ROOM',
+        'SECTION_INCOMPLETE',
+        'SECTION_TIMETABLE_CONFLICT',
+        'LECTURER_TIMETABLE_CONFLICT',
+        'INVALID_TIMETABLE',
+        'INVALID_DELIVERY_MODE',
+        'INVALID_ROOM',
+      }.contains(code);
       setState(() {
         _error = message;
         _scheduleError = isScheduleErr ? message : null;
       });
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(message)));
+      _scrollToSection(
+        isScheduleErr ? _scheduleSectionKey : _generalSectionKey,
+      );
     } finally {
       if (mounted && saveReq == _saveRequest) {
         setState(() => _saving = false);
@@ -879,7 +916,8 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.all(20),
+                controller: _scrollController,
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
                 children: [
                   Text(
                     _editing ? 'Chỉnh sửa lớp học phần' : 'Thêm lớp học phần',
@@ -953,23 +991,17 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
                       ),
                       const SizedBox(height: 12),
                     ],
-                    _generalCard(),
+                    KeyedSubtree(
+                      key: _generalSectionKey,
+                      child: _generalCard(),
+                    ),
                     const SizedBox(height: 12),
-                    _scheduleCard(),
+                    KeyedSubtree(
+                      key: _scheduleSectionKey,
+                      child: _scheduleCard(),
+                    ),
                     const SizedBox(height: 12),
                     _statusCard(),
-                    if (_error != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: Text(
-                          _error!,
-                          key: const ValueKey('f11-form-error'),
-                          style: const TextStyle(
-                            color: SectionUi.red,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
                   ],
                 ],
               ),
@@ -981,49 +1013,102 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
                   color: Colors.white,
                   border: Border(top: BorderSide(color: SectionUi.outline)),
                 ),
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: FilledButton(
-                        key: const ValueKey('f11-form-cancel'),
-                        onPressed: _saving
-                            ? null
-                            : () => Navigator.of(context).maybePop(),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: SectionUi.blueSoft,
-                          foregroundColor: SectionUi.navy,
-                          padding: const EdgeInsets.symmetric(vertical: 13),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 110),
+                          child: SingleChildScrollView(
+                            child: Container(
+                              key: const ValueKey('f11-form-error'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: SectionUi.redSoft,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: const Color(0xFFF3B7B7),
+                                ),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 1),
+                                    child: Icon(
+                                      Icons.error_outline_rounded,
+                                      size: 16,
+                                      color: SectionUi.red,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _error!,
+                                      style: const TextStyle(
+                                        color: SectionUi.red,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
-                        child: const Text('Hủy'),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        key: const ValueKey('f11-form-save'),
-                        onPressed:
-                            (_saving ||
-                                _createBlockedByLecturerApi ||
-                                (!_isUnchangedHistoricalOffering &&
-                                    (_termCoursesLoading ||
-                                        _termCoursesError != null)) ||
-                                (!_canPreserveInitialLecturer &&
-                                    (_lecturersLoading ||
-                                        _lecturersError != null)))
-                            ? null
-                            : _save,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: SectionUi.navy,
-                          padding: const EdgeInsets.symmetric(vertical: 13),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton(
+                            key: const ValueKey('f11-form-cancel'),
+                            onPressed: _saving
+                                ? null
+                                : () => Navigator.of(context).maybePop(),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: SectionUi.blueSoft,
+                              foregroundColor: SectionUi.navy,
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                            ),
+                            child: const Text('Hủy'),
+                          ),
                         ),
-                        child: Text(
-                          _saving
-                              ? 'Đang lưu...'
-                              : _editing
-                              ? 'Lưu thay đổi'
-                              : 'Tạo lớp học phần',
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton(
+                            key: const ValueKey('f11-form-save'),
+                            onPressed:
+                                (_saving ||
+                                    _createBlockedByLecturerApi ||
+                                    (!_isUnchangedHistoricalOffering &&
+                                        (_termCoursesLoading ||
+                                            _termCoursesError != null)) ||
+                                    (!_canPreserveInitialLecturer &&
+                                        (_lecturersLoading ||
+                                            _lecturersError != null)))
+                                ? null
+                                : _save,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: SectionUi.navy,
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                            ),
+                            child: Text(
+                              _saving
+                                  ? 'Đang lưu...'
+                                  : _editing
+                                  ? 'Lưu thay đổi'
+                                  : 'Tạo lớp học phần',
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ],
                 ),
