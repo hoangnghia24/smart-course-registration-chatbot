@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
+
+import '../../../../core/navigation/app_screen.dart';
+import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/shared_app_header.dart';
+import '../../../auth/data/f01_auth_gateway.dart';
+import '../../../auth/f01_auth_scope.dart';
 import '../data/curriculum_management_repository.dart';
 import '../domain/managed_curriculum.dart';
 import 'curriculum_version_screen.dart';
+import 'f07_error_message.dart';
 import 'f07_ui.dart';
 
-import '../../../../core/widgets/app_scaffold.dart';
-import '../../../../core/navigation/app_screen.dart';
-
-/// F07 catalogue screen. Deliberately NOT connected to any unconfirmed RPC.
+/// F07 catalogue screen connected to `curriculumAdmin` endpoints.
 class CurriculumManagementScreen extends StatefulWidget {
   const CurriculumManagementScreen({
     super.key,
@@ -30,6 +33,7 @@ class _CurriculumManagementScreenState
   bool _loading = true;
   String? _error;
   List<ManagedCurriculum> _curriculums = const [];
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -38,12 +42,28 @@ class _CurriculumManagementScreenState
   }
 
   @override
+  void didUpdateWidget(covariant CurriculumManagementScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, widget.repository)) {
+      final generation = ++_loadGeneration;
+      _curriculums = const [];
+      _error = null;
+      _loading = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && generation == _loadGeneration) _load();
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    _loadGeneration++;
     _search.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
       _error = null;
@@ -52,25 +72,35 @@ class _CurriculumManagementScreenState
       final result = await widget.repository.listCurriculums(
         query: _search.text.trim(),
       );
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() => _curriculums = result);
     } catch (error) {
-      if (!mounted) return;
-      setState(() => _error = 'Không tải được chương trình đào tạo: $error');
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() => _error = curriculumErrorMessage(error));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _loading = false);
+      }
     }
   }
 
   void _openVersion(ManagedCurriculumVersionSummary version) {
+    final hasAuthScope = F01AuthScope.maybeOf(context) != null;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: AppScreen.adminCurriculumVersion.settings,
-        builder: (_) => CurriculumVersionScreen(
-          repository: widget.repository,
-          versionId: version.id,
-          preview: widget.preview,
-        ),
+        builder: (_) {
+          final screen = CurriculumVersionScreen(
+            repository: widget.repository,
+            versionId: version.id,
+            preview: widget.preview,
+          );
+          if (!hasAuthScope) return screen;
+          return F01RoleGuard(
+            allowedRoles: const {F01Role.admin},
+            child: screen,
+          );
+        },
       ),
     );
   }
@@ -178,7 +208,7 @@ class _CurriculumManagementScreenState
                     ..._curriculums.map(_curriculumCard),
                   const SizedBox(height: 18),
                   const Text(
-                    'Chức năng tạo/sửa CTĐT qua Backend sẽ được mở khi API F07 được bàn giao.',
+                    'Chọn phiên bản để xem cấu trúc học phần; chỉ phiên bản Bản nháp được phép chỉnh sửa.',
                     style: TextStyle(color: F07Ui.muted, fontSize: 12),
                   ),
                 ],
@@ -253,11 +283,15 @@ class _CurriculumManagementScreenState
                   ),
                   subtitle: Text(
                     'Áp dụng ${version.effectiveYear} · '
-                    '${version.totalCreditsRequired} TC',
+                    '${version.totalCreditsRequired > 0 ? '${version.totalCreditsRequired} TC' : 'Chưa cấu hình TC'}',
                   ),
-                  trailing: const Icon(
-                    Icons.chevron_right,
-                    color: F07Ui.primary,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      F07VersionPill(status: version.status),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.chevron_right, color: F07Ui.primary),
+                    ],
                   ),
                   onTap: () => _openVersion(version),
                 ),

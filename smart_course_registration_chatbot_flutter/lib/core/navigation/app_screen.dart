@@ -20,7 +20,7 @@ enum AppScreen {
   sectionLecturerDepartments.child('Bộ môn giảng viên', sections),
   sectionEdit.child('Chỉnh sửa lớp học phần', sections),
   sectionStudents.child('Danh sách sinh viên', sections),
-  adminCurricula('Quản lý chương trình đào tạo'),
+  adminCurricula('Quản lý chương trình đào tạo', Icons.account_tree_outlined),
   adminCurriculumVersion.child('Chi tiết phiên bản đào tạo', adminCurricula),
   teachingSchedule('Lịch giảng dạy', Icons.calendar_today_outlined),
   teachingSections('Quản lý lớp học phần / nhập điểm', Icons.class_outlined),

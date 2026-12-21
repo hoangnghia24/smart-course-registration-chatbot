@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+
+import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/shared_app_header.dart';
 import '../data/curriculum_management_repository.dart';
 import '../domain/managed_curriculum.dart';
+import 'f07_error_message.dart';
 import 'f07_ui.dart';
-
-import '../../../../core/widgets/app_scaffold.dart';
 
 class CurriculumVersionScreen extends StatefulWidget {
   const CurriculumVersionScreen({
@@ -29,6 +30,7 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
   bool _loading = true;
   bool _saving = false;
   bool _dirty = false;
+  int _loadGeneration = 0;
   final Set<int> _expandedBlockIds = <int>{};
 
   @override
@@ -37,59 +39,72 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant CurriculumVersionScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, widget.repository) ||
+        oldWidget.versionId != widget.versionId) {
+      final generation = ++_loadGeneration;
+      _version = null;
+      _error = null;
+      _loading = true;
+      _dirty = false;
+      _saving = false;
+      _expandedBlockIds.clear();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && generation == _loadGeneration) _load();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _loadGeneration++;
+    super.dispose();
+  }
+
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final data = await widget.repository.getVersionById(widget.versionId);
-      if (mounted) {
-        setState(() {
-          _version = data;
-          _dirty = false;
-          // Frame-24: hiển thị sẵn học phần của khối đầu tiên.
-          _expandedBlockIds
-            ..clear()
-            ..addAll(
-              data.blocks.isEmpty ? <int>[] : <int>[data.blocks.first.id],
-            );
-        });
-      }
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _version = data;
+        _dirty = false;
+        // Frame-24: hiển thị sẵn học phần của khối đầu tiên.
+        _expandedBlockIds
+          ..clear()
+          ..addAll(
+            data.blocks.isEmpty ? <int>[] : <int>[data.blocks.first.id],
+          );
+      });
     } catch (e) {
-      if (mounted) setState(() => _error = 'Không tải được phiên bản: $e');
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() => _error = curriculumErrorMessage(e));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _loading = false);
+      }
     }
   }
 
   Future<void> _editBlock(ManagedKnowledgeBlock block) async {
     final version = _version;
     if (version == null || !version.isEditable) return;
-    final input = TextEditingController(text: block.name);
     final result = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Đổi tên khối kiến thức'),
-        content: TextField(
-          key: const ValueKey('f07-block-name-input'),
-          controller: input,
-          decoration: const InputDecoration(labelText: 'Tên khối kiến thức'),
-          maxLength: 150,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, input.text.trim()),
-            child: const Text('Áp dụng'),
-          ),
-        ],
+      builder: (_) => _BlockNameDialog(
+        title: 'Đổi tên khối kiến thức',
+        labelText: 'Tên khối kiến thức',
+        confirmLabel: 'Áp dụng',
+        initialValue: block.name,
+        inputKey: const ValueKey('f07-block-name-input'),
       ),
     );
-    input.dispose();
     if (!mounted || result == null || result.isEmpty) return;
     final updated = version.blocks
         .map((item) => item.id == block.id ? item.copyWith(name: result) : item)
@@ -103,47 +118,44 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
   Future<void> _addBlock() async {
     final version = _version;
     if (version == null || !version.isEditable) return;
-    final input = TextEditingController();
     final result = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Thêm khối kiến thức'),
-        content: TextField(
-          controller: input,
-          decoration: const InputDecoration(labelText: 'Tên khối mới'),
-          maxLength: 150,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, input.text.trim()),
-            child: const Text('Thêm'),
-          ),
-        ],
+      builder: (_) => const _BlockNameDialog(
+        title: 'Thêm khối kiến thức',
+        labelText: 'Tên khối mới',
+        confirmLabel: 'Thêm',
       ),
     );
-    input.dispose();
     if (!mounted || result == null || result.isEmpty) return;
     final blocks = [...version.blocks];
-    final nextId =
+    var nextId =
         blocks.fold<int>(
           0,
           (maxId, item) => item.id > maxId ? item.id : maxId,
         ) +
         1;
-    blocks.add(
-      ManagedKnowledgeBlock(
-        id: nextId,
-        code: 'DRAFT-$nextId',
-        name: result,
-        displayOrder: blocks.length + 1,
-        requiredCredits: 0,
-        items: const [],
-      ),
+    final existingCodes = blocks
+        .where((item) => !item.isUngrouped)
+        .map((item) => item.code.trim().toUpperCase())
+        .toSet();
+    while (existingCodes.contains('DRAFT-$nextId')) {
+      nextId++;
+    }
+    final regularCount = blocks.where((item) => !item.isUngrouped).length;
+    final newBlock = ManagedKnowledgeBlock(
+      id: nextId,
+      code: 'DRAFT-$nextId',
+      name: result,
+      displayOrder: regularCount + 1,
+      requiredCredits: 0,
+      items: const [],
     );
+    final ungroupedIndex = blocks.indexWhere((item) => item.isUngrouped);
+    if (ungroupedIndex >= 0) {
+      blocks.insert(ungroupedIndex, newBlock);
+    } else {
+      blocks.add(newBlock);
+    }
     setState(() {
       _version = version.copyWith(blocks: blocks);
       _dirty = true;
@@ -151,16 +163,47 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
     });
   }
 
+  Future<void> _showRevisionConflictDialog() async {
+    final reload = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        key: const ValueKey('f07-revision-conflict-dialog'),
+        title: const Text('Phiên bản đã được cập nhật'),
+        content: const Text(
+          'Phiên bản CTĐT này đã được người khác cập nhật trên hệ thống. '
+          'Tải lại dữ liệu mới nhất sẽ bỏ các thay đổi chưa lưu của bạn.',
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('f07-conflict-keep'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Giữ chỉnh sửa hiện tại'),
+          ),
+          FilledButton(
+            key: const ValueKey('f07-conflict-reload'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Bỏ thay đổi và tải lại'),
+          ),
+        ],
+      ),
+    );
+    if (reload == true && mounted) {
+      await _load();
+    }
+  }
+
   Future<void> _save() async {
     final version = _version;
     if (version == null || !version.isEditable || !_dirty || _saving) return;
+    final generation = _loadGeneration;
     setState(() => _saving = true);
     try {
       final saved = await widget.repository.saveDraftVersion(
         version,
         expectedRevision: version.revision,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _version = saved;
         _dirty = false;
@@ -175,13 +218,18 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
         ),
       );
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Lưu không thành công: $e')),
-        );
+      if (!mounted || generation != _loadGeneration) return;
+      if (isCurriculumRevisionConflict(e)) {
+        await _showRevisionConflictDialog();
+      } else {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(curriculumErrorMessage(e))));
       }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _saving = false);
+      }
     }
   }
 
@@ -341,7 +389,7 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
         ),
         const SizedBox(height: 10),
         Text(
-          'Tổng tín chỉ yêu cầu: ${version.summary.totalCreditsRequired} TC',
+          'Tổng tín chỉ yêu cầu: ${version.summary.totalCreditsRequired > 0 ? '${version.summary.totalCreditsRequired} TC' : 'Chưa cấu hình'}',
           style: const TextStyle(fontWeight: FontWeight.w600, color: F07Ui.ink),
         ),
       ],
@@ -466,7 +514,7 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
                   ),
                   label: Text(expanded ? 'Thu gọn học phần' : 'Xem học phần'),
                 ),
-                if (editable)
+                if (editable && !block.isUngrouped)
                   TextButton(
                     key: ValueKey('f07-edit-block-${block.id}'),
                     onPressed: _saving ? null : () => _editBlock(block),
@@ -597,5 +645,57 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
         ),
       ],
     ),
+  );
+}
+
+class _BlockNameDialog extends StatefulWidget {
+  const _BlockNameDialog({
+    required this.title,
+    required this.labelText,
+    required this.confirmLabel,
+    this.initialValue = '',
+    this.inputKey,
+  });
+
+  final String title;
+  final String labelText;
+  final String confirmLabel;
+  final String initialValue;
+  final Key? inputKey;
+
+  @override
+  State<_BlockNameDialog> createState() => _BlockNameDialogState();
+}
+
+class _BlockNameDialogState extends State<_BlockNameDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialValue,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(
+      key: widget.inputKey,
+      controller: _controller,
+      decoration: InputDecoration(labelText: widget.labelText),
+      maxLength: 150,
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Hủy'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _controller.text.trim()),
+        child: Text(widget.confirmLabel),
+      ),
+    ],
   );
 }

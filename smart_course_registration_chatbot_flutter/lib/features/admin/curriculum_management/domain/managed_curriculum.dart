@@ -52,6 +52,7 @@ class ManagedCourseItem {
     required this.semester,
     required this.isRequired,
     this.electiveGroupId,
+    this.itemOrder,
   });
 
   final int courseId;
@@ -61,6 +62,7 @@ class ManagedCourseItem {
   final int semester;
   final bool isRequired;
   final int? electiveGroupId;
+  final int? itemOrder;
 }
 
 class ManagedElectiveGroup {
@@ -84,6 +86,7 @@ class ManagedKnowledgeBlock {
     required this.requiredCredits,
     required this.items,
     this.electiveGroups = const [],
+    this.isUngrouped = false,
   });
 
   final int id;
@@ -93,6 +96,7 @@ class ManagedKnowledgeBlock {
   final int requiredCredits;
   final List<ManagedCourseItem> items;
   final List<ManagedElectiveGroup> electiveGroups;
+  final bool isUngrouped;
 
   ManagedKnowledgeBlock copyWith({String? name, int? requiredCredits}) {
     return ManagedKnowledgeBlock(
@@ -103,6 +107,7 @@ class ManagedKnowledgeBlock {
       requiredCredits: requiredCredits ?? this.requiredCredits,
       items: items,
       electiveGroups: electiveGroups,
+      isUngrouped: isUngrouped,
     );
   }
 }
