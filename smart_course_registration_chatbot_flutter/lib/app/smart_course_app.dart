@@ -1215,7 +1215,7 @@ class _AuthObservingRecommendationRepository
 }
 
 class _AuthObservingTermManagementRepository
-    implements TermManagementRepository {
+    implements TermManagementRepository, TermOfferingSuggestionRepository {
   const _AuthObservingTermManagementRepository(
     this._delegate,
     this._auth, [
@@ -1273,6 +1273,24 @@ class _AuthObservingTermManagementRepository
       pageSize: pageSize,
     ),
   );
+
+  TermOfferingSuggestionRepository? get _suggestionDelegate {
+    final Object delegate = _delegate;
+    return delegate is TermOfferingSuggestionRepository ? delegate : null;
+  }
+
+  @override
+  bool get supportsTermOfferingSuggestion =>
+      _suggestionDelegate?.supportsTermOfferingSuggestion ?? false;
+
+  @override
+  Future<TermOfferingSuggestionDto> suggestTermOffering(int termId) => _run(() {
+    final suggestion = _suggestionDelegate;
+    if (suggestion == null) {
+      throw UnsupportedError('suggestTermOffering RPC chưa được cấu hình.');
+    }
+    return suggestion.suggestTermOffering(termId);
+  });
 }
 
 class _AuthObservingCourseManagementRepository
@@ -1519,6 +1537,10 @@ class _AuthObservingSectionManagementRepository
 
   @override
   Future<List<AdminRoomOption>> getRooms() => _run(_delegate.getRooms);
+
+  @override
+  Future<List<AdminRegisteredStudent>> getRegisteredStudents(int sectionId) =>
+      _run(() => _delegate.getRegisteredStudents(sectionId));
 
   TermSectionPlanningRepository? get _planningDelegate {
     final Object delegate = _delegate;

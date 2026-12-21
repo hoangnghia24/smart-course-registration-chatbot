@@ -95,7 +95,10 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
         settings: AppScreen.sectionStudents.settings,
         builder: (_) => F01RoleGuard(
           allowedRoles: const {F01Role.admin},
-          child: SectionStudentsScreen(section: section),
+          child: SectionStudentsScreen(
+            section: section,
+            repository: widget.repository,
+          ),
         ),
       ),
     );

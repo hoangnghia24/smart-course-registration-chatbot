@@ -3,11 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
+import 'package:smart_course_registration_chatbot_flutter/app/smart_course_app.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/section_management/data/section_management_repository.dart';
+import 'package:smart_course_registration_chatbot_flutter/features/admin/section_management/data/section_management_repository_scope.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/section_management/data/serverpod_section_management_repository.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/section_management/domain/admin_course_section.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/data/serverpod_term_management_repository.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/data/term_management_repository.dart';
+import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/data/term_management_repository_scope.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/domain/admin_academic_term.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/domain/admin_term_course.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/admin/term_management/presentation/term_courses_step_view.dart';
@@ -1438,5 +1441,61 @@ void main() {
         expect(tester.widget<FilledButton>(createBtn).onPressed, isNull);
       },
     );
+
+    testWidgets(
+      'Lỗi 1 (Production Auth Wrapper): SmartCourseApp bảo toàn TermOfferingSuggestionRepository và TermSectionPlanningRepository qua auth wrapper',
+      (tester) async {
+        final rawTermRepo = _FakeTermWithSuggestionRepo(
+          term: _sampleTerm(),
+          suggestion: _sampleSuggestion(),
+        );
+        final rawSectionRepo = _FakeSectionPlanningRepo(
+          previewResult: _samplePlanResult(),
+        );
+
+        await tester.pumpWidget(
+          TermManagementRepositoryScope(
+            repository: rawTermRepo,
+            child: SectionManagementRepositoryScope(
+              repository: rawSectionRepo,
+              child: SmartCourseApp(f01Gateway: _AdminGateway()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final ctx = tester.element(find.byType(Scaffold).first);
+        final capturedTermRepo = TermManagementRepositoryScope.maybeOf(ctx);
+        final capturedSectionRepo = SectionManagementRepositoryScope.maybeOf(
+          ctx,
+        );
+
+        expect(capturedTermRepo, isNotNull);
+        expect(capturedTermRepo, isNot(same(rawTermRepo)));
+        expect(capturedTermRepo, isA<TermOfferingSuggestionRepository>());
+        final sugRepo = capturedTermRepo! as TermOfferingSuggestionRepository;
+        expect(sugRepo.supportsTermOfferingSuggestion, isTrue);
+        final sug = await sugRepo.suggestTermOffering(10);
+        expect(sug.termId, 10);
+
+        expect(capturedSectionRepo, isNotNull);
+        expect(capturedSectionRepo, isNot(same(rawSectionRepo)));
+        expect(capturedSectionRepo, isA<TermSectionPlanningRepository>());
+        final planRepo = capturedSectionRepo! as TermSectionPlanningRepository;
+        expect(planRepo.supportsTermSectionPlanning, isTrue);
+      },
+    );
   });
+}
+
+class _AdminGateway implements F01AuthGateway {
+  @override
+  Future<F01User> getCurrentUser() async =>
+      const F01User(accountId: 1, role: F01Role.admin, status: 'active');
+
+  @override
+  Future<F01User> signIn(String email, String password) => getCurrentUser();
+
+  @override
+  Future<void> signOut() async {}
 }

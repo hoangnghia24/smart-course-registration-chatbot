@@ -166,6 +166,38 @@ class AdminRoomOption {
   }
 }
 
+class AdminRegisteredStudent {
+  const AdminRegisteredStudent({
+    required this.studentId,
+    required this.studentCode,
+    this.studentName,
+    required this.schoolEmail,
+    required this.enrollmentId,
+    required this.registeredAt,
+    required this.status,
+  });
+
+  final int studentId;
+  final String studentCode;
+  final String? studentName;
+  final String schoolEmail;
+  final int enrollmentId;
+  final DateTime registeredAt;
+  final String status;
+
+  String get displayName {
+    final name = studentName?.trim() ?? '';
+    return name.isEmpty ? studentCode : name;
+  }
+
+  String get statusLabel => switch (status.trim().toUpperCase()) {
+    'ENROLLED' => 'Đang học',
+    'COMPLETED' => 'Đã hoàn thành',
+    'DROPPED' => 'Đã hủy',
+    _ => status,
+  };
+}
+
 class AdminSectionLecturerOption {
   const AdminSectionLecturerOption({
     required this.id,

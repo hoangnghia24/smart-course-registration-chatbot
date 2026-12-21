@@ -874,4 +874,74 @@ void main() {
       expect(created.skippedPlanKeys, ['K3']);
     },
   );
+
+  test(
+    'getRegisteredStudents ánh xạ đầy đủ ENROLLED & COMPLETED và chặn sectionId <= 0',
+    () async {
+      int? capturedSectionId;
+      final withStudentsRepo = ServerpodSectionManagementRepository.fromRpc(
+        getSections:
+            ({
+              int? termId,
+              int? teachingPhase,
+              int? courseId,
+              int? lecturerId,
+              String? status,
+              String? query,
+              required int page,
+              required int pageSize,
+            }) async => CourseSectionPageDto(
+              items: const [],
+              total: 0,
+              page: page,
+              pageSize: pageSize,
+            ),
+        getSectionDetails: (id) async => rpcSection(id: id),
+        createSection: (_) async => rpcSection(),
+        updateSection: (_) async => rpcSection(),
+        openSection: (id) async => rpcSection(id: id, status: 'OPEN'),
+        closeSection: (id) async => rpcSection(id: id, status: 'CLOSED'),
+        cancelSection: (id) async => rpcSection(id: id, status: 'CANCELLED'),
+        getTerms: () async => const [],
+        getCoursesPage: (_, _) async => const [],
+        searchCourses: (_, _, _) async => const [],
+        getRegisteredStudents: (sectionId) async {
+          capturedSectionId = sectionId;
+          return [
+            RegisteredStudentDto(
+              studentId: 1,
+              studentCode: '22110001',
+              studentName: 'SV A',
+              schoolEmail: 'a@school.edu.vn',
+              enrollmentId: 10,
+              registeredAt: DateTime.utc(2026, 8, 20),
+              status: 'ENROLLED',
+            ),
+            RegisteredStudentDto(
+              studentId: 2,
+              studentCode: '22110002',
+              studentName: 'SV B',
+              schoolEmail: 'b@school.edu.vn',
+              enrollmentId: 11,
+              registeredAt: DateTime.utc(2026, 8, 21),
+              status: 'COMPLETED',
+            ),
+          ];
+        },
+      );
+
+      expect(withStudentsRepo.supportsAdminStudentList, isTrue);
+      await expectLater(
+        () => withStudentsRepo.getRegisteredStudents(0),
+        throwsArgumentError,
+      );
+      final students = await withStudentsRepo.getRegisteredStudents(88);
+      expect(capturedSectionId, 88);
+      expect(students, hasLength(2));
+      expect(students[0].status, 'ENROLLED');
+      expect(students[0].statusLabel, 'Đang học');
+      expect(students[1].status, 'COMPLETED');
+      expect(students[1].statusLabel, 'Đã hoàn thành');
+    },
+  );
 }

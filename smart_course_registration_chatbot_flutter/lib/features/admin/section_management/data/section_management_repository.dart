@@ -16,8 +16,7 @@ abstract class SectionManagementRepository {
   /// Cho biết repository đã kết nối danh mục phòng học từ Backend (`getRooms`).
   bool get supportsRoomCatalog => false;
 
-  /// Backend hiện chỉ cho phép Giảng viên phụ trách gọi `getRegisteredStudents`.
-  /// Admin không được phép gọi API này.
+  /// Cho biết repository đã kết nối API xem danh sách sinh viên lớp cho Admin (`getRegisteredStudents`).
   bool get supportsAdminStudentList => false;
 
   Future<AdminSectionPage> getSections({
@@ -77,6 +76,10 @@ abstract class SectionManagementRepository {
 
   /// Danh sách phòng học đang hoạt động từ Backend (`courseSection.getRooms`).
   Future<List<AdminRoomOption>> getRooms() async => const [];
+
+  /// Danh sách sinh viên đã đăng ký lớp học phần (gồm cả `ENROLLED` và `COMPLETED`).
+  Future<List<AdminRegisteredStudent>> getRegisteredStudents(int sectionId) =>
+      throw UnsupportedError('getRegisteredStudents RPC chưa được cấu hình.');
 }
 
 /// Contract cấu hình bộ môn cho giảng viên dành riêng cho Admin (TASK 25.2).

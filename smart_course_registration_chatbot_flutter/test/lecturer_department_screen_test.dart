@@ -179,6 +179,11 @@ class _FakeLecturerDeptRepo
   Future<List<AdminRoomOption>> getRooms() async => const [];
 
   @override
+  Future<List<AdminRegisteredStudent>> getRegisteredStudents(
+    int sectionId,
+  ) async => const [];
+
+  @override
   Future<AdminSectionPage> getSections({
     int? termId,
     int? teachingPhase,

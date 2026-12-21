@@ -29,6 +29,7 @@ class ServerpodSectionManagementRepository
         getCoursesPage: client.course.getCoursesPage,
         searchCourses: client.course.searchCourses,
         getRooms: client.courseSection.getRooms,
+        getRegisteredStudents: client.courseSection.getRegisteredStudents,
         previewTermSections: client.courseSection.previewTermSections,
         validateTermSections: client.courseSection.validateTermSections,
         getDraftLecturerOptions: client.courseSection.getDraftLecturerOptions,
@@ -77,6 +78,8 @@ class ServerpodSectionManagementRepository
     )
     searchCourses,
     Future<List<Room>> Function()? getRooms,
+    Future<List<RegisteredStudentDto>> Function(int sectionId)?
+    getRegisteredStudents,
     Future<TermSectionPlanResult> Function(TermSectionPlanInput input)?
     previewTermSections,
     Future<TermSectionPlanResult> Function(TermSectionDraftInput draft)?
@@ -106,6 +109,7 @@ class ServerpodSectionManagementRepository
        _getCoursesPage = getCoursesPage,
        _searchCourses = searchCourses,
        _getRooms = getRooms,
+       _getRegisteredStudents = getRegisteredStudents,
        _previewTermSections = previewTermSections,
        _validateTermSections = validateTermSections,
        _getDraftLecturerOptions = getDraftLecturerOptions,
@@ -160,6 +164,8 @@ class ServerpodSectionManagementRepository
   final Future<List<CourseDto>> Function(String query, int page, int pageSize)
   _searchCourses;
   final Future<List<Room>> Function()? _getRooms;
+  final Future<List<RegisteredStudentDto>> Function(int sectionId)?
+  _getRegisteredStudents;
 
   @override
   bool get supportsLecturerCatalog => _getEligibleLecturers != null;
@@ -177,7 +183,7 @@ class ServerpodSectionManagementRepository
       _setLecturerDepartment != null;
 
   @override
-  bool get supportsAdminStudentList => false;
+  bool get supportsAdminStudentList => _getRegisteredStudents != null;
 
   static AdminCourseSection mapFromRpc(CourseSectionDto dto) =>
       AdminCourseSection(
@@ -291,6 +297,18 @@ class ServerpodSectionManagementRepository
     building: room.building,
     capacity: room.capacity,
     isActive: room.isActive,
+  );
+
+  static AdminRegisteredStudent mapRegisteredStudent(
+    RegisteredStudentDto dto,
+  ) => AdminRegisteredStudent(
+    studentId: dto.studentId,
+    studentCode: dto.studentCode,
+    studentName: dto.studentName,
+    schoolEmail: dto.schoolEmail,
+    enrollmentId: dto.enrollmentId,
+    registeredAt: dto.registeredAt,
+    status: dto.status,
   );
 
   static AdminSectionLecturerOption mapEligibleLecturer(
@@ -517,6 +535,21 @@ class ServerpodSectionManagementRepository
     if (rpc == null) return const [];
     final items = await rpc();
     return items.map(mapRoom).toList(growable: false);
+  }
+
+  @override
+  Future<List<AdminRegisteredStudent>> getRegisteredStudents(
+    int sectionId,
+  ) async {
+    if (sectionId <= 0) {
+      throw ArgumentError.value(sectionId, 'sectionId', 'Phải > 0');
+    }
+    final rpc = _getRegisteredStudents;
+    if (rpc == null) {
+      throw UnsupportedError('getRegisteredStudents RPC chưa được cấu hình.');
+    }
+    final items = await rpc(sectionId);
+    return items.map(mapRegisteredStudent).toList(growable: false);
   }
 
   static AdminDepartment mapDepartment(DepartmentDto dto) => AdminDepartment(

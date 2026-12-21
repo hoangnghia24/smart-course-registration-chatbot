@@ -152,6 +152,11 @@ class _FakeBatchDeptRepo implements SectionManagementRepository {
   Future<List<AdminRoomOption>> getRooms() async => const [];
 
   @override
+  Future<List<AdminRegisteredStudent>> getRegisteredStudents(
+    int sectionId,
+  ) async => const [];
+
+  @override
   bool get supportsAdminStudentList => false;
 
   @override

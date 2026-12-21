@@ -93,6 +93,9 @@ class _FakeSectionRepo implements SectionManagementRepository {
   bool bulkOpenEnabled = false;
   bool roomCatalogEnabled = false;
   List<AdminRoomOption> rooms = const [];
+  List<AdminRegisteredStudent> registeredStudents = const [];
+  Object? registeredStudentsError;
+  int registeredStudentsCalls = 0;
   final List<(int, List<int>)> bulkOpenCalls = [];
   BulkStatusResult? bulkOpenResponse;
 
@@ -110,6 +113,15 @@ class _FakeSectionRepo implements SectionManagementRepository {
 
   @override
   Future<List<AdminRoomOption>> getRooms() async => rooms;
+
+  @override
+  Future<List<AdminRegisteredStudent>> getRegisteredStudents(
+    int sectionId,
+  ) async {
+    registeredStudentsCalls++;
+    if (registeredStudentsError != null) throw registeredStudentsError!;
+    return registeredStudents;
+  }
 
   @override
   bool get supportsAdminStudentList => false;
@@ -599,22 +611,94 @@ void main() {
   );
 
   testWidgets(
-    'màn hình danh sách sinh viên hiển thị trạng thái BLOCKED cho Admin và không hiển thị dữ liệu giả',
+    'màn hình danh sách sinh viên Admin tải từ getRegisteredStudents: hiển thị ENROLLED & COMPLETED, tìm kiếm, trạng thái rỗng và lỗi/thử lại',
     (tester) async {
       _setPhoneViewport(tester);
-      final repo = _FakeSectionRepo()..rows = [_sample()];
+      final repo = _FakeSectionRepo()
+        ..registeredStudents = [
+          AdminRegisteredStudent(
+            studentId: 101,
+            studentCode: '22110001',
+            studentName: 'Nguyễn Văn An',
+            schoolEmail: '22110001@student.hcmute.edu.vn',
+            enrollmentId: 501,
+            registeredAt: DateTime(2026, 8, 15),
+            status: 'ENROLLED',
+          ),
+          AdminRegisteredStudent(
+            studentId: 102,
+            studentCode: '22110002',
+            studentName: 'Trần Thị Bình',
+            schoolEmail: '22110002@student.hcmute.edu.vn',
+            enrollmentId: 502,
+            registeredAt: DateTime(2026, 8, 16),
+            status: 'COMPLETED',
+          ),
+        ];
+
       await tester.pumpWidget(
         _adminWrap(SectionStudentsScreen(section: _sample()), repo),
       );
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('f11-students-blocked')),
-        findsOneWidget,
-      );
+
+      // Không còn placeholder BLOCKED
       expect(
         find.textContaining('Chưa hỗ trợ API danh sách sinh viên cho Admin'),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(repo.registeredStudentsCalls, 1);
+      expect(find.text('2/40 SV'), findsOneWidget);
+      expect(find.textContaining('Nguyễn Văn An'), findsOneWidget);
+      expect(find.textContaining('22110001'), findsWidgets);
+      expect(find.text('Đang học'), findsOneWidget);
+      // Không lọc mất COMPLETED
+      final completedCard = find.byKey(const ValueKey('f11-student-item-102'));
+      await tester.scrollUntilVisible(
+        completedCard,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('Trần Thị Bình'), findsOneWidget);
+      expect(find.text('Đã hoàn thành'), findsOneWidget);
+
+      // Tìm kiếm theo MSSV
+      final searchField = find.byKey(const ValueKey('f11-students-search'));
+      await tester.scrollUntilVisible(
+        searchField,
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(searchField, '22110002');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Trần Thị Bình'), findsOneWidget);
+      expect(find.textContaining('Nguyễn Văn An'), findsNothing);
+
+      // Lớp trống
+      final emptyRepo = _FakeSectionRepo()..registeredStudents = const [];
+      await tester.pumpWidget(
+        _adminWrap(SectionStudentsScreen(section: _sample()), emptyRepo),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('f11-students-empty')), findsOneWidget);
+
+      // Lỗi API và thử lại thành công
+      final errorRepo = _FakeSectionRepo()
+        ..registeredStudentsError = AppException(
+          code: 'SECTION_NOT_FOUND',
+          message: 'Không tìm thấy lớp.',
+        );
+      await tester.pumpWidget(
+        _adminWrap(SectionStudentsScreen(section: _sample()), errorRepo),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('f11-students-error')), findsOneWidget);
+
+      errorRepo
+        ..registeredStudentsError = null
+        ..registeredStudents = repo.registeredStudents;
+      await tester.tap(find.byKey(const ValueKey('f11-students-retry')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Nguyễn Văn An'), findsOneWidget);
     },
   );
 
