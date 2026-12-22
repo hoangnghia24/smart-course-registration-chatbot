@@ -121,12 +121,38 @@ abstract final class SectionUi {
     _ => 'Ngày $dayOfWeek',
   };
 
-  static String slotLine(AdminTimetableSlot slot) =>
-      '${dayLabel(slot.dayOfWeek)} · Tiết ${slot.startPeriod}–${slot.endPeriod} · ${slot.room}';
+  static Widget deliveryPill(String deliveryMode) {
+    final isOnline = deliveryMode.toUpperCase() == 'ONLINE';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: isOnline ? greenSoft : const Color(0xFFEDF0F4),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        isOnline ? 'Trực tuyến' : 'Trực tiếp',
+        style: TextStyle(
+          color: isOnline ? green : secondary,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
 
-  static String primarySchedule(List<AdminTimetableSlot> slots) {
+  static String slotLine(AdminTimetableSlot slot, {bool isOnline = false}) {
+    final place = isOnline
+        ? 'Trực tuyến'
+        : (slot.room.trim().isEmpty ? 'Chưa xếp phòng' : slot.room.trim());
+    return '${dayLabel(slot.dayOfWeek)} · Tiết ${slot.startPeriod}–${slot.endPeriod} · $place';
+  }
+
+  static String primarySchedule(
+    List<AdminTimetableSlot> slots, {
+    bool isOnline = false,
+  }) {
     if (slots.isEmpty) return 'Chưa có lịch học';
-    final first = slotLine(slots.first);
+    final first = slotLine(slots.first, isOnline: isOnline);
     return slots.length > 1 ? '$first (+${slots.length - 1} buổi)' : first;
   }
 

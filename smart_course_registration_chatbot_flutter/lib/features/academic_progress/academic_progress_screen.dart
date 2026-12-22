@@ -200,7 +200,11 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
                   ),
                 ),
               ),
-              _pill('F23', _ThemeColors.lightBlue, _ThemeColors.primary),
+              _pill(
+                'Kết quả học tập',
+                _ThemeColors.lightBlue,
+                _ThemeColors.primary,
+              ),
             ],
           ),
           const SizedBox(height: 13),
@@ -531,7 +535,7 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
                           Padding(
                             padding: const EdgeInsets.only(top: 3),
                             child: Text(
-                              detail,
+                              _statusDetailLabel(detail),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -707,6 +711,13 @@ String _scoreExplanation(String status) => switch (status) {
   'POLICY_PENDING' => 'Chờ quy chế',
   _ => 'Chưa có điểm',
 };
+
+String _statusDetailLabel(String detail) =>
+    switch (detail.trim().toUpperCase()) {
+      'CURRENTLY_ENROLLED' => 'Đang học trong học kỳ',
+      'PENDING_GRADE' => 'Đang chờ công bố điểm',
+      _ => detail.trim(),
+    };
 
 (String, Color, Color, IconData) _statusStyle(String status) =>
     switch (status) {

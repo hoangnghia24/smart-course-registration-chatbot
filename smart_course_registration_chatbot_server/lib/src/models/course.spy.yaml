@@ -8,6 +8,9 @@ fields:
   credits: int
   description: String?
   isActive: bool
+  ### false: mon chi hoc truc tiep du CTDT khong ghi tin chi thuc hanh
+  ### (the chat, quoc phong, thi nghiem). Chi dung de cam them.
+  onlineAllowed: bool, default=true
 
 indexes:
   app_course_code_unique:

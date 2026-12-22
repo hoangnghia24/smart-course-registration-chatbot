@@ -22,12 +22,22 @@ abstract class StudentTermAnalyticsDto implements _i1.SerializableModel {
     required this.terms,
     this.selectedTermId,
     required this.results,
-  });
+    this.termGpa,
+    this.termGpa4,
+    String? termGpaStatus,
+    this.academicStatus,
+    this.academicStatusLabel,
+  }) : termGpaStatus = termGpaStatus ?? 'NO_DATA';
 
   factory StudentTermAnalyticsDto({
     required List<_i2.AcademicTerm> terms,
     int? selectedTermId,
     required List<_i3.StudentTermResultDto> results,
+    double? termGpa,
+    double? termGpa4,
+    String? termGpaStatus,
+    String? academicStatus,
+    String? academicStatusLabel,
   }) = _StudentTermAnalyticsDtoImpl;
 
   factory StudentTermAnalyticsDto.fromJson(
@@ -41,6 +51,11 @@ abstract class StudentTermAnalyticsDto implements _i1.SerializableModel {
       results: _i4.Protocol().deserialize<List<_i3.StudentTermResultDto>>(
         jsonSerialization['results'],
       ),
+      termGpa: (jsonSerialization['termGpa'] as num?)?.toDouble(),
+      termGpa4: (jsonSerialization['termGpa4'] as num?)?.toDouble(),
+      termGpaStatus: jsonSerialization['termGpaStatus'] as String?,
+      academicStatus: jsonSerialization['academicStatus'] as String?,
+      academicStatusLabel: jsonSerialization['academicStatusLabel'] as String?,
     );
   }
 
@@ -50,6 +65,25 @@ abstract class StudentTermAnalyticsDto implements _i1.SerializableModel {
 
   List<_i3.StudentTermResultDto> results;
 
+  /// GPA hoc ky dang chon, thang 10 (trong so tin chi); null khi chua co diem
+  /// cong bo. Chi tinh mon tinh vao tot nghiep, moi luot hoc trong hoc ky.
+  double? termGpa;
+
+  /// GPA hoc ky thang 4 (quy doi HCMUTE tung mon), cung tap mon voi termGpa
+  double? termGpa4;
+
+  /// AVAILABLE: moi ket qua tinh GPA da cong bo
+  /// PARTIAL: mot phan da cong bo, GPA tam tinh tren phan da cong bo
+  /// PENDING: co ket qua nhung chua cong bo chinh thuc
+  /// NO_DATA: hoc ky khong co ket qua tinh GPA
+  String termGpaStatus;
+
+  /// Trang thai hoc tap cua sinh vien: STUDYING, SUSPENDED, ...
+  String? academicStatus;
+
+  /// Nhan tieng Viet cua academicStatus
+  String? academicStatusLabel;
+
   /// Returns a shallow copy of this [StudentTermAnalyticsDto]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -57,6 +91,11 @@ abstract class StudentTermAnalyticsDto implements _i1.SerializableModel {
     List<_i2.AcademicTerm>? terms,
     int? selectedTermId,
     List<_i3.StudentTermResultDto>? results,
+    double? termGpa,
+    double? termGpa4,
+    String? termGpaStatus,
+    String? academicStatus,
+    String? academicStatusLabel,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -65,6 +104,12 @@ abstract class StudentTermAnalyticsDto implements _i1.SerializableModel {
       'terms': terms.toJson(valueToJson: (v) => v.toJson()),
       if (selectedTermId != null) 'selectedTermId': selectedTermId,
       'results': results.toJson(valueToJson: (v) => v.toJson()),
+      if (termGpa != null) 'termGpa': termGpa,
+      if (termGpa4 != null) 'termGpa4': termGpa4,
+      'termGpaStatus': termGpaStatus,
+      if (academicStatus != null) 'academicStatus': academicStatus,
+      if (academicStatusLabel != null)
+        'academicStatusLabel': academicStatusLabel,
     };
   }
 
@@ -81,10 +126,20 @@ class _StudentTermAnalyticsDtoImpl extends StudentTermAnalyticsDto {
     required List<_i2.AcademicTerm> terms,
     int? selectedTermId,
     required List<_i3.StudentTermResultDto> results,
+    double? termGpa,
+    double? termGpa4,
+    String? termGpaStatus,
+    String? academicStatus,
+    String? academicStatusLabel,
   }) : super._(
          terms: terms,
          selectedTermId: selectedTermId,
          results: results,
+         termGpa: termGpa,
+         termGpa4: termGpa4,
+         termGpaStatus: termGpaStatus,
+         academicStatus: academicStatus,
+         academicStatusLabel: academicStatusLabel,
        );
 
   /// Returns a shallow copy of this [StudentTermAnalyticsDto]
@@ -95,6 +150,11 @@ class _StudentTermAnalyticsDtoImpl extends StudentTermAnalyticsDto {
     List<_i2.AcademicTerm>? terms,
     Object? selectedTermId = _Undefined,
     List<_i3.StudentTermResultDto>? results,
+    Object? termGpa = _Undefined,
+    Object? termGpa4 = _Undefined,
+    String? termGpaStatus,
+    Object? academicStatus = _Undefined,
+    Object? academicStatusLabel = _Undefined,
   }) {
     return StudentTermAnalyticsDto(
       terms: terms ?? this.terms.map((e0) => e0.copyWith()).toList(),
@@ -102,6 +162,15 @@ class _StudentTermAnalyticsDtoImpl extends StudentTermAnalyticsDto {
           ? selectedTermId
           : this.selectedTermId,
       results: results ?? this.results.map((e0) => e0.copyWith()).toList(),
+      termGpa: termGpa is double? ? termGpa : this.termGpa,
+      termGpa4: termGpa4 is double? ? termGpa4 : this.termGpa4,
+      termGpaStatus: termGpaStatus ?? this.termGpaStatus,
+      academicStatus: academicStatus is String?
+          ? academicStatus
+          : this.academicStatus,
+      academicStatusLabel: academicStatusLabel is String?
+          ? academicStatusLabel
+          : this.academicStatusLabel,
     );
   }
 }

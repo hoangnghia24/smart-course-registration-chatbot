@@ -17,6 +17,7 @@ class AdminAcademicTerm {
     this.round2SeniorStartAt,
     this.round2JuniorStartAt,
     this.round2EndAt,
+    this.autoAssignmentConfirmedAt,
     this.courseIds,
   });
 
@@ -27,5 +28,6 @@ class AdminAcademicTerm {
   final DateTime? phase1StartAt, phase1EndAt, phase2StartAt, phase2EndAt;
   final DateTime? round1SeniorStartAt, round1JuniorStartAt, round1EndAt;
   final DateTime? round2SeniorStartAt, round2JuniorStartAt, round2EndAt;
+  final DateTime? autoAssignmentConfirmedAt;
   final List<int>? courseIds;
 }

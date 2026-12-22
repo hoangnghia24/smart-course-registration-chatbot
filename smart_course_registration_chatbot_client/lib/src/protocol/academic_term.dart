@@ -32,6 +32,7 @@ abstract class AcademicTerm implements _i1.SerializableModel {
     this.round2SeniorStartAt,
     this.round2JuniorStartAt,
     this.round2EndAt,
+    this.autoAssignmentConfirmedAt,
   });
 
   factory AcademicTerm({
@@ -52,6 +53,7 @@ abstract class AcademicTerm implements _i1.SerializableModel {
     DateTime? round2SeniorStartAt,
     DateTime? round2JuniorStartAt,
     DateTime? round2EndAt,
+    DateTime? autoAssignmentConfirmedAt,
   }) = _AcademicTermImpl;
 
   factory AcademicTerm.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -114,6 +116,12 @@ abstract class AcademicTerm implements _i1.SerializableModel {
           : _i1.DateTimeJsonExtension.fromJson(
               jsonSerialization['round2EndAt'],
             ),
+      autoAssignmentConfirmedAt:
+          jsonSerialization['autoAssignmentConfirmedAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['autoAssignmentConfirmedAt'],
+            ),
     );
   }
 
@@ -155,6 +163,8 @@ abstract class AcademicTerm implements _i1.SerializableModel {
 
   DateTime? round2EndAt;
 
+  DateTime? autoAssignmentConfirmedAt;
+
   /// Returns a shallow copy of this [AcademicTerm]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -176,6 +186,7 @@ abstract class AcademicTerm implements _i1.SerializableModel {
     DateTime? round2SeniorStartAt,
     DateTime? round2JuniorStartAt,
     DateTime? round2EndAt,
+    DateTime? autoAssignmentConfirmedAt,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -202,6 +213,8 @@ abstract class AcademicTerm implements _i1.SerializableModel {
       if (round2JuniorStartAt != null)
         'round2JuniorStartAt': round2JuniorStartAt?.toJson(),
       if (round2EndAt != null) 'round2EndAt': round2EndAt?.toJson(),
+      if (autoAssignmentConfirmedAt != null)
+        'autoAssignmentConfirmedAt': autoAssignmentConfirmedAt?.toJson(),
     };
   }
 
@@ -232,6 +245,7 @@ class _AcademicTermImpl extends AcademicTerm {
     DateTime? round2SeniorStartAt,
     DateTime? round2JuniorStartAt,
     DateTime? round2EndAt,
+    DateTime? autoAssignmentConfirmedAt,
   }) : super._(
          id: id,
          academicYear: academicYear,
@@ -250,6 +264,7 @@ class _AcademicTermImpl extends AcademicTerm {
          round2SeniorStartAt: round2SeniorStartAt,
          round2JuniorStartAt: round2JuniorStartAt,
          round2EndAt: round2EndAt,
+         autoAssignmentConfirmedAt: autoAssignmentConfirmedAt,
        );
 
   /// Returns a shallow copy of this [AcademicTerm]
@@ -274,6 +289,7 @@ class _AcademicTermImpl extends AcademicTerm {
     Object? round2SeniorStartAt = _Undefined,
     Object? round2JuniorStartAt = _Undefined,
     Object? round2EndAt = _Undefined,
+    Object? autoAssignmentConfirmedAt = _Undefined,
   }) {
     return AcademicTerm(
       id: id is int? ? id : this.id,
@@ -305,6 +321,9 @@ class _AcademicTermImpl extends AcademicTerm {
           ? round2JuniorStartAt
           : this.round2JuniorStartAt,
       round2EndAt: round2EndAt is DateTime? ? round2EndAt : this.round2EndAt,
+      autoAssignmentConfirmedAt: autoAssignmentConfirmedAt is DateTime?
+          ? autoAssignmentConfirmedAt
+          : this.autoAssignmentConfirmedAt,
     );
   }
 }

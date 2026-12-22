@@ -18,6 +18,14 @@ class RegistrationViewModel {
         records.where(
           (record) => record.section.termId == termId && !record.isOfficial,
         ),
+      ),
+      sectionCancelled = List.unmodifiable(
+        records.where(
+          (record) =>
+              record.section.termId == termId &&
+              !record.isOfficial &&
+              record.status.toUpperCase() == 'SECTION_CANCELLED',
+        ),
       ) {
     for (final record in records) {
       if (record.section.termId != termId || !record.isOfficial) continue;
@@ -33,6 +41,7 @@ class RegistrationViewModel {
 
   final List<StudentEnrollmentDto> active;
   final List<StudentEnrollmentDto> history;
+  final List<StudentEnrollmentDto> sectionCancelled;
 
   int get activeCredits =>
       active.fold(0, (sum, record) => sum + record.section.credits);

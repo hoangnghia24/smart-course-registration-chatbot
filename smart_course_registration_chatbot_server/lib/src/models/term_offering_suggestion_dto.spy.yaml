@@ -1,0 +1,7 @@
+### Goi y mon mo trong hoc ky theo ke hoach dao tao cua cac khoa.
+class: TermOfferingSuggestionDto
+fields:
+  termId: int
+  items: List<TermOfferingItemDto>
+  ### Khoa khong xac dinh duoc hoc ky ke hoach
+  unresolvedCohorts: List<TermOfferingCohortDto>

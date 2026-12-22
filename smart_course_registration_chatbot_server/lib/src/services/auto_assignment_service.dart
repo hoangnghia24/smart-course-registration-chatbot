@@ -3,12 +3,19 @@ import 'dart:math';
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'cohort_demand_service.dart';
 import 'db_utils.dart';
 import 'enrollment_rules.dart';
+import 'previous_term_grades.dart';
 import 'registration_plan_rules.dart';
 import 'teaching_schedule_rules.dart';
 import 'prerequisite_rules.dart';
+import 'section_open_rules.dart';
+import 'term_auto_assignment_service.dart';
+import 'term_planning_rules.dart';
 
+/// Phan lop tu dong cho mot mon cua mot khoa. Ca hoc ky: xem
+/// [TermAutoAssignmentService].
 class AutoAssignmentService {
   static Future<AutoAssignmentResult> preview(
     Session session,
@@ -21,13 +28,7 @@ class AutoAssignmentService {
     AutoAssignmentRequest request,
   ) async {
     final term = await AcademicTerm.db.findById(session, request.termId);
-    final round1Start = term?.round1SeniorStartAt;
-    if (round1Start != null && !DateTime.now().toUtc().isBefore(round1Start)) {
-      throw AppException(
-        code: 'AUTO_ASSIGNMENT_CLOSED',
-        message: 'Chỉ được phân lớp tự động trước khi đợt đăng ký 1 mở.',
-      );
-    }
+    if (term != null) requireAutoAssignmentOpen(term);
     return session.db.transaction((tx) async {
       // Use the same lock order as student registration so both paths count
       // committed enrollments before assigning the remaining seats.
@@ -43,11 +44,13 @@ class AutoAssignmentService {
       for (final id in studentIds) {
         await lockStudentRow(session, tx, id);
       }
-      final sectionIds = request.sectionIds.toSet().toList();
-      sectionIds.sort();
-      for (final id in sectionIds) {
-        await lockSectionRow(session, tx, id);
-      }
+      await lockSectionRows(
+        session,
+        tx,
+        request.sectionIds.isEmpty
+            ? await _courseSectionIds(session, request, tx)
+            : request.sectionIds.toSet(),
+      );
       final result = await _build(
         session,
         request,
@@ -113,6 +116,7 @@ class AutoAssignmentService {
         message: 'Học kỳ, môn học hoặc CTĐT không hợp lệ.',
       );
     }
+    await requirePreviousTermGrades(session, term, transaction: transaction);
     final plannedSemester = resolveCohortPlannedSemester(
       request.admissionYear,
       version,
@@ -125,7 +129,8 @@ class AutoAssignmentService {
             'Không xác định được học kỳ kế hoạch của khóa trong kỳ đã chọn.',
       );
     }
-    if (request.plannedSemester != plannedSemester) {
+    if (request.plannedSemester != null &&
+        request.plannedSemester != plannedSemester) {
       throw AppException(
         code: 'INVALID_AUTO_ASSIGNMENT_REQUEST',
         message:
@@ -148,10 +153,11 @@ class AutoAssignmentService {
       orderBy: (t) => t.studentCode,
       transaction: transaction,
     );
-    if (curriculumItem == null || !curriculumItem.isRequired) {
-      final reason = curriculumItem == null
-          ? 'Môn không thuộc học kỳ CTĐT đã chọn.'
-          : 'Không tự động phân lớp môn tự chọn.';
+    final itemProblem = curriculumItem == null
+        ? 'Môn không thuộc học kỳ CTĐT đã chọn.'
+        : autoAssignmentItemProblem(curriculumItem);
+    if (curriculumItem == null || itemProblem != null) {
+      final reason = itemProblem!;
       final unassigned = [
         for (final student in students) _unassigned(student, reason),
       ];
@@ -164,27 +170,60 @@ class AutoAssignmentService {
         assignments: const [],
         unassigned: unassigned,
         confirmed: confirmed,
+        skippedSections: const [],
       );
     }
 
-    final sections = await _loadSections(session, request, transaction);
-    final sectionIds = {for (final s in sections) s.id!};
-    final sectionSlots = <int, List<TimetableSlot>>{};
-    for (final slot in await TimetableSlot.db.find(
+    final specializations = await SpecializationFilter.load(
       session,
-      where: (t) => t.courseSectionId.inSet(sectionIds),
+      [curriculumItem],
       transaction: transaction,
-    )) {
-      sectionSlots.putIfAbsent(slot.courseSectionId, () => []).add(slot);
+    );
+    final loaded = await _loadSections(session, request, transaction);
+    final loadedIds = {for (final s in loaded) s.id!};
+    final sectionSlots = <int, List<TimetableSlot>>{};
+    if (loadedIds.isNotEmpty) {
+      for (final slot in await TimetableSlot.db.find(
+        session,
+        where: (t) => t.courseSectionId.inSet(loadedIds),
+        transaction: transaction,
+      )) {
+        sectionSlots.putIfAbsent(slot.courseSectionId, () => []).add(slot);
+      }
     }
-    for (final section in sections) {
-      if (sectionSlots[section.id!] == null) {
+    final rules = await SectionOpenRules.load(
+      session,
+      term,
+      {request.courseId},
+      transaction: transaction,
+    );
+    final sections = <CourseSection>[];
+    final skippedSections = <AutoAssignmentSkippedSection>[];
+    for (final section in loaded) {
+      final slots = sectionSlots[section.id!] ?? const <TimetableSlot>[];
+      if (slots.isEmpty && request.sectionIds.isNotEmpty) {
         throw AppException(
           code: 'SECTION_INCOMPLETE',
           message: 'Lớp ${section.sectionCode} chưa có lịch học.',
         );
       }
+      final problem = rules.assignProblem(section, [
+        for (final slot in slots)
+          (slot: timetableSlot(slot), room: normalizeRoom(slot.room)),
+      ]);
+      if (problem == null) {
+        sections.add(section);
+      } else {
+        skippedSections.add(
+          AutoAssignmentSkippedSection(
+            sectionId: section.id!,
+            sectionCode: section.sectionCode,
+            reason: problem.message,
+          ),
+        );
+      }
     }
+    final sectionIds = {for (final s in sections) s.id!};
     final enrolled = await countEnrolledBySection(
       session,
       sectionIds,
@@ -207,6 +246,12 @@ class AutoAssignmentService {
       if (student.academicStatus != 'STUDYING') {
         unassigned.add(
           _unassigned(student, 'Sinh viên không ở trạng thái được đăng ký.'),
+        );
+        continue;
+      }
+      if (!specializations.allows(curriculumItem, student)) {
+        unassigned.add(
+          _unassigned(student, 'Môn không thuộc chuyên ngành của sinh viên.'),
         );
         continue;
       }
@@ -266,7 +311,9 @@ class AutoAssignmentService {
         unassigned.add(
           _unassigned(
             student,
-            sawCapacity
+            sections.isEmpty
+                ? 'Môn chưa có lớp đủ điều kiện phân lớp.'
+                : sawCapacity
                 ? 'Trùng lịch với các lớp đang học.'
                 : 'Không còn chỗ phân lớp tự động.',
           ),
@@ -313,6 +360,7 @@ class AutoAssignmentService {
       assignments: assignments,
       unassigned: unassigned,
       confirmed: confirmed,
+      skippedSections: skippedSections,
     );
   }
 
@@ -321,8 +369,7 @@ class AutoAssignmentService {
         request.courseId <= 0 ||
         request.curriculumVersionId <= 0 ||
         request.admissionYear <= 0 ||
-        request.plannedSemester < 1 ||
-        request.sectionIds.isEmpty ||
+        (request.plannedSemester ?? 1) < 1 ||
         request.sectionIds.toSet().length != request.sectionIds.length) {
       throw AppException(
         code: 'INVALID_AUTO_ASSIGNMENT_REQUEST',
@@ -331,11 +378,38 @@ class AutoAssignmentService {
     }
   }
 
+  /// Moi lop con nhan sinh vien cua mon trong hoc ky.
+  static Future<Set<int>> _courseSectionIds(
+    Session session,
+    AutoAssignmentRequest request,
+    Transaction? transaction,
+  ) async => {
+    for (final s in await CourseSection.db.find(
+      session,
+      where: (t) =>
+          t.termId.equals(request.termId) &
+          t.courseId.equals(request.courseId) &
+          t.status.inSet({'DRAFT', 'OPEN', 'CLOSED'}),
+      transaction: transaction,
+    ))
+      s.id!,
+  };
+
   static Future<List<CourseSection>> _loadSections(
     Session session,
     AutoAssignmentRequest request,
     Transaction? transaction,
   ) async {
+    if (request.sectionIds.isEmpty) {
+      final ids = await _courseSectionIds(session, request, transaction);
+      return ids.isEmpty
+          ? []
+          : CourseSection.db.find(
+              session,
+              where: (t) => t.id.inSet(ids),
+              transaction: transaction,
+            );
+    }
     final sections = await CourseSection.db.find(
       session,
       where: (t) => t.id.inSet(request.sectionIds.toSet()),
@@ -380,6 +454,9 @@ class AutoAssignmentService {
       termId: request.termId,
     )) {
       return 'Sinh viên đã có đăng ký môn này trong học kỳ.';
+    }
+    if (retakeCourseIds(enrollments, sectionById).contains(request.courseId)) {
+      return 'Sinh viên thuộc diện học lại môn này, cần tự đăng ký.';
     }
     for (final prerequisite in prerequisites) {
       if (!passed.contains(prerequisite.prerequisiteCourseId)) {

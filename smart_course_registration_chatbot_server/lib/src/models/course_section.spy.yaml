@@ -27,9 +27,15 @@ fields:
   ### capacity - reservedSeats.
   reservedSeats: int, default=0
 
+  ### Hinh thuc hoc: ONSITE (truc tiep, can phong) hoac ONLINE
+  deliveryMode: String, default='ONSITE'
+
   ### Trang thai lop hoc phan
   ### DRAFT, OPEN, CLOSED, IN_PROGRESS, COMPLETED, CANCELLED
   status: String
+
+  ### Ly do Admin huy lop (chi co khi status = CANCELLED), hien thi cho sinh vien
+  cancelReason: String?
 
   ### Thoi gian tao lop
   createdAt: DateTime

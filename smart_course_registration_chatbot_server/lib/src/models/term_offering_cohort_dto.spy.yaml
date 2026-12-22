@@ -1,0 +1,9 @@
+class: TermOfferingCohortDto
+fields:
+  curriculumVersionId: int
+  programCode: String
+  admissionYear: int
+  plannedSemester: int?
+  ### Dot ghi trong CTDT cua khoa; null = khong ghi
+  teachingPhase: int?
+  expectedStudents: int

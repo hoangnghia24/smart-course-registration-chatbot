@@ -15,7 +15,10 @@ String formatRegistrationLecturerLine(CourseSectionDto section) {
 }
 
 /// Formats a single timetable slot consistently across F17 cards and F16 sheet.
-String formatRegistrationSchedule(TimetableSlotDto slot) {
+String formatRegistrationSchedule(
+  TimetableSlotDto slot, {
+  bool isOnline = false,
+}) {
   const weekdays = [
     'Thứ Hai',
     'Thứ Ba',
@@ -28,7 +31,8 @@ String formatRegistrationSchedule(TimetableSlotDto slot) {
   final day = slot.dayOfWeek >= 1 && slot.dayOfWeek <= 7
       ? weekdays[slot.dayOfWeek - 1]
       : 'Thứ ${slot.dayOfWeek}';
-  return '$day · Tiết ${slot.startPeriod}–${slot.endPeriod} · Phòng ${slot.room}';
+  final place = isOnline ? 'Trực tuyến' : 'Phòng ${slot.room}';
+  return '$day · Tiết ${slot.startPeriod}–${slot.endPeriod} · $place';
 }
 
 /// Filters candidate sections for F16 section switching:

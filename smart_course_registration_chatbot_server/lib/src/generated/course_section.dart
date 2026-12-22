@@ -25,7 +25,9 @@ abstract class CourseSection
     required this.capacity,
     this.minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     required this.status,
+    this.cancelReason,
     required this.createdAt,
     this.updatedAt,
     this.gradeEntryStartAt,
@@ -35,7 +37,8 @@ abstract class CourseSection
     this.gradeExtensionEndAt,
     this.gradeReopenStartAt,
     this.gradeReopenEndAt,
-  }) : reservedSeats = reservedSeats ?? 0;
+  }) : reservedSeats = reservedSeats ?? 0,
+       deliveryMode = deliveryMode ?? 'ONSITE';
 
   factory CourseSection({
     int? id,
@@ -47,7 +50,9 @@ abstract class CourseSection
     required int capacity,
     int? minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     required String status,
+    String? cancelReason,
     required DateTime createdAt,
     DateTime? updatedAt,
     DateTime? gradeEntryStartAt,
@@ -70,7 +75,9 @@ abstract class CourseSection
       capacity: jsonSerialization['capacity'] as int,
       minimumEnrollment: jsonSerialization['minimumEnrollment'] as int?,
       reservedSeats: jsonSerialization['reservedSeats'] as int?,
+      deliveryMode: jsonSerialization['deliveryMode'] as String?,
       status: jsonSerialization['status'] as String,
+      cancelReason: jsonSerialization['cancelReason'] as String?,
       createdAt: _i1.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
       ),
@@ -149,9 +156,15 @@ abstract class CourseSection
   /// capacity - reservedSeats.
   int reservedSeats;
 
+  /// Hinh thuc hoc: ONSITE (truc tiep, can phong) hoac ONLINE
+  String deliveryMode;
+
   /// Trang thai lop hoc phan
   /// DRAFT, OPEN, CLOSED, IN_PROGRESS, COMPLETED, CANCELLED
   String status;
+
+  /// Ly do Admin huy lop (chi co khi status = CANCELLED), hien thi cho sinh vien
+  String? cancelReason;
 
   /// Thoi gian tao lop
   DateTime createdAt;
@@ -193,7 +206,9 @@ abstract class CourseSection
     int? capacity,
     int? minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     String? status,
+    String? cancelReason,
     DateTime? createdAt,
     DateTime? updatedAt,
     DateTime? gradeEntryStartAt,
@@ -217,7 +232,9 @@ abstract class CourseSection
       'capacity': capacity,
       if (minimumEnrollment != null) 'minimumEnrollment': minimumEnrollment,
       'reservedSeats': reservedSeats,
+      'deliveryMode': deliveryMode,
       'status': status,
+      if (cancelReason != null) 'cancelReason': cancelReason,
       'createdAt': createdAt.toJson(),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
       if (gradeEntryStartAt != null)
@@ -249,7 +266,9 @@ abstract class CourseSection
       'capacity': capacity,
       if (minimumEnrollment != null) 'minimumEnrollment': minimumEnrollment,
       'reservedSeats': reservedSeats,
+      'deliveryMode': deliveryMode,
       'status': status,
+      if (cancelReason != null) 'cancelReason': cancelReason,
       'createdAt': createdAt.toJson(),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
       if (gradeEntryStartAt != null)
@@ -311,7 +330,9 @@ class _CourseSectionImpl extends CourseSection {
     required int capacity,
     int? minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     required String status,
+    String? cancelReason,
     required DateTime createdAt,
     DateTime? updatedAt,
     DateTime? gradeEntryStartAt,
@@ -331,7 +352,9 @@ class _CourseSectionImpl extends CourseSection {
          capacity: capacity,
          minimumEnrollment: minimumEnrollment,
          reservedSeats: reservedSeats,
+         deliveryMode: deliveryMode,
          status: status,
+         cancelReason: cancelReason,
          createdAt: createdAt,
          updatedAt: updatedAt,
          gradeEntryStartAt: gradeEntryStartAt,
@@ -357,7 +380,9 @@ class _CourseSectionImpl extends CourseSection {
     int? capacity,
     Object? minimumEnrollment = _Undefined,
     int? reservedSeats,
+    String? deliveryMode,
     String? status,
+    Object? cancelReason = _Undefined,
     DateTime? createdAt,
     Object? updatedAt = _Undefined,
     Object? gradeEntryStartAt = _Undefined,
@@ -380,7 +405,9 @@ class _CourseSectionImpl extends CourseSection {
           ? minimumEnrollment
           : this.minimumEnrollment,
       reservedSeats: reservedSeats ?? this.reservedSeats,
+      deliveryMode: deliveryMode ?? this.deliveryMode,
       status: status ?? this.status,
+      cancelReason: cancelReason is String? ? cancelReason : this.cancelReason,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt is DateTime? ? updatedAt : this.updatedAt,
       gradeEntryStartAt: gradeEntryStartAt is DateTime?
@@ -451,10 +478,21 @@ class CourseSectionUpdateTable extends _i1.UpdateTable<CourseSectionTable> {
     value,
   );
 
+  _i1.ColumnValue<String, String> deliveryMode(String value) => _i1.ColumnValue(
+    table.deliveryMode,
+    value,
+  );
+
   _i1.ColumnValue<String, String> status(String value) => _i1.ColumnValue(
     table.status,
     value,
   );
+
+  _i1.ColumnValue<String, String> cancelReason(String? value) =>
+      _i1.ColumnValue(
+        table.cancelReason,
+        value,
+      );
 
   _i1.ColumnValue<DateTime, DateTime> createdAt(DateTime value) =>
       _i1.ColumnValue(
@@ -550,8 +588,17 @@ class CourseSectionTable extends _i1.Table<int?> {
       this,
       hasDefault: true,
     );
+    deliveryMode = _i1.ColumnString(
+      'deliveryMode',
+      this,
+      hasDefault: true,
+    );
     status = _i1.ColumnString(
       'status',
+      this,
+    );
+    cancelReason = _i1.ColumnString(
+      'cancelReason',
       this,
     );
     createdAt = _i1.ColumnDateTime(
@@ -619,9 +666,15 @@ class CourseSectionTable extends _i1.Table<int?> {
   /// capacity - reservedSeats.
   late final _i1.ColumnInt reservedSeats;
 
+  /// Hinh thuc hoc: ONSITE (truc tiep, can phong) hoac ONLINE
+  late final _i1.ColumnString deliveryMode;
+
   /// Trang thai lop hoc phan
   /// DRAFT, OPEN, CLOSED, IN_PROGRESS, COMPLETED, CANCELLED
   late final _i1.ColumnString status;
+
+  /// Ly do Admin huy lop (chi co khi status = CANCELLED), hien thi cho sinh vien
+  late final _i1.ColumnString cancelReason;
 
   /// Thoi gian tao lop
   late final _i1.ColumnDateTime createdAt;
@@ -658,7 +711,9 @@ class CourseSectionTable extends _i1.Table<int?> {
     capacity,
     minimumEnrollment,
     reservedSeats,
+    deliveryMode,
     status,
+    cancelReason,
     createdAt,
     updatedAt,
     gradeEntryStartAt,

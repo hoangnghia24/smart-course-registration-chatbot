@@ -3,3 +3,22 @@ fields:
   terms: List<AcademicTerm>
   selectedTermId: int?
   results: List<StudentTermResultDto>
+
+  ### GPA hoc ky dang chon, thang 10 (trong so tin chi); null khi chua co diem
+  ### cong bo. Chi tinh mon tinh vao tot nghiep, moi luot hoc trong hoc ky.
+  termGpa: double?
+
+  ### GPA hoc ky thang 4 (quy doi HCMUTE tung mon), cung tap mon voi termGpa
+  termGpa4: double?
+
+  ### AVAILABLE: moi ket qua tinh GPA da cong bo
+  ### PARTIAL: mot phan da cong bo, GPA tam tinh tren phan da cong bo
+  ### PENDING: co ket qua nhung chua cong bo chinh thuc
+  ### NO_DATA: hoc ky khong co ket qua tinh GPA
+  termGpaStatus: String, default='NO_DATA'
+
+  ### Trang thai hoc tap cua sinh vien: STUDYING, SUSPENDED, ...
+  academicStatus: String?
+
+  ### Nhan tieng Viet cua academicStatus
+  academicStatusLabel: String?

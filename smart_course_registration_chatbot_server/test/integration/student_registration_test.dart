@@ -4,7 +4,9 @@ import 'package:serverpod/serverpod.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/student_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/course_section_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart';
+import 'package:smart_course_registration_chatbot_server/src/services/student_question_service.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/student_registration_service.dart';
+import 'package:smart_course_registration_chatbot_server/src/services/academic_advisory_service.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/academic_progress_service.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/auto_assignment_service.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/academic_endpoint.dart';
@@ -209,6 +211,223 @@ void main() {
         );
       },
     );
+
+    test('courses of another specialization can be found, registered and '
+        're-registered', () async {
+      final endpoint = CourseSectionEndpoint();
+      final student = StudentEndpoint();
+      final specializations = [
+        for (final code in ['A', 'B'])
+          await Specialization.db.insertRow(
+            session,
+            Specialization(
+              curriculumVersionId: f.version.id!,
+              code: code,
+              name: 'Chuyên ngành $code',
+              startSemester: 1,
+            ),
+          ),
+      ];
+      await Student.db.updateRow(
+        session,
+        f.student.copyWith(specializationId: specializations[0].id),
+      );
+      final group = await CurriculumGroup.db.insertRow(
+        session,
+        CurriculumGroup(
+          curriculumVersionId: f.version.id!,
+          groupCode: 'SPEC-B',
+          groupName: 'Chuyên ngành B',
+          groupOrder: 1,
+          specializationId: specializations[1].id,
+        ),
+      );
+      final course = await f.addCourse(session, 'Khai phá dữ liệu', 1);
+      final item = (await CurriculumItem.db.findFirstRow(
+        session,
+        where: (t) => t.courseId.equals(course.id!),
+      ))!;
+      await CurriculumItem.db.updateRow(
+        session,
+        item.copyWith(groupId: group.id),
+      );
+      final section = await f.addSection(session, 'SPEC-B', course: course);
+
+      Future<List<int>> search(String scope) async => [
+        for (final i in (await endpoint.searchAvailableSections(
+          studentSession,
+          termId: f.term.id!,
+          query: 'khai pha du lieu',
+          scope: scope,
+        )).items)
+          i.section.id,
+      ];
+      expect(await search('IN_CURRICULUM'), isEmpty);
+      for (var i = 0; i < 2; i++) {
+        expect(await search('OUTSIDE_CURRICULUM'), [section.id]);
+        final enrollment = await student.registerSection(
+          studentSession,
+          section.id!,
+        );
+        await student.cancelRegistration(
+          studentSession,
+          enrollment.enrollmentId,
+        );
+      }
+
+      // Sinh viên đúng chuyên ngành thấy môn này trong kế hoạch.
+      await Student.db.updateRow(
+        session,
+        f.student.copyWith(specializationId: specializations[1].id),
+      );
+      expect(await search('IN_CURRICULUM'), [section.id]);
+      expect(await search('OUTSIDE_CURRICULUM'), isEmpty);
+    });
+
+    test('graded students stay on the roster and keep their seat', () async {
+      final other = await Student.db.insertRow(
+        session,
+        Student(
+          userAccountId: f.otherAccount.id!,
+          studentCode: '${f.authId}-graded',
+          curriculumVersionId: f.version.id!,
+          academicStatus: 'STUDYING',
+        ),
+      );
+      await Enrollment.db.insertRow(
+        session,
+        _enrollment(other.id!, f.section.id!, 'COMPLETED').copyWith(
+          gradeStatus: 'PUBLISHED',
+          resultStatus: 'PASSED',
+          publishedAt: DateTime.now().toUtc(),
+          score: 8,
+        ),
+      );
+      final admin = await UserAccount.db.insertRow(
+        session,
+        f.account.copyWith(
+          id: null,
+          authUserId: '${f.authId}-admin',
+          schoolEmail: '${f.authId}-admin@test.edu.vn',
+          role: AccountRole.admin,
+        ),
+      );
+      final adminSession = builder
+          .copyWith(
+            authentication: AuthenticationOverride.authenticationInfo(
+              admin.authUserId,
+              <Scope>{},
+            ),
+          )
+          .build();
+      final endpoint = CourseSectionEndpoint();
+      final roster = await endpoint.getRegisteredStudents(
+        adminSession,
+        f.section.id!,
+      );
+      expect(roster.single.studentCode, other.studentCode);
+      expect(roster.single.status, 'COMPLETED');
+
+      // Tìm lớp trên toàn bộ danh sách, theo mã lớp.
+      final page = await endpoint.getSections(
+        adminSession,
+        query: f.section.sectionCode.toLowerCase(),
+        pageSize: 1,
+      );
+      expect(page.total, 1);
+      expect(page.items.single.currentEnrollment, 1);
+      expect(page.items.single.availableSeats, 0);
+      expect(
+        (await endpoint.getSections(adminSession, query: 'khong-co')).total,
+        0,
+      );
+
+      await expectLater(
+        StudentEndpoint().registerSection(studentSession, f.section.id!),
+        throwsA(
+          isA<AppException>().having((e) => e.code, 'code', 'SECTION_FULL'),
+        ),
+      );
+    });
+
+    test('chatbot answers factual questions from the database', () async {
+      Future<String?> ask(String question) =>
+          StudentQuestionService.answer(session, f.student, question);
+      final web = await f.addCourse(session, 'Lập trình Web thử', 2);
+      final oop = await f.addCourse(session, 'Hướng đối tượng thử', 1);
+      await Prerequisite.db.insertRow(
+        session,
+        Prerequisite(
+          courseId: web.id!,
+          prerequisiteCourseId: oop.id!,
+          curriculumVersionId: f.version.id,
+        ),
+      );
+      final first = await f.addSection(session, 'WEB-1', course: web);
+      final second = await f.addSection(session, 'WEB-2', course: web);
+      await CourseSection.db.updateRow(session, second.copyWith(capacity: 7));
+
+      // Dữ liệu tư vấn đầy đủ của sinh viên, gồm lớp đang mở và giảng viên.
+      final context = await AcademicAdvisoryService.getStudentAcademicContext(
+        session,
+        f.student,
+      );
+      expect(context!.availableSections, hasLength(2));
+
+      for (final q in [
+        'Môn học trước của Lập trình Web thử là gì?',
+        'mon hoc truoc cua lap trinh web thu la gi',
+      ]) {
+        final answer = (await ask(q))!;
+        expect(answer, contains(oop.code));
+        expect(answer, contains('bạn chưa đạt'));
+      }
+
+      // Số chỗ của từng lớp, không gộp.
+      final open = (await ask('Lập trình Web thử còn lớp nào?'))!;
+      expect(open, contains('${first.sectionCode}: Thứ 3 tiết 1–3'));
+      expect(open, contains('còn 1 chỗ'));
+      expect(open, contains('còn 7 chỗ'));
+      expect(open, isNot(contains('còn 8 chỗ')));
+
+      final blocked = (await ask(
+        'Tại sao tôi không đăng ký được Lập trình Web thử?',
+      ))!;
+      expect(blocked, contains('chưa đạt môn học trước'));
+      expect(blocked, contains(oop.code));
+      await f.result(session, 'PASSED', course: oop);
+      expect(
+        await ask('Tôi có đăng ký được Lập trình Web thử không?'),
+        contains('đủ điều kiện'),
+      );
+
+      expect(
+        await ask('Tôi đang đăng ký những môn nào?'),
+        contains('chưa đăng ký học phần nào'),
+      );
+      final student = StudentEndpoint();
+      await student.registerSection(studentSession, first.id!);
+      expect(
+        await ask('Các môn tôi đã đăng ký'),
+        allOf(contains(first.sectionCode), contains('3 tín chỉ')),
+      );
+      await CourseSection.db.updateRow(
+        session,
+        first.copyWith(status: 'CANCELLED'),
+      );
+      await Enrollment.db.updateWhere(
+        session,
+        columnValues: (t) => [t.status('SECTION_CANCELLED')],
+        where: (t) => t.sectionId.equals(first.id!),
+      );
+      expect(
+        await ask('Các môn tôi đã đăng ký'),
+        contains('Lớp đã bị nhà trường hủy'),
+      );
+
+      // Câu hỏi tư vấn vẫn để LLM trả lời.
+      expect(await ask('Tôi nên học Lập trình Web thử không?'), isNull);
+    });
 
     test(
       'unassigned student cannot register and gets no invented curriculum',
@@ -1233,7 +1452,7 @@ void main() {
         );
         await AcademicTerm.db.updateRow(
           session,
-          f.term.copyWith(academicYear: '2026-2027'),
+          f.term.copyWith(academicYear: '2026-2027', termName: 'Học kỳ 1'),
         );
         final plan = await StudentEndpoint().getRegistrationPlan(
           studentSession,
@@ -1326,6 +1545,10 @@ void main() {
     setUp(() async {
       s = builder.build();
       f = await _Fixture.create(s);
+      await Room.db.insert(s, [
+        Room(code: 'A', capacity: 100),
+        Room(code: 'B', capacity: 100),
+      ]);
       studentSession = builder
           .copyWith(
             authentication: AuthenticationOverride.authenticationInfo(
@@ -1644,6 +1867,7 @@ void main() {
         s,
         'SECOND-SEMESTER',
         course: secondCourse,
+        room: 'B',
       );
       final plan = await StudentEndpoint().getRegistrationPlan(
         studentSession,
@@ -2099,6 +2323,7 @@ class _Fixture {
     String code, {
     Course? course,
     AcademicTerm? inTerm,
+    String room = 'A',
   }) async {
     final section = await CourseSection.db.insertRow(
       s,
@@ -2121,7 +2346,7 @@ class _Fixture {
         dayOfWeek: 2,
         startPeriod: 1,
         endPeriod: 3,
-        room: 'A',
+        room: room,
       ),
     );
     return section;

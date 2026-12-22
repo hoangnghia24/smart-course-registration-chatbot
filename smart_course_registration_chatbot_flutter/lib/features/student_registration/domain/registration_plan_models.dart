@@ -485,8 +485,11 @@ String formatCompactSectionSchedule(CourseSectionDto section) {
         : (slot.dayOfWeek >= 1 && slot.dayOfWeek <= 6
               ? 'Thứ ${slot.dayOfWeek + 1}'
               : 'Thứ ${slot.dayOfWeek}');
+    final isOnline = section.deliveryMode.toUpperCase() == 'ONLINE';
     final room = slot.room.trim();
-    final roomPart = room.isNotEmpty ? ', $room' : '';
+    final roomPart = isOnline
+        ? ', Trực tuyến'
+        : (room.isNotEmpty ? ', $room' : '');
     parts.add('$day, tiết ${slot.startPeriod}-${slot.endPeriod}$roomPart');
   }
   return '${parts.join(' · ')} · Đợt ${section.teachingPhase}';

@@ -136,6 +136,7 @@ class _ProgrammableCourseManagementRepo implements CourseManagementRepository {
   Future<List<AdminCourse>> getPage({
     required int page,
     int pageSize = 20,
+    bool? isActive,
   }) async {
     if (onGetPage != null) {
       return onGetPage!(page, pageSize);
@@ -156,6 +157,7 @@ class _ProgrammableCourseManagementRepo implements CourseManagementRepository {
     required String query,
     int page = 1,
     int pageSize = 20,
+    bool? isActive,
   }) => getPage(page: page, pageSize: pageSize);
 
   @override

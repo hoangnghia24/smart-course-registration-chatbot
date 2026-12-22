@@ -9,3 +9,5 @@ fields:
   credits: int
   isActive: bool
   hasSections: bool
+  ### false: mon chi duoc mo lop truc tiep
+  canOpenOnline: bool, default=false

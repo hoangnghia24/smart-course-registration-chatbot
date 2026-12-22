@@ -27,6 +27,10 @@ class AuditService {
   static const sectionCancelled = 'SECTION_CANCELLED';
   static const autoAssignmentConfirmed = 'AUTO_ASSIGNMENT_CONFIRMED';
 
+  // Bộ môn (admin)
+  static const lecturerDepartmentSet = 'LECTURER_DEPARTMENT_SET';
+  static const courseDepartmentsSet = 'COURSE_DEPARTMENTS_SET';
+
   // Điểm
   static const gradeWindowSet = 'GRADE_WINDOW_SET';
   static const gradeExtensionActivated = 'GRADE_EXTENSION_ACTIVATED';

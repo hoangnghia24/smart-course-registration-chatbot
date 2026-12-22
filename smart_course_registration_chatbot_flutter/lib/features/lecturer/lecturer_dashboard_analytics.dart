@@ -627,12 +627,14 @@ class _LecturerAnalyticsDashboardState
                       Text(
                         'Gia hạn đến: ${AcademicTime.dateTime(window.extensionEndAt)}',
                       ),
-                    if (window.state == 'reopened' &&
+                    if ((window.state == 'reopened' ||
+                            window.state == 'reopenScheduled') &&
                         window.reopenStartAt != null)
                       Text(
                         'Mở lại từ: ${AcademicTime.dateTime(window.reopenStartAt)}',
                       ),
-                    if (window.state == 'reopened' &&
+                    if ((window.state == 'reopened' ||
+                            window.state == 'reopenScheduled') &&
                         window.reopenEndAt != null)
                       Text(
                         'Mở lại đến: ${AcademicTime.dateTime(window.reopenEndAt)}',
@@ -658,9 +660,12 @@ class _LecturerAnalyticsDashboardState
     'open' => 'Đang trong hạn',
     'extension' => 'Đang gia hạn',
     'reopened' => 'Được mở lại',
+    'reopenScheduled' => 'Đã lên lịch mở lại',
     'upcoming' => 'Chưa đến hạn',
     'expired' => 'Đã quá hạn',
+    'awaitingAdmin' => 'Chờ Admin xử lý',
     'unconfigured' => 'Chưa thiết lập thời hạn',
+    'cancelled' => 'Đã hủy',
     _ => 'Cửa sổ nhập điểm chưa mở',
   };
 }

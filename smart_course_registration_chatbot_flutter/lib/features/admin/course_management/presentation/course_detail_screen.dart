@@ -5,6 +5,7 @@ import '../../../../core/navigation/app_screen.dart';
 import '../../../../core/widgets/shared_app_header.dart';
 import '../data/course_management_repository.dart';
 import '../domain/admin_course.dart';
+import 'course_departments_card.dart';
 import 'course_error_message.dart';
 import 'course_form_screen.dart';
 import 'f06_figma_components.dart';
@@ -28,7 +29,18 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   AdminCourse? _item;
   bool _loading = true;
   bool _mutating = false;
+  bool _deptDirty = false;
+  bool _deptSaving = false;
   String? _error;
+  int _refreshRequest = 0;
+
+  CourseDepartmentRepository? get _departmentRepository {
+    final Object repo = widget.repository;
+    if (repo is CourseDepartmentRepository && repo.supportsCourseDepartments) {
+      return repo;
+    }
+    return null;
+  }
 
   @override
   void initState() {
@@ -37,25 +49,45 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }
 
+  @override
+  void didUpdateWidget(covariant CourseDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.course.id != widget.course.id ||
+        !identical(oldWidget.repository, widget.repository)) {
+      _refreshRequest++;
+      _item = widget.course;
+      _deptDirty = false;
+      _deptSaving = false;
+      _refresh();
+    }
+  }
+
+  @override
+  void dispose() {
+    _refreshRequest++;
+    super.dispose();
+  }
+
   Future<void> _refresh() async {
     final id = widget.course.id;
     if (id == null) {
       setState(() => _loading = false);
       return;
     }
+    final req = ++_refreshRequest;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final updated = await widget.repository.getById(id);
-      if (!mounted) return;
+      if (!mounted || req != _refreshRequest) return;
       setState(() {
         _item = updated;
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || req != _refreshRequest) return;
       setState(() {
         _error = courseErrorMessage(error);
         _loading = false;
@@ -132,7 +164,10 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final course = _item;
+    final departmentRepo = _departmentRepository;
     return AppScaffold(
+      blockLeaving: _mutating || _deptSaving,
+      hasUnsavedChanges: () => _deptDirty,
       backgroundColor: F06Ui.background,
       body: SafeArea(
         child: Column(
@@ -207,7 +242,6 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                                     runSpacing: 8,
                                     children: [
                                       _infoPill('${course.credits} TC'),
-                                      const _InfoUnknown(),
                                       F06StatusPill(active: course.isActive),
                                     ],
                                   ),
@@ -225,14 +259,16 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                                   _infoRow('Mã môn', course.code),
                                   _infoRow('Số tín chỉ', '${course.credits}'),
                                   _infoRow(
-                                    'Khoa phụ trách',
-                                    'Chưa có dữ liệu API',
-                                  ),
-                                  _infoRow(
                                     'Trạng thái',
                                     course.isActive
                                         ? 'Đang hoạt động'
                                         : 'Tạm ẩn',
+                                  ),
+                                  _infoRow(
+                                    'Học trực tuyến',
+                                    course.onlineAllowed == false
+                                        ? 'Không cho mở trực tuyến'
+                                        : 'Theo quy tắc CTĐT',
                                   ),
                                 ],
                               ),
@@ -242,14 +278,37 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 18),
+                    if (departmentRepo != null && course.id != null) ...[
+                      const F06SectionHeading(
+                        title: 'Bộ môn phụ trách',
+                        subtitle:
+                            'Giới hạn giảng viên theo bộ môn khi phân công lớp học phần',
+                      ),
+                      const SizedBox(height: 10),
+                      CourseDepartmentsCard(
+                        repository: departmentRepo,
+                        courseId: course.id!,
+                        onDirtyChanged: (dirty) {
+                          if (mounted && _deptDirty != dirty) {
+                            setState(() => _deptDirty = dirty);
+                          }
+                        },
+                        onSavingChanged: (saving) {
+                          if (mounted && _deptSaving != saving) {
+                            setState(() => _deptSaving = saving);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 18),
+                    ],
                     const F06SectionHeading(
                       title: 'Liên kết chương trình đào tạo',
                     ),
                     const SizedBox(height: 10),
                     const F06ReadonlyNote(
-                      title: 'Chờ API F07',
+                      title: 'Chưa hỗ trợ liên kết CTĐT',
                       description:
-                          'API F06 hiện chưa cung cấp các phiên bản CTĐT liên kết với môn này.',
+                          'Hệ thống chưa cung cấp danh sách phiên bản chương trình đào tạo liên kết với môn học này.',
                     ),
                     const SizedBox(height: 18),
                     const F06SectionHeading(title: 'Thao tác quản lý'),
@@ -264,7 +323,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                       Icons.account_tree_outlined,
                       'Quản lý điều kiện tiên quyết',
                       null,
-                      note: 'Chờ giao diện và API F09',
+                      note: 'Chức năng đang được phát triển',
                     ),
                     const SizedBox(height: 9),
                     _actionRow(
@@ -374,23 +433,6 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
           : Text(note, style: const TextStyle(fontSize: 11)),
       trailing: const Icon(Icons.chevron_right, color: F06Ui.navy),
       onTap: callback,
-    ),
-  );
-}
-
-class _InfoUnknown extends StatelessWidget {
-  const _InfoUnknown();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-    decoration: BoxDecoration(
-      color: F06Ui.paleBlue,
-      borderRadius: BorderRadius.circular(18),
-    ),
-    child: const Text(
-      'Khoa: chờ API',
-      style: TextStyle(fontWeight: FontWeight.w700, color: F06Ui.navy),
     ),
   );
 }

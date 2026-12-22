@@ -6,3 +6,5 @@ fields:
   credits: int
   description: String?
   isActive: bool
+  ### null khi cap nhat = giu nguyen danh dau cu (client cu khong gui)
+  onlineAllowed: bool?

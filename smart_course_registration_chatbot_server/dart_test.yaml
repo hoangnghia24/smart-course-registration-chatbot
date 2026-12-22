@@ -1,2 +1,5 @@
+# Cac file integration dung chung mot database nen phai chay tuan tu.
+concurrency: 1
+
 tags:
   integration: {}

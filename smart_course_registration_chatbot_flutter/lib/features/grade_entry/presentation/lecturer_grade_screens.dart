@@ -9,6 +9,7 @@ import '../../auth/f01_auth_scope.dart';
 import '../../auth/data/f01_auth_gateway.dart';
 import '../data/grade_entry_repository.dart';
 import 'grade_entry_controller.dart';
+import 'lecturer_section_grade_view.dart';
 
 const _blue = Color(0xFF0D47A1);
 const _muted = Color(0xFF68788D);
@@ -119,6 +120,7 @@ class LecturerRosterScreen extends StatefulWidget {
 class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
   late final GradeEntryController controller;
   String query = '';
+  bool _showGrades = false;
 
   @override
   void initState() {
@@ -189,6 +191,24 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            _Card(
+              child: ExpansionTile(
+                key: const ValueKey('lecturer-grade-expand'),
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Bảng điểm lớp'),
+                subtitle: const Text('Xem điểm đã nhập và trạng thái công bố'),
+                onExpansionChanged: (expanded) =>
+                    setState(() => _showGrades = expanded),
+                children: [
+                  if (_showGrades)
+                    LecturerSectionGradeView(
+                      repository: widget.repository,
+                      sectionId: widget.section.id,
+                    ),
                 ],
               ),
             ),

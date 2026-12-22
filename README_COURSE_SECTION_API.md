@@ -32,6 +32,10 @@ Chỉ chuyển sang lớp khác cùng môn, cùng học kỳ. Lớp đích phả
 
 Chỉ khả dụng trong cửa sổ đăng ký hoặc điều chỉnh của học kỳ duy nhất đang mở. Trả đăng ký và lịch sử của kỳ này, kèm lớp, giảng viên, lịch học, `status` và `isOfficial`. `termId` khác kỳ mở hoặc hết hạn trả `REGISTRATION_CLOSED`. FE chỉ hiển thị bản ghi `isOfficial`.
 
+### `StudentEndpoint.getMyCancelledSections({int? termId}) -> List<StudentEnrollmentDto>`
+
+Chỉ đọc, **không phụ thuộc đợt đăng ký**: dùng được cả sau khi đóng đợt để hiển thị cảnh báo trên Student Dashboard. Trả các đăng ký `SECTION_CANCELLED` của sinh viên (mới hủy trước), kèm `cancelledAt` và `cancelReason` (nullable; cũng có ở `section.cancelReason`). `termId` null = mọi học kỳ; `termId` không tồn tại trả `TERM_NOT_FOUND`.
+
 ### `StudentEndpoint.getMyTimetable(int termId) -> List<StudentEnrollmentDto>`
 
 Trả các lớp đang đăng ký hiệu lực trong kỳ, gồm các tiết học và giảng viên.
@@ -43,7 +47,7 @@ Gợi ý các môn chưa đạt hoặc chưa học trong CTĐT đã công bố, 
 
 ### `CourseSectionEndpoint.getRegisteredStudents(int sectionId) -> List<RegisteredStudentDto>`
 
-Chỉ giảng viên được phân công lớp đó xem sinh viên có đăng ký `ENROLLED`.
+Giảng viên phụ trách lớp và Admin xem được. Danh sách gồm sinh viên `ENROLLED` và `COMPLETED`, nên lớp đã công bố điểm vẫn còn đủ sinh viên.
 
 ## AcademicTermEndpoint
 
@@ -86,6 +90,8 @@ Trạng thái học kỳ: `PLANNED`, `ACTIVE`, `CLOSED`, `COMPLETED`.
 
 `id` phải bỏ trống khi tạo và bắt buộc khi cập nhật. Cập nhật lớp sẽ thay toàn bộ danh sách `timetable` trong cùng transaction.
 
+**Quy tắc bộ môn:** giảng viên chỉ được phân công dạy môn thuộc bộ môn của mình (xem [Bộ môn](#bộ-môn)). Khi tạo lớp, hoặc khi cập nhật lớp mà đổi giảng viên hay đổi môn, nếu sai bộ môn sẽ trả lỗi `LECTURER_DEPARTMENT_MISMATCH`. Lớp đã phân công từ trước khi có quy tắc vẫn sửa được các thông tin khác.
+
 ```json
 {
   "courseId": 12,
@@ -110,25 +116,78 @@ Trạng thái lớp: `DRAFT`, `OPEN`, `CLOSED`, `IN_PROGRESS`, `COMPLETED`, `CAN
 
 Các trường sĩ số trả về:
 
-- `currentEnrollment`: đếm trực tiếp Enrollment có trạng thái `ENROLLED`.
+- `currentEnrollment`: đếm Enrollment có trạng thái `ENROLLED` hoặc `COMPLETED` (sinh viên đã có điểm vẫn giữ chỗ).
 - `availableSeats = max(0, capacity - currentEnrollment)`.
 - `autoAssignmentCapacity = capacity - reservedSeats`.
 
+**Chốt điểm trước khi tạo lớp:** chỉ tạo được lớp (tạo một lớp, tạo hàng loạt, tạo cho cả kỳ, hoặc chuyển lớp cũ sang kỳ khác) khi học kỳ gần nhất có sinh viên học trước đó đã công bố điểm cho mọi sinh viên của mọi lớp không bị hủy. Còn thiếu thì trả lỗi `PREVIOUS_GRADES_NOT_FINAL`; `message` nêu số lớp và mã các lớp chưa chốt. Sửa hoặc mở lớp đã có thì không bị chặn.
+
+### `createSectionsBatch(CourseSectionBatchInput input) -> List<CourseSectionDto>`
+
+Admin tạo nhiều lớp của cùng một môn, học kỳ và đợt trong một lần. Sau đó sửa từng lớp bằng `updateSection` (thêm lịch, đổi giảng viên, sức chứa...) rồi `openSection`.
+
+- Mỗi lần tạo từ 1 đến 50 lớp. Tất cả ở trạng thái `DRAFT`, **chưa có lịch**, 0 sinh viên.
+- Mã lớp tự sinh theo dạng `<tiền tố>-NN`. Tiền tố mặc định là mã môn, được viết hoa, tối đa 40 ký tự. Số thứ tự nối tiếp số lớn nhất đã có của tiền tố đó trong học kỳ (kể cả lớp đã hủy). Ví dụ học kỳ đã có `CS201-02` thì lần tạo 3 lớp tiếp theo ra `CS201-03..05`.
+- `lecturerIds` được gán xoay vòng: lớp 1 nhận phần tử đầu, lớp 2 nhận phần tử thứ hai... Truyền 1 phần tử thì mọi lớp cùng giảng viên. Mỗi giảng viên trong danh sách đều phải đúng bộ môn của môn.
+- Để `lecturerIds` rỗng thì server tự chọn: lấy các giảng viên đang hoạt động được dạy môn này (đúng bộ môn nếu môn có gắn bộ môn), mỗi lớp giao cho người đang có ít tiết/tuần nhất trong đợt (lớp chưa có lịch tính theo số ước lượng). Nếu không có ai phù hợp thì trả lỗi `NO_ELIGIBLE_LECTURER`.
+- Kiểm tra giống `createSection`: môn còn hoạt động và có trong danh sách môn mở của học kỳ, giảng viên đang hoạt động, học kỳ đã cấu hình đợt học, sĩ số hợp lệ. Chạy trong một transaction: có lỗi thì không tạo lớp nào.
+- `deliveryMode` (tùy chọn): `ONSITE` (mặc định khi null) hoặc `ONLINE`, áp dụng cho mọi lớp được tạo. Lớp `ONLINE` không cần phòng khi thêm lịch và mở lớp. Giá trị khác trả `INVALID_DELIVERY_MODE`.
+- Ghi một dòng nhật ký `SECTION_CREATED` cho cả lần tạo.
+
+```json
+{
+  "termId": 1,
+  "courseId": 12,
+  "teachingPhase": 1,
+  "count": 5,
+  "lecturerIds": [3, 7],
+  "capacity": 60,
+  "minimumEnrollment": 15,
+  "reservedSeats": 5,
+  "sectionCodePrefix": null,
+  "deliveryMode": "ONLINE"
+}
+```
+
+Lỗi riêng: `INVALID_BATCH_COUNT`, `INVALID_DELIVERY_MODE`, `INVALID_SECTION_CODE` (tiền tố quá dài), `LECTURER_NOT_AVAILABLE` (có giảng viên không hoạt động), `LECTURER_DEPARTMENT_MISMATCH`, `NO_ELIGIBLE_LECTURER`.
+
 ### `getSections(...) -> CourseSectionPageDto`
 
-Tham số tùy chọn: `termId`, `teachingPhase`, `courseId`, `lecturerId`, `status`; phân trang `page` mặc định `1`, `pageSize` mặc định `20`, tối đa `100`.
+Tham số tùy chọn: `termId`, `teachingPhase`, `courseId`, `lecturerId`, `status`, `query` (mã lớp, mã môn hoặc tên môn; không phân biệt hoa thường và dấu, tối đa 64 ký tự); phân trang `page` mặc định `1`, `pageSize` mặc định `20`, tối đa `100`.
 
 ### `getSectionDetails(int sectionId) -> CourseSectionDto`
 
 ### `openSection(int sectionId) -> CourseSectionDto`
 
-Lớp chỉ được mở khi đã có lịch học.
+Lớp chỉ được mở khi đã có lịch học. Lớp trực tiếp (`ONSITE`) còn phải có phòng đang hoạt động trong `app_room`, đủ sức chứa và không trùng phòng với lớp khác; lớp `ONLINE` không cần phòng. Cùng điều kiện áp dụng khi lưu lớp với `status = OPEN` và khi mở hàng loạt.
+
+### `openSections(int termId, List<int> sectionIds) -> BulkStatusResult`
+
+Mở nhiều lớp `DRAFT`; `sectionIds` rỗng nghĩa là mọi lớp `DRAFT` của kỳ. Lớp không đạt nằm trong `skipped` kèm `reasonCode`, không chặn lớp khác.
+
+### `getRooms() -> List<Room>`
+
+Phòng đang hoạt động, dùng để chọn phòng khi sửa lịch.
+
+### Hình thức học
+
+`CourseSectionInput.deliveryMode` nhận `ONSITE` hoặc `ONLINE`; bỏ trống khi tạo là `ONSITE`, khi sửa là giữ nguyên. Môn có tín chỉ thực hành hoặc `Course.onlineAllowed = false` không được học trực tuyến (`ONLINE_NOT_ALLOWED`).
+
+## Mở lớp cho cả học kỳ
+
+Chỉ dành cho Admin. Quy tắc và DTO chi tiết: [thiết kế mở lớp và phân lớp tự động](smart_course_registration_chatbot_server/docs/thiet-ke-mo-lop-va-phan-lop-tu-dong.md).
+
+1. `academicTerm.suggestTermOffering(termId)`: gợi ý môn và số lớp theo CTĐT, chỉ đếm sinh viên đúng tiến độ.
+2. `courseSection.previewTermSections(input)`: tạo bản nháp có lịch, phòng, giảng viên. Không ghi DB. Kỳ trước chưa chốt điểm thì vẫn xem trước được, nhưng `issues` có lỗi chặn `PREVIOUS_GRADES_NOT_FINAL` (không gắn `planKey`) và bước 4 không tạo lớp.
+3. `courseSection.validateTermSections(draft)` và `getDraftLecturerOptions(draft, planKey)`: kiểm tra bản nháp đã sửa, lấy giảng viên đúng bộ môn và còn rảnh cho một dòng.
+4. `courseSection.createTermSections(draft)`: kiểm tra lại rồi tạo lớp `DRAFT`. Còn lỗi chặn, hoặc còn cảnh báo mà `acceptWarnings = false`, thì trả `committed = false` và không ghi gì.
+5. `openSections(termId, [])`, sau đó `previewTermAutoAssignment(termId)` / `confirmTermAutoAssignment(termId)` để phân lớp mọi môn của mọi khóa.
 
 ### `closeSection(int sectionId) -> CourseSectionDto`
 
-### `cancelSection(int sectionId) -> CourseSectionDto`
+### `cancelSection(int sectionId, {String? reason}) -> CourseSectionDto`
 
-Khi hủy lớp, các Enrollment `ENROLLED` được chuyển thành `SECTION_CANCELLED` trong cùng transaction; không xóa cứng.
+Khi hủy lớp, các Enrollment `ENROLLED` được chuyển thành `SECTION_CANCELLED` trong cùng transaction; không xóa cứng. `reason` tùy chọn (cắt khoảng trắng, tối đa 500 ký tự, quá dài trả `INVALID_CANCEL_REASON`) được lưu vào lớp và trả trong `CourseSectionDto.cancelReason` / `StudentEnrollmentDto.cancelReason`; gọi cũ không truyền `reason` vẫn hợp lệ (`cancelReason = null`).
 
 ### `getMyTeachingSections() -> List<CourseSectionDto>`
 
@@ -138,15 +197,47 @@ Chỉ dành cho lecturer; không trả lớp đã hủy.
 
 Chỉ dành cho student `STUDYING` trong cửa sổ đăng ký của học kỳ duy nhất đang mở. Chỉ trả lớp `OPEN` có môn đang hoạt động và thuộc CTĐT của sinh viên trong kỳ này. `termId` khác kỳ đang mở hoặc ngoài cửa sổ trả `REGISTRATION_CLOSED`. DTO không chứa danh sách sinh viên khác; các điều kiện đăng ký cá nhân được kiểm tra ở RPC đăng ký/gợi ý.
 
+## Bộ môn
+
+Mỗi giảng viên thuộc một bộ môn (`Lecturer.departmentId`). Mỗi môn có thể thuộc một hoặc nhiều bộ môn (bảng `app_course_department`); ví dụ Lập trình di động thuộc cả CNPM và TTNT.
+
+- Môn có gắn bộ môn: chỉ giảng viên thuộc một trong các bộ môn đó được dạy.
+- Môn không gắn bộ môn nào (đại cương, cơ sở ngành dùng chung): giảng viên nào đang hoạt động cũng được dạy.
+- Giảng viên chưa có bộ môn: chỉ dạy được môn không gắn bộ môn.
+
+Seed tạo 5 bộ môn CNPM, HTTT, TTNT, ATTT, KTDL. Môn được gắn bộ môn theo `data/curricula.json`: môn thuộc khối chuyên ngành CNTT gắn với chuyên ngành tương ứng; môn chỉ có trong CTĐT ATTT hoặc KTDL gắn với ATTT hoặc KTDL. Seed chỉ thêm phần còn thiếu, nên chỉnh sửa của Admin được giữ nguyên.
+
+Tất cả các API dưới đây chỉ dành cho Admin (`DepartmentEndpoint`):
+
+### `getDepartments() -> List<DepartmentDto>`
+
+Danh sách bộ môn kèm `lecturerCount` và `courseCount`.
+
+### `setLecturerDepartment(int lecturerId, int? departmentId) -> LecturerDto`
+
+Gán giảng viên vào bộ môn; truyền `null` để bỏ. Không thay đổi các lớp đã phân công. Ghi nhật ký `LECTURER_DEPARTMENT_SET`.
+
+### `getCourseDepartments(int courseId) -> List<DepartmentDto>`
+
+### `setCourseDepartments(int courseId, List<int> departmentIds) -> List<DepartmentDto>`
+
+Đặt lại toàn bộ danh sách bộ môn của môn; danh sách rỗng nghĩa là môn dùng chung. Ghi nhật ký `COURSE_DEPARTMENTS_SET`.
+
+### `getEligibleLecturers(int courseId, int termId) -> List<EligibleLecturerDto>`
+
+Danh sách giảng viên được dạy môn trong học kỳ, theo thứ tự ưu tiên: đúng bộ môn trước, rồi ít tiết/tuần trước, rồi theo mã giảng viên. Truyền thêm `teachingPhase` (tùy chọn) để tính tiết/tuần riêng của đợt đó. Màn hình chọn giảng viên nên dùng API này thay cho `getLecturersPage`.
+
+`LecturerDto` (trong `getLecturersPage`) có thêm `departmentCode` và `departmentName`.
+
 ## Phân lớp tự động
 
 ### `previewAutoAssignment(AutoAssignmentRequest request) -> AutoAssignmentResult`
 
-Không ghi database.
+Không ghi database. Cũng như khi xác nhận, học kỳ trước phải đã chốt hết điểm (`PREVIOUS_GRADES_NOT_FINAL`).
 
 ### `confirmAutoAssignment(AutoAssignmentRequest request) -> AutoAssignmentResult`
 
-Tính lại toàn bộ điều kiện và ghi Enrollment trong transaction. Enrollment mới có `source = autoAssigned`. Chạy lại không tạo đăng ký trùng và không chuyển lớp sinh viên đã có đăng ký hiệu lực.
+Tính lại toàn bộ điều kiện và ghi Enrollment trong transaction. Enrollment mới có `source = autoAssigned`. Đăng ký có hiệu lực ngay, sinh viên thấy lớp trong lịch học. Chạy lại không tạo đăng ký trùng và không chuyển lớp sinh viên đã có đăng ký hiệu lực.
 
 ```json
 {
@@ -188,13 +279,18 @@ Kết quả gồm:
 }
 ```
 
-Hệ thống chỉ tự phân môn bắt buộc đúng học kỳ CTĐT, kiểm tra đã đạt, đăng ký hiện hữu, prerequisite, lịch học, giới hạn tín chỉ và sức chứa tự động. Lớp được chọn theo sĩ số mô phỏng thấp nhất, sau đó theo mã lớp để kết quả ổn định.
+`plannedSemester` có thể bỏ trống (server tự tính) và `sectionIds` có thể rỗng (mọi lớp `DRAFT`, `OPEN`, `CLOSED` của môn trong kỳ). Chỉ lớp chính thức nhận sinh viên: lớp `DRAFT` và lớp bị loại vì lý do khác nằm trong `skippedSections`, Admin cần mở lớp trước khi phân lớp.
+
+Hệ thống chỉ tự phân môn bắt buộc, có xếp lịch, tính vào tốt nghiệp, đúng học kỳ CTĐT và đúng chuyên ngành của sinh viên. Sinh viên đã đạt hoặc thuộc diện học lại (đã có điểm `FAILED` công bố) không được phân tự động. Hệ thống còn kiểm tra đã đạt, đăng ký hiện hữu, prerequisite, lịch học, giới hạn tín chỉ và sức chứa tự động. Lớp được chọn theo sĩ số mô phỏng thấp nhất, sau đó theo mã lớp để kết quả ổn định.
 
 ## Lỗi nghiệp vụ thường gặp
 
 - `INVALID_TIME_RANGE`, `PHASE_OUTSIDE_TERM`, `TERM_PHASE_NOT_CONFIGURED`.
 - `INVALID_CAPACITY`, `INVALID_TIMETABLE`, `SECTION_TIMETABLE_CONFLICT`.
 - `LECTURER_TIMETABLE_CONFLICT`, `SECTION_INCOMPLETE`.
+- `ROOM_CONFLICT`, `ROOM_NOT_AVAILABLE`, `ROOM_CAPACITY_EXCEEDED`, `ONLINE_NOT_ALLOWED`, `INVALID_DELIVERY_MODE`.
+- `TERM_PLAN_EMPTY`, `INVALID_TERM_PLAN`, `PHASE_CONFLICT_UNRESOLVED`, `NO_ACTIVE_ROOM`, `AUTO_ASSIGNMENT_CLOSED`, `PREVIOUS_GRADES_NOT_FINAL`.
+- `INVALID_BATCH_COUNT` (tạo hàng loạt), `LECTURER_DEPARTMENT_MISMATCH`, `NO_ELIGIBLE_LECTURER`, `DEPARTMENT_NOT_FOUND`.
 - `INVALID_AUTO_ASSIGNMENT_REQUEST`, `INVALID_AUTO_ASSIGNMENT_SECTIONS`.
 - `AUTH_REQUIRED`, `FORBIDDEN`.
 
@@ -230,7 +326,6 @@ dart test test/integration/course_section_endpoint_test.dart
 
 ## Giới hạn hiện tại
 
-- Chưa có rule engine đầy đủ hay tự động tạo thêm lớp khi thiếu chỗ.
-- Chưa xếp thời khóa biểu tự động và chưa quản lý phòng học thành thực thể riêng.
-- Kiểm tra xung đột phòng chưa được bật; xung đột giảng viên và sinh viên đã được kiểm tra.
+- Chưa tự động tạo thêm lớp khi thiếu chỗ.
+- Danh sách phòng (`app_room`) nạp từ `data/rooms.json`; chưa có màn hình quản lý phòng.
 - `lecturerName` tạm dùng email trường vì model hiện tại chưa có trường họ tên.

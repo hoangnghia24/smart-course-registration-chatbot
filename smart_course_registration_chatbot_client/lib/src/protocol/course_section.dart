@@ -24,7 +24,9 @@ abstract class CourseSection implements _i1.SerializableModel {
     required this.capacity,
     this.minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     required this.status,
+    this.cancelReason,
     required this.createdAt,
     this.updatedAt,
     this.gradeEntryStartAt,
@@ -34,7 +36,8 @@ abstract class CourseSection implements _i1.SerializableModel {
     this.gradeExtensionEndAt,
     this.gradeReopenStartAt,
     this.gradeReopenEndAt,
-  }) : reservedSeats = reservedSeats ?? 0;
+  }) : reservedSeats = reservedSeats ?? 0,
+       deliveryMode = deliveryMode ?? 'ONSITE';
 
   factory CourseSection({
     int? id,
@@ -46,7 +49,9 @@ abstract class CourseSection implements _i1.SerializableModel {
     required int capacity,
     int? minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     required String status,
+    String? cancelReason,
     required DateTime createdAt,
     DateTime? updatedAt,
     DateTime? gradeEntryStartAt,
@@ -69,7 +74,9 @@ abstract class CourseSection implements _i1.SerializableModel {
       capacity: jsonSerialization['capacity'] as int,
       minimumEnrollment: jsonSerialization['minimumEnrollment'] as int?,
       reservedSeats: jsonSerialization['reservedSeats'] as int?,
+      deliveryMode: jsonSerialization['deliveryMode'] as String?,
       status: jsonSerialization['status'] as String,
+      cancelReason: jsonSerialization['cancelReason'] as String?,
       createdAt: _i1.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
       ),
@@ -146,9 +153,15 @@ abstract class CourseSection implements _i1.SerializableModel {
   /// capacity - reservedSeats.
   int reservedSeats;
 
+  /// Hinh thuc hoc: ONSITE (truc tiep, can phong) hoac ONLINE
+  String deliveryMode;
+
   /// Trang thai lop hoc phan
   /// DRAFT, OPEN, CLOSED, IN_PROGRESS, COMPLETED, CANCELLED
   String status;
+
+  /// Ly do Admin huy lop (chi co khi status = CANCELLED), hien thi cho sinh vien
+  String? cancelReason;
 
   /// Thoi gian tao lop
   DateTime createdAt;
@@ -187,7 +200,9 @@ abstract class CourseSection implements _i1.SerializableModel {
     int? capacity,
     int? minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     String? status,
+    String? cancelReason,
     DateTime? createdAt,
     DateTime? updatedAt,
     DateTime? gradeEntryStartAt,
@@ -211,7 +226,9 @@ abstract class CourseSection implements _i1.SerializableModel {
       'capacity': capacity,
       if (minimumEnrollment != null) 'minimumEnrollment': minimumEnrollment,
       'reservedSeats': reservedSeats,
+      'deliveryMode': deliveryMode,
       'status': status,
+      if (cancelReason != null) 'cancelReason': cancelReason,
       'createdAt': createdAt.toJson(),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
       if (gradeEntryStartAt != null)
@@ -249,7 +266,9 @@ class _CourseSectionImpl extends CourseSection {
     required int capacity,
     int? minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     required String status,
+    String? cancelReason,
     required DateTime createdAt,
     DateTime? updatedAt,
     DateTime? gradeEntryStartAt,
@@ -269,7 +288,9 @@ class _CourseSectionImpl extends CourseSection {
          capacity: capacity,
          minimumEnrollment: minimumEnrollment,
          reservedSeats: reservedSeats,
+         deliveryMode: deliveryMode,
          status: status,
+         cancelReason: cancelReason,
          createdAt: createdAt,
          updatedAt: updatedAt,
          gradeEntryStartAt: gradeEntryStartAt,
@@ -295,7 +316,9 @@ class _CourseSectionImpl extends CourseSection {
     int? capacity,
     Object? minimumEnrollment = _Undefined,
     int? reservedSeats,
+    String? deliveryMode,
     String? status,
+    Object? cancelReason = _Undefined,
     DateTime? createdAt,
     Object? updatedAt = _Undefined,
     Object? gradeEntryStartAt = _Undefined,
@@ -318,7 +341,9 @@ class _CourseSectionImpl extends CourseSection {
           ? minimumEnrollment
           : this.minimumEnrollment,
       reservedSeats: reservedSeats ?? this.reservedSeats,
+      deliveryMode: deliveryMode ?? this.deliveryMode,
       status: status ?? this.status,
+      cancelReason: cancelReason is String? ? cancelReason : this.cancelReason,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt is DateTime? ? updatedAt : this.updatedAt,
       gradeEntryStartAt: gradeEntryStartAt is DateTime?

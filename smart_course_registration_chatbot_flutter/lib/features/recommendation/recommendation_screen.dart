@@ -214,7 +214,7 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
                   ] else if (!overview.isOfficialRecommendation) ...[
                     const SizedBox(height: 10),
                     _softNotice(
-                      'Đang dùng dữ liệu CTĐT (F04) và tiến độ (F23). '
+                      'Đang dùng dữ liệu chương trình đào tạo và tiến độ học tập. '
                       'Chưa có kết quả đề xuất chính thức từ Rule Engine F24/F27.',
                       key: const ValueKey('f24-disclaimer'),
                     ),

@@ -6,6 +6,7 @@ API giữ nguyên `chatbot.sendMessage(message, conversationId, clientRequestId)
 
 1. Chatbot viết lại câu hỏi tiếp nối bằng lịch sử hội thoại ngắn hiện có.
 2. Câu hỏi về kết quả hoặc lộ trình cá nhân đi qua `AcademicAdvisoryService`. Câu hỏi tra cứu CTĐT chung tiếp tục đi qua RAG.
+   Riêng câu hỏi về môn học trước, lớp còn chỗ, lý do không đăng ký được và các môn đang đăng ký được `StudentQuestionService` trả lời thẳng từ database, không qua LLM. Học phần đã bị trường hủy lớp cũng được nhắc ở câu trả lời về các môn đang đăng ký.
 3. Service chỉ tính từ phiên bản CTĐT đã công bố hoặc lưu trữ, điểm đã công bố và đăng ký chưa bị hủy. Môn đã đạt không được đề nghị học lại; môn đang học hoặc chờ điểm không được đề nghị thêm.
 4. Môn bắt buộc được xếp theo thứ tự: học lại, còn thiếu từ kỳ trước, đúng kỳ, rồi học vượt khi sinh viên hỏi. Môn thiếu tiên quyết hoặc vượt giới hạn tín chỉ nằm trong danh sách bị chặn. Kỳ sau trong kế hoạch nhiều kỳ có thể giả định các môn đã bố trí ở kỳ trước được hoàn thành.
 5. Câu hỏi về điểm, bảng điểm, môn đã học xong hoặc môn rớt cũng đi qua `AcademicAdvisoryService`. Service lấy từng lượt học từ `Enrollment` (bỏ lượt hủy) và chỉ đưa điểm quá trình, cuối kỳ, tổng kết khi điểm đã công bố (`isOfficialResult`); lượt khác là `PENDING`. Prompt có thêm `gradeSummary` (đã đạt, rớt chưa học lại, rớt rồi học lại đạt, chờ điểm) và `gradeRecords`. Câu hỏi chỉ về điểm không kèm lộ trình. GPA tích lũy do `AcademicProgressService` tính trên thang 10, cùng thang với điểm từng môn: điểm tổng kết đã công bố, mỗi môn lấy điểm cao nhất, trung bình có trọng số tín chỉ, bỏ môn `countsTowardDegree = false` (GDTC, GDQP). LLM chỉ dùng giá trị `gpa` backend trả về.
@@ -14,7 +15,7 @@ API giữ nguyên `chatbot.sendMessage(message, conversationId, clientRequestId)
 7. Prompt cá nhân có `studentProfile` (MSSV, ngành, mã ngành, khoa, chuyên ngành, hệ, phiên bản CTĐT, học kỳ CTĐT gần nhất/kế tiếp) và `registration` (trạng thái đợt đăng ký, học kỳ, đợt, giờ mở/đóng theo nhóm năm, đợt giảng dạy được sửa, học kỳ CTĐT tương ứng). Đợt đăng ký dùng chung `StudentRegistrationService.resolveRegistrationContext` với màn đăng ký.
 8. Câu hỏi về môn/lớp đang mở hoặc đợt đăng ký (`đang mở`, `lớp nào`, `còn chỗ`, `đợt 1/2`, `khi nào đăng ký`...) luôn đi luồng cá nhân. Prompt có `openCourses`: mọi môn có lớp `OPEN` trong học kỳ đăng ký (lọc theo đợt giảng dạy được sửa ở đợt hiện tại, gồm cả môn ngoài CTĐT), kèm số lớp, chỗ trống và trạng thái của sinh viên với môn đó; hỏi môn cụ thể thì kèm chi tiết từng lớp, hỏi chung thì rút gọn tối đa 100 môn.
 
-Giới hạn mặc định là 28 tín chỉ. Nếu xác định được học kỳ lịch kế tiếp, service dùng `maxCreditsPerTerm` của kỳ đó và bổ sung lớp `OPEN`, đợt học và số chỗ còn trống. Đây là thông tin tham khảo; chưa kiểm tra trùng lịch hoặc xác nhận quyền đăng ký tại thời điểm hỏi. Kỳ CTĐT của sinh viên và kỳ lịch không được coi là cùng một mã.
+Giới hạn mặc định là 28 tín chỉ. Nếu xác định được học kỳ lịch kế tiếp, service dùng `maxCreditsPerTerm` của kỳ đó và bổ sung lớp `OPEN`, đợt học và số chỗ còn trống. Đây là thông tin tham khảo; chưa kiểm tra trùng lịch hoặc xác nhận quyền đăng ký tại thời điểm hỏi. Học kỳ CTĐT hiện tại tính theo năm nhập học và học kỳ lịch, không theo môn có học kỳ lớn nhất đã học. Kỳ CTĐT của sinh viên và kỳ lịch không được coi là cùng một mã.
 
 ## Mã lý do
 

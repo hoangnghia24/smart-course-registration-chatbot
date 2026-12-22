@@ -43,6 +43,18 @@ Set<int> passedCourseIds(
   return passed;
 }
 
+/// Mon da co ket qua chinh thuc nhung chua dat lan nao: sinh vien thuoc dien
+/// hoc lai, tu dang ky chu khong duoc phan lop tu dong (R3, R8).
+Set<int> retakeCourseIds(
+  Iterable<Enrollment> enrollments,
+  Map<int, CourseSection> sections,
+) => {
+  for (final enrollment in enrollments)
+    if (countsInAcademicHistory(enrollment, sections[enrollment.sectionId]) &&
+        isOfficialResult(enrollment))
+      sections[enrollment.sectionId]!.courseId,
+}.difference(passedCourseIds(enrollments, sections));
+
 /// Sinh vien phai dang hoc (STUDYING) moi duoc dang ky/xem lop mo.
 Student requireStudyingStudent(Student? student) {
   if (student == null || student.academicStatus != 'STUDYING') {
@@ -73,19 +85,24 @@ Enrollment newEnrollment({
   resultStatus: 'PENDING',
 );
 
-/// So sinh vien dang dang ky (ENROLLED) trong lop.
+/// Luot hoc chiem cho va thuoc danh sach lop. Cong bo diem chuyen luot hoc
+/// sang COMPLETED nhung sinh vien van la thanh vien cua lop.
+const kSectionMemberStatuses = {'ENROLLED', 'COMPLETED'};
+
+/// So sinh vien cua lop, gom ca luot hoc da co diem cong bo.
 Future<int> countEnrolled(
   Session session,
   int sectionId, {
   Transaction? transaction,
 }) => Enrollment.db.count(
   session,
-  where: (t) => t.sectionId.equals(sectionId) & t.status.equals('ENROLLED'),
+  where: (t) =>
+      t.sectionId.equals(sectionId) & t.status.inSet(kSectionMemberStatuses),
   transaction: transaction,
 );
 
-/// So sinh vien dang dang ky (ENROLLED) cua tung lop, trong mot truy van.
-/// Lop khong co ai dang ky khong co trong ket qua.
+/// Nhu [countEnrolled] cho nhieu lop, trong mot truy van.
+/// Lop khong co sinh vien nao khong co trong ket qua.
 Future<Map<int, int>> countEnrolledBySection(
   Session session,
   Set<int> sectionIds, {
@@ -95,10 +112,13 @@ Future<Map<int, int>> countEnrolledBySection(
   final rows = await session.db.unsafeQuery(
     '''
     SELECT "sectionId", COUNT(*) FROM app_enrollment
-    WHERE status = 'ENROLLED' AND "sectionId" = ANY(@ids)
+    WHERE status = ANY(@statuses) AND "sectionId" = ANY(@ids)
     GROUP BY "sectionId"
   ''',
-    parameters: QueryParameters.named({'ids': sectionIds.toList()}),
+    parameters: QueryParameters.named({
+      'ids': sectionIds.toList(),
+      'statuses': kSectionMemberStatuses.toList(),
+    }),
     transaction: transaction,
   );
   return {for (final row in rows) row[0] as int: row[1] as int};
@@ -156,16 +176,16 @@ typedef SectionRosterEntry = ({
   UserAccount? account,
 });
 
-/// Danh sach sinh vien cua lop theo trang thai luot hoc [statuses] (mac dinh
-/// chi sinh vien dang hoc), sap xep theo thoi gian dang ky.
+/// Danh sach sinh vien cua lop (gom ca luot hoc da co diem cong bo), sap xep
+/// theo thoi gian dang ky.
 Future<List<SectionRosterEntry>> enrolledRoster(
   Session session,
-  int sectionId, {
-  Set<String> statuses = const {'ENROLLED'},
-}) async {
+  int sectionId,
+) async {
   final enrollments = await Enrollment.db.find(
     session,
-    where: (t) => t.sectionId.equals(sectionId) & t.status.inSet(statuses),
+    where: (t) =>
+        t.sectionId.equals(sectionId) & t.status.inSet(kSectionMemberStatuses),
     orderBy: (t) => t.registeredAt,
   );
   if (enrollments.isEmpty) return [];

@@ -14,8 +14,9 @@
 import 'package:serverpod_client/serverpod_client.dart' as _i1;
 import 'auto_assignment_section_result.dart' as _i2;
 import 'auto_assignment_student_result.dart' as _i3;
+import 'auto_assignment_skipped_section.dart' as _i4;
 import 'package:smart_course_registration_chatbot_client/src/protocol/protocol.dart'
-    as _i4;
+    as _i5;
 
 abstract class AutoAssignmentResult implements _i1.SerializableModel {
   AutoAssignmentResult._({
@@ -27,6 +28,7 @@ abstract class AutoAssignmentResult implements _i1.SerializableModel {
     required this.assignments,
     required this.unassigned,
     required this.confirmed,
+    required this.skippedSections,
   });
 
   factory AutoAssignmentResult({
@@ -38,6 +40,7 @@ abstract class AutoAssignmentResult implements _i1.SerializableModel {
     required List<_i3.AutoAssignmentStudentResult> assignments,
     required List<_i3.AutoAssignmentStudentResult> unassigned,
     required bool confirmed,
+    required List<_i4.AutoAssignmentSkippedSection> skippedSections,
   }) = _AutoAssignmentResultImpl;
 
   factory AutoAssignmentResult.fromJson(
@@ -48,19 +51,23 @@ abstract class AutoAssignmentResult implements _i1.SerializableModel {
       eligibleStudents: jsonSerialization['eligibleStudents'] as int,
       assignedStudents: jsonSerialization['assignedStudents'] as int,
       unassignedStudents: jsonSerialization['unassignedStudents'] as int,
-      sections: _i4.Protocol()
+      sections: _i5.Protocol()
           .deserialize<List<_i2.AutoAssignmentSectionResult>>(
             jsonSerialization['sections'],
           ),
-      assignments: _i4.Protocol()
+      assignments: _i5.Protocol()
           .deserialize<List<_i3.AutoAssignmentStudentResult>>(
             jsonSerialization['assignments'],
           ),
-      unassigned: _i4.Protocol()
+      unassigned: _i5.Protocol()
           .deserialize<List<_i3.AutoAssignmentStudentResult>>(
             jsonSerialization['unassigned'],
           ),
       confirmed: _i1.BoolJsonExtension.fromJson(jsonSerialization['confirmed']),
+      skippedSections: _i5.Protocol()
+          .deserialize<List<_i4.AutoAssignmentSkippedSection>>(
+            jsonSerialization['skippedSections'],
+          ),
     );
   }
 
@@ -80,6 +87,9 @@ abstract class AutoAssignmentResult implements _i1.SerializableModel {
 
   bool confirmed;
 
+  /// Lop bi bo qua vi chua co lich hoac chua du dieu kien phong
+  List<_i4.AutoAssignmentSkippedSection> skippedSections;
+
   /// Returns a shallow copy of this [AutoAssignmentResult]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -92,6 +102,7 @@ abstract class AutoAssignmentResult implements _i1.SerializableModel {
     List<_i3.AutoAssignmentStudentResult>? assignments,
     List<_i3.AutoAssignmentStudentResult>? unassigned,
     bool? confirmed,
+    List<_i4.AutoAssignmentSkippedSection>? skippedSections,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -105,6 +116,7 @@ abstract class AutoAssignmentResult implements _i1.SerializableModel {
       'assignments': assignments.toJson(valueToJson: (v) => v.toJson()),
       'unassigned': unassigned.toJson(valueToJson: (v) => v.toJson()),
       'confirmed': confirmed,
+      'skippedSections': skippedSections.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -124,6 +136,7 @@ class _AutoAssignmentResultImpl extends AutoAssignmentResult {
     required List<_i3.AutoAssignmentStudentResult> assignments,
     required List<_i3.AutoAssignmentStudentResult> unassigned,
     required bool confirmed,
+    required List<_i4.AutoAssignmentSkippedSection> skippedSections,
   }) : super._(
          totalStudents: totalStudents,
          eligibleStudents: eligibleStudents,
@@ -133,6 +146,7 @@ class _AutoAssignmentResultImpl extends AutoAssignmentResult {
          assignments: assignments,
          unassigned: unassigned,
          confirmed: confirmed,
+         skippedSections: skippedSections,
        );
 
   /// Returns a shallow copy of this [AutoAssignmentResult]
@@ -148,6 +162,7 @@ class _AutoAssignmentResultImpl extends AutoAssignmentResult {
     List<_i3.AutoAssignmentStudentResult>? assignments,
     List<_i3.AutoAssignmentStudentResult>? unassigned,
     bool? confirmed,
+    List<_i4.AutoAssignmentSkippedSection>? skippedSections,
   }) {
     return AutoAssignmentResult(
       totalStudents: totalStudents ?? this.totalStudents,
@@ -160,6 +175,9 @@ class _AutoAssignmentResultImpl extends AutoAssignmentResult {
       unassigned:
           unassigned ?? this.unassigned.map((e0) => e0.copyWith()).toList(),
       confirmed: confirmed ?? this.confirmed,
+      skippedSections:
+          skippedSections ??
+          this.skippedSections.map((e0) => e0.copyWith()).toList(),
     );
   }
 }

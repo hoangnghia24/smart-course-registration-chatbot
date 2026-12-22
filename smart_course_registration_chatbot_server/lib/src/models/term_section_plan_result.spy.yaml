@@ -1,0 +1,11 @@
+class: TermSectionPlanResult
+fields:
+  ### true = da ghi DB
+  committed: bool
+  sections: List<PlannedSectionDto>
+  createdSectionIds: List<int>
+  ### Lop khong duoc tao vi chua co giang vien
+  skippedPlanKeys: List<String>
+  incompleteSections: List<IncompleteSectionDto>
+  lecturerWorkloads: List<LecturerWorkloadDto>
+  issues: List<TermPlanIssueDto>

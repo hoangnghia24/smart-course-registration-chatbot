@@ -102,6 +102,15 @@ void run(List<String> args) async {
     } finally {
       await session.close();
     }
+  } else if (Platform.environment['SEED_GRADE_LOAD']?.trim().toLowerCase() ==
+      'true') {
+    // Chi nap lop dong sinh vien de test nhap diem (khong chay seed chinh).
+    final session = await pod.createSession();
+    try {
+      await AppSeed.runGradeLoadOnly(session);
+    } finally {
+      await session.close();
+    }
   }
 }
 

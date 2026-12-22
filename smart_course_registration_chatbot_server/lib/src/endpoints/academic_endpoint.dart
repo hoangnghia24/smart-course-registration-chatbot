@@ -24,6 +24,8 @@ class AcademicEndpoint extends Endpoint {
     int? termId,
   }) async {
     final studentId = await AccountGuard.requireStudentId(session);
+    final student = (await Student.db.findById(session, studentId))!;
+    final statusLabel = academicStatusLabel(student.academicStatus);
     // Only terms containing a visible personal result are offered as choices.
     final termRows = await session.db.unsafeQuery('''
       SELECT DISTINCT s."termId"
@@ -44,7 +46,12 @@ class AcademicEndpoint extends Endpoint {
     if (termId != null) await requireTerm(session, termId);
     final selectedId = termId ?? (terms.isEmpty ? null : terms.first.id);
     if (selectedId == null) {
-      return StudentTermAnalyticsDto(terms: terms, results: []);
+      return StudentTermAnalyticsDto(
+        terms: terms,
+        results: [],
+        academicStatus: student.academicStatus,
+        academicStatusLabel: statusLabel,
+      );
     }
 
     // The mean is computed from published valid results in each section.
@@ -54,7 +61,8 @@ class AcademicEndpoint extends Endpoint {
       SELECT e.id, s.id, c.id, c.code, c.name,
         e."processScore", e."finalExamScore", e.score,
         e."gradeStatus", e."resultStatus",
-        class_scores.mean_score, COALESCE(class_scores.graded_count, 0)
+        class_scores.mean_score, COALESCE(class_scores.graded_count, 0),
+        c.credits
       FROM app_enrollment e
       JOIN app_course_section s ON s.id = e."sectionId"
       JOIN app_course c ON c.id = s."courseId"
@@ -85,7 +93,9 @@ class AcademicEndpoint extends Endpoint {
       }),
     );
     final results = <StudentTermResultDto>[];
+    final credits = <int, int>{};
     for (final row in rows) {
+      credits[row[0] as int] = row[12] as int;
       final count = row[11] as int;
       final published = row[8] == 'PUBLISHED';
       final available = published && row[7] != null && count >= 5;
@@ -112,11 +122,51 @@ class AcademicEndpoint extends Endpoint {
         ),
       );
     }
+    final termGpa = await _termGpa(session, student, results, credits);
     return StudentTermAnalyticsDto(
       terms: terms,
       selectedTermId: selectedId,
       results: results,
+      termGpa: termGpa.gpa,
+      termGpa4: termGpa.gpa4,
+      termGpaStatus: termGpa.status,
+      academicStatus: student.academicStatus,
+      academicStatusLabel: statusLabel,
     );
+  }
+
+  /// GPA hoc ky theo cung chinh sach GPA tich luy: bo mon khong tinh tot
+  /// nghiep (countsTowardDegree=false) va dung tin chi trong CTDT neu co.
+  static Future<({double? gpa, double? gpa4, String status})> _termGpa(
+    Session session,
+    Student student,
+    List<StudentTermResultDto> results,
+    Map<int, int> courseCredits,
+  ) async {
+    final versionId = student.curriculumVersionId;
+    final courseIds = {for (final r in results) r.courseId};
+    final items = versionId == null || courseIds.isEmpty
+        ? <CurriculumItem>[]
+        : await CurriculumItem.db.find(
+            session,
+            where: (t) =>
+                t.curriculumVersionId.equals(versionId) &
+                t.courseId.inSet(courseIds),
+          );
+    final itemByCourse = {for (final i in items) i.courseId: i};
+    return calculateTermGpa([
+      for (final r in results)
+        if (itemByCourse[r.courseId]?.countsTowardDegree ?? true)
+          (
+            score: r.totalScore,
+            credits:
+                itemByCourse[r.courseId]?.credits ??
+                courseCredits[r.enrollmentId]!,
+            published:
+                r.gradeStatus == 'PUBLISHED' &&
+                (r.resultStatus == 'PASSED' || r.resultStatus == 'FAILED'),
+          ),
+    ]);
   }
 
   static String _comparisonStatus({

@@ -2,19 +2,22 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
 import '../services/audit_service.dart';
-import '../services/db_utils.dart';
 import '../services/app_errors.dart';
+import '../services/text_search.dart';
 
 class CourseEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
 
   //lấy một trang danh sách môn học với phân trang
+  /// Danh mục môn học có phân trang, chỉ dành cho Admin.
+  /// [isActive] = null lấy mọi trạng thái.
   Future<List<CourseDto>> getCoursesPage(
     Session session,
     int page,
-    int pageSize,
-  ) async {
+    int pageSize, {
+    bool? isActive,
+  }) async {
     await AccountGuard.requireRole(
       session,
       allowedRoles: {AccountRole.admin},
@@ -24,6 +27,7 @@ class CourseEndpoint extends Endpoint {
 
     final courses = await Course.db.find(
       session,
+      where: isActive == null ? null : (t) => t.isActive.equals(isActive),
       orderBy: (t) => t.code,
       limit: pageSize,
       offset: (page - 1) * pageSize,
@@ -59,6 +63,7 @@ class CourseEndpoint extends Endpoint {
       credits: courseDto.credits,
       description: courseDto.description,
       isActive: courseDto.isActive,
+      onlineAllowed: courseDto.onlineAllowed ?? true,
     );
 
     try {
@@ -152,6 +157,8 @@ class CourseEndpoint extends Endpoint {
     course.credits = courseDto.credits;
     course.description = courseDto.description;
     course.isActive = courseDto.isActive;
+    // null: client cu khong gui, giu nguyen danh dau.
+    course.onlineAllowed = courseDto.onlineAllowed ?? course.onlineAllowed;
 
     try {
       final saved = await Course.db.updateRow(session, course);
@@ -215,12 +222,14 @@ class CourseEndpoint extends Endpoint {
   /// Tìm kiếm môn học có phân trang.
   /// Admin: Xem tất cả môn học.
   /// Student, Lecturer: Chỉ xem môn học đang hoạt động.
+  /// [isActive] chỉ có tác dụng với Admin; null lấy mọi trạng thái.
   Future<List<CourseDto>> searchCourses(
     Session session,
     String query,
     int page,
-    int pageSize,
-  ) async {
+    int pageSize, {
+    bool? isActive,
+  }) async {
     // 1. Xác thực và kiểm tra quyền.
     final account = await AccountGuard.requireRole(
       session,
@@ -250,37 +259,28 @@ class CourseEndpoint extends Endpoint {
       );
     }
 
-    // 6. Tạo mẫu tìm kiếm.
-    final escapedKeyword = escapeLikePattern(keyword);
-    final pattern = '%$escapedKeyword%';
-
-    // 7. Tính offset.
-    final offset = (page - 1) * pageSize;
-
-    // 8. Truy vấn database theo vai trò.
+    // 6. Lọc theo vai trò ở database; danh mục môn nhỏ nên so khớp không dấu
+    // và phân trang trong bộ nhớ.
+    final folded = foldText(keyword);
+    final activeOnly = account.role == AccountRole.admin ? isActive : true;
     final courses = await Course.db.find(
       session,
-      where: (t) {
-        final searchCondition = t.code.ilike(pattern) | t.name.ilike(pattern);
-
-        // Admin được xem cả môn học ngừng hoạt động.
-        if (account.role == AccountRole.admin) {
-          return searchCondition;
-        }
-
-        // Student và Lecturer chỉ xem môn đang hoạt động.
-        return searchCondition & t.isActive.equals(true);
-      },
+      where: activeOnly == null ? null : (t) => t.isActive.equals(activeOnly),
       orderByList: (t) => [
         Order(column: t.code, orderDescending: false),
         Order(column: t.id, orderDescending: false),
       ],
-      limit: pageSize,
-      offset: offset,
     );
 
-    // 9. Chuyển sang DTO.
-    return courses.map(_toDto).toList();
+    // 7. Chuyển sang DTO.
+    return [
+      for (final course
+          in courses
+              .where((c) => matchesText(folded, [c.code, c.name]))
+              .skip((page - 1) * pageSize)
+              .take(pageSize))
+        _toDto(course),
+    ];
   }
 
   Future<CourseDto> getCourseById(
@@ -326,5 +326,6 @@ class CourseEndpoint extends Endpoint {
     credits: course.credits,
     description: course.description,
     isActive: course.isActive,
+    onlineAllowed: course.onlineAllowed,
   );
 }

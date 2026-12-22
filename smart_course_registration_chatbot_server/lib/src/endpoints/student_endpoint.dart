@@ -137,6 +137,21 @@ class StudentEndpoint extends Endpoint {
     );
   }
 
+  /// Lop hoc phan bi huy (SECTION_CANCELLED) cua sinh vien kem ly do neu co.
+  /// Chi doc, dung duoc ca khi dot dang ky da dong (canh bao tren Dashboard).
+  /// [termId] null = moi hoc ky, moi nhat truoc.
+  Future<List<StudentEnrollmentDto>> getMyCancelledSections(
+    Session session, {
+    int? termId,
+  }) async {
+    final studentId = await AccountGuard.requireStudentId(session);
+    return StudentRegistrationService.listCancelledSections(
+      session,
+      studentId,
+      termId: termId,
+    );
+  }
+
   Future<List<StudentEnrollmentDto>> getMyTimetable(
     Session session,
     int termId,

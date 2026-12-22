@@ -170,7 +170,9 @@ class _Block extends StatelessWidget {
           ),
         ),
         Text(
-          lecturerRoom(meeting.slot.room),
+          meeting.entry.isOnline
+              ? 'Trực tuyến'
+              : lecturerRoom(meeting.slot.room),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 8),

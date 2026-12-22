@@ -767,6 +767,8 @@ class RegistrationController extends ChangeNotifier {
       );
     }
     if (!canEditPhase(current.section.teachingPhase) ||
+        !current.isOfficial ||
+        current.status.toUpperCase() != 'ENROLLED' ||
         current.enrollmentId <= 0 ||
         targetSectionId <= 0 ||
         targetSectionId == current.section.id) {

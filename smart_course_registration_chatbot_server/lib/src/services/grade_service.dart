@@ -78,15 +78,11 @@ class GradeService {
       session,
       where: (t) =>
           t.sectionId.equals(sectionId) &
-          t.status.inSet(_gradedStatuses) &
+          t.status.inSet(kSectionMemberStatuses) &
           t.submittedAt.notEquals(null),
     );
     return graded > 0;
   }
-
-  /// Luot hoc co trong bang diem: dang hoc va da hoan thanh (da co diem
-  /// cong bo). Tai file len lan nua van cap nhat duoc ca luot da hoan thanh.
-  static const _gradedStatuses = {'ENROLLED', 'COMPLETED'};
 
   // ---------------------------------------------------------------------------
   // F21 - Bang diem lop
@@ -97,11 +93,7 @@ class GradeService {
     Session session,
     CourseSection section,
   ) async {
-    final roster = await enrolledRoster(
-      session,
-      section.id!,
-      statuses: _gradedStatuses,
-    );
+    final roster = await enrolledRoster(session, section.id!);
     final rows = [
       for (final (:enrollment, :student, :account) in roster)
         SectionGradeRowDto(
@@ -446,11 +438,7 @@ class GradeService {
   /// Sinh vien trong bang diem (dang hoc hoac da hoan thanh), theo thoi gian
   /// dang ky.
   static Future<List<_Member>> _roster(Session session, int sectionId) async {
-    final roster = await enrolledRoster(
-      session,
-      sectionId,
-      statuses: _gradedStatuses,
-    );
+    final roster = await enrolledRoster(session, sectionId);
     return [
       for (final (:enrollment, :student, :account) in roster)
         _Member(enrollment, student.studentCode, account?.name ?? ''),

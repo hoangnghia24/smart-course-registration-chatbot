@@ -29,16 +29,7 @@ class AcademicProgressService {
         if (group.id != null) group.id!: group,
     };
     final memberships = await loadItemMemberships(session, allItems);
-    final items = allItems
-        .where(
-          (item) => belongsToSpecialization(
-            item,
-            memberships,
-            groupsById,
-            student.specializationId,
-          ),
-        )
-        .toList();
+    final items = _itemsForStudent(allItems, memberships, groupsById, student);
     final courseIds = items.map((e) => e.courseId).toSet();
     final coursesById = {
       if (courseIds.isNotEmpty)
@@ -142,6 +133,8 @@ class AcademicProgressService {
       gpa: gpa,
       gpa4: gpa4,
       gpaStatus: gpa == null ? 'NO_DATA' : 'AVAILABLE',
+      academicStatus: student.academicStatus,
+      academicStatusLabel: academicStatusLabel(student.academicStatus),
       courses: progressCourses,
     );
   }
@@ -353,6 +346,45 @@ int defaultTotalCreditsFor(Curriculum? curriculum) {
 
 typedef GpaCourse = ({double score, int credits});
 
+/// Nhan tieng Viet cua trang thai hoc tap sinh vien; ma la -> giu nguyen ma.
+String? academicStatusLabel(String? status) => switch (status?.toUpperCase()) {
+  null => null,
+  'STUDYING' => 'Đang học',
+  'SUSPENDED' => 'Đình chỉ học tập',
+  'RESERVED' => 'Bảo lưu',
+  'GRADUATED' => 'Đã tốt nghiệp',
+  'DROPPED' => 'Thôi học',
+  _ => status,
+};
+
+/// Mot ket qua trong hoc ky de tinh GPA hoc ky.
+typedef TermGpaEntry = ({double? score, int credits, bool published});
+
+/// GPA hoc ky (F22 mo rong): trung binh trong so tin chi cua moi luot hoc
+/// trong hoc ky co diem tong ket da cong bo. Khong lay diem cao nhat giua cac
+/// hoc ky nhu GPA tich luy. Trang thai: AVAILABLE / PARTIAL / PENDING / NO_DATA.
+({double? gpa, double? gpa4, String status}) calculateTermGpa(
+  Iterable<TermGpaEntry> entries,
+) {
+  final counted = [
+    for (final e in entries)
+      if (e.credits > 0) e,
+  ];
+  if (counted.isEmpty) return (gpa: null, gpa4: null, status: 'NO_DATA');
+  final published = <GpaCourse>[
+    for (final e in counted)
+      if (e.published && e.score != null) (score: e.score!, credits: e.credits),
+  ];
+  final gpa = calculateGpa(published);
+  final gpa4 = calculateGpa4(published);
+  final status = published.isEmpty
+      ? 'PENDING'
+      : published.length == counted.length
+      ? 'AVAILABLE'
+      : 'PARTIAL';
+  return (gpa: gpa, gpa4: gpa4, status: status);
+}
+
 /// Quy đổi điểm học phần thang 10 sang thang 4 theo bảng mô tả điểm của
 /// HCMUTE: A+ 9.0-10 → 4.0, A 8.5-8.9 → 3.7, B+ 8.0-8.4 → 3.5,
 /// B 7.0-7.9 → 3.0, C+ 6.5-6.9 → 2.5, C 5.5-6.4 → 2.0, D+ 5.0-5.4 → 1.5,
@@ -494,3 +526,43 @@ CurriculumGroup? _electiveRoot(
   }
   return found;
 }
+
+/// Hoc phan trong ke hoach cua [student]: hoc phan chung va hoc phan cua chuyen
+/// nganh da chon. Rong neu chua duoc gan CTDT.
+Future<List<CurriculumItem>> studentPlanItems(
+  Session session,
+  Student student,
+) async {
+  final versionId = student.curriculumVersionId;
+  if (versionId == null) return const [];
+  final items = await CurriculumItem.db.find(
+    session,
+    where: (t) => t.curriculumVersionId.equals(versionId),
+  );
+  final groups = await CurriculumGroup.db.find(
+    session,
+    where: (t) => t.curriculumVersionId.equals(versionId),
+  );
+  return _itemsForStudent(
+    items,
+    await loadItemMemberships(session, items),
+    {for (final group in groups) group.id!: group},
+    student,
+  );
+}
+
+List<CurriculumItem> _itemsForStudent(
+  List<CurriculumItem> items,
+  List<CurriculumItemMembership> memberships,
+  Map<int, CurriculumGroup> groupsById,
+  Student student,
+) => [
+  for (final item in items)
+    if (belongsToSpecialization(
+      item,
+      memberships,
+      groupsById,
+      student.specializationId,
+    ))
+      item,
+];

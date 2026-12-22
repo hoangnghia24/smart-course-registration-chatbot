@@ -708,6 +708,24 @@ class StudentRegistrationService {
     return list(session, studentId, termId: context.term!.id);
   }
 
+  /// Dang ky bi huy theo lop (SECTION_CANCELLED) cua sinh vien, chi doc va
+  /// khong phu thuoc dot dang ky dang mo. [termId] null = moi hoc ky.
+  static Future<List<StudentEnrollmentDto>> listCancelledSections(
+    Session session,
+    int studentId, {
+    int? termId,
+  }) async {
+    if (termId != null) await requireTerm(session, termId);
+    final all = await list(session, studentId, termId: termId);
+    final cancelled = all.where((e) => e.status == 'SECTION_CANCELLED').toList()
+      ..sort((a, b) {
+        final at = a.cancelledAt ?? a.registeredAt;
+        final bt = b.cancelledAt ?? b.registeredAt;
+        return bt.compareTo(at);
+      });
+    return cancelled;
+  }
+
   static Future<List<StudentEnrollmentDto>> timetable(
     Session session,
     int studentId,
@@ -1168,6 +1186,9 @@ class StudentRegistrationService {
       registrationOrigin: enrollment.registrationOrigin,
       registeredAt: enrollment.registeredAt,
       cancelledAt: enrollment.cancelledAt,
+      cancelReason: enrollment.status == 'SECTION_CANCELLED'
+          ? section.cancelReason
+          : null,
     );
   }
 }

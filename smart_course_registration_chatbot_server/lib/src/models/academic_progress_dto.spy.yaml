@@ -27,5 +27,11 @@ fields:
   ### AVAILABLE, NO_DATA, POLICY_PENDING
   gpaStatus: String
 
+  ### Trang thai hoc tap cua sinh vien: STUDYING, SUSPENDED, ...
+  academicStatus: String?
+
+  ### Nhan tieng Viet cua academicStatus
+  academicStatusLabel: String?
+
   ### Danh sach tien do tung hoc phan
   courses: List<AcademicCourseProgressDto>

@@ -34,6 +34,7 @@ Mọi RPC dưới đây yêu cầu đăng nhập. BE lấy `studentId` hoặc `l
 | `student.cancelRegistration(enrollmentId)` | `Future<StudentEnrollmentDto>` | Hủy **đăng ký hiệu lực của chính sinh viên**; trả về bản ghi với `status = CANCELLED`. |
 | `student.switchSection(enrollmentId, targetSectionId)` | `Future<StudentEnrollmentDto>` | Chuyển sang lớp khác cùng môn và cùng kỳ; trả về **đăng ký mới** với `enrollmentId` mới. |
 | `student.getMyRegistrations(termId: termId)` | `Future<List<StudentEnrollmentDto>>` | F17: đăng ký và lịch sử **trong kỳ duy nhất đang mở**. `termId` tùy chọn; truyền kỳ khác hoặc gọi ngoài cửa sổ sẽ bị từ chối. FE lọc `isOfficial` để chỉ hiển thị đăng ký hiệu lực. |
+| `student.getMyCancelledSections(termId: termId)` | `Future<List<StudentEnrollmentDto>>` | Chỉ đọc, không cần đợt đăng ký đang mở: đăng ký `SECTION_CANCELLED` của sinh viên kèm `cancelledAt`, `cancelReason` (nullable). `termId` null = mọi học kỳ. Dùng cho cảnh báo trên Student Dashboard. |
 | `student.getMyTimetable(termId)` | `Future<List<StudentEnrollmentDto>>` | Chỉ đăng ký `ENROLLED` của kỳ, trừ lớp `CANCELLED`; mỗi phần tử có `section.timetable` và giảng viên. |
 
 Các RPC `student.getMyCurriculum()` và `academic.getMyProgress()` đã có sẵn nếu màn hình cần CTĐT hoặc tiến độ học tập. Chúng không thực hiện đăng ký.

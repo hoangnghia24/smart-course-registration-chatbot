@@ -7,6 +7,7 @@ academicTerm:
   - updateTerm:
   - getTermCourses:
   - saveTermCourses:
+  - suggestTermOffering:
   - getTerms:
   - getTermDetails:
 account:
@@ -40,12 +41,21 @@ courseSection:
   - getSectionGrades:
   - getRegisteredStudents:
   - createSection:
+  - createSectionsBatch:
   - updateSection:
   - getSections:
   - getSectionDetails:
   - openSection:
   - closeSection:
   - cancelSection:
+  - openSections:
+  - getRooms:
+  - previewTermSections:
+  - validateTermSections:
+  - getDraftLecturerOptions:
+  - createTermSections:
+  - previewTermAutoAssignment:
+  - confirmTermAutoAssignment:
   - previewAutoAssignment:
   - confirmAutoAssignment:
   - getMyTeachingSections:
@@ -55,8 +65,15 @@ courseSection:
 curriculumAdmin:
   - listCurriculums:
   - getVersion:
+  - saveDraftVersion:
   - previewVersionForAdmission:
   - getStudentAssignment:
+department:
+  - getDepartments:
+  - setLecturerDepartment:
+  - getCourseDepartments:
+  - setCourseDepartments:
+  - getEligibleLecturers:
 emailIdp:
   - startRegistration:
   - verifyRegistrationCode:
@@ -78,6 +95,7 @@ student:
   - cancelRegistration:
   - switchSection:
   - getMyRegistrations:
+  - getMyCancelledSections:
   - getMyTimetable:
   - getRegistrationRecommendations:
   - getRegistrationAdvisory:

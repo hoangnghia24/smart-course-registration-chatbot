@@ -1,0 +1,12 @@
+### expectedStudents = assignedStudents + alreadyEnrolledStudents
+###                    + unassignedStudents
+class: TermAutoAssignmentCourseRow
+fields:
+  courseId: int
+  courseCode: String
+  courseName: String
+  expectedStudents: int
+  assignedStudents: int
+  alreadyEnrolledStudents: int
+  unassignedStudents: int
+  sections: List<AutoAssignmentSectionResult>

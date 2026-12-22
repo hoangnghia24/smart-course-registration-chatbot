@@ -1,0 +1,17 @@
+### Bo mon phu trach mon hoc. Mot mon co the thuoc nhieu bo mon (vd Lap trinh
+### di dong thuoc ca CNPM va TTNT). Mon khong thuoc bo mon nao (dai cuong, co
+### so nganh dung chung) thi giang vien nao cung duoc phan cong.
+class: CourseDepartment
+table: app_course_department
+serverOnly: true
+
+fields:
+  courseId: int, relation(parent=app_course, onDelete=Cascade)
+  departmentId: int, relation(parent=app_department, onDelete=Cascade)
+
+indexes:
+  app_course_department_unique:
+    fields: courseId, departmentId
+    unique: true
+  app_course_department_department_idx:
+    fields: departmentId

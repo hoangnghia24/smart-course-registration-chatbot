@@ -274,6 +274,7 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
     );
     final vn = current?.toUtc().add(const Duration(hours: 7));
     if (!mounted) return null;
+    final isVi = Localizations.localeOf(context).languageCode == 'vi';
     final date = await showDatePicker(
       context: context,
       firstDate: DateTime(2020),
@@ -283,11 +284,15 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
         vn?.month ?? today.month,
         vn?.day ?? today.day,
       ),
+      cancelText: isVi ? 'Hủy' : null,
+      confirmText: isVi ? 'Xác nhận' : null,
     );
     if (date == null || !mounted) return null;
     final time = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(hour: vn?.hour ?? 8, minute: vn?.minute ?? 0),
+      cancelText: isVi ? 'Hủy' : null,
+      confirmText: isVi ? 'Xác nhận' : null,
     );
     if (time == null) return null;
     // Date/time entered by Admin is always Asia/Ho_Chi_Minh (UTC+07).
@@ -551,7 +556,7 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
             child: ListTile(
               title: Text(_eventLabel(event.action)),
               subtitle: Text(
-                '${event.actorName ?? 'Tài khoản hệ thống'} · ${_vn(event.createdAt)}\n${event.details ?? ''}',
+                '${event.actorName ?? 'Tài khoản hệ thống'} · ${_vn(event.createdAt)}\n${formatGradeHistoryDetails(event.details)}',
               ),
             ),
           ),
@@ -596,6 +601,20 @@ String _vn(DateTime utc) {
   final value = utc.toUtc().add(const Duration(hours: 7));
   String two(int v) => v.toString().padLeft(2, '0');
   return '${two(value.day)}/${two(value.month)}/${value.year} · ${two(value.hour)}:${two(value.minute)}';
+}
+
+final RegExp _isoTimestampPattern = RegExp(
+  r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})',
+);
+
+/// Chuẩn hóa các chuỗi thời gian ISO-8601 UTC trong mô tả lịch sử sang giờ Việt Nam.
+/// Chỉ phục vụ hiển thị; không thay đổi dữ liệu UTC gửi Backend.
+String formatGradeHistoryDetails(String? details) {
+  if (details == null || details.isEmpty) return '';
+  return details.replaceAllMapped(_isoTimestampPattern, (match) {
+    final parsed = DateTime.tryParse(match.group(0)!);
+    return parsed == null ? match.group(0)! : _vn(parsed);
+  });
 }
 
 String _stateLabel(String state) => switch (state) {

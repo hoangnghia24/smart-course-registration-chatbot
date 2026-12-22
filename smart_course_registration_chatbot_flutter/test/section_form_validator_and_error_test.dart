@@ -201,6 +201,11 @@ void main() {
       'TERM_NOT_FOUND',
       'LECTURER_NOT_AVAILABLE',
       'TEACHING_PHASE_NOT_CONFIGURED',
+      'TERM_PHASE_NOT_CONFIGURED',
+      'INVALID_BATCH_COUNT',
+      'NO_ELIGIBLE_LECTURER',
+      'DEPARTMENT_NOT_FOUND',
+      'LECTURER_NOT_FOUND',
       'AUTH_REQUIRED',
       'FORBIDDEN',
       'ACCOUNT_INACTIVE',
@@ -216,4 +221,150 @@ void main() {
       isNot(contains('secret')),
     );
   });
+
+  test(
+    'LECTURER_DEPARTMENT_MISMATCH hiển thị đúng message tiếng Việt Backend trả về và có fallback an toàn',
+    () {
+      const beMessage =
+          'Giảng viên GV-AI thuộc bộ môn Trí tuệ nhân tạo, không được dạy môn SOTE01 (bộ môn Công nghệ phần mềm).';
+      expect(
+        sectionErrorMessage(
+          AppException(
+            code: 'LECTURER_DEPARTMENT_MISMATCH',
+            message: beMessage,
+          ),
+        ),
+        beMessage,
+      );
+      expect(
+        sectionErrorMessage(
+          AppException(code: 'LECTURER_DEPARTMENT_MISMATCH', message: '   '),
+        ),
+        'Giảng viên không thuộc bộ môn phụ trách môn học này.',
+      );
+    },
+  );
+
+  test(
+    'validateBatch kiểm tra giới hạn 1–50 lớp, tiền tố tối đa 40 ký tự, sĩ số và chế độ phân công giảng viên',
+    () {
+      AdminSectionBatchInput batch({
+        int termId = 2,
+        int courseId = 101,
+        int teachingPhase = 1,
+        int count = 1,
+        List<int> lecturerIds = const [],
+        int capacity = 40,
+        int minimumEnrollment = 10,
+        int reservedSeats = 4,
+        String? prefix,
+      }) => AdminSectionBatchInput(
+        termId: termId,
+        courseId: courseId,
+        teachingPhase: teachingPhase,
+        count: count,
+        lecturerIds: lecturerIds,
+        capacity: capacity,
+        minimumEnrollment: minimumEnrollment,
+        reservedSeats: reservedSeats,
+        sectionCodePrefix: prefix,
+      );
+
+      // Tạo 1 lớp và 50 lớp với phân công tự động (lecturerIds rỗng)
+      expect(
+        SectionFormValidator.validateBatch(
+          batch(count: 1, lecturerIds: const []),
+          manualLecturerSelection: false,
+        ),
+        isNull,
+      );
+      expect(
+        SectionFormValidator.validateBatch(
+          batch(count: 50, lecturerIds: const [], prefix: 'A' * 40),
+          manualLecturerSelection: false,
+        ),
+        isNull,
+      );
+
+      // Phân công thủ công 1 hoặc nhiều giảng viên
+      expect(
+        SectionFormValidator.validateBatch(
+          batch(count: 5, lecturerIds: const [7, 3]),
+          manualLecturerSelection: true,
+        ),
+        isNull,
+      );
+
+      // Chặn ngoài khoảng 1..50
+      expect(
+        SectionFormValidator.validateBatch(
+          batch(count: 0),
+          manualLecturerSelection: false,
+        ),
+        isNotNull,
+      );
+      expect(
+        SectionFormValidator.validateBatch(
+          batch(count: 51),
+          manualLecturerSelection: false,
+        ),
+        isNotNull,
+      );
+
+      // Chặn tiền tố > 40 ký tự
+      expect(
+        SectionFormValidator.validateBatch(
+          batch(prefix: 'X' * 41),
+          manualLecturerSelection: false,
+        ),
+        isNotNull,
+      );
+
+      // Chặn chế độ thủ công nhưng danh sách giảng viên rỗng
+      expect(
+        SectionFormValidator.validateBatch(
+          batch(lecturerIds: const []),
+          manualLecturerSelection: true,
+        ),
+        isNotNull,
+      );
+
+      // Chặn thiếu học kỳ/môn học, sai đợt, sai sĩ số
+      expect(
+        SectionFormValidator.validateBatch(
+          batch(termId: 0),
+          manualLecturerSelection: false,
+        ),
+        isNotNull,
+      );
+      expect(
+        SectionFormValidator.validateBatch(
+          batch(courseId: 0),
+          manualLecturerSelection: false,
+        ),
+        isNotNull,
+      );
+      expect(
+        SectionFormValidator.validateBatch(
+          batch(teachingPhase: 3),
+          manualLecturerSelection: false,
+        ),
+        isNotNull,
+      );
+      expect(
+        SectionFormValidator.validateBatch(
+          batch(capacity: 20, minimumEnrollment: 21),
+          manualLecturerSelection: false,
+        ),
+        isNotNull,
+      );
+      expect(
+        SectionFormValidator.validateBatch(
+          batch(capacity: 20, reservedSeats: 25),
+          manualLecturerSelection: false,
+        ),
+        isNotNull,
+      );
+    },
+  );
 }

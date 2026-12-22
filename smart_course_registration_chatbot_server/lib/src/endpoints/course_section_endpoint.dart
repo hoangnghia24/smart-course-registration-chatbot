@@ -2,13 +2,19 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
+import '../services/academic_progress_service.dart';
 import '../services/app_errors.dart';
 import '../services/audit_service.dart';
 import '../services/auto_assignment_service.dart';
 import '../services/course_section_service.dart';
+import '../services/db_utils.dart';
 import '../services/enrollment_rules.dart';
 import '../services/grade_service.dart';
+import '../services/section_open_rules.dart';
 import '../services/student_registration_service.dart';
+import '../services/term_auto_assignment_service.dart';
+import '../services/term_section_plan_service.dart';
+import '../services/text_search.dart';
 
 class CourseSectionEndpoint extends Endpoint {
   @override
@@ -266,18 +272,13 @@ class CourseSectionEndpoint extends Endpoint {
     return GradeService.gradeSheet(session, section);
   }
 
+  /// Danh sach sinh vien cua lop, gom ca sinh vien da co diem cong bo
+  /// (Admin hoac giang vien phu trach).
   Future<List<RegisteredStudentDto>> getRegisteredStudents(
     Session session,
     int sectionId,
   ) async {
-    final lecturerId = await AccountGuard.requireLecturerId(session);
-    final section = await CourseSection.db.findById(session, sectionId);
-    if (section == null || section.lecturerId != lecturerId) {
-      throw AppException(
-        code: 'FORBIDDEN',
-        message: 'Bạn không được xem danh sách sinh viên của lớp này.',
-      );
-    }
+    await _findViewableSection(session, sectionId);
     return StudentRegistrationService.studentsInSection(session, sectionId);
   }
 
@@ -299,19 +300,47 @@ class CourseSectionEndpoint extends Endpoint {
     return CourseSectionService.toDto(session, section);
   }
 
+  /// Tao nhieu lop DRAFT (chua co lich) cung mon/hoc ky/dot trong mot lan.
+  /// Ma lop tu sinh `<tien to>-NN`; giang vien gan xoay vong (de rong thi tu
+  /// chon giang vien dung bo mon, it lop nhat). Sau do sua
+  /// tung lop bang [updateSection] (them lich, doi giang vien...) roi mo lop.
+  Future<List<CourseSectionDto>> createSectionsBatch(
+    Session session,
+    CourseSectionBatchInput input,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    final sections = await CourseSectionService.createBatch(session, input);
+    await AuditService.log(
+      session,
+      action: AuditService.sectionCreated,
+      details:
+          'Tạo hàng loạt ${sections.length} lớp '
+          '${sections.first.sectionCode} - ${sections.last.sectionCode} '
+          '(sức chứa ${input.capacity})',
+    );
+    return CourseSectionService.toDtos(session, sections);
+  }
+
   Future<CourseSectionDto> updateSection(
     Session session,
     CourseSectionInput input,
   ) async {
     await AccountGuard.requireAdminId(session);
+    final before = input.id == null
+        ? null
+        : await CourseSection.db.findById(session, input.id!);
     final section = await CourseSectionService.save(
       session,
       input,
       isCreate: false,
     );
+    final cancelled =
+        section.status == 'CANCELLED' && before?.status != 'CANCELLED';
     await AuditService.log(
       session,
-      action: AuditService.sectionUpdated,
+      action: cancelled
+          ? AuditService.sectionCancelled
+          : AuditService.sectionUpdated,
       details:
           'Cập nhật lớp ${section.sectionCode} '
           '(sức chứa ${section.capacity}, trạng thái ${section.status})',
@@ -319,6 +348,8 @@ class CourseSectionEndpoint extends Endpoint {
     return CourseSectionService.toDto(session, section);
   }
 
+  /// [query] tim theo ma lop, ma mon hoac ten mon; khong phan biet hoa thuong
+  /// va dau tieng Viet. Rong = khong loc.
   Future<CourseSectionPageDto> getSections(
     Session session, {
     int? termId,
@@ -326,11 +357,23 @@ class CourseSectionEndpoint extends Endpoint {
     int? courseId,
     int? lecturerId,
     String? status,
+    String? query,
     int page = 1,
     int pageSize = 20,
   }) async {
     await AccountGuard.requireAdminId(session);
     requireValidPage(page, pageSize);
+    final keyword = foldText(query ?? '');
+    if (keyword.length > 64) {
+      failWith('INVALID_SEARCH_QUERY', 'Từ khóa tìm kiếm quá dài.');
+    }
+    // Danh muc mon nho nen so khop khong dau trong bo nho.
+    final matchedCourseIds = keyword.isEmpty
+        ? const <int>{}
+        : {
+            for (final course in await Course.db.find(session))
+              if (matchesText(keyword, [course.code, course.name])) course.id!,
+          };
     // Loc, dem va phan trang ngay tai database.
     Expression filter(CourseSectionTable t) {
       Expression where = Constant.bool(true);
@@ -341,6 +384,15 @@ class CourseSectionEndpoint extends Endpoint {
       if (courseId != null) where &= t.courseId.equals(courseId);
       if (lecturerId != null) where &= t.lecturerId.equals(lecturerId);
       if (status != null) where &= t.status.equals(status.toUpperCase());
+      if (keyword.isNotEmpty) {
+        Expression matched = t.sectionCode.ilike(
+          '%${escapeLikePattern(keyword)}%',
+        );
+        if (matchedCourseIds.isNotEmpty) {
+          matched |= t.courseId.inSet(matchedCourseIds);
+        }
+        where &= matched;
+      }
       return where;
     }
 
@@ -407,16 +459,27 @@ class CourseSectionEndpoint extends Endpoint {
   Future<CourseSectionDto> closeSection(Session session, int sectionId) =>
       _changeStatus(session, sectionId, 'CLOSED');
 
-  Future<CourseSectionDto> cancelSection(Session session, int sectionId) =>
-      _changeStatus(session, sectionId, 'CANCELLED');
+  /// Huy lop; [reason] (tuy chon, toi da 500 ky tu) duoc luu va hien thi cho
+  /// sinh vien co dang ky bi huy theo lop (SECTION_CANCELLED).
+  Future<CourseSectionDto> cancelSection(
+    Session session,
+    int sectionId, {
+    String? reason,
+  }) => _changeStatus(session, sectionId, 'CANCELLED', cancelReason: reason);
 
   Future<CourseSectionDto> _changeStatus(
     Session session,
     int sectionId,
-    String status,
-  ) async {
+    String status, {
+    String? cancelReason,
+  }) async {
     await AccountGuard.requireAdminId(session);
-    await CourseSectionService.changeStatus(session, sectionId, status);
+    await CourseSectionService.changeStatus(
+      session,
+      sectionId,
+      status,
+      cancelReason: cancelReason,
+    );
     final section = await CourseSection.db.findById(session, sectionId);
     final action = switch (status) {
       'OPEN' => AuditService.sectionOpened,
@@ -426,9 +489,133 @@ class CourseSectionEndpoint extends Endpoint {
     await AuditService.log(
       session,
       action: action,
-      details: 'Lớp ${section!.sectionCode} chuyển sang $status',
+      details:
+          'Lớp ${section!.sectionCode} chuyển sang $status'
+          '${section.cancelReason == null ? '' : ' (lý do: ${section.cancelReason})'}',
     );
     return CourseSectionService.toDto(session, section);
+  }
+
+  /// Mo nhieu lop nhap cua hoc ky; [sectionIds] rong = moi lop DRAFT. Lop chua
+  /// du dieu kien (lich, phong, giang vien) duoc bo qua kem ly do.
+  Future<BulkStatusResult> openSections(
+    Session session,
+    int termId,
+    List<int> sectionIds,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    final result = await CourseSectionService.openSections(
+      session,
+      termId,
+      sectionIds,
+    );
+    if (result.opened.isNotEmpty) {
+      await AuditService.log(
+        session,
+        action: AuditService.sectionOpened,
+        details:
+            'Mở hàng loạt ${result.opened.length} lớp '
+            '${await _termName(session, termId)} '
+            '(bỏ qua ${result.skipped.length})',
+      );
+    }
+    return result;
+  }
+
+  /// Phong hoc dang su dung, de chon khi nhap lich (chi doc).
+  Future<List<Room>> getRooms(Session session) async {
+    await AccountGuard.requireAdminId(session);
+    return loadActiveRooms(session);
+  }
+
+  // ===========================================================================
+  // Tao lop cho ca hoc ky: xem truoc -> sua ban nhap -> tao
+  // ===========================================================================
+
+  /// Xep lich, phong va giang vien cho ke hoach; khong ghi DB.
+  Future<TermSectionPlanResult> previewTermSections(
+    Session session,
+    TermSectionPlanInput input,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    return TermSectionPlanService.preview(session, input);
+  }
+
+  /// Kiem tra lai ban nhap da sua; khong ghi DB.
+  Future<TermSectionPlanResult> validateTermSections(
+    Session session,
+    TermSectionDraftInput draft,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    return TermSectionPlanService.validate(session, draft);
+  }
+
+  /// Giang vien co the thay cho lop [planKey] cua ban nhap, va nguoi dang ban.
+  Future<DraftLecturerOptionsDto> getDraftLecturerOptions(
+    Session session,
+    TermSectionDraftInput draft,
+    String planKey,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    return TermSectionPlanService.lecturerOptions(session, draft, planKey);
+  }
+
+  /// Tao cac lop DRAFT dung nhu ban nhap. Xem `committed` va `issues`: con loi
+  /// chan hoac canh bao chua chap nhan thi khong ghi gi.
+  Future<TermSectionPlanResult> createTermSections(
+    Session session,
+    TermSectionDraftInput draft,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    final result = await TermSectionPlanService.create(session, draft);
+    if (result.committed) {
+      final unscheduled = result.incompleteSections
+          .where((s) => s.missingSchedule && !s.missingLecturer)
+          .length;
+      await AuditService.log(
+        session,
+        action: AuditService.sectionCreated,
+        details:
+            'Tạo ${result.createdSectionIds.length} lớp cho '
+            '${await _termName(session, draft.termId)} '
+            '($unscheduled lớp chưa có lịch, bỏ qua '
+            '${result.skippedPlanKeys.length} lớp chưa có giảng viên)',
+      );
+    }
+    return result;
+  }
+
+  /// Xem truoc phan lop tu dong cho moi khoa va moi mon ke hoach cua hoc ky.
+  Future<TermAutoAssignmentResult> previewTermAutoAssignment(
+    Session session,
+    int termId,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    return TermAutoAssignmentService.preview(session, termId);
+  }
+
+  /// Xac nhan phan lop tu dong ca ky; chi truoc khi dot dang ky 1 mo.
+  Future<TermAutoAssignmentResult> confirmTermAutoAssignment(
+    Session session,
+    int termId,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    final result = await TermAutoAssignmentService.confirm(session, termId);
+    await AuditService.log(
+      session,
+      action: AuditService.autoAssignmentConfirmed,
+      details:
+          'Phân lớp tự động ${await _termName(session, termId)}: '
+          'xếp ${result.assignedEnrollments} lượt; '
+          'chưa xếp ${result.unassignedEnrollments} lượt của '
+          '${result.unassignedStudents} sinh viên',
+    );
+    return result;
+  }
+
+  static Future<String> _termName(Session session, int termId) async {
+    final term = await requireTerm(session, termId);
+    return '${term.termName} ${term.academicYear}';
   }
 
   Future<AutoAssignmentResult> previewAutoAssignment(
@@ -450,7 +637,7 @@ class CourseSectionEndpoint extends Endpoint {
       action: AuditService.autoAssignmentConfirmed,
       details:
           'Xác nhận phân lớp tự động: học kỳ #${request.termId}, '
-          'môn #${request.courseId}, ${request.sectionIds.length} lớp',
+          'môn #${request.courseId}, ${result.sections.length} lớp',
     );
     return result;
   }
@@ -580,7 +767,10 @@ class CourseSectionEndpoint extends Endpoint {
   }
 
   /// Tìm lớp đang mở đăng ký của học kỳ [termId] theo mã/tên học phần hoặc
-  /// mã lớp. [scope]: IN_CURRICULUM, OUTSIDE_CURRICULUM (mặc định) hoặc ALL.
+  /// mã lớp, không phân biệt dấu. [scope]: IN_CURRICULUM, OUTSIDE_CURRICULUM
+  /// (mặc định) hoặc ALL. "Trong CTĐT" là học phần chung và học phần của
+  /// chuyên ngành sinh viên đã chọn, đúng với kế hoạch đăng ký; học phần của
+  /// chuyên ngành khác nằm ở OUTSIDE_CURRICULUM.
   /// Chỉ trả lớp OPEN, thuộc đợt giảng dạy được sửa trong đợt đăng ký hiện
   /// tại. Lớp đầy vẫn trả để tham khảo nhưng canAttemptRegistration = false.
   Future<RegistrationSectionSearchPageDto> searchAvailableSections(
@@ -606,10 +796,7 @@ class CourseSectionEndpoint extends Endpoint {
     final student = requireStudyingStudent(
       await Student.db.findById(session, studentId),
     );
-    final curriculumIds = await _publishedCurriculumCourseIds(
-      session,
-      student.curriculumVersionId,
-    );
+    final curriculumIds = await _publishedPlanCourseIds(session, student);
 
     final sections = await CourseSection.db.find(
       session,
@@ -628,17 +815,14 @@ class CourseSectionEndpoint extends Endpoint {
           );
     final courseById = {for (final c in courses) c.id!: c};
 
-    final keyword = query.trim().toLowerCase();
+    final keyword = foldText(query);
     final matched = sections.where((s) {
       final course = courseById[s.courseId];
       if (course == null) return false;
       final inCurriculum = curriculumIds.contains(s.courseId);
       if (scope == 'IN_CURRICULUM' && !inCurriculum) return false;
       if (scope == 'OUTSIDE_CURRICULUM' && inCurriculum) return false;
-      return keyword.isEmpty ||
-          course.code.toLowerCase().contains(keyword) ||
-          course.name.toLowerCase().contains(keyword) ||
-          s.sectionCode.toLowerCase().contains(keyword);
+      return matchesText(keyword, [course.code, course.name, s.sectionCode]);
     }).toList();
     // Thứ tự ổn định cho phân trang: mã môn, mã lớp, id.
     matched.sort((a, b) {
@@ -689,18 +873,17 @@ class CourseSectionEndpoint extends Endpoint {
     );
   }
 
-  /// Môn thuộc phiên bản CTĐT PUBLISHED [versionId]; rỗng nếu chưa có.
-  static Future<Set<int>> _publishedCurriculumCourseIds(
+  /// Môn trong kế hoạch của [student] theo phiên bản CTĐT PUBLISHED; rỗng nếu
+  /// chưa có.
+  static Future<Set<int>> _publishedPlanCourseIds(
     Session session,
-    int? versionId,
+    Student student,
   ) async {
+    final versionId = student.curriculumVersionId;
     if (versionId == null) return {};
     final version = await CurriculumVersion.db.findById(session, versionId);
     if (version?.status != 'PUBLISHED') return {};
-    final items = await CurriculumItem.db.find(
-      session,
-      where: (t) => t.curriculumVersionId.equals(versionId),
-    );
+    final items = await studentPlanItems(session, student);
     return {for (final item in items) item.courseId};
   }
 
