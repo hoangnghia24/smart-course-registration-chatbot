@@ -3,7 +3,9 @@ import 'package:smart_course_registration_chatbot_client/smart_course_registrati
 import 'student_registration_repository.dart';
 
 class ServerpodStudentRegistrationRepository
-    implements StudentRegistrationRepository {
+    implements
+        StudentRegistrationRepository,
+        StudentCancelledSectionsRepository {
   const ServerpodStudentRegistrationRepository(this.client);
 
   final Client client;
@@ -161,5 +163,16 @@ class ServerpodStudentRegistrationRepository
       );
     }
     return client.student.cancelRegistration(enrollmentId);
+  }
+
+  @override
+  bool get supportsCancelledSections => true;
+
+  @override
+  Future<List<StudentEnrollmentDto>> getMyCancelledSections({int? termId}) {
+    if (termId != null && termId <= 0) {
+      throw ArgumentError.value(termId, 'termId', 'Phải là ID học kỳ hợp lệ');
+    }
+    return client.student.getMyCancelledSections(termId: termId);
   }
 }

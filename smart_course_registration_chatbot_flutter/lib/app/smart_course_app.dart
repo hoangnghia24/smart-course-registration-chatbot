@@ -91,6 +91,7 @@ class _SmartCourseAppState extends State<SmartCourseApp>
   int _wrappedTermManagementEpoch = -1;
   CurriculumManagementRepository? _rawCurriculumManagementRepo;
   CurriculumManagementRepository? _wrappedCurriculumManagementRepo;
+  int _wrappedCurriculumManagementEpoch = -1;
   RecommendationRepository? _rawRecommendationRepo;
   RecommendationRepository? _wrappedRecommendationRepo;
   AcademicProgressSessionRepository? _recommendationProgressRepo;
@@ -357,12 +358,16 @@ class _SmartCourseAppState extends State<SmartCourseApp>
     final outerCurriculumManagement =
         CurriculumManagementRepositoryScope.maybeOf(context);
     if (outerCurriculumManagement != null) {
-      if (!identical(_rawCurriculumManagementRepo, outerCurriculumManagement)) {
+      if (!identical(_rawCurriculumManagementRepo, outerCurriculumManagement) ||
+          _wrappedCurriculumManagementEpoch != _authSessionEpoch) {
+        final sessionEpoch = _authSessionEpoch;
         _rawCurriculumManagementRepo = outerCurriculumManagement;
+        _wrappedCurriculumManagementEpoch = sessionEpoch;
         _wrappedCurriculumManagementRepo =
             _AuthObservingCurriculumManagementRepository(
               outerCurriculumManagement,
               auth,
+              () => _authSessionEpoch == sessionEpoch,
             );
       }
       current = CurriculumManagementRepositoryScope(
@@ -874,7 +879,9 @@ class _AuthObservingLecturerTimetableRepository
 }
 
 class _AuthObservingStudentRegistrationRepository
-    implements StudentRegistrationRepository {
+    implements
+        StudentRegistrationRepository,
+        StudentCancelledSectionsRepository {
   const _AuthObservingStudentRegistrationRepository(
     this._delegate,
     this._auth,
@@ -989,6 +996,27 @@ class _AuthObservingStudentRegistrationRepository
   @override
   Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId) =>
       _run(() => _delegate.cancelRegistration(enrollmentId));
+
+  StudentCancelledSectionsRepository? get _cancelledSectionsDelegate {
+    final Object delegate = _delegate;
+    return delegate is StudentCancelledSectionsRepository ? delegate : null;
+  }
+
+  @override
+  bool get supportsCancelledSections =>
+      _cancelledSectionsDelegate?.supportsCancelledSections ?? false;
+
+  @override
+  Future<List<StudentEnrollmentDto>> getMyCancelledSections({int? termId}) =>
+      _run(() {
+        final delegate = _cancelledSectionsDelegate;
+        if (delegate == null || !delegate.supportsCancelledSections) {
+          throw UnsupportedError(
+            'getMyCancelledSections chưa được cấu hình trên repository.',
+          );
+        }
+        return delegate.getMyCancelledSections(termId: termId);
+      });
 }
 
 class _AuthObservingCourseLookupRepository implements CourseLookupRepository {
@@ -1533,8 +1561,8 @@ class _AuthObservingSectionManagementRepository
       _run(() => _delegate.closeSection(sectionId));
 
   @override
-  Future<AdminCourseSection> cancelSection(int sectionId) =>
-      _run(() => _delegate.cancelSection(sectionId));
+  Future<AdminCourseSection> cancelSection(int sectionId, {String? reason}) =>
+      _run(() => _delegate.cancelSection(sectionId, reason: reason));
 
   @override
   Future<List<AdminSectionTermOption>> getTerms() => _run(_delegate.getTerms);
@@ -1682,43 +1710,50 @@ class _AuthObservingCurriculumManagementRepository
   const _AuthObservingCurriculumManagementRepository(
     this._delegate,
     this._auth,
+    this._isCurrentSession,
   );
 
   final CurriculumManagementRepository _delegate;
   final F01AuthController _auth;
+  final bool Function() _isCurrentSession;
 
-  @override
-  Future<List<ManagedCurriculum>> listCurriculums({String query = ''}) {
-    return _runGuardedRepositoryCall(
-      _auth,
-      const {F01Role.admin},
-      () => _delegate.listCurriculums(query: query),
-    );
+  Future<T> _run<T>(Future<T> Function() action) async {
+    if (!_isCurrentSession()) {
+      throw AppException(
+        code: 'AUTH_REQUIRED',
+        message: 'Phiên đăng nhập đã thay đổi.',
+      );
+    }
+    return _runGuardedRepositoryCall(_auth, const {F01Role.admin}, () async {
+      final result = await action();
+      if (!_isCurrentSession()) {
+        throw AppException(
+          code: 'AUTH_REQUIRED',
+          message: 'Phiên đăng nhập đã thay đổi.',
+        );
+      }
+      return result;
+    });
   }
 
   @override
-  Future<ManagedCurriculumVersionDetail> getVersionById(int versionId) {
-    return _runGuardedRepositoryCall(
-      _auth,
-      const {F01Role.admin},
-      () => _delegate.getVersionById(versionId),
-    );
-  }
+  Future<List<ManagedCurriculum>> listCurriculums({String query = ''}) =>
+      _run(() => _delegate.listCurriculums(query: query));
+
+  @override
+  Future<ManagedCurriculumVersionDetail> getVersionById(int versionId) =>
+      _run(() => _delegate.getVersionById(versionId));
 
   @override
   Future<ManagedCurriculumVersionDetail> saveDraftVersion(
     ManagedCurriculumVersionDetail version, {
     required int expectedRevision,
-  }) {
-    return _runGuardedRepositoryCall(
-      _auth,
-      const {F01Role.admin},
-      () => _delegate.saveDraftVersion(
-        version,
-        expectedRevision: expectedRevision,
-      ),
-    );
-  }
+  }) => _run(
+    () => _delegate.saveDraftVersion(
+      version,
+      expectedRevision: expectedRevision,
+    ),
+  );
 }
 
 class _AuthObservingChatbotRepository implements ChatbotRepository {

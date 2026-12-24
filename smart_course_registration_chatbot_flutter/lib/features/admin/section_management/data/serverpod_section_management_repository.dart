@@ -59,7 +59,8 @@ class ServerpodSectionManagementRepository
     Future<BulkStatusResult> Function(int termId, List<int> sectionIds)?
     openSections,
     required Future<CourseSectionDto> Function(int sectionId) closeSection,
-    required Future<CourseSectionDto> Function(int sectionId) cancelSection,
+    required Future<CourseSectionDto> Function(int sectionId, {String? reason})
+    cancelSection,
     required Future<List<AcademicTerm>> Function() getTerms,
     Future<List<AcademicTermCourseDto>> Function(int termId)? getTermCourses,
     Future<List<EligibleLecturerDto>> Function(int courseId, int termId)?
@@ -137,7 +138,8 @@ class ServerpodSectionManagementRepository
   final Future<BulkStatusResult> Function(int termId, List<int> sectionIds)?
   _openSections;
   final Future<CourseSectionDto> Function(int sectionId) _closeSection;
-  final Future<CourseSectionDto> Function(int sectionId) _cancelSection;
+  final Future<CourseSectionDto> Function(int sectionId, {String? reason})
+  _cancelSection;
   final Future<List<AcademicTerm>> Function() _getTerms;
   final Future<List<AcademicTermCourseDto>> Function(int termId)?
   _getTermCourses;
@@ -208,6 +210,7 @@ class ServerpodSectionManagementRepository
         autoAssignmentCapacity: dto.autoAssignmentCapacity,
         status: dto.status,
         deliveryMode: dto.deliveryMode,
+        cancelReason: dto.cancelReason,
         timetable: dto.timetable
             .map(
               (slot) => AdminTimetableSlot(
@@ -365,6 +368,14 @@ class ServerpodSectionManagementRepository
         'Tiền tố mã lớp tối đa 40 ký tự.',
       );
     }
+    final normalizedDelivery = input.deliveryMode.trim().toUpperCase();
+    if (normalizedDelivery != 'ONSITE' && normalizedDelivery != 'ONLINE') {
+      throw ArgumentError.value(
+        input.deliveryMode,
+        'deliveryMode',
+        'Hình thức giảng dạy chỉ nhận ONSITE hoặc ONLINE.',
+      );
+    }
     return CourseSectionBatchInput(
       termId: input.termId,
       courseId: input.courseId,
@@ -375,6 +386,7 @@ class ServerpodSectionManagementRepository
       minimumEnrollment: input.minimumEnrollment,
       reservedSeats: input.reservedSeats,
       sectionCodePrefix: rawPrefix.isEmpty ? null : rawPrefix.toUpperCase(),
+      deliveryMode: normalizedDelivery,
     );
   }
 
@@ -475,9 +487,25 @@ class ServerpodSectionManagementRepository
   }
 
   @override
-  Future<AdminCourseSection> cancelSection(int sectionId) async {
+  Future<AdminCourseSection> cancelSection(
+    int sectionId, {
+    String? reason,
+  }) async {
     if (sectionId <= 0) throw ArgumentError.value(sectionId, 'sectionId');
-    return mapFromRpc(await _cancelSection(sectionId));
+    final trimmed = reason?.trim();
+    if (trimmed != null && trimmed.length > 500) {
+      throw ArgumentError.value(
+        reason,
+        'reason',
+        'Lý do hủy lớp không được vượt quá 500 ký tự.',
+      );
+    }
+    return mapFromRpc(
+      await _cancelSection(
+        sectionId,
+        reason: trimmed == null || trimmed.isEmpty ? null : trimmed,
+      ),
+    );
   }
 
   @override

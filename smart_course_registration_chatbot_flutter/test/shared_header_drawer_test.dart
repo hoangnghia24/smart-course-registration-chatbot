@@ -57,6 +57,7 @@ void main() {
       'Quản lý hạn nhập điểm',
       'Nhật ký quản trị',
       'Quản lý lớp học phần',
+      'Quản lý chương trình đào tạo',
     ],
     F01Role.lecturer: [
       'Tổng quan',

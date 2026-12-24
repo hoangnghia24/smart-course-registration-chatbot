@@ -41,6 +41,7 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
   AdminSectionCourseOption? _selectedCourse;
   int? _termId;
   int _teachingPhase = 1;
+  String _deliveryMode = 'ONSITE';
   bool _autoAssign = true;
 
   bool _loading = true;
@@ -65,6 +66,7 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
     _termId,
     _selectedCourse?.id,
     _teachingPhase,
+    _deliveryMode,
     _count.text,
     _capacity.text,
     _minEnrollment.text,
@@ -73,6 +75,11 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
     _autoAssign,
     ..._selectedLecturerIds,
   ];
+
+  bool get _isOnline => _deliveryMode == 'ONLINE';
+
+  bool get _selectedCourseCanOpenOnline =>
+      _selectedCourse?.canOpenOnline == true;
 
   bool get _blockedByApi =>
       !widget.repository.supportsBatchCreation ||
@@ -100,6 +107,7 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
       _loadedOnce = false;
       _initialForm = null;
       _selectedCourse = null;
+      _deliveryMode = 'ONSITE';
       _selectedLecturerIds.clear();
       _createdSections = const [];
       _courses = const [];
@@ -178,6 +186,9 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
         _termCoursesError = termCoursesError;
         _termCoursesLoading = false;
         _selectedCourse = initialCourse;
+        if (initialCourse == null || !initialCourse.canOpenOnline) {
+          _deliveryMode = 'ONSITE';
+        }
         _lecturers = const [];
         _selectedLecturerIds.clear();
         _initialForm = _formValues;
@@ -214,6 +225,7 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
       _termCoursesError = null;
       _termCoursesLoading = nextTermId != null;
       _selectedCourse = null;
+      _deliveryMode = 'ONSITE';
       _lecturers = const [];
       _lecturersError = null;
       _lecturersLoading = false;
@@ -260,6 +272,9 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
       setState(() {
         _courses = loaded;
         _selectedCourse = nextSelected;
+        if (nextSelected == null || !nextSelected.canOpenOnline) {
+          _deliveryMode = 'ONSITE';
+        }
         _termCoursesLoading = false;
         _termCoursesError = null;
       });
@@ -355,6 +370,9 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
       final previousSelected = List<int>.from(_selectedLecturerIds);
       setState(() {
         _selectedCourse = chosen;
+        if (!chosen.canOpenOnline && _deliveryMode == 'ONLINE') {
+          _deliveryMode = 'ONSITE';
+        }
         _error = null;
         if (changed) {
           _selectedLecturerIds.clear();
@@ -411,6 +429,7 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
       minimumEnrollment: minEnroll,
       reservedSeats: res,
       sectionCodePrefix: prefixText.isEmpty ? null : prefixText,
+      deliveryMode: _deliveryMode,
     );
   }
 
@@ -468,6 +487,14 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
       setState(() {
         _error =
             'Môn học đã ngừng hoạt động, không thể tạo lớp mới hoặc đổi sang môn này.';
+      });
+      return;
+    }
+    if (candidate.isOnline && !offered.canOpenOnline) {
+      setState(() {
+        _deliveryMode = 'ONSITE';
+        _error =
+            'Môn học này chỉ được học trực tiếp, không được mở lớp trực tuyến.';
       });
       return;
     }
@@ -928,6 +955,54 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
                   'Học kỳ này chưa có môn học đang hoạt động được cấu hình mở. Vui lòng cập nhật danh sách môn học tại Quản lý học kỳ (F10).',
                   style: TextStyle(fontSize: 11, color: SectionUi.ink),
                 ),
+              ),
+            ),
+          const SizedBox(height: 10),
+          _label('Hình thức giảng dạy *'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              ChoiceChip(
+                key: const ValueKey('f11-batch-delivery-onsite'),
+                label: const Text('Trực tiếp', style: TextStyle(fontSize: 11)),
+                selected: !_isOnline,
+                onSelected: _saving
+                    ? null
+                    : (_) => setState(() {
+                        _deliveryMode = 'ONSITE';
+                        _error = null;
+                      }),
+              ),
+              ChoiceChip(
+                key: const ValueKey('f11-batch-delivery-online'),
+                label: const Text('Trực tuyến', style: TextStyle(fontSize: 11)),
+                selected: _isOnline,
+                onSelected: (_saving || !_selectedCourseCanOpenOnline)
+                    ? null
+                    : (_) => setState(() {
+                        _deliveryMode = 'ONLINE';
+                        _error = null;
+                      }),
+              ),
+            ],
+          ),
+          if (_selectedCourse != null && !_selectedCourseCanOpenOnline)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                'Môn học này chỉ được mở hình thức Trực tiếp theo quy tắc từ Backend.',
+                key: ValueKey('f11-batch-delivery-online-locked'),
+                style: TextStyle(fontSize: 10, color: SectionUi.secondary),
+              ),
+            ),
+          if (_isOnline)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                'Toàn bộ lớp trong đợt tạo sẽ ở hình thức Trực tuyến (Nháp); không cần phòng học khi bổ sung lịch và mở lớp.',
+                key: ValueKey('f11-batch-delivery-online-note'),
+                style: TextStyle(fontSize: 10, color: SectionUi.green),
               ),
             ),
           const SizedBox(height: 10),
@@ -1520,13 +1595,17 @@ class BatchCreatedSummaryCard extends StatelessWidget {
                               ),
                             ),
                           ),
+                          if (sections[i].isOnline) ...[
+                            const SizedBox(width: 6),
+                            SectionUi.deliveryPill(sections[i].deliveryMode),
+                          ],
                           const SizedBox(width: 8),
                           SectionUi.statusPill(sections[i].status),
                         ],
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${sections[i].lecturerDisplay} · ${SectionUi.primarySchedule(sections[i].timetable)}',
+                        '${sections[i].lecturerDisplay} · ${SectionUi.primarySchedule(sections[i].timetable, isOnline: sections[i].isOnline)}',
                         style: const TextStyle(
                           fontSize: 11,
                           color: SectionUi.secondary,

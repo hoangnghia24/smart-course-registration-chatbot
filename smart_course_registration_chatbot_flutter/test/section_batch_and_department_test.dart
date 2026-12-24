@@ -339,7 +339,7 @@ class _FakeBatchDeptRepo implements SectionManagementRepository {
       throw UnimplementedError();
 
   @override
-  Future<AdminCourseSection> cancelSection(int sectionId) =>
+  Future<AdminCourseSection> cancelSection(int sectionId, {String? reason}) =>
       throw UnimplementedError();
 
   @override
@@ -600,7 +600,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // Chuyển sang Chọn giảng viên thủ công
-      await tester.tap(find.byKey(const ValueKey('f11-batch-mode-manual')));
+      final manualModeChip = find.byKey(
+        const ValueKey('f11-batch-mode-manual'),
+      );
+      await tester.ensureVisible(manualModeChip);
+      await tester.pumpAndSettle();
+      await tester.tap(manualModeChip);
       await tester.pumpAndSettle();
 
       // Kiểm tra thứ tự ưu tiên từ Backend (GV-SE-B 0 lớp đứng trên GV-SE-A 2 lớp) và đầy đủ mã, tên, bộ môn, số lớp

@@ -40,3 +40,11 @@ abstract interface class StudentRegistrationRepository {
 
   Future<StudentEnrollmentDto> cancelRegistration(int enrollmentId);
 }
+
+/// Giao diện tùy chọn đọc danh sách lớp học phần bị hủy của sinh viên
+/// (`student.getMyCancelledSections`), hoạt động độc lập với cửa sổ đăng ký.
+abstract interface class StudentCancelledSectionsRepository {
+  bool get supportsCancelledSections;
+
+  Future<List<StudentEnrollmentDto>> getMyCancelledSections({int? termId});
+}

@@ -47,7 +47,7 @@ abstract class SectionManagementRepository {
 
   Future<AdminCourseSection> closeSection(int sectionId);
 
-  Future<AdminCourseSection> cancelSection(int sectionId);
+  Future<AdminCourseSection> cancelSection(int sectionId, {String? reason});
 
   Future<List<AdminSectionTermOption>> getTerms();
 

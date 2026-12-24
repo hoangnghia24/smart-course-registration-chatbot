@@ -72,6 +72,13 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
   StudentTermAnalyticsDto? _termAnalytics;
   bool _termAnalyticsLoading = false;
   bool _termAnalyticsError = false;
+  int? _currentTimetableTermId;
+  int? _registrationTermId;
+  int _cancelledSectionsGeneration = 0;
+  int? _cancelledSectionsTermId;
+  List<StudentEnrollmentDto> _cancelledSections = const [];
+  bool _cancelledSectionsLoading = false;
+  bool _cancelledSectionsError = false;
 
   @override
   void didChangeDependencies() {
@@ -112,6 +119,13 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
     _termAnalytics = null;
     _termAnalyticsLoading = false;
     _termAnalyticsError = false;
+    _currentTimetableTermId = null;
+    _registrationTermId = null;
+    _cancelledSectionsGeneration++;
+    _cancelledSectionsTermId = null;
+    _cancelledSections = const [];
+    _cancelledSectionsLoading = false;
+    _cancelledSectionsError = false;
     final generation = _generation;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && generation == _generation) _refresh(initial: true);
@@ -137,6 +151,13 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
       _termAnalytics = null;
       _termAnalyticsLoading = false;
       _termAnalyticsError = false;
+      _currentTimetableTermId = null;
+      _registrationTermId = null;
+      _cancelledSectionsGeneration++;
+      _cancelledSectionsTermId = null;
+      _cancelledSections = const [];
+      _cancelledSectionsLoading = false;
+      _cancelledSectionsError = false;
       if (_ownsProgressSession) {
         _progressSession?.clear();
       }
@@ -148,13 +169,16 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
   }
 
   void _onProgressChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _maybeLoadCancelledSectionsForResolvedTerm();
   }
 
   @override
   void dispose() {
     _generation++;
     _termAnalyticsGeneration++;
+    _cancelledSectionsGeneration++;
     _progressSession?.removeListener(_onProgressChanged);
     if (_ownsProgressSession) _progressSession?.dispose();
     super.dispose();
@@ -163,6 +187,7 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
   void _refresh({bool initial = false}) {
     final generation = ++_generation;
     if (widget.user == null) return;
+    _cancelledSectionsTermId = null;
     final progress = _progressSession;
     if (progress != null) {
       unawaited(
@@ -195,6 +220,10 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
         _registrationError = false;
       });
       unawaited(_loadRegistration(generation, _registrationSource!));
+    }
+    final resolvedTermId = _resolveCancelledSectionsTermId();
+    if (resolvedTermId != null) {
+      unawaited(_loadCancelledSections(termId: resolvedTermId));
     }
   }
 
@@ -244,10 +273,12 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
                 .toList(growable: false);
       if (!mounted || generation != _generation) return;
       setState(() {
+        _currentTimetableTermId = term?.id;
         _todayMeetings = meetings;
         _timetableLoaded = true;
         _timetableLoading = false;
       });
+      _maybeLoadCancelledSectionsForResolvedTerm();
     } catch (_) {
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -267,10 +298,12 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
       );
       if (!mounted || generation != _generation) return;
       setState(() {
+        _registrationTermId = context.term?.id;
         _registration = context;
         _registrationLoaded = true;
         _registrationLoading = false;
       });
+      _maybeLoadCancelledSectionsForResolvedTerm();
     } catch (_) {
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -307,11 +340,84 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
           _selectedTermId = dto.selectedTermId;
         }
       });
+      _maybeLoadCancelledSectionsForResolvedTerm();
     } catch (_) {
       if (!mounted || generation != _termAnalyticsGeneration) return;
       setState(() {
         _termAnalyticsLoading = false;
         _termAnalyticsError = true;
+      });
+    }
+  }
+
+  StudentCancelledSectionsRepository? get _cancelledSectionsSource {
+    final Object? source = _registrationSource;
+    if (source is StudentCancelledSectionsRepository &&
+        source.supportsCancelledSections) {
+      return source;
+    }
+    return null;
+  }
+
+  List<_StudiedTerm> _orderedStudiedTerms(AcademicProgressDetails? data) {
+    if (data == null) return const [];
+    final terms = <int, _StudiedTerm>{};
+    for (final course in data.courses) {
+      for (final attempt in course.attempts) {
+        if (!isVisibleStudentAttempt(attempt)) continue;
+        terms[attempt.termId] = _StudiedTerm(
+          attempt.termId,
+          '${attempt.academicYear} · ${attempt.termName}',
+          attempt.termStartAt,
+        );
+      }
+    }
+    final ordered = terms.values.toList()
+      ..sort((a, b) => b.startAt.compareTo(a.startAt));
+    return ordered;
+  }
+
+  int? _resolveCancelledSectionsTermId() {
+    if (_selectedTermId != null) return _selectedTermId;
+    final progressTerms = _orderedStudiedTerms(_progressSession?.snapshot);
+    if (progressTerms.isNotEmpty) return progressTerms.first.id;
+    if (_currentTimetableTermId != null) return _currentTimetableTermId;
+    if (_registrationTermId != null) return _registrationTermId;
+    return null;
+  }
+
+  void _maybeLoadCancelledSectionsForResolvedTerm() {
+    if (_cancelledSectionsSource == null || widget.user == null) return;
+    final termId = _resolveCancelledSectionsTermId();
+    if (termId == null || termId == _cancelledSectionsTermId) return;
+    unawaited(_loadCancelledSections(termId: termId));
+  }
+
+  Future<void> _loadCancelledSections({required int termId}) async {
+    final source = _cancelledSectionsSource;
+    if (source == null || widget.user == null) return;
+    final generation = ++_cancelledSectionsGeneration;
+    if (mounted) {
+      setState(() {
+        _cancelledSectionsTermId = termId;
+        _cancelledSectionsLoading = true;
+        _cancelledSectionsError = false;
+        _cancelledSections = const [];
+      });
+    }
+    try {
+      final items = await source.getMyCancelledSections(termId: termId);
+      if (!mounted || generation != _cancelledSectionsGeneration) return;
+      setState(() {
+        _cancelledSections = items;
+        _cancelledSectionsLoading = false;
+        _cancelledSectionsError = false;
+      });
+    } catch (_) {
+      if (!mounted || generation != _cancelledSectionsGeneration) return;
+      setState(() {
+        _cancelledSectionsLoading = false;
+        _cancelledSectionsError = true;
       });
     }
   }
@@ -322,9 +428,13 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
       _selectedTermId = termId;
       _termAnalytics = null;
       _termAnalyticsError = false;
+      _cancelledSections = const [];
+      _cancelledSectionsError = false;
+      _cancelledSectionsTermId = null;
     });
     if (termId != null) {
       unawaited(_loadTermAnalytics(termId: termId));
+      unawaited(_loadCancelledSections(termId: termId));
     }
   }
 
@@ -364,6 +474,12 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
           ),
           const SizedBox(height: 12),
           _profileCard(user),
+          if (_cancelledSectionsLoading ||
+              _cancelledSectionsError ||
+              _cancelledSections.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _cancelledSectionsCard(),
+          ],
           const SizedBox(height: 16),
           _creditCard(),
           const SizedBox(height: 16),
@@ -456,15 +572,174 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
                 : 'Chưa có dữ liệu chương trình đào tạo.',
           ),
         const SizedBox(height: 7),
-        const Text(
-          'Trạng thái học tập: Chưa có dữ liệu chính thức',
-          style: TextStyle(color: AppColors.mutedText, fontSize: 11),
+        Text(
+          'Trạng thái học tập: ${_resolvedAcademicStatusLabel()}',
+          key: const ValueKey('student-academic-status'),
+          style: const TextStyle(color: AppColors.mutedText, fontSize: 12),
         ),
       ],
     ),
     key: const ValueKey('student-profile-card'),
     color: AppColors.blueSoft,
   );
+
+  String _resolvedAcademicStatusLabel() {
+    final analyticsLabel = _termAnalytics?.academicStatusLabel?.trim();
+    if (analyticsLabel != null && analyticsLabel.isNotEmpty) {
+      return analyticsLabel;
+    }
+    final progressLabel = _progressSession?.snapshot?.academicStatusLabel
+        ?.trim();
+    if (progressLabel != null && progressLabel.isNotEmpty) {
+      return progressLabel;
+    }
+    return 'Chưa có dữ liệu chính thức';
+  }
+
+  Widget _cancelledSectionsCard() {
+    if (_cancelledSectionsLoading) {
+      return _panel(
+        'Cảnh báo lớp học phần bị hủy',
+        const LinearProgressIndicator(
+          key: ValueKey('student-cancelled-sections-loading'),
+        ),
+        key: const ValueKey('student-cancelled-sections-card'),
+        color: const Color(0xFFFFF8F6),
+      );
+    }
+    if (_cancelledSectionsError) {
+      final retryTermId =
+          _cancelledSectionsTermId ?? _resolveCancelledSectionsTermId();
+      return _panel(
+        'Cảnh báo lớp học phần bị hủy',
+        Row(
+          key: const ValueKey('student-cancelled-sections-error'),
+          children: [
+            const Expanded(
+              child: Text(
+                'Không tải được thông báo lớp học phần bị hủy.',
+                style: TextStyle(color: Color(0xFF7A271A), fontSize: 12.5),
+              ),
+            ),
+            if (retryTermId != null)
+              TextButton(
+                key: const ValueKey('student-cancelled-sections-retry'),
+                onPressed: () =>
+                    unawaited(_loadCancelledSections(termId: retryTermId)),
+                child: const Text('Thử lại'),
+              ),
+          ],
+        ),
+        key: const ValueKey('student-cancelled-sections-card'),
+        color: const Color(0xFFFFF8F6),
+      );
+    }
+    return _panel(
+      'Cảnh báo lớp học phần bị hủy',
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Các lớp học phần dưới đây đã bị hủy trong học kỳ đang xem và không còn nằm trong thời khóa biểu.',
+            style: TextStyle(
+              color: Color(0xFF7A271A),
+              fontSize: 12.5,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 10),
+          for (var i = 0; i < _cancelledSections.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _cancelledSectionItem(_cancelledSections[i]),
+          ],
+        ],
+      ),
+      key: const ValueKey('student-cancelled-sections-card'),
+      color: const Color(0xFFFFF8F6),
+    );
+  }
+
+  Widget _cancelledSectionItem(StudentEnrollmentDto enrollment) {
+    final section = enrollment.section;
+    final cancelledAt = enrollment.cancelledAt;
+    final reason = (enrollment.cancelReason ?? section.cancelReason)?.trim();
+    return Container(
+      key: ValueKey('dashboard-cancelled-section-${enrollment.enrollmentId}'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFF5D0CB)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  section.courseName,
+                  style: const TextStyle(
+                    color: AppColors.text,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEE4E2),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: const Text(
+                  'Lớp học phần đã bị hủy',
+                  style: TextStyle(
+                    color: Color(0xFFB42318),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Mã môn: ${section.courseCode} · Mã LHP: ${section.sectionCode}',
+            style: const TextStyle(
+              color: AppColors.mutedText,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (cancelledAt != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Thời điểm hủy: ${AcademicTime.dateTime(cancelledAt)}',
+              style: const TextStyle(color: AppColors.mutedText, fontSize: 12),
+            ),
+          ],
+          if (reason != null && reason.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Lý do hủy: $reason',
+              key: ValueKey(
+                'dashboard-cancelled-reason-${enrollment.enrollmentId}',
+              ),
+              style: const TextStyle(
+                color: Color(0xFF7A271A),
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   Widget _creditCard() {
     final session = _progressSession;
@@ -532,6 +807,7 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
   Widget _gpaSummary(
     AcademicProgressDetails data, {
     required bool hasPublishedInTerm,
+    required StudentTermAnalyticsDto? termAnalytics,
   }) {
     final available =
         data.gpaStatus == 'AVAILABLE' &&
@@ -545,6 +821,51 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
         data.gpa4!.isFinite &&
         data.gpa4! >= 0 &&
         data.gpa4! <= 4;
+
+    final termGpaStatus = termAnalytics?.termGpaStatus.trim().toUpperCase();
+    final termGpa = termAnalytics?.termGpa;
+    final termGpa4 = termAnalytics?.termGpa4;
+    final hasValidTermGpa =
+        (termGpaStatus == 'AVAILABLE' || termGpaStatus == 'PARTIAL') &&
+        termGpa != null &&
+        termGpa.isFinite &&
+        termGpa >= 0 &&
+        termGpa <= 10;
+    final hasValidTermGpa4 =
+        hasValidTermGpa &&
+        termGpa4 != null &&
+        termGpa4.isFinite &&
+        termGpa4 >= 0 &&
+        termGpa4 <= 4;
+    final termGpaValueText = _termAnalyticsLoading
+        ? '...'
+        : _termAnalyticsError
+        ? '—'
+        : hasValidTermGpa
+        ? termGpa.toStringAsFixed(2)
+        : '—';
+    final termGpaSubtitle = _termAnalyticsLoading
+        ? 'Đang tải dữ liệu học kỳ...'
+        : _termAnalyticsError
+        ? 'Không tải được dữ liệu học kỳ'
+        : hasValidTermGpa && termGpaStatus == 'AVAILABLE'
+        ? (hasValidTermGpa4
+              ? 'Thang 10 · Thang 4: ${termGpa4.toStringAsFixed(2)} · Đã công bố'
+              : 'Thang 10 · Đã công bố')
+        : hasValidTermGpa && termGpaStatus == 'PARTIAL'
+        ? (hasValidTermGpa4
+              ? 'Tạm tính · Thang 4: ${termGpa4.toStringAsFixed(2)} (một phần đã công bố)'
+              : 'Tạm tính (một phần đã công bố)')
+        : termGpaStatus == 'PENDING'
+        ? 'Chờ công bố điểm chính thức'
+        : termGpaStatus == 'NO_DATA'
+        ? (hasPublishedInTerm
+              ? 'Chưa có điểm tính GPA trong học kỳ'
+              : 'Chưa có điểm công bố trong học kỳ')
+        : !hasPublishedInTerm
+        ? 'Chưa có điểm công bố trong học kỳ'
+        : 'Chưa có dữ liệu GPA học kỳ từ máy chủ';
+
     return Wrap(
       spacing: 12,
       runSpacing: 10,
@@ -612,7 +933,7 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
               ),
               const SizedBox(height: 4),
               Text(
-                _termAnalyticsLoading ? '...' : '—',
+                termGpaValueText,
                 key: const ValueKey('student-term-gpa-value'),
                 style: const TextStyle(
                   color: AppColors.text,
@@ -621,13 +942,8 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
                 ),
               ),
               Text(
-                _termAnalyticsLoading
-                    ? 'Đang tải dữ liệu học kỳ...'
-                    : _termAnalyticsError
-                    ? 'Không tải được dữ liệu học kỳ'
-                    : !hasPublishedInTerm
-                    ? 'Chưa có điểm công bố trong học kỳ'
-                    : 'Chưa có dữ liệu GPA học kỳ từ máy chủ',
+                termGpaSubtitle,
+                key: const ValueKey('student-term-gpa-subtitle'),
                 style: const TextStyle(
                   fontSize: 10,
                   color: AppColors.mutedText,
@@ -662,27 +978,21 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
         key: const ValueKey('student-results-card'),
       );
     }
-    final terms = <int, _StudiedTerm>{};
-    for (final course in data.courses) {
-      for (final attempt in course.attempts) {
-        if (!isVisibleStudentAttempt(attempt)) continue;
-        terms[attempt.termId] = _StudiedTerm(
-          attempt.termId,
-          '${attempt.academicYear} · ${attempt.termName}',
-          attempt.termStartAt,
-        );
-      }
-    }
-    final ordered = terms.values.toList()
-      ..sort((a, b) => b.startAt.compareTo(a.startAt));
-    final selected = terms.containsKey(_selectedTermId)
+    final ordered = _orderedStudiedTerms(data);
+    final termIds = {for (final term in ordered) term.id};
+    final selected = termIds.contains(_selectedTermId)
         ? _selectedTermId
         : ordered.isEmpty
         ? null
         : ordered.first.id;
+    final matchingAnalytics =
+        _termAnalytics != null &&
+            (selected == null || _termAnalytics!.selectedTermId == selected)
+        ? _termAnalytics
+        : null;
     final analyticsByEnrollment = <int, StudentTermResultDto>{
-      if (_termAnalytics != null && _termAnalytics!.selectedTermId == selected)
-        for (final result in _termAnalytics!.results)
+      if (matchingAnalytics != null)
+        for (final result in matchingAnalytics.results)
           result.enrollmentId: result,
     };
     final scores = <CourseScoreComparison>[
@@ -714,7 +1024,11 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _gpaSummary(data, hasPublishedInTerm: hasPublishedInTerm),
+          _gpaSummary(
+            data,
+            hasPublishedInTerm: hasPublishedInTerm,
+            termAnalytics: matchingAnalytics,
+          ),
           const SizedBox(height: 16),
           if (ordered.isEmpty)
             const Text('Chưa có lần học nào có điểm được phép xem.')

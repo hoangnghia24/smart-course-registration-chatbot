@@ -219,8 +219,10 @@ class _FakeSectionRepo extends SectionManagementRepository {
       getSectionDetails(sectionId);
 
   @override
-  Future<AdminCourseSection> cancelSection(int sectionId) async =>
-      getSectionDetails(sectionId);
+  Future<AdminCourseSection> cancelSection(
+    int sectionId, {
+    String? reason,
+  }) async => getSectionDetails(sectionId);
 
   @override
   Future<List<AdminSectionTermOption>> getTerms() async => terms;

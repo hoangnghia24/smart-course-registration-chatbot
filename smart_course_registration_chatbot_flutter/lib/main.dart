@@ -10,6 +10,8 @@ import 'features/admin/audit_log/data/audit_log_repository.dart';
 import 'features/admin/audit_log/data/audit_log_repository_scope.dart';
 import 'features/admin/course_management/data/course_management_repository_scope.dart';
 import 'features/admin/course_management/data/serverpod_course_management_repository.dart';
+import 'features/admin/curriculum_management/data/curriculum_management_repository_scope.dart';
+import 'features/admin/curriculum_management/data/serverpod_curriculum_management_repository.dart';
 import 'features/admin/section_management/data/section_management_repository_scope.dart';
 import 'features/admin/section_management/data/serverpod_section_management_repository.dart';
 import 'features/admin/term_management/data/auto_assignment_repository.dart';
@@ -73,34 +75,48 @@ Future<void> main() async {
                   repository: academicRepository,
                   child: CourseManagementRepositoryScope(
                     repository: ServerpodCourseManagementRepository(client),
-                    child: SectionManagementRepositoryScope(
-                      repository: ServerpodSectionManagementRepository(client),
-                      child: TermManagementRepositoryScope(
-                        repository: ServerpodTermManagementRepository(client),
-                        child: StudyRoadmapRepositoryScope(
-                          repository: ServerpodStudyRoadmapRepository(client),
-                          child: RecommendationRepositoryScope(
-                            repository:
-                                ServerpodRecommendationRepository.fromRepositories(
-                                  curriculum: curriculumRepository,
-                                  progress: academicRepository,
-                                  registration:
-                                      ServerpodRegistrationRecommendationSource(
-                                        client,
-                                      ),
-                                ),
-                            child: ChatbotRepositoryScope(
-                              repository: ChatbotRepositoryImpl(
-                                dataSource: ServerpodChatbotDataSource(client),
-                              ),
-                              child: AuditLogRepositoryScope(
-                                repository: ServerpodAuditLogRepository(client),
-                                child: AutoAssignmentScope(
-                                  repository: ServerpodAutoAssignmentRepository(
+                    child: CurriculumManagementRepositoryScope(
+                      repository: ServerpodCurriculumManagementRepository(
+                        client,
+                      ),
+                      child: SectionManagementRepositoryScope(
+                        repository: ServerpodSectionManagementRepository(
+                          client,
+                        ),
+                        child: TermManagementRepositoryScope(
+                          repository: ServerpodTermManagementRepository(client),
+                          child: StudyRoadmapRepositoryScope(
+                            repository: ServerpodStudyRoadmapRepository(client),
+                            child: RecommendationRepositoryScope(
+                              repository:
+                                  ServerpodRecommendationRepository.fromRepositories(
+                                    curriculum: curriculumRepository,
+                                    progress: academicRepository,
+                                    registration:
+                                        ServerpodRegistrationRecommendationSource(
+                                          client,
+                                        ),
+                                  ),
+                              child: ChatbotRepositoryScope(
+                                repository: ChatbotRepositoryImpl(
+                                  dataSource: ServerpodChatbotDataSource(
                                     client,
                                   ),
-                                  child: SmartCourseApp(
-                                    f01Gateway: ServerpodF01AuthGateway(client),
+                                ),
+                                child: AuditLogRepositoryScope(
+                                  repository: ServerpodAuditLogRepository(
+                                    client,
+                                  ),
+                                  child: AutoAssignmentScope(
+                                    repository:
+                                        ServerpodAutoAssignmentRepository(
+                                          client,
+                                        ),
+                                    child: SmartCourseApp(
+                                      f01Gateway: ServerpodF01AuthGateway(
+                                        client,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),

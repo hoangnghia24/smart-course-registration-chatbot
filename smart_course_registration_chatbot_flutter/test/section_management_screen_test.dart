@@ -287,7 +287,7 @@ class _FakeSectionRepo implements SectionManagementRepository {
   }
 
   @override
-  Future<AdminCourseSection> cancelSection(int sectionId) {
+  Future<AdminCourseSection> cancelSection(int sectionId, {String? reason}) {
     cancelCalls++;
     return _mutateStatus(sectionId, 'CANCELLED');
   }

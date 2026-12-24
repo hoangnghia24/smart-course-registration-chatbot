@@ -169,6 +169,8 @@ class _SectionCancelledNoticeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final section = enrollment.section;
     final cancelledAt = enrollment.cancelledAt;
+    final cancelReason = (enrollment.cancelReason ?? section.cancelReason)
+        ?.trim();
     return Container(
       key: ValueKey('f17-section-cancelled-${enrollment.enrollmentId}'),
       width: double.infinity,
@@ -231,6 +233,18 @@ class _SectionCancelledNoticeCard extends StatelessWidget {
               style: const TextStyle(
                 color: AppColors.mutedText,
                 fontSize: 12.5,
+              ),
+            ),
+          ],
+          if (cancelReason != null && cancelReason.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Lý do hủy: $cancelReason',
+              key: ValueKey('f17-cancelled-reason-${enrollment.enrollmentId}'),
+              style: const TextStyle(
+                color: Color(0xFF7A271A),
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],
