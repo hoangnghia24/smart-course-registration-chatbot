@@ -4,16 +4,19 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import 'app_errors.dart';
+import 'assignment_groups.dart';
 import 'cohort_demand_service.dart';
 import 'db_utils.dart';
 import 'enrollment_rules.dart';
+import 'prerequisite_rules.dart';
 import 'previous_term_grades.dart';
 import 'schedule_book.dart';
 import 'section_open_rules.dart';
-import 'teaching_schedule_rules.dart';
 
 /// Phan lop tu dong cho ca hoc ky: moi sinh vien dung tien do vao moi mon bat
-/// buoc thuoc hoc ky ke hoach cua khoa. Tu chon, hoc lai, hoc bu, hoc vuot va
+/// buoc thuoc hoc ky ke hoach cua khoa. Sinh vien cung khoa duoc xep theo nhom,
+/// ca nhom hoc chung mot bo lop ([assignGroups]); chi mon chua dat tien quyet moi
+/// khong xep. Sau do sinh vien tu dieu chinh trong dot dang ky. Tu chon, hoc lai, hoc bu, hoc vuot va
 /// cai thien do sinh vien tu dang ky.
 class TermAutoAssignmentService {
   TermAutoAssignmentService._();
@@ -125,12 +128,6 @@ class TermAutoAssignmentService {
       rules,
       transaction,
     );
-    final prerequisites = await _prerequisites(
-      session,
-      demand.courseIds,
-      transaction,
-    );
-
     final rows = {
       for (final id in demand.courseIds)
         id: TermAutoAssignmentCourseRow(
@@ -161,14 +158,41 @@ class TermAutoAssignmentService {
             );
     }
 
+    void leaveOut(Student student, CurriculumItem item, SectionProblem why) {
+      final row = rows[item.courseId]!;
+      row.unassignedStudents++;
+      unassigned.add(
+        TermAutoAssignmentUnassigned(
+          studentId: student.id!,
+          studentCode: student.studentCode,
+          courseId: item.courseId,
+          courseCode: row.courseCode,
+          reasonCode: why.code,
+          reason: why.message,
+        ),
+      );
+    }
+
     for (final cohort in demand.cohorts) {
+      final versionId = cohort.version.id!;
+      final waiting = <int, List<CurriculumItem>>{};
+      // Nhom chi gom sinh vien cung chuyen nganh.
+      final members = <int?, List<GroupMember>>{};
+      final phases = <int, int?>{};
       for (final student in cohort.students) {
-        final items = [...cohort.itemsByStudent[student.id]!]
-          ..sort(byTightness);
+        final items = parallelPrerequisitesFirst(
+          [...cohort.itemsByStudent[student.id]!]..sort(byTightness),
+          courseIdOf: (i) => i.courseId,
+          rulesOf: (i) => demand.prerequisites.of(versionId, i.courseId),
+        );
         if (items.isEmpty) continue;
         students[student.id!] = student;
-        final state = history.of(student.id!, plan);
+        final state = history.of(student.id!);
+        final expected = {...state.current};
+        var credits = state.credits;
+        final open = <CurriculumItem>[];
         for (final item in items) {
+          phases[item.courseId] = item.teachingPhase;
           final row = rows[item.courseId]!;
           row.expectedStudents++;
           if (hasActiveEnrollmentForCourse(
@@ -181,35 +205,77 @@ class TermAutoAssignmentService {
             continue;
           }
           final course = rules.facts[item.courseId]!.course;
-          final (:section, :reason) = _choose(
-            state,
-            plan,
-            item,
-            course,
-            prerequisites[item.courseId] ?? const [],
-            cohort.version.id!,
-          );
-          if (section == null) {
-            row.unassignedStudents++;
-            unassigned.add(
-              TermAutoAssignmentUnassigned(
-                studentId: student.id!,
-                studentCode: student.studentCode,
-                courseId: item.courseId,
-                courseCode: course.code,
-                reasonCode: reason!.code,
-                reason: reason.message,
-              ),
-            );
+          final problem =
+              _prerequisiteProblem(
+                demand,
+                versionId,
+                item.courseId,
+                state.passed,
+                expected,
+              ) ??
+              (credits + course.credits > kMaxCreditsPerTerm
+                  ? _creditProblem
+                  : plan.of(item.courseId).isEmpty
+                  ? noSectionProblem
+                  : null);
+          if (problem != null) {
+            leaveOut(student, item, problem);
             continue;
           }
-          row.assignedStudents++;
-          section.assigned++;
-          state.add(section, course.credits);
+          expected.add(item.courseId);
+          credits += course.credits;
+          open.add(item);
+        }
+        if (open.isEmpty) continue;
+        waiting[student.id!] = open;
+        (members[student.specializationId] ??= []).add(
+          GroupMember(
+            studentId: student.id!,
+            needs: {for (final item in open) item.courseId},
+            fixed: {
+              for (final id in state.sectionIds)
+                ?plan.byId[id]?.row.courseId: ?plan.byId[id],
+            },
+          ),
+        );
+      }
+
+      final seats = {
+        for (final group in members.values)
+          ...assignGroups(
+            group,
+            sectionsOf: plan.of,
+            phaseOf: (courseId) => phases[courseId],
+          ),
+      };
+      for (final student in cohort.students) {
+        final open = waiting[student.id];
+        if (open == null) continue;
+        final state = history.of(student.id!);
+        for (final item in open) {
+          final (:section, :problem) = seats[student.id]![item.courseId]!;
+          // Mon hoc song song khong xep duoc thi mon can no cung khong xep.
+          final reason =
+              problem ??
+              _prerequisiteProblem(
+                demand,
+                versionId,
+                item.courseId,
+                state.passed,
+                state.current,
+              ) ??
+              (state.busy.any(section!.overlaps) ? _ownScheduleProblem : null);
+          if (reason != null) {
+            section?.assigned--;
+            leaveOut(student, item, reason);
+            continue;
+          }
+          rows[item.courseId]!.assignedStudents++;
+          state.add(section!);
           enrollments.add(
             newEnrollment(
               studentId: student.id!,
-              sectionId: section.row.id!,
+              sectionId: section.id,
               enrollmentType: 'REGULAR',
               registrationOrigin: RegistrationOrigin.initial,
               source: EnrollmentSource.autoAssigned,
@@ -250,85 +316,36 @@ class TermAutoAssignmentService {
     );
   }
 
-  static ({_PoolSection? section, SectionProblem? reason}) _choose(
-    _StudentState state,
-    _SectionPool plan,
-    CurriculumItem item,
-    Course course,
-    List<Prerequisite> prerequisites,
+  static final SectionProblem _creditProblem = (
+    code: 'CREDIT_LIMIT',
+    message: 'Vượt giới hạn ${kMaxCreditsPerTerm.toInt()} tín chỉ học kỳ.',
+  );
+  static const SectionProblem _ownScheduleProblem = (
+    code: 'SCHEDULE_CONFLICT',
+    message: 'Trùng lịch với các lớp đang học.',
+  );
+
+  static SectionProblem? _prerequisiteProblem(
+    TermDemand demand,
     int versionId,
+    int courseId,
+    Set<int> passed,
+    Set<int> current,
   ) {
-    ({_PoolSection? section, SectionProblem? reason}) fail(
-      String code,
-      String message,
-    ) => (section: null, reason: (code: code, message: message));
-
-    final missing = prerequisites.any(
-      (p) =>
-          (p.curriculumVersionId == null ||
-              p.curriculumVersionId == versionId) &&
-          !state.passed.contains(p.prerequisiteCourseId),
-    );
-    if (missing) {
-      return fail(
-        'PREREQUISITE_NOT_MET',
-        'Chưa đáp ứng điều kiện tiên quyết.',
+    if (missingPrerequisites(
+      demand.prerequisites.of(versionId, courseId),
+      passed: passed,
+      current: current,
+    ).isNotEmpty) {
+      return (
+        code: 'PREREQUISITE_NOT_MET',
+        message: 'Chưa đáp ứng điều kiện tiên quyết.',
       );
     }
-    if (state.credits + course.credits > kMaxCreditsPerTerm) {
-      return fail(
-        'CREDIT_LIMIT',
-        'Vượt giới hạn ${kMaxCreditsPerTerm.toInt()} tín chỉ học kỳ.',
-      );
-    }
-    final sections = plan.of(item.courseId);
-    if (sections.isEmpty) {
-      return fail('NO_SECTION', 'Môn chưa có lớp đủ điều kiện phân lớp.');
-    }
-    final available = [
-      for (final s in sections)
-        if (s.freeSeats > 0) s,
-    ];
-    if (available.isEmpty) {
-      return fail('NO_AUTO_SEAT', 'Không còn chỗ phân lớp tự động.');
-    }
-    // Dung dot ghi trong CTDT, roi cung luong voi cac lop da xep, roi lop it
-    // nguoi nhat.
-    int preference(_PoolSection s) =>
-        (item.teachingPhase == null || s.row.teachingPhase == item.teachingPhase
-            ? 0
-            : 2) +
-        (state.streams.isEmpty || state.streams.contains(s.index) ? 0 : 1);
-    available.sort((a, b) {
-      final byPreference = preference(a).compareTo(preference(b));
-      if (byPreference != 0) return byPreference;
-      final byCount = a.count.compareTo(b.count);
-      return byCount != 0
-          ? byCount
-          : a.row.sectionCode.compareTo(b.row.sectionCode);
-    });
-    for (final s in available) {
-      if (!state.conflictsWith(s)) return (section: s, reason: null);
-    }
-    return fail('SCHEDULE_CONFLICT', 'Trùng lịch với các lớp đang học.');
-  }
-
-  static Future<Map<int, List<Prerequisite>>> _prerequisites(
-    Session session,
-    Set<int> courseIds,
-    Transaction? transaction,
-  ) async {
-    final result = <int, List<Prerequisite>>{};
-    if (courseIds.isEmpty) return result;
-    for (final p in await Prerequisite.db.find(
-      session,
-      where: (t) =>
-          t.courseId.inSet(courseIds) & t.relationType.equals('PREREQUISITE'),
-      transaction: transaction,
-    )) {
-      result.putIfAbsent(p.courseId, () => []).add(p);
-    }
-    return result;
+    final thesis = demand.thesis.problem(courseId, versionId, passed);
+    return thesis == null
+        ? null
+        : (code: 'PREREQUISITE_NOT_MET', message: thesis);
   }
 
   static Future<Map<int, String?>> _studentNames(
@@ -357,46 +374,16 @@ void requireAutoAssignmentOpen(AcademicTerm term) {
   }
 }
 
-/// Mot lop nhan phan lop tu dong, kem so nguoi da co va vua xep.
-class _PoolSection {
-  _PoolSection(this.booked, this.index, this.enrolled);
-
-  final BookedSection booked;
-
-  /// Thu tu lop trong mon va dot (tu 1): lop cung so thuoc cung luong.
-  final int index;
-  final int enrolled;
-  int assigned = 0;
-
-  CourseSection get row => booked.section;
-  int get count => enrolled + assigned;
-  int get _autoCapacity => row.capacity - row.reservedSeats;
-  int get freeSeats => _autoCapacity - count;
-
-  AutoAssignmentSectionResult toDto() => AutoAssignmentSectionResult(
-    sectionId: row.id!,
-    sectionCode: row.sectionCode,
-    assignedCount: assigned,
-    currentEnrollment: enrolled,
-    autoAssignmentCapacity: _autoCapacity,
-    remainingAutoCapacity: max(0, freeSeats),
-    availableSeats: max(0, row.capacity - count),
-  );
-}
-
 class _SectionPool {
-  _SectionPool(this._byCourse, this._indexById, this.skipped);
+  _SectionPool(this._byCourse, this.byId, this.skipped);
 
-  final Map<int, List<_PoolSection>> _byCourse;
-  final Map<int, int> _indexById;
+  final Map<int, List<PoolSection>> _byCourse;
+
+  /// Moi lop chua huy cua mon ke hoach, ke ca lop khong nhan phan lop.
+  final Map<int, PoolSection> byId;
   final List<AutoAssignmentSkippedSection> skipped;
 
-  List<_PoolSection> of(int courseId) => _byCourse[courseId] ?? const [];
-
-  /// Luong cua lop trong hoc ky; null neu mon chi co mot lop (khong phan biet
-  /// duoc luong) hoac lop khong thuoc mon ke hoach.
-  int? streamOf(CourseSection section) =>
-      of(section.courseId).length > 1 ? _indexById[section.id] : null;
+  List<PoolSection> of(int courseId) => _byCourse[courseId] ?? const [];
 
   static Future<_SectionPool> load(
     Session session,
@@ -405,15 +392,12 @@ class _SectionPool {
     Set<int>? onlySectionIds,
     Transaction? transaction,
   ) async {
-    final indexById = <int, int>{};
-    final counters = <(int, int), int>{};
+    final indexById = streamIndexes(rules.book, courseIds);
     final usable = <BookedSection>[];
     final skipped = <AutoAssignmentSkippedSection>[];
     for (final s in rules.book.ofTerm) {
       final row = s.section;
       if (!courseIds.contains(row.courseId)) continue;
-      final key = (row.courseId, row.teachingPhase);
-      indexById[s.id] = counters[key] = (counters[key] ?? 0) + 1;
       if (!TermAutoAssignmentService._sectionStatuses.contains(row.status) ||
           (onlySectionIds != null && !onlySectionIds.contains(s.id))) {
         continue;
@@ -434,41 +418,43 @@ class _SectionPool {
     final enrolled = await countEnrolledBySection(session, {
       for (final s in usable) s.id,
     }, transaction: transaction);
-    final byCourse = <int, List<_PoolSection>>{};
+    final byId = {
+      for (final s in rules.book.ofTerm)
+        if (indexById[s.id] case final index?)
+          s.id: PoolSection(s, index, enrolled[s.id] ?? 0),
+    };
+    final byCourse = <int, List<PoolSection>>{};
     for (final s in usable) {
-      byCourse
-          .putIfAbsent(s.section.courseId, () => [])
-          .add(_PoolSection(s, indexById[s.id]!, enrolled[s.id] ?? 0));
+      byCourse.putIfAbsent(s.section.courseId, () => []).add(byId[s.id]!);
     }
-    return _SectionPool(byCourse, indexById, skipped);
+    return _SectionPool(byCourse, byId, skipped);
   }
 }
 
-typedef _Busy = ({TeachingPhaseRange range, List<RoomSlot> slots});
-
 /// Tinh trang mot sinh vien trong lan chay, gom ca lop vua xep.
 class _StudentState {
-  _StudentState(this.passed, this.credits, this.busy, this.streams);
+  _StudentState(
+    this.passed,
+    this.current,
+    this.credits,
+    this.busy,
+    this.sectionIds,
+  );
 
   final Set<int> passed;
-  num credits;
-  final List<_Busy> busy;
-  final Set<int> streams;
-  late final _SectionPool _pool;
 
-  void add(_PoolSection s, int courseCredits) {
-    credits += courseCredits;
+  /// Mon da co lop trong hoc ky, ke ca vua xep.
+  final Set<int> current;
+  final int credits;
+  final List<BusyTime> busy;
+
+  /// Lop dang hoc trong hoc ky truoc lan chay nay.
+  final Set<int> sectionIds;
+
+  void add(PoolSection s) {
+    current.add(s.row.courseId);
     busy.add((range: s.booked.range, slots: s.booked.slots));
-    if (_pool.streamOf(s.row) case final stream?) streams.add(stream);
   }
-
-  bool conflictsWith(_PoolSection s) => busy.any(
-    (b) =>
-        teachingPhasesOverlap(b.range, s.booked.range) &&
-        b.slots.any(
-          (x) => s.booked.slots.any((y) => weeklySlotsOverlap(x.slot, y.slot)),
-        ),
-  );
 }
 
 /// Lich su hoc va lop dang hoc cua moi sinh vien, tai mot lan.
@@ -507,11 +493,11 @@ class _StudentHistory {
     );
   }
 
-  _StudentState of(int studentId, _SectionPool pool) {
+  _StudentState of(int studentId) {
     final enrollments = _demand.enrollmentsByStudent[studentId] ?? const [];
     var credits = 0;
-    final busy = <_Busy>[];
-    final streams = <int>{};
+    final busy = <BusyTime>[];
+    final sectionIds = <int>{};
     for (final e in enrollments) {
       // Lop da huy khong nam trong lich.
       final booked = _booked[e.sectionId];
@@ -519,13 +505,14 @@ class _StudentHistory {
       busy.add((range: booked.range, slots: booked.slots));
       if (booked.section.termId != _termId) continue;
       credits += _credits[booked.section.courseId] ?? 0;
-      if (pool.streamOf(booked.section) case final stream?) streams.add(stream);
+      sectionIds.add(booked.id);
     }
     return _StudentState(
       passedCourseIds(enrollments, _demand.sectionsById),
+      currentCourseIds(enrollments, _demand.sectionsById, _termId),
       credits,
       busy,
-      streams,
-    ).._pool = pool;
+      sectionIds,
+    );
   }
 }

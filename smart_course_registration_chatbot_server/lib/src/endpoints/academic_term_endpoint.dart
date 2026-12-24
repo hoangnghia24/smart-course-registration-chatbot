@@ -5,6 +5,7 @@ import '../security/account_guard.dart';
 import '../services/audit_service.dart';
 import '../services/db_utils.dart';
 import '../services/enrollment_rules.dart';
+import '../services/local_time.dart';
 import '../services/term_course_service.dart';
 import '../services/term_offering_service.dart';
 import '../services/app_errors.dart';
@@ -31,7 +32,9 @@ class AcademicTermEndpoint extends Endpoint {
     if (courseIds != null) TermCourseService.normalizeCourseIds(courseIds);
     // Hoc ky va danh sach mon luu trong cung transaction (F10).
     final (term, change) = await session.db.transaction((tx) async {
+      await _lockTermCalendar(session, tx);
       await _ensureTermUnique(session, input, transaction: tx);
+      await _ensureTermCalendar(session, input, null, tx);
       final inserted = await AcademicTerm.db.insertRow(
         session,
         _fromInput(input),
@@ -71,8 +74,10 @@ class AcademicTermEndpoint extends Endpoint {
     final courseIds = input.courseIds;
     if (courseIds != null) TermCourseService.normalizeCourseIds(courseIds);
     final (term, change) = await session.db.transaction((tx) async {
+      await _lockTermCalendar(session, tx);
       final current = await _lockTerm(session, tx, input.id!);
       await _ensureTermUnique(session, input, transaction: tx);
+      await _ensureTermCalendar(session, input, current, tx);
       final updated = await AcademicTerm.db.updateRow(
         session,
         // Input khong co truong nay: giu lan xac nhan phan lop ca ky truoc do.
@@ -151,6 +156,63 @@ class AcademicTermEndpoint extends Endpoint {
     return TermOfferingService.suggest(session, termId);
   }
 
+  /// Xep hang cac lan tao/sua hoc ky, de hai Admin khong cung luc tao ra hai
+  /// hoc ky dang dien ra hoac trung thoi gian. Tu nha khi transaction ket thuc.
+  static Future<void> _lockTermCalendar(Session session, Transaction tx) =>
+      session.db.unsafeQuery(
+        "SELECT pg_advisory_xact_lock(hashtext('app_academic_term'))::text",
+        transaction: tx,
+      );
+
+  /// Quy tac giua cac hoc ky: chi mot hoc ky ACTIVE va thoi gian khong giao
+  /// nhau. Chi xet phan vua doi so voi [current], de hoc ky cu dang sai van
+  /// sua dan duoc.
+  static Future<void> _ensureTermCalendar(
+    Session session,
+    AcademicTermInput input,
+    AcademicTerm? current,
+    Transaction tx,
+  ) async {
+    final activates =
+        input.status.trim().toUpperCase() == 'ACTIVE' &&
+        current?.status != 'ACTIVE';
+    final startAt = input.startAt.toUtc();
+    final endAt = input.endAt.toUtc();
+    final moves = current?.startAt != startAt || current?.endAt != endAt;
+    if (!activates && !moves) return;
+    final others = [
+      for (final term in await AcademicTerm.db.find(
+        session,
+        orderBy: (t) => t.startAt,
+        transaction: tx,
+      ))
+        if (term.id != input.id) term,
+    ];
+    if (activates) {
+      final active = others.where((t) => t.status == 'ACTIVE').firstOrNull;
+      if (active != null) {
+        failWith(
+          'INVALID_TERM_STATUS',
+          '${active.termName} ${active.academicYear} đang diễn ra. '
+              'Hãy đóng học kỳ này trước khi chuyển học kỳ khác sang '
+              '"Đang diễn ra".',
+        );
+      }
+    }
+    if (!moves) return;
+    final overlap = others
+        .where((t) => startAt.isBefore(t.endAt) && t.startAt.isBefore(endAt))
+        .firstOrNull;
+    if (overlap != null) {
+      failWith(
+        'TERM_DATES_OVERLAP',
+        'Thời gian học kỳ trùng với ${overlap.termName} '
+            '${overlap.academicYear} (${formatVietnamDate(overlap.startAt)} - '
+            '${formatVietnamDate(overlap.endAt)}).',
+      );
+    }
+  }
+
   /// Khoa dong hoc ky (quy tac khoa chung voi F11) roi doc lai.
   static Future<AcademicTerm> _lockTerm(
     Session session,
@@ -179,9 +241,9 @@ class AcademicTermEndpoint extends Endpoint {
 
   /// Mô tả ngắn học kỳ và cửa sổ đăng ký để ghi nhật ký.
   static String _describeTerm(AcademicTerm term) {
-    String day(DateTime? d) =>
-        d == null ? '?' : d.toIso8601String().substring(0, 10);
-    return '${term.termName} ${term.academicYear} (${term.status}); '
+    const day = formatVietnamDate;
+    return '${term.termName} ${term.academicYear} '
+        '(${AuditService.termStatusLabel(term.status)}); '
         'đợt 1 ${day(term.round1SeniorStartAt)} (năm 1-2 '
         '${day(term.round1JuniorStartAt)}) → ${day(term.round1EndAt)}; '
         'đợt 2 ${day(term.round2SeniorStartAt)} (năm 1-2 '
@@ -270,6 +332,17 @@ class AcademicTermEndpoint extends Endpoint {
       throw AppException(
         code: 'INVALID_TERM',
         message: 'Năm học và tên học kỳ là bắt buộc.',
+      );
+    }
+    final year = RegExp(
+      r'^(\d{4})-(\d{4})$',
+    ).firstMatch(input.academicYear.trim());
+    if (year == null || int.parse(year[2]!) != int.parse(year[1]!) + 1) {
+      throw AppException(
+        code: 'INVALID_TERM',
+        message:
+            'Năm học phải có dạng YYYY-YYYY với hai năm liên tiếp, '
+            'ví dụ 2026-2027.',
       );
     }
     if (!_statuses.contains(status)) {

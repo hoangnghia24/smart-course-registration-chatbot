@@ -7,7 +7,6 @@ import 'db_utils.dart';
 import 'department_service.dart';
 import 'enrollment_rules.dart';
 import 'lecturer_load_service.dart';
-import 'previous_term_grades.dart';
 import 'schedule_book.dart';
 import 'section_open_rules.dart';
 import 'teaching_schedule_rules.dart';
@@ -31,8 +30,15 @@ class CourseSectionService {
   }) async {
     _validateBasic(input, isCreate: isCreate);
     return session.db.transaction((tx) async {
-      // Khoa lop truoc (thu tu chung: lop -> hoc ky) de doc dung hoc ky cu.
-      if (input.id != null) await lockSectionRow(session, tx, input.id!);
+      // Thu tu khoa chung: sinh vien -> lop -> hoc ky. Khoa sinh vien cua lop
+      // de ho khong dang ky lop khac trong luc kiem tra trung lich.
+      if (input.id != null) {
+        await lockStudentRows(session, tx, {
+          for (final e in await _activeEnrollments(session, tx, input.id!))
+            e.studentId,
+        });
+        await lockSectionRow(session, tx, input.id!);
+      }
       final existing = input.id == null
           ? null
           : await CourseSection.db.findById(
@@ -92,10 +98,6 @@ class CourseSectionService {
           code: 'TERM_NOT_FOUND',
           message: 'Không tìm thấy học kỳ.',
         );
-      }
-      // Tao lop, ke ca dua lop cu sang hoc ky nay, can diem ky truoc da chot.
-      if (existing?.termId != input.termId) {
-        await requirePreviousTermGrades(session, term, transaction: tx);
       }
       // Chi kiem tra mon/hoc ky khi tao lop hoac doi mon/hoc ky; sua thong tin
       // khac cua lop cu (ke ca khi mon da ngung hoat dong) van duoc phep.
@@ -176,6 +178,15 @@ class CourseSectionService {
         gradeReopenStartAt: existing?.gradeReopenStartAt,
         gradeReopenEndAt: existing?.gradeReopenEndAt,
       );
+      if (existing != null) {
+        await _requireStatusChange(session, tx, existing, row.status);
+      }
+      if (existing != null && row.status != 'CANCELLED') {
+        await _requireSeatsForEnrolled(session, tx, existing, row);
+        await _requireNoStudentConflict(session, tx, existing, row, range, [
+          for (final s in slots) s.slot,
+        ]);
+      }
       final rules = await SectionOpenRules.load(
         session,
         term,
@@ -325,7 +336,6 @@ class CourseSectionService {
         input.courseId,
         transaction: tx,
       );
-      await requirePreviousTermGrades(session, term, transaction: tx);
       final range = requireTeachingPhaseRange(term, input.teachingPhase);
       final lecturerIds = input.lecturerIds.isEmpty
           ? await _autoLecturers(session, tx, input, term, range)
@@ -457,17 +467,165 @@ class CourseSectionService {
     return lecturer;
   }
 
+  static Future<List<Enrollment>> _activeEnrollments(
+    Session session,
+    Transaction tx,
+    int sectionId,
+  ) => Enrollment.db.find(
+    session,
+    where: (t) => t.sectionId.equals(sectionId) & t.status.equals('ENROLLED'),
+    transaction: tx,
+  );
+
+  /// N01: lop da huy co dang ky bi huy theo lop thi khong mo lai duoc, vi cac
+  /// sinh vien do da duoc bao huy va co the da chon lop khac. Lop con sinh vien
+  /// khong dua ve nhap duoc, vi lop nhap khong hien cho sinh vien.
+  static Future<void> _requireStatusChange(
+    Session session,
+    Transaction tx,
+    CourseSection section,
+    String target,
+  ) async {
+    if (section.status == target) return;
+    if (section.status == 'CANCELLED') {
+      final cancelled = await Enrollment.db.count(
+        session,
+        where: (t) =>
+            t.sectionId.equals(section.id!) &
+            t.status.equals('SECTION_CANCELLED'),
+        transaction: tx,
+      );
+      if (cancelled > 0) {
+        throw AppException(
+          code: 'INVALID_SECTION_STATUS',
+          message:
+              'Lớp đã hủy cùng $cancelled đăng ký của sinh viên nên không thể '
+              'mở lại. Hãy tạo lớp học phần mới.',
+        );
+      }
+    }
+    if (target == 'DRAFT') {
+      final enrolled = await countEnrolled(
+        session,
+        section.id!,
+        transaction: tx,
+      );
+      if (enrolled > 0) {
+        throw AppException(
+          code: 'INVALID_SECTION_STATUS',
+          message:
+              'Lớp đang có $enrolled sinh viên, không thể chuyển về bản nháp.',
+        );
+      }
+    }
+  }
+
+  /// Khong giam si so toi da xuong duoi so sinh vien dang co trong lop. Lop cu
+  /// da vuot si so van sua duoc thong tin khac neu khong giam them.
+  static Future<void> _requireSeatsForEnrolled(
+    Session session,
+    Transaction tx,
+    CourseSection existing,
+    CourseSection updated,
+  ) async {
+    if (updated.capacity >= existing.capacity) return;
+    final enrolled = await countEnrolled(
+      session,
+      existing.id!,
+      transaction: tx,
+    );
+    if (updated.capacity < enrolled) {
+      throw AppException(
+        code: 'INVALID_CAPACITY',
+        message:
+            'Lớp đang có $enrolled sinh viên, không thể giảm sĩ số tối đa '
+            'xuống ${updated.capacity}.',
+      );
+    }
+  }
+
+  /// So sinh vien neu ten trong thong bao trung lich.
+  static const _listedStudents = 10;
+
+  /// Doi lich, dot hoc hoac hoc ky cua lop khong duoc lam trung lich cua sinh
+  /// vien dang hoc lop. Chi xet khi lich that su doi.
+  static Future<void> _requireNoStudentConflict(
+    Session session,
+    Transaction tx,
+    CourseSection existing,
+    CourseSection updated,
+    TeachingPhaseRange range,
+    List<WeeklySlot> slots,
+  ) async {
+    final oldSlots = {
+      for (final s in await _roomSlots(session, existing.id!, tx)) s.slot,
+    };
+    final unchanged =
+        existing.termId == updated.termId &&
+        existing.teachingPhase == updated.teachingPhase &&
+        oldSlots.containsAll(slots);
+    if (unchanged) return;
+    final studentIds = {
+      for (final e in await _activeEnrollments(session, tx, existing.id!))
+        e.studentId,
+    };
+    if (studentIds.isEmpty) return;
+
+    final others = await Enrollment.db.find(
+      session,
+      where: (t) =>
+          t.studentId.inSet(studentIds) &
+          t.sectionId.notEquals(existing.id!) &
+          t.status.equals('ENROLLED'),
+      transaction: tx,
+    );
+    if (others.isEmpty) return;
+    final sections = await CourseSection.db.find(
+      session,
+      where: (t) => t.id.inSet(<int>{for (final e in others) e.sectionId}),
+      transaction: tx,
+    );
+    final clashing = <int, String>{};
+    for (final section in sections) {
+      final conflict = await findScheduleConflict(
+        session,
+        range: range,
+        slots: slots,
+        others: [section],
+        transaction: tx,
+      );
+      if (conflict != null) clashing[section.id!] = section.sectionCode;
+    }
+    final byStudent = <int, String>{
+      for (final e in others) e.studentId: ?clashing[e.sectionId],
+    };
+    if (byStudent.isEmpty) return;
+    final students = await Student.db.find(
+      session,
+      where: (t) => t.id.inSet(byStudent.keys.toSet()),
+      orderBy: (t) => t.studentCode,
+      transaction: tx,
+    );
+    final more = students.length - _listedStudents;
+    final listed = students
+        .take(_listedStudents)
+        .map((s) => '${s.studentCode} (lớp ${byStudent[s.id]})')
+        .join(', ');
+    throw AppException(
+      code: 'STUDENT_TIMETABLE_CONFLICT',
+      message:
+          'Lịch mới trùng với lớp khác của ${students.length} sinh viên đang '
+          'học lớp này: $listed${more > 0 ? ' và $more sinh viên khác' : ''}.',
+    );
+  }
+
   /// Chuyen dang ky con hieu luc (ENROLLED) cua lop sang SECTION_CANCELLED.
   static Future<void> _cancelSectionEnrollments(
     Session session,
     Transaction tx,
     int sectionId,
   ) async {
-    final enrollments = await Enrollment.db.find(
-      session,
-      where: (t) => t.sectionId.equals(sectionId) & t.status.equals('ENROLLED'),
-      transaction: tx,
-    );
+    final enrollments = await _activeEnrollments(session, tx, sectionId);
     final now = DateTime.now().toUtc();
     for (final enrollment in enrollments) {
       await Enrollment.db.updateRow(
@@ -506,6 +664,7 @@ class CourseSectionService {
     await session.db.transaction((tx) async {
       await lockSectionRow(session, tx, sectionId);
       final section = await requireSection(session, sectionId, transaction: tx);
+      await _requireStatusChange(session, tx, section, target);
       if (target == 'OPEN') {
         // Khoa hoc ky de hai Admin khong cung lay mot phong.
         await lockTermRow(session, tx, section.termId);
@@ -811,13 +970,10 @@ class CourseSectionService {
       );
     }
     for (final slot in input.timetable) {
-      if (slot.dayOfWeek < 1 ||
-          slot.dayOfWeek > 7 ||
-          slot.startPeriod < 1 ||
-          slot.endPeriod < slot.startPeriod) {
+      if (!isValidWeeklySlot(timetableSlotDto(slot))) {
         throw AppException(
           code: 'INVALID_TIMETABLE',
-          message: 'Ngày hoặc tiết học không hợp lệ.',
+          message: kInvalidTimetableMessage,
         );
       }
     }

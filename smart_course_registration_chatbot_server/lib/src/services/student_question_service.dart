@@ -1,8 +1,9 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
-import 'course_section_service.dart';
+import 'academic_progress_service.dart';
 import 'enrollment_rules.dart';
+import 'graduation_thesis_rules.dart';
 import 'prerequisite_rules.dart';
 import 'student_registration_service.dart';
 import 'term_planning_rules.dart';
@@ -14,6 +15,7 @@ enum StudentQuestionKind {
   prerequisites,
   eligibility,
   openSections,
+  specializationCourses,
 }
 
 /// Trả lời thẳng từ database những câu hỏi có đáp án xác định (môn học trước,
@@ -26,11 +28,21 @@ class StudentQuestionService {
     r'\b(dang|da) dang ky (duoc )?(nhung |cac )?(mon|hoc phan|lop|gi)\b|'
     r'\b(mon|hoc phan|lop)\b.{0,25}\b(dang|da) dang ky\b|'
     r'\bdang hoc (nhung |cac )?(mon|hoc phan|lop|gi)\b|'
-    r'\b(mon|hoc phan|lop)\b.{0,20}\bdang hoc\b',
+    r'\b(mon|hoc phan|lop)\b.{0,20}\bdang hoc\b|'
+    // Tổng số do máy chủ cộng: để LLM tự cộng thì có lúc sai.
+    r'\b((dang|da) dang ky|dang hoc) (duoc )?(bao nhieu|may) (tin chi|mon|hoc phan)\b',
+  );
+  static final _pastTerm = RegExp(
+    r'\b(ky|nam|nam hoc) (truoc|roi|ngoai|vua roi|vua qua)\b',
   );
   static final _prerequisites = RegExp(
     r'tien quyet|\bmon (hoc )?truoc\b|\bhoc phan (hoc )?truoc\b|'
-    r'\btruoc khi hoc\b|\bhoc (mon )?(gi|nao) truoc\b',
+    r'\btruoc khi hoc\b|\bhoc (mon )?(gi|nao) truoc\b|'
+    // "cần học trước môn nào", "môn nào phải học trước", "phải qua môn gì".
+    r'\b(hoc|dat|qua|hoan thanh) truoc (nhung |cac )?((mon|hoc phan) )?(gi|nao)\b|'
+    r'\b(mon|hoc phan) (gi|nao) ((can|phai|duoc) )*(hoc|dat|qua|hoan thanh) truoc\b|'
+    r'\b(can|phai) (hoc|dat|qua|hoan thanh) ((xong|nhung|cac) )*(mon|hoc phan) (gi|nao)\b|'
+    r'dieu kien.{0,40}khoa luan|khoa luan.{0,40}dieu kien',
   );
   static final _eligibility = RegExp(
     r'dang ky (mon )?duoc|khong (the )?dang ky|chua (the )?dang ky|'
@@ -51,17 +63,37 @@ class StudentQuestionService {
     r'\bnganh\b|chuong trinh|\bctdt\b|\bkhoa \d|\bk2\d\b',
   );
 
+  /// Hỏi hoặc nhờ gợi ý môn chuyên ngành: danh sách môn nằm trong CTĐT, để LLM
+  /// tự trả lời thì có lúc bịa ra môn không tồn tại.
+  static final _specialization = RegExp(r'\bchuyen nganh\b');
+  static final _asksCourses = RegExp(
+    r'\bmon\b|hoc phan|\bgoi y\b|\bde xuat\b|\bhoc (nhung )?gi\b',
+  );
+  static final _notCourseList = RegExp(
+    r'\bdiem\b|\bgpa\b|ket qua|so sanh|khac (nhau|gi)|\b(tai|vi) sao\b|'
+    r'dang ky|dang mo|mo lop|\b(co|con) lop\b|dang hoc|da (hoc|dat|qua)|'
+    r'\brot\b|truot|tin chi|(?<!chuyen )\bnganh\b|chuong trinh|\bctdt\b|'
+    r'\bkhoa \d|\bk2\d\b',
+  );
+
   /// [namesCourse]: câu hỏi có nêu tên hoặc mã một môn cụ thể.
   static StudentQuestionKind? classify(
     String question, {
     required bool namesCourse,
   }) {
     final q = foldText(question);
+    if (!namesCourse &&
+        _specialization.hasMatch(q) &&
+        _asksCourses.hasMatch(q) &&
+        !_notCourseList.hasMatch(q)) {
+      return StudentQuestionKind.specializationCourses;
+    }
     if (_advice.hasMatch(q)) return null;
     if (!namesCourse) {
       final asksMine =
           _myRegistrations.hasMatch(q) &&
           !_eligibility.hasMatch(q) &&
+          !_pastTerm.hasMatch(q) &&
           !_otherProgram.hasMatch(q);
       return asksMine ? StudentQuestionKind.myRegistrations : null;
     }
@@ -79,9 +111,7 @@ class StudentQuestionService {
   /// Tên nằm gọn trong một tên dài hơn cũng được nêu thì bị bỏ ("Lập trình"
   /// khi câu hỏi viết "Lập trình Web").
   static List<Course> namedCourses(String question, List<Course> courses) {
-    final q = foldText(
-      question.replaceAll(RegExp(r'\bAI\b'), 'Trí tuệ nhân tạo'),
-    );
+    final q = _foldQuestion(question);
     final matches = <(Course, String)>[];
     for (final course in courses) {
       for (final label in courseLabels(course.code, course.name)) {
@@ -100,6 +130,23 @@ class StudentQuestionService {
     ];
   }
 
+  static String _foldQuestion(String question) => foldText(
+    question.replaceAll(RegExp(r'\bAI\b'), 'Trí tuệ nhân tạo'),
+  ).replaceAll(RegExp(r'khoa luan(?! tot nghiep)'), 'khoa luan tot nghiep');
+
+  /// [course] chỉ xuất hiện trong [question] như tên chuyên ngành. "Công nghệ
+  /// phần mềm" và "Trí tuệ nhân tạo" vừa là chuyên ngành vừa là môn học; môn
+  /// "An ninh mạng" nằm trong tên chuyên ngành "Mạng và an ninh mạng".
+  static bool namesSpecialization(String question, Course course) {
+    final q = _foldQuestion(question);
+    return courseLabels(course.code, course.name).any(
+      (label) =>
+          containsPhrase(q, 'chuyen nganh $label') ||
+          containsPhrase(q, 'chuyen nganh cua $label') ||
+          containsPhrase(q, 'chuyen nganh mang va $label'),
+    );
+  }
+
   /// Câu trả lời; null nếu câu hỏi cần LLM hoặc chưa đủ dữ liệu.
   static Future<String?> answer(
     Session session,
@@ -111,7 +158,10 @@ class StudentQuestionService {
       where: (t) => t.isActive.equals(true),
       orderBy: (t) => t.code,
     );
-    final named = namedCourses(question, courses);
+    final named = [
+      for (final course in namedCourses(question, courses))
+        if (!namesSpecialization(question, course)) course,
+    ];
     return switch (classify(question, namesCourse: named.isNotEmpty)) {
       StudentQuestionKind.myRegistrations => _registrationsAnswer(
         session,
@@ -132,8 +182,130 @@ class StudentQuestionService {
         student,
         named,
       ),
+      StudentQuestionKind.specializationCourses => _specializationAnswer(
+        session,
+        student,
+        question,
+      ),
       null => null,
     };
+  }
+
+  /// Môn thuộc khối "Kiến thức chuyên ngành" trong CTĐT của sinh viên, theo
+  /// chuyên ngành đã chọn hoặc chuyên ngành được nêu tên trong câu hỏi.
+  static Future<String?> _specializationAnswer(
+    Session session,
+    Student student,
+    String question,
+  ) async {
+    final versionId = student.curriculumVersionId;
+    if (versionId == null) return null;
+    final groups = {
+      for (final g in await CurriculumGroup.db.find(
+        session,
+        where: (t) => t.curriculumVersionId.equals(versionId),
+      ))
+        g.id!: g,
+    };
+    final specializationIds = {
+      for (final g in groups.values) ?g.specializationId,
+    };
+    final specializations = specializationIds.isEmpty
+        ? <Specialization>[]
+        : await Specialization.db.find(
+            session,
+            where: (t) => t.id.inSet(specializationIds),
+            orderBy: (t) => t.name,
+          );
+    final q = _foldQuestion(question);
+    final chosen =
+        specializations
+            .where((s) => containsPhrase(q, foldText(s.name)))
+            .firstOrNull ??
+        specializations
+            .where((s) => s.id == student.specializationId)
+            .firstOrNull;
+    if (specializations.isNotEmpty && chosen == null) {
+      return 'Bạn chưa chọn chuyên ngành nên mình chưa xác định được môn '
+          'chuyên ngành của bạn. CTĐT của bạn có các chuyên ngành: '
+          '${specializations.map((s) => s.name).join(', ')}. '
+          'Bạn có thể hỏi, ví dụ: "Chuyên ngành ${specializations.first.name} '
+          'có những môn nào?".';
+    }
+
+    final items = await CurriculumItem.db.find(
+      session,
+      where: (t) => t.curriculumVersionId.equals(versionId),
+      orderBy: (t) => t.semester,
+    );
+    final memberships = await loadItemMemberships(session, items);
+    bool inScope(CurriculumItem item) =>
+        itemGroupIds(item, memberships).any((id) {
+          final specialization = groupSpecialization(id, groups);
+          return _isSpecializedGroup(id, groups) &&
+              (specialization == null || specialization == chosen?.id);
+        });
+    final scoped = [
+      for (final item in items)
+        if (inScope(item)) item,
+    ];
+    if (scoped.isEmpty) return null;
+    final courses = await _coursesById(session, {
+      for (final item in scoped) item.courseId,
+    });
+    final progress = await AcademicProgressService.getProgress(
+      session,
+      student,
+    );
+    final status = {
+      for (final c in progress?.courses ?? <AcademicCourseProgressDto>[])
+        c.courseId: c.status,
+    };
+    String line(CurriculumItem item) {
+      final course = courses[item.courseId]!;
+      final label = switch (status[item.courseId]) {
+        'PASSED' => ', đã đạt',
+        'FAILED' => ', chưa đạt, cần học lại',
+        'IN_PROGRESS' => ', đang học',
+        _ => '',
+      };
+      return '- ${course.name} (${course.code}): ${course.credits} tín chỉ, '
+          'học kỳ ${item.semester}$label';
+    }
+
+    List<String> block(String title, bool isRequired) {
+      final own = scoped.where((i) => i.isRequired == isRequired).toList();
+      return own.isEmpty ? const [] : ['$title:', ...own.map(line)];
+    }
+
+    return [
+      chosen == null
+          ? 'Các môn chuyên ngành trong CTĐT của bạn:'
+          : 'Các môn chuyên ngành ${chosen.name} trong CTĐT của bạn:',
+      ...block('Bắt buộc', true),
+      ...block('Tự chọn', false),
+      'Đây là danh sách theo CTĐT. Môn có đăng ký được hay không còn tùy lớp '
+          'mở và điều kiện môn học trước.',
+    ].join('\n');
+  }
+
+  /// Nhóm [groupId] hoặc nhóm cha là khối "Kiến thức chuyên ngành".
+  static bool _isSpecializedGroup(
+    int groupId,
+    Map<int, CurriculumGroup> groups,
+  ) {
+    final seen = <int>{};
+    for (
+      int? id = groupId;
+      id != null && seen.add(id);
+      id = groups[id]?.parentGroupId
+    ) {
+      final name = groups[id]?.groupName;
+      if (name != null && foldText(name).startsWith('kien thuc chuyen nganh')) {
+        return true;
+      }
+    }
+    return false;
   }
 
   static Future<String> _registrationsAnswer(
@@ -207,24 +379,30 @@ class StudentQuestionService {
     final targets = inCurriculum.isEmpty
         ? named
         : named.where((c) => inCurriculum.contains(c.id)).toList();
-    final rows = await blockingPrerequisites(
+    final rules = await prerequisiteRules(
       session,
       courseIds: {for (final c in targets) c.id!},
       curriculumVersionId: versionId,
     );
     final required = await _coursesById(session, {
-      for (final row in rows) row.prerequisiteCourseId,
+      for (final list in rules.values)
+        for (final rule in list) rule.courseId,
     });
     final passed = await _passedCourseIds(session, student);
+    final thesis = await GraduationThesisRules.load(
+      session,
+      versionIds: {versionId},
+      courseIds: {for (final c in targets) c.id!},
+    );
     return [
       for (final course in targets)
         () {
-          final ids = {
-            for (final row in rows)
-              if (row.courseId == course.id) row.prerequisiteCourseId,
-          };
+          if (thesis.appliesTo(course.id!)) {
+            return _thesisAnswer(course, thesis, versionId, passed);
+          }
+          final own = rules[course.id] ?? const <PrerequisiteRule>[];
           final title = '${course.name} (${course.code})';
-          if (ids.isEmpty) {
+          if (own.isEmpty) {
             return inCurriculum.contains(course.id)
                 ? 'Trong CTĐT của bạn, $title không yêu cầu môn học trước.'
                 : '$title không thuộc CTĐT của bạn và không có môn học trước '
@@ -232,13 +410,36 @@ class StudentQuestionService {
           }
           return [
             'Môn học trước của $title:',
-            for (final id in ids)
-              if (required[id] case final c?)
+            for (final rule in own)
+              if (required[rule.courseId] case final c?)
                 '- ${c.name} (${c.code}): '
-                    '${passed.contains(id) ? 'bạn đã đạt' : 'bạn chưa đạt'}',
+                    '${passed.contains(rule.courseId)
+                        ? 'bạn đã đạt'
+                        : rule.parallel
+                        ? 'bạn chưa đạt, được đăng ký song song trong cùng học kỳ'
+                        : 'bạn chưa đạt'}',
           ].join('\n');
         }(),
     ].join('\n\n');
+  }
+
+  static String _thesisAnswer(
+    Course course,
+    GraduationThesisRules thesis,
+    int versionId,
+    Set<int> passed,
+  ) {
+    const minimum = GraduationThesisRules.minCredits;
+    return [
+      'Điều kiện đăng ký ${course.name} (${course.code}):',
+      '- Hoàn thành tiểu luận chuyên ngành: '
+          '${thesis.projectDone(passed) ? 'bạn đã đạt' : 'bạn chưa đạt'}',
+      '- Đạt ít nhất $minimum tín chỉ: '
+          'bạn đã đạt ${thesis.earnedCredits(versionId, passed)} tín chỉ',
+      thesis.problem(course.id!, versionId, passed) == null
+          ? 'Bạn đã đủ điều kiện đăng ký khóa luận tốt nghiệp.'
+          : 'Bạn chưa đủ điều kiện đăng ký khóa luận tốt nghiệp.',
+    ].join('\n');
   }
 
   static Future<String?> _openSectionsAnswer(
@@ -251,7 +452,7 @@ class StudentQuestionService {
       student.id!,
     );
     if (context.term == null) return null;
-    final sections = await _sectionsOf(session, context, named);
+    final sections = await _sectionsOf(session, student, context, named);
     final period =
         'đợt ${context.roundNumber} ${context.term!.termName} '
         '${context.term!.academicYear}';
@@ -286,19 +487,30 @@ class StudentQuestionService {
           'đăng ký được môn này.';
     }
     if (context.status != 'OPEN') return null;
-    final sections = await _sectionsOf(session, context, named);
+    final sections = await _sectionsOf(session, student, context, named);
     final passed = await _passedCourseIds(session, student);
+    final thesis = await GraduationThesisRules.load(
+      session,
+      versionIds: {?student.curriculumVersionId},
+      courseIds: {for (final c in named) c.id!},
+    );
     final answers = <String>[];
     for (final group in _byName(named)) {
       final title = _title(group);
       final own = sections.where((s) => group.any((c) => c.id == s.courseId));
       if (own.isEmpty) {
+        final thesisProblem = group
+            .map(
+              (c) => thesis.problem(c.id!, student.curriculumVersionId, passed),
+            )
+            .nonNulls
+            .firstOrNull;
         answers.add(
           group.any((c) => passed.contains(c.id))
               ? 'Bạn đã học đạt $title. Môn này cũng chưa có lớp nào mở trong '
                     'đợt đăng ký hiện tại.'
               : '$title chưa có lớp nào mở trong đợt đăng ký hiện tại nên bạn '
-                    'chưa đăng ký được.',
+                    'chưa đăng ký được.${thesisProblem == null ? '' : ' $thesisProblem'}',
         );
         continue;
       }
@@ -320,7 +532,7 @@ class StudentQuestionService {
           if (check.status != 'FAILED') continue;
           reasons
               .putIfAbsent(
-                await _reason(session, student, section, check, passed),
+                _reason(check),
                 () => [],
               )
               .add(section.sectionCode);
@@ -344,26 +556,10 @@ class StudentQuestionService {
     return answers.join('\n\n');
   }
 
-  static Future<String> _reason(
-    Session session,
-    Student student,
-    CourseSectionDto section,
-    RegistrationConditionDto check,
-    Set<int> passed,
-  ) async {
+  static String _reason(RegistrationConditionDto check) {
     switch (check.errorCode) {
       case 'PREREQUISITE_NOT_MET':
-        final rows = await blockingPrerequisites(
-          session,
-          courseIds: {section.courseId},
-          curriculumVersionId: student.curriculumVersionId,
-        );
-        final missing = await _coursesById(
-          session,
-          {for (final r in rows) r.prerequisiteCourseId}.difference(passed),
-        );
-        return 'Bạn chưa đạt môn học trước: '
-            '${missing.values.map((c) => '${c.name} (${c.code})').join(', ')}.';
+        return check.message.replaceFirst('Chưa đạt', 'Bạn chưa đạt');
       case 'COURSE_ALREADY_PASSED':
         return 'Bạn đã học đạt môn này. Nếu muốn nâng điểm, hãy chọn đăng ký '
             'học cải thiện.';
@@ -374,10 +570,13 @@ class StudentQuestionService {
 
   static Future<List<CourseSectionDto>> _sectionsOf(
     Session session,
+    Student student,
     RegistrationContextDto context,
     List<Course> courses,
-  ) async => CourseSectionService.toDtos(
+  ) async => StudentRegistrationService.sectionsForStudent(
     session,
+    student,
+    context.term!,
     await CourseSection.db.find(
       session,
       where: (t) =>

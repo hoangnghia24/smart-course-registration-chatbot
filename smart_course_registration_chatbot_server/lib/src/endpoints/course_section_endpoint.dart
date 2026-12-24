@@ -10,6 +10,7 @@ import '../services/course_section_service.dart';
 import '../services/db_utils.dart';
 import '../services/enrollment_rules.dart';
 import '../services/grade_service.dart';
+import '../services/local_time.dart';
 import '../services/section_open_rules.dart';
 import '../services/student_registration_service.dart';
 import '../services/term_auto_assignment_service.dart';
@@ -43,6 +44,14 @@ class CourseSectionEndpoint extends Endpoint {
       );
     }
     final section = await requireSection(session, sectionId);
+    final term = await requireTerm(session, section.termId);
+    if (vietnamDay(startAt).isBefore(vietnamDay(term.startAt))) {
+      failWith(
+        'INVALID_GRADE_WINDOW',
+        'Thời gian nhập điểm không được trước ngày bắt đầu học kỳ '
+            '(${formatVietnamDate(term.startAt)}).',
+      );
+    }
     if (section.gradeExtensionActivatedAt != null) {
       failWith(
         'GRADE_WINDOW_LOCKED',
@@ -67,13 +76,14 @@ class CourseSectionEndpoint extends Endpoint {
       action: AuditService.gradeWindowSet,
       details:
           'Lớp ${section.sectionCode}: nhập điểm '
-          '${_fmt(section.gradeEntryStartAt)} - ${_fmt(section.gradeEntryEndAt)}',
+          '${formatVietnamDateTime(section.gradeEntryStartAt)} - '
+          '${formatVietnamDateTime(section.gradeEntryEndAt)}',
     );
     return CourseSectionService.toDto(session, section);
   }
 
-  /// Giang vien tu kich hoat gia han 3 ngay, chi mot lan, chi khi da het han
-  /// ma lop van chua nhap diem. Khong can Admin duyet.
+  /// Giang vien tu kich hoat gia han 3 ngay, chi mot lan, khi da het han nhap
+  /// diem, ke ca khi lop da co diem. Khong can Admin duyet.
   Future<CourseSectionDto> requestGradeExtension(
     Session session,
     int sectionId,
@@ -84,14 +94,6 @@ class CourseSectionEndpoint extends Endpoint {
     );
     final section = await _findLecturerSection(session, sectionId, account);
     final now = DateTime.now().toUtc();
-
-    // Lop da co diem thi khong can gia han.
-    if (await GradeService.hasGrades(session, sectionId)) {
-      failWith(
-        'GRADES_ALREADY_ENTERED',
-        'Lớp đã nhập điểm nên không cần gia hạn.',
-      );
-    }
     if (!GradeService.windowStatus(section, now).canExtend) {
       failWith(
         'EXTENSION_UNAVAILABLE',
@@ -114,7 +116,7 @@ class CourseSectionEndpoint extends Endpoint {
       action: AuditService.gradeExtensionActivated,
       details:
           'Lớp ${section.sectionCode}: gia hạn đến '
-          '${_fmt(section.gradeExtensionEndAt)}',
+          '${formatVietnamDateTime(section.gradeExtensionEndAt)}',
     );
     return CourseSectionService.toDto(session, section);
   }
@@ -148,7 +150,10 @@ class CourseSectionEndpoint extends Endpoint {
       );
     }
 
+    // Lich su nhap diem giu moc ISO UTC vi client tu doi sang gio Viet Nam;
+    // nhat ky quan tri hien nguyen van nen ghi san gio Viet Nam.
     String details = 'Lý do: ${reason.trim()}';
+    var auditDetails = details;
     if (approve) {
       if (startAt == null || endAt == null || !startAt.isBefore(endAt)) {
         failWith('INVALID_REOPEN_WINDOW', 'Thời gian mở lại không hợp lệ.');
@@ -163,6 +168,9 @@ class CourseSectionEndpoint extends Endpoint {
       section.gradeReopenEndAt = endAt.toUtc();
       details +=
           ' · ${_fmt(section.gradeReopenStartAt)} - ${_fmt(section.gradeReopenEndAt)}';
+      auditDetails +=
+          ' · ${formatVietnamDateTime(section.gradeReopenStartAt)} - '
+          '${formatVietnamDateTime(section.gradeReopenEndAt)}';
     } else {
       section.gradeReopenStartAt = null;
       section.gradeReopenEndAt = null;
@@ -181,7 +189,7 @@ class CourseSectionEndpoint extends Endpoint {
       action: approve
           ? AuditService.gradeReopenApproved
           : AuditService.gradeReopenDenied,
-      details: 'Lớp ${section.sectionCode}: $details',
+      details: 'Lớp ${section.sectionCode}: $auditDetails',
     );
     return GradeService.windowStatus(section, now);
   }
@@ -192,11 +200,24 @@ class CourseSectionEndpoint extends Endpoint {
     int sectionId,
   ) async {
     final section = await _findViewableSection(session, sectionId);
-    return GradeService.windowStatus(
-      section,
-      DateTime.now().toUtc(),
-      hasGrades: await GradeService.hasGrades(session, sectionId),
+    return GradeService.windowStatus(section, DateTime.now().toUtc());
+  }
+
+  /// Trang thai thoi han nhap diem cua moi lop trong hoc ky (chi Admin), sap
+  /// theo id lop. Thay cho viec goi [getGradeWindowStatus] tung lop.
+  Future<List<GradeWindowStatusDto>> getTermGradeWindowStatuses(
+    Session session,
+    int termId,
+  ) async {
+    await AccountGuard.requireAdminId(session);
+    await requireTerm(session, termId);
+    final sections = await CourseSection.db.find(
+      session,
+      where: (t) => t.termId.equals(termId),
+      orderBy: (t) => t.id,
     );
+    final now = DateTime.now().toUtc();
+    return [for (final s in sections) GradeService.windowStatus(s, now)];
   }
 
   /// Lich su nhap diem cua lop (Admin hoac giang vien cua lop).
@@ -343,7 +364,8 @@ class CourseSectionEndpoint extends Endpoint {
           : AuditService.sectionUpdated,
       details:
           'Cập nhật lớp ${section.sectionCode} '
-          '(sức chứa ${section.capacity}, trạng thái ${section.status})',
+          '(sức chứa ${section.capacity}, trạng thái '
+          '${AuditService.sectionStatusLabel(section.status)})',
     );
     return CourseSectionService.toDto(session, section);
   }
@@ -490,7 +512,8 @@ class CourseSectionEndpoint extends Endpoint {
       session,
       action: action,
       details:
-          'Lớp ${section!.sectionCode} chuyển sang $status'
+          'Lớp ${section!.sectionCode} chuyển sang '
+          '${AuditService.sectionStatusLabel(status)}'
           '${section.cancelReason == null ? '' : ' (lý do: ${section.cancelReason})'}',
     );
     return CourseSectionService.toDto(session, section);
@@ -632,12 +655,13 @@ class CourseSectionEndpoint extends Endpoint {
   ) async {
     await AccountGuard.requireAdminId(session);
     final result = await AutoAssignmentService.confirm(session, request);
+    final course = await Course.db.findById(session, request.courseId);
     await AuditService.log(
       session,
       action: AuditService.autoAssignmentConfirmed,
       details:
-          'Xác nhận phân lớp tự động: học kỳ #${request.termId}, '
-          'môn #${request.courseId}, ${result.sections.length} lớp',
+          'Phân lớp tự động ${await _termName(session, request.termId)}: '
+          'môn ${course?.code}, ${result.sections.length} lớp',
     );
     return result;
   }
@@ -763,7 +787,12 @@ class CourseSectionEndpoint extends Endpoint {
           t.courseId.inSet(<int>{for (final c in activeCourses) c.id!}),
       orderBy: (t) => t.sectionCode,
     );
-    return CourseSectionService.toDtos(session, rows);
+    return StudentRegistrationService.sectionsForStudent(
+      session,
+      student,
+      context.term!,
+      rows,
+    );
   }
 
   /// Tìm lớp đang mở đăng ký của học kỳ [termId] theo mã/tên học phần hoặc
@@ -836,7 +865,12 @@ class CourseSectionEndpoint extends Endpoint {
 
     final start = (page - 1) * pageSize;
     final pageRows = matched.skip(start).take(pageSize).toList();
-    final dtos = await CourseSectionService.toDtos(session, pageRows);
+    final dtos = await StudentRegistrationService.sectionsForStudent(
+      session,
+      student,
+      context.term!,
+      pageRows,
+    );
     return RegistrationSectionSearchPageDto(
       items: [for (final dto in dtos) _searchItem(dto, curriculumIds)],
       page: page,
@@ -860,7 +894,7 @@ class CourseSectionEndpoint extends Endpoint {
         !StudentRegistrationService.outsideCurriculumAllowed) {
       code = 'COURSE_NOT_IN_CURRICULUM';
       reason = 'Môn học không thuộc CTĐT chính thức.';
-    } else if (dto.currentEnrollment >= dto.capacity) {
+    } else if (dto.availableSeats <= 0) {
       code = 'SECTION_FULL';
       reason = 'Lớp học phần đã hết chỗ.';
     }

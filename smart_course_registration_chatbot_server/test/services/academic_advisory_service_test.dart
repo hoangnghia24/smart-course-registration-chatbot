@@ -23,12 +23,14 @@ AcademicCourseProgressDto course(
 StudentAcademicContext context(
   List<AcademicCourseProgressDto> courses, {
   Map<int, List<int>> prerequisites = const {},
+  Map<int, Set<int>> parallel = const {},
   double limit = 28,
   String? sectionTerm,
   Map<int, List<Map<String, Object?>>> availableSections = const {},
   List<GradeRecord> gradeRecords = const [],
   double? gpa,
   double? gpa4,
+  double? earnedCredits,
   RegistrationContextDto? registration,
   List<OpenCourseOffer> openCourses = const [],
 }) => StudentAcademicContext(
@@ -55,11 +57,13 @@ StudentAcademicContext context(
     curriculumVersionId: 1,
     creditStatus: 'POLICY_PENDING',
     gpa: gpa,
+    earnedCredits: earnedCredits,
     gpa4: gpa4,
     gpaStatus: gpa == null ? 'NO_DATA' : 'AVAILABLE',
     courses: courses,
   ),
   prerequisites: prerequisites,
+  parallelPrerequisites: parallel,
   prerequisiteNames: {
     for (final item in courses) item.courseId: item.course.name,
   },
@@ -90,6 +94,28 @@ GradeRecord grade(
 );
 
 void main() {
+  test('the thesis is planned only after the project and 125 credits', () {
+    AcademicCourseProgressDto named(int id, int semester, String name) {
+      final item = course(id, semester, 'NOT_STARTED', credits: 5);
+      return item.copyWith(course: item.course.copyWith(name: name));
+    }
+
+    List<AdvisoryTermPlan> plan(double earned) =>
+        AcademicAdvisoryService.buildStudyPlan(
+          context([
+            named(1, 7, 'Tiểu luận chuyên ngành CNPM'),
+            named(2, 8, 'Khóa luận tốt nghiệp'),
+          ], earnedCredits: earned),
+          targetSemester: 7,
+          termCount: 2,
+        );
+    // 120 tín chỉ + 5 tín chỉ tiểu luận ở học kỳ 7 = 125.
+    expect(plan(120).last.courses.single.course.courseId, 2);
+    final blocked = plan(119).last.blocked.single;
+    expect(blocked.reasonCode, 'PREREQUISITE_NOT_MET');
+    expect(blocked.reasonMessage, contains('124/125'));
+  });
+
   test('semester follows the calendar, not the furthest course studied', () {
     StudentAcademicContext at({int? registering}) {
       final base = context([course(1, 1, 'PASSED'), course(2, 7, 'PASSED')]);
@@ -176,6 +202,24 @@ void main() {
     },
   );
 
+  test('courses of one curriculum semester can be planned together', () {
+    final academic = context(
+      [course(1, 1, 'NOT_STARTED'), course(2, 1, 'NOT_STARTED')],
+      prerequisites: {
+        1: [2],
+      },
+      parallel: {
+        1: {2},
+      },
+    );
+    final plan = AcademicAdvisoryService.buildStudyPlan(
+      academic,
+      targetSemester: 1,
+    ).single;
+    expect(plan.courses.map((e) => e.course.courseId), [2, 1]);
+    expect(plan.blocked, isEmpty);
+  });
+
   test('credit cap and advance request are applied explicitly', () {
     final academic = context([
       course(1, 1, 'NOT_STARTED', credits: 3),
@@ -242,7 +286,8 @@ void main() {
     final profile = prompt['studentProfile'] as Map<String, dynamic>;
     expect(profile['major'], 'Công nghệ thông tin');
     expect(profile['majorCode'], '7480201');
-    expect(profile['curriculumVersion'], 'K26');
+    expect(profile, isNot(contains('curriculumVersion')));
+    expect(profile, isNot(contains('curriculumEffectiveYear')));
     expect(profile['studentCode'], '26110001');
     expect(profile['nextCurriculumSemester'], 3);
     expect(prompt['plans'], isEmpty);

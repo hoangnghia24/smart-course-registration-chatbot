@@ -9,6 +9,7 @@ environment:
 resolution: workspace
 
 dependencies:
+  archive: ^3.6.1
   crypto: ^3.0.8
   diacritic: ^0.1.6
   excel: ^4.0.6

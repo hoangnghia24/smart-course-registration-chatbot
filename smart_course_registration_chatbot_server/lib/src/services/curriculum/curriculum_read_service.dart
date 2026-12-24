@@ -117,7 +117,9 @@ class CurriculumReadSnapshot {
     for (final group in groups) group.id!: group,
   };
 
-  /// DTO F04 hien co, khong thay doi wire format/API.
+  /// DTO F04 hien co, khong thay doi wire format/API. Mỗi sinh viên chỉ theo
+  /// một CTĐT nên không trả phiên bản và năm hiệu lực: hai trường đó còn trong
+  /// DTO (app đang đọc) nhưng luôn là chuỗi rỗng và 0.
   CurriculumDetailsDto toStudentDto() {
     final groupsById = _groupsById;
     final details = <CurriculumItemDetailDto>[];
@@ -154,8 +156,8 @@ class CurriculumReadSnapshot {
         majorCode: curriculum.majorCode,
       ),
       version: CurriculumVersionDto(
-        versionCode: version.versionCode,
-        effectiveYear: version.effectiveYear,
+        versionCode: '',
+        effectiveYear: 0,
         status: version.status,
       ),
       items: details,

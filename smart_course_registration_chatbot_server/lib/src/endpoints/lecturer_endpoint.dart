@@ -62,11 +62,7 @@ class LecturerEndpoint extends Endpoint {
     final items = <LecturerSectionGradeSummaryDto>[];
     for (final section in sections) {
       final (enrolled, submitted) = counts[section.id] ?? (0, 0);
-      final window = GradeService.windowStatus(
-        section,
-        now,
-        hasGrades: submitted > 0,
-      );
+      final window = GradeService.windowStatus(section, now);
       items.add(
         LecturerSectionGradeSummaryDto(
           sectionId: section.id!,

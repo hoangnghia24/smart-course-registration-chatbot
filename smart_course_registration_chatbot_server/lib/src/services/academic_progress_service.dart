@@ -316,12 +316,14 @@ class AcademicProgressService {
 /// Membership bo sung cua cac hoc phan (mot hoc phan co the thuoc nhieu nhom).
 Future<List<CurriculumItemMembership>> loadItemMemberships(
   Session session,
-  List<CurriculumItem> items,
-) async => items.isEmpty
+  List<CurriculumItem> items, {
+  Transaction? transaction,
+}) async => items.isEmpty
     ? <CurriculumItemMembership>[]
     : await CurriculumItemMembership.db.find(
         session,
         where: (t) => t.curriculumItemId.inSet({for (final i in items) i.id!}),
+        transaction: transaction,
       );
 
 // 11. GPA tích lũy (F22), thang 10 và thang 4 (quy đổi HCMUTE):

@@ -1303,6 +1303,37 @@ class _CourseSectionEndpoint {
     });
   }
 
+  _i3.Future<List<_i16.GradeWindowStatusDto>> getTermGradeWindowStatuses(
+    _i1.TestSessionBuilder sessionBuilder,
+    int termId,
+  ) async {
+    return _i1.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _i1.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'courseSection',
+            method: 'getTermGradeWindowStatuses',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'courseSection',
+          methodName: 'getTermGradeWindowStatuses',
+          parameters: _i1.testObjectToJson({'termId': termId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _i3.Future<List<_i16.GradeWindowStatusDto>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _i3.Future<List<_i17.GradeHistoryDto>> getGradeHistory(
     _i1.TestSessionBuilder sessionBuilder,
     int sectionId,

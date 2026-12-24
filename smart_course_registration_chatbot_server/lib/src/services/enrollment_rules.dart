@@ -137,6 +137,19 @@ bool hasActiveEnrollmentForCourse(
       section?.termId == termId;
 });
 
+/// Mon sinh vien dang dang ky (ENROLLED, lop khong bi huy) trong hoc ky.
+Set<int> currentCourseIds(
+  Iterable<Enrollment> enrollments,
+  Map<int, CourseSection> sections,
+  int termId,
+) => {
+  for (final e in enrollments)
+    if (e.status == 'ENROLLED')
+      if (sections[e.sectionId] case final section?)
+        if (section.termId == termId && section.status != 'CANCELLED')
+          section.courseId,
+};
+
 typedef StudentEnrollmentHistory = ({
   List<Enrollment> enrollments,
   Map<int, CourseSection> sections,

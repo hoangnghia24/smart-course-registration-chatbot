@@ -443,8 +443,8 @@ class EndpointCourseSection extends _i1.EndpointRef {
     },
   );
 
-  /// Giang vien tu kich hoat gia han 3 ngay, chi mot lan, chi khi da het han
-  /// ma lop van chua nhap diem. Khong can Admin duyet.
+  /// Giang vien tu kich hoat gia han 3 ngay, chi mot lan, khi da het han nhap
+  /// diem, ke ca khi lop da co diem. Khong can Admin duyet.
   _i2.Future<_i14.CourseSectionDto> requestGradeExtension(int sectionId) =>
       caller.callServerEndpoint<_i14.CourseSectionDto>(
         'courseSection',
@@ -479,6 +479,16 @@ class EndpointCourseSection extends _i1.EndpointRef {
         'getGradeWindowStatus',
         {'sectionId': sectionId},
       );
+
+  /// Trang thai thoi han nhap diem cua moi lop trong hoc ky (chi Admin), sap
+  /// theo id lop. Thay cho viec goi [getGradeWindowStatus] tung lop.
+  _i2.Future<List<_i15.GradeWindowStatusDto>> getTermGradeWindowStatuses(
+    int termId,
+  ) => caller.callServerEndpoint<List<_i15.GradeWindowStatusDto>>(
+    'courseSection',
+    'getTermGradeWindowStatuses',
+    {'termId': termId},
+  );
 
   /// Lich su nhap diem cua lop (Admin hoac giang vien cua lop).
   _i2.Future<List<_i16.GradeHistoryDto>> getGradeHistory(int sectionId) =>

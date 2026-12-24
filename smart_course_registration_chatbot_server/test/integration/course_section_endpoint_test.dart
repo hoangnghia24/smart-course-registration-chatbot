@@ -405,7 +405,7 @@ void main() {
     );
 
     test('ignores the submitted credit limit and keeps 28', () async {
-      final input = _termInput();
+      final input = _termInput(year: 2027);
       final created = await termEndpoint.createTerm(
         adminSession,
         input.copyWith(termName: 'HK-CREDIT', maxCreditsPerTerm: 40),
@@ -837,8 +837,7 @@ void main() {
         // F18: thoi khoa bieu giang vien theo hoc ky.
         final nextTerm = await termEndpoint.createTerm(
           adminSession,
-          _termInput().copyWith(
-            academicYear: '2027-2028',
+          _termInput(year: 2027).copyWith(
             courseIds: [course.id!],
           ),
         );
@@ -1992,13 +1991,28 @@ void main() {
           ),
           fails('GRADE_WINDOW_CLOSED'),
         );
-        // Lop da co diem nen giang vien khong duoc tu gia han.
+        // Lop da co diem van duoc tu gia han mot lan de sua diem.
         expect(
           (await sectionEndpoint.getGradeWindowStatus(
             lecturerSession,
             section.id,
           )).canExtend,
-          isFalse,
+          isTrue,
+        );
+        await sectionEndpoint.requestGradeExtension(
+          lecturerSession,
+          section.id,
+        );
+        expect(
+          (await sectionEndpoint.getGradeWindowStatus(
+            lecturerSession,
+            section.id,
+          )).canUpload,
+          isTrue,
+        );
+        await expectLater(
+          sectionEndpoint.requestGradeExtension(lecturerSession, section.id),
+          fails('EXTENSION_UNAVAILABLE'),
         );
 
         final history = await sectionEndpoint.getGradeHistory(
@@ -2019,23 +2033,24 @@ void main() {
   });
 }
 
-AcademicTermInput _termInput() => AcademicTermInput(
-  academicYear: '2026-2027',
+/// Cac hoc ky khong duoc trung thoi gian: hoc ky thu hai dung [year] khac.
+AcademicTermInput _termInput({int year = 2026}) => AcademicTermInput(
+  academicYear: '$year-${year + 1}',
   termName: 'HK1',
   status: 'PLANNED',
   maxCreditsPerTerm: 28,
-  startAt: DateTime.utc(2026, 9, 1),
-  endAt: DateTime.utc(2027, 1, 31),
-  phase1StartAt: DateTime.utc(2026, 9, 1),
-  phase1EndAt: DateTime.utc(2026, 10, 31),
-  phase2StartAt: DateTime.utc(2026, 11, 1),
-  phase2EndAt: DateTime.utc(2027, 1, 31),
-  round1SeniorStartAt: DateTime.utc(2026, 8, 1),
-  round1JuniorStartAt: DateTime.utc(2026, 8, 1),
-  round1EndAt: DateTime.utc(2026, 8, 15),
-  round2SeniorStartAt: DateTime.utc(2026, 8, 16),
-  round2JuniorStartAt: DateTime.utc(2026, 8, 16),
-  round2EndAt: DateTime.utc(2026, 8, 31),
+  startAt: DateTime.utc(year, 9, 1),
+  endAt: DateTime.utc(year + 1, 1, 31),
+  phase1StartAt: DateTime.utc(year, 9, 1),
+  phase1EndAt: DateTime.utc(year, 10, 31),
+  phase2StartAt: DateTime.utc(year, 11, 1),
+  phase2EndAt: DateTime.utc(year + 1, 1, 31),
+  round1SeniorStartAt: DateTime.utc(year, 8, 1),
+  round1JuniorStartAt: DateTime.utc(year, 8, 1),
+  round1EndAt: DateTime.utc(year, 8, 15),
+  round2SeniorStartAt: DateTime.utc(year, 8, 16),
+  round2JuniorStartAt: DateTime.utc(year, 8, 16),
+  round2EndAt: DateTime.utc(year, 8, 31),
 );
 
 CourseSectionInput _sectionInput(

@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:archive/archive.dart';
 import 'package:excel/excel.dart';
 import 'package:serverpod/serverpod.dart';
 
@@ -23,13 +27,11 @@ class GradeService {
 
   /// Tinh trang thai nhap diem tai thoi diem [now] (gio server, UTC).
   ///
-  /// [hasGrades]: lop da duoc tai diem len chua. Giang vien chi duoc gia han
-  /// khi da het han ma lop van chua co diem.
+  /// Het han thi giang vien duoc tu gia han mot lan, ke ca khi lop da co diem.
   static GradeWindowStatusDto windowStatus(
     CourseSection section,
-    DateTime now, {
-    bool hasGrades = false,
-  }) {
+    DateTime now,
+  ) {
     final start = section.gradeEntryStartAt;
     final end = section.gradeEntryEndAt;
     final extensionEnd = section.gradeExtensionEndAt;
@@ -62,7 +64,7 @@ class GradeService {
       state: state,
       serverNow: now,
       canUpload: state == 'open' || state == 'extension' || state == 'reopened',
-      canExtend: state == 'expired' && !hasGrades,
+      canExtend: state == 'expired',
       startAt: start,
       endAt: end,
       extensionEndAt: extensionEnd,
@@ -359,7 +361,7 @@ class GradeService {
     }
     Excel excel;
     try {
-      excel = Excel.decodeBytes(bytes);
+      excel = _decodeWorkbook(bytes);
     } catch (_) {
       addError('Không đọc được file XLSX.');
       return result();
@@ -412,6 +414,17 @@ class GradeService {
         }
         scores.add(score);
       }
+      final [process, finalExam, total] = scores;
+      if (process != null &&
+          finalExam != null &&
+          total != null &&
+          !isConsistentTotal(process, finalExam, total)) {
+        addError(
+          'Điểm Tổng kết phải nằm giữa điểm Quá trình và điểm Cuối kỳ.',
+          row: rowNumber,
+          code: code,
+        );
+      }
 
       rows.add(
         GradePreviewRowDto(
@@ -443,6 +456,41 @@ class GradeService {
       for (final (:enrollment, :student, :account) in roster)
         _Member(enrollment, student.studentCode, account?.name ?? ''),
     ];
+  }
+
+  /// Tong ket la trung binh co trong so cua hai diem thanh phan. He thong khong
+  /// luu trong so tung mon, nhung voi trong so nao thi tong ket cung nam giua
+  /// hai diem do; cho lech 0.05 do lam tron mot chu so thap phan.
+  static bool isConsistentTotal(
+    double process,
+    double finalExam,
+    double total,
+  ) {
+    const tolerance = 0.05 + 1e-9;
+    return total >= math.min(process, finalExam) - tolerance &&
+        total <= math.max(process, finalExam) + tolerance;
+  }
+
+  /// Doc file XLSX. Mot so thu vien (vd openpyxl) ghi duong dan tuyet doi
+  /// "/xl/..." trong workbook.xml.rels: dung chuan nhung package `excel` khong
+  /// hieu, nen doi sang duong dan tuong doi roi doc lai.
+  static Excel _decodeWorkbook(List<int> bytes) {
+    const relsPath = 'xl/_rels/workbook.xml.rels';
+    final archive = ZipDecoder().decodeBytes(bytes);
+    final rels = archive.findFile(relsPath);
+    if (rels == null) return Excel.decodeBytes(bytes);
+    final xml = utf8.decode(rels.content as List<int>);
+    if (!xml.contains('Target="/xl/')) return Excel.decodeBytes(bytes);
+    final fixed = utf8.encode(xml.replaceAll('Target="/xl/', 'Target="'));
+    final relative = Archive();
+    for (final file in archive.files) {
+      relative.addFile(
+        file.name == relsPath
+            ? ArchiveFile(relsPath, fixed.length, fixed)
+            : file,
+      );
+    }
+    return Excel.decodeBytes(ZipEncoder().encode(relative)!);
   }
 
   /// Tra ve diem 0-10, hoac null neu trong/khong hop le.

@@ -24,6 +24,7 @@ class SectionToSchedule {
     required this.capacity,
     required this.isOnline,
     required this.streams,
+    this.sharedStreams = const {},
     required this.candidates,
     this.fixedLecturerId,
   });
@@ -42,6 +43,10 @@ class SectionToSchedule {
   /// Luong cua cac khoa ma lop thuoc ve; hai lop cung luong, cung dot khong
   /// duoc trung gio.
   final Set<String> streams;
+
+  /// Luong khac cung dung lop nay vi mon co it lop hon so luong: tranh trung gio
+  /// neu con ca, khong con thi chi can tranh [streams].
+  final Set<String> sharedStreams;
 
   /// Giang vien duoc phep day; chi gom nguoi Admin chi dinh neu co.
   final List<LecturerProfile> candidates;
@@ -120,10 +125,12 @@ class TermSectionScheduler {
   }
 
   void _schedule(SectionToSchedule s) {
-    final open = [
+    List<WeeklySlot> openFor(Set<String> streams) => [
       for (final slot in slotGrid(s.sessionPeriods))
-        if (!s.streams.any((x) => _busy(_streamBusy[(x, s.phase)], slot))) slot,
+        if (!streams.any((x) => _busy(_streamBusy[(x, s.phase)], slot))) slot,
     ];
+    var open = openFor({...s.streams, ...s.sharedStreams});
+    if (_combinations(open, s.sessions).isEmpty) open = openFor(s.streams);
     final rooms = {
       if (!s.isOnline)
         for (final slot in open) slot: ?_freeRoom(s, slot),
@@ -175,7 +182,7 @@ class TermSectionScheduler {
       for (final slot in combination) (slot: slot, room: rooms[slot] ?? ''),
     ]..sort((a, b) => a.slot.day.compareTo(b.slot.day));
     s.lecturerId = lecturerId;
-    for (final stream in s.streams) {
+    for (final stream in {...s.streams, ...s.sharedStreams}) {
       occupyStream(stream, s.phase, combination);
     }
     for (final (:slot, :room) in s.slots) {

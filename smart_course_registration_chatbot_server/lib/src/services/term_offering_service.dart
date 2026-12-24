@@ -67,7 +67,7 @@ class TermOfferingService {
       for (final c in demand.cohortsOf(courseId)) c.toDto(courseId: courseId),
     ];
     final byPhase = demand.studentsByPhase(courseId);
-    final resolved = resolvePhase(byPhase);
+    final resolved = resolvePhase(demand.plannedByPhase(courseId));
     return TermOfferingItemDto(
       courseId: courseId,
       code: fact.course.code,

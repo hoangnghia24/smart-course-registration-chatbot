@@ -111,7 +111,7 @@ class AcademicEndpoint extends Endpoint {
           totalScore: (row[7] as num?)?.toDouble(),
           gradeStatus: row[8] as String,
           resultStatus: published ? row[9] as String : 'PENDING',
-          classAverageScore: available ? (row[10] as num).toDouble() : null,
+          classAverageScore: available ? _round2(row[10] as num) : null,
           validGradedCount: count,
           comparisonStatus: _comparisonStatus(
             published: published,
@@ -168,6 +168,9 @@ class AcademicEndpoint extends Endpoint {
           ),
     ]);
   }
+
+  /// Trung bình tính bằng số thực có thể ra 7.900000000000001.
+  static double _round2(num value) => (value * 100).round() / 100;
 
   static String _comparisonStatus({
     required bool published,

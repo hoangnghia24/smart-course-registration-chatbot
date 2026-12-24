@@ -32,6 +32,22 @@ WeeklySlot timetableSlotDto(TimetableSlotDto slot) => (
   end: slot.endPeriod,
 );
 
+/// So tiet trong mot ngay hoc: sang 1-6, chieu 7-12 (cung luoi ca hoc cua
+/// `TermSectionScheduler.slotGrid`).
+const kPeriodsPerDay = 12;
+
+/// Buoi hoc co ngay (thu 2 - chu nhat) va tiet ton tai trong ngay.
+bool isValidWeeklySlot(WeeklySlot slot) =>
+    slot.day >= 1 &&
+    slot.day <= 7 &&
+    slot.start >= 1 &&
+    slot.start <= slot.end &&
+    slot.end <= kPeriodsPerDay;
+
+/// Thong bao cua loi INVALID_TIMETABLE.
+const kInvalidTimetableMessage =
+    'Ngày hoặc tiết học không hợp lệ. Mỗi ngày có $kPeriodsPerDay tiết.';
+
 bool weeklySlotsOverlap(WeeklySlot a, WeeklySlot b) =>
     a.day == b.day && a.start <= b.end && b.start <= a.end;
 

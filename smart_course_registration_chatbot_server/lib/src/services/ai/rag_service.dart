@@ -35,6 +35,25 @@ class RagService {
   static const int _topK = 6;
   static const Set<int> _supportedCohorts = {2023, 2026};
 
+  /// Độ tương đồng thấp nhất của bản ghi gần nhất để xem câu hỏi thuộc phạm vi
+  /// CTĐT. Đo trên dữ liệu hiện tại: câu hỏi học vụ từ 0.437, câu ngoài chủ đề
+  /// (thời tiết, nấu ăn, tin tức...) đa số dưới 0.41.
+  static const double _minTopScore = 0.42;
+
+  /// Câu trả lời khi không có dữ liệu nào liên quan; không cần gọi LLM.
+  static const String outOfScopeAnswer =
+      'Mình chưa tìm thấy thông tin này trong dữ liệu chương trình đào tạo. '
+      'Mình chỉ hỗ trợ tra cứu CTĐT, tư vấn học phần và hướng dẫn đăng ký '
+      'học phần.';
+
+  /// CTĐT áp dụng cho khóa nhập học [year]; null nếu chưa có dữ liệu.
+  /// Khóa 2024, 2025 học theo CTĐT 2023.
+  static int? cohortForAdmissionYear(int year) => switch (year) {
+    2023 || 2024 || 2025 => 2023,
+    2026 => 2026,
+    _ => null,
+  };
+
   static RagService? _instance;
 
   static RagService instance() => _instance ??= RagService();
@@ -60,12 +79,13 @@ class RagService {
 
     final normalizedQuestion = _normalize(question);
     final programs = _detectPrograms(normalizedQuestion);
-    final cohorts = _detectCohorts(normalizedQuestion);
-    final unsupportedCohorts = RegExp(r'\b20\d{2}\b')
-        .allMatches(normalizedQuestion)
-        .map((match) => int.parse(match.group(0)!))
-        .where((year) => !_supportedCohorts.contains(year))
-        .toSet();
+    final admissionYears = _detectAdmissionYears(normalizedQuestion);
+    final cohorts = {
+      for (final year in admissionYears) ?cohortForAdmissionYear(year),
+    };
+    final hasUnsupportedYear = admissionYears.any(
+      (year) => cohortForAdmissionYear(year) == null,
+    );
 
     final profileProgram = _canonicalProgram(defaultProgram);
     if (programs.isEmpty && profileProgram != null) {
@@ -75,9 +95,9 @@ class RagService {
       cohorts.add(defaultCohort!);
     }
 
-    if (unsupportedCohorts.isNotEmpty) {
-      return 'Dữ liệu RAG hiện chỉ hỗ trợ khóa 2023 và 2026. '
-          'Bạn muốn tra cứu CTĐT áp dụng từ năm 2023 hay năm 2026?';
+    if (hasUnsupportedYear) {
+      return 'Dữ liệu RAG hiện chỉ hỗ trợ khóa 2023 đến 2026. '
+          'Bạn muốn tra cứu CTĐT của khóa nào?';
     }
     if (programs.isEmpty) {
       return 'Chưa xác định được chương trình đào tạo của bạn. '
@@ -89,7 +109,7 @@ class RagService {
     }
     if (cohorts.isEmpty) {
       return 'Chưa xác định được khóa áp dụng. '
-          'Bạn muốn tra cứu CTĐT áp dụng từ năm 2023 hay năm 2026?';
+          'Bạn thuộc khóa tuyển sinh năm nào?';
     }
 
     final program = programs.single;
@@ -107,12 +127,18 @@ class RagService {
       cohorts,
     );
 
-    if (hits.isEmpty) {
-      return 'Không tìm thấy dữ liệu phù hợp trong chương trình $program, '
-          'khóa ${(cohorts.toList()..sort()).join(' và ')}.';
-    }
+    if (hits.isEmpty) return outOfScopeAnswer;
 
-    return _buildContext(_balanceByCohort(hits, cohorts));
+    // Nói rõ dữ liệu áp dụng cho khóa được hỏi; không nêu phiên bản CTĐT.
+    final mapped = [
+      for (final year in admissionYears.toList()..sort())
+        if (cohortForAdmissionYear(year) != year)
+          'Dữ liệu dưới đây là CTĐT của khóa $year.',
+    ];
+    return [
+      ...mapped,
+      _buildContext(_balanceByCohort(hits, cohorts)),
+    ].join('\n');
   }
 
   /// Thử từng cách tìm theo thứ tự, dừng khi đã có kết quả.
@@ -500,6 +526,7 @@ class RagService {
         if (score >= 0.35) scored.add(MapEntry(record, score));
       }
       scored.sort((a, b) => b.value.compareTo(a.value));
+      if (scored.isEmpty || scored.first.value < _minTopScore) return const [];
       return scored.take(_topK).map((entry) => entry.key).toList();
     } catch (error) {
       stdout.writeln('[RAG] Embedding query lỗi, dùng từ khóa: $error');
@@ -749,17 +776,17 @@ class RagService {
         : null;
   }
 
-  static Set<int> _detectCohorts(String question) {
-    final padded = ' $question ';
+  /// Năm nhập học nêu trong câu hỏi: "2024", "k24", "khóa 24". Năm học dạng
+  /// "2026-2027" chỉ thời điểm học, không phải khóa, nên bỏ qua.
+  static Set<int> _detectAdmissionYears(String question) {
+    final text = question.replaceAllMapped(
+      RegExp(r'\b(20\d{2}) (20\d{2})\b'),
+      (m) => int.parse(m[2]!) == int.parse(m[1]!) + 1 ? ' ' : m[0]!,
+    );
     return {
-      if (padded.contains(' 2023 ') ||
-          padded.contains(' k23 ') ||
-          padded.contains(' khoa 23 '))
-        2023,
-      if (padded.contains(' 2026 ') ||
-          padded.contains(' k26 ') ||
-          padded.contains(' khoa 26 '))
-        2026,
+      for (final m in RegExp(r'\b20\d{2}\b').allMatches(text)) int.parse(m[0]!),
+      for (final m in RegExp(r'\b(?:k|khoa )(2\d)\b').allMatches(text))
+        2000 + int.parse(m[1]!),
     };
   }
 

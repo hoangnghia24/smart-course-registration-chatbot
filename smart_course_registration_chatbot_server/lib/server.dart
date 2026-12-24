@@ -93,21 +93,12 @@ void run(List<String> args) async {
   // chờ đọc file embedding và nạp model vào GPU (~10 giây).
   unawaited(_warmUpChatbot());
 
-  // Sample data (docs/pdf_curriculum_database.md) after migrations: on by default in
+  // Sample data (docs/seed_data.md) after migrations: on by default in
   // development, opt-in with SEED_DATA=true in staging/production.
   if (AppSeed.isEnabled(pod.runMode, Platform.environment['SEED_DATA'])) {
     final session = await pod.createSession();
     try {
       await AppSeed.run(session, pod.runMode);
-    } finally {
-      await session.close();
-    }
-  } else if (Platform.environment['SEED_GRADE_LOAD']?.trim().toLowerCase() ==
-      'true') {
-    // Chi nap lop dong sinh vien de test nhap diem (khong chay seed chinh).
-    final session = await pod.createSession();
-    try {
-      await AppSeed.runGradeLoadOnly(session);
     } finally {
       await session.close();
     }

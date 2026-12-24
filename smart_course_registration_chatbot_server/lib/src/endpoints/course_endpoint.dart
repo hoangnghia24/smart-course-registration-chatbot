@@ -80,13 +80,28 @@ class CourseEndpoint extends Endpoint {
     }
   }
 
-  static ({String code, String name}) _validateCourse(CourseDto courseDto) {
+  /// Mã môn chỉ gồm chữ không dấu và số; bàn phím Telex dễ tự thêm dấu.
+  static final _courseCodePattern = RegExp(r'^[A-Z0-9]+$');
+
+  /// [currentCode]: mã đang lưu; giữ nguyên mã cũ thì không kiểm tra định dạng.
+  static ({String code, String name}) _validateCourse(
+    CourseDto courseDto, {
+    String? currentCode,
+  }) {
     final code = courseDto.code.trim().toUpperCase();
     final name = courseDto.name.trim();
     if (code.isEmpty || code.length > 20) {
       throw AppException(
         code: 'INVALID_COURSE_CODE',
         message: 'Mã môn học phải có từ 1 đến 20 ký tự.',
+      );
+    }
+    if (code != currentCode && !_courseCodePattern.hasMatch(code)) {
+      throw AppException(
+        code: 'INVALID_COURSE_CODE',
+        message:
+            'Mã môn học chỉ gồm chữ cái không dấu và chữ số, '
+            'không có khoảng trắng hoặc ký tự đặc biệt.',
       );
     }
 
@@ -150,7 +165,10 @@ class CourseEndpoint extends Endpoint {
       throw AppException(code: 'NOT_FOUND', message: 'Không tìm thấy môn học.');
     }
 
-    final (code: code, name: name) = _validateCourse(courseDto);
+    final (code: code, name: name) = _validateCourse(
+      courseDto,
+      currentCode: course.code,
+    );
     await _ensureUniqueCode(session, code, exceptId: course.id);
     course.code = code;
     course.name = name;
@@ -197,7 +215,7 @@ class CourseEndpoint extends Endpoint {
 
     // 3. Chỉ cập nhật trạng thái isActive.
     try {
-      await Course.db.updateById(
+      final course = await Course.db.updateById(
         session,
         courseId,
         columnValues: (t) => [
@@ -207,7 +225,7 @@ class CourseEndpoint extends Endpoint {
       await AuditService.log(
         session,
         action: AuditService.courseDeactivated,
-        details: 'Ngừng mở môn học #$courseId',
+        details: 'Ngừng mở môn ${course?.code} - ${course?.name}',
       );
 
       return true;

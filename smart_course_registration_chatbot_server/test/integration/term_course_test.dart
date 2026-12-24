@@ -246,7 +246,10 @@ void main() {
       );
 
       // Chuyen sang hoc ky khac chua chon mon -> tu choi.
-      final other = await terms.createTerm(admin, _termInput('TC12-B'));
+      final other = await terms.createTerm(
+        admin,
+        _termInput('TC12-B', year: 2027),
+      );
       await expectLater(
         sections.updateSection(
           admin,
@@ -375,7 +378,7 @@ void main() {
       await expectLater(
         terms.createTerm(
           admin,
-          _termInput('ERR-NEW').copyWith(courseIds: [999999]),
+          _termInput('ERR-NEW', year: 2027).copyWith(courseIds: [999999]),
         ),
         _throwsCode('COURSE_NOT_FOUND'),
       );
@@ -458,6 +461,7 @@ void main() {
               _as(sessionBuilder, d.adminAuthId),
               _termInput(
                 'C15-${d.tag}-$round',
+                year: 2026 + round,
               ).copyWith(courseIds: d.ids(0, 2)),
             );
             final a = _as(sessionBuilder, d.adminAuthId);
@@ -673,24 +677,26 @@ Future<UserAccount> _account(
   ),
 );
 
-AcademicTermInput _termInput(String name) => AcademicTermInput(
-  academicYear: '2026-2027',
-  termName: name,
-  status: 'PLANNED',
-  maxCreditsPerTerm: 28,
-  startAt: DateTime.utc(2026, 9, 1),
-  endAt: DateTime.utc(2027, 1, 31),
-  phase1StartAt: DateTime.utc(2026, 9, 1),
-  phase1EndAt: DateTime.utc(2026, 10, 31),
-  phase2StartAt: DateTime.utc(2026, 11, 1),
-  phase2EndAt: DateTime.utc(2027, 1, 31),
-  round1SeniorStartAt: DateTime.utc(2026, 8, 1),
-  round1JuniorStartAt: DateTime.utc(2026, 8, 1),
-  round1EndAt: DateTime.utc(2026, 8, 15),
-  round2SeniorStartAt: DateTime.utc(2026, 8, 16),
-  round2JuniorStartAt: DateTime.utc(2026, 8, 16),
-  round2EndAt: DateTime.utc(2026, 8, 31),
-);
+/// Cac hoc ky khong duoc trung thoi gian: hoc ky thu hai dung [year] khac.
+AcademicTermInput _termInput(String name, {int year = 2026}) =>
+    AcademicTermInput(
+      academicYear: '$year-${year + 1}',
+      termName: name,
+      status: 'PLANNED',
+      maxCreditsPerTerm: 28,
+      startAt: DateTime.utc(year, 9, 1),
+      endAt: DateTime.utc(year + 1, 1, 31),
+      phase1StartAt: DateTime.utc(year, 9, 1),
+      phase1EndAt: DateTime.utc(year, 10, 31),
+      phase2StartAt: DateTime.utc(year, 11, 1),
+      phase2EndAt: DateTime.utc(year + 1, 1, 31),
+      round1SeniorStartAt: DateTime.utc(year, 8, 1),
+      round1JuniorStartAt: DateTime.utc(year, 8, 1),
+      round1EndAt: DateTime.utc(year, 8, 15),
+      round2SeniorStartAt: DateTime.utc(year, 8, 16),
+      round2JuniorStartAt: DateTime.utc(year, 8, 16),
+      round2EndAt: DateTime.utc(year, 8, 31),
+    );
 
 CourseSectionInput _sectionInput(
   Course course,

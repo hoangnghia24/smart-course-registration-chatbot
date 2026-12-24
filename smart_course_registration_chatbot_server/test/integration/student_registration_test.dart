@@ -97,6 +97,70 @@ void main() {
     );
 
     test(
+      'graduation thesis: needs the specialty project and 125 credits',
+      () async {
+        final project = await f.addCourse(session, 'TLCN', 7);
+        final bulk = await f.addCourse(session, 'BULK', 1);
+        await Course.db.updateRow(
+          session,
+          project.copyWith(name: 'Tiểu luận chuyên ngành HTTT', credits: 5),
+        );
+        await Course.db.updateRow(session, bulk.copyWith(credits: 119));
+        await Course.db.updateRow(
+          session,
+          f.course.copyWith(name: 'Khóa luận tốt nghiệp'),
+        );
+        final endpoint = StudentEndpoint();
+        Future<RegistrationConditionDto> condition() async =>
+            (await endpoint.checkRegistrationEligibility(
+              studentSession,
+              f.section.id!,
+            )).checks.firstWhere((c) => c.code == 'PREREQUISITE');
+        Future<String?> ask() => StudentQuestionService.answer(
+          session,
+          f.student,
+          'Điều kiện làm khóa luận là gì?',
+        );
+
+        final none = await condition();
+        expect(none.errorCode, 'PREREQUISITE_NOT_MET');
+        expect(
+          none.message,
+          'Chưa đủ điều kiện đăng ký khóa luận tốt nghiệp: chưa hoàn thành '
+          'tiểu luận chuyên ngành, mới đạt 0/125 tín chỉ yêu cầu.',
+        );
+
+        // 124 tín chỉ, đã có tiểu luận: vẫn thiếu 1 tín chỉ.
+        await f.result(session, 'PASSED', course: project);
+        await f.result(session, 'PASSED', course: bulk);
+        expect((await condition()).message, contains('124/125'));
+        await expectLater(
+          endpoint.registerSection(studentSession, f.section.id!),
+          throwsA(
+            isA<AppException>().having(
+              (e) => e.code,
+              'code',
+              'PREREQUISITE_NOT_MET',
+            ),
+          ),
+        );
+        expect(
+          await ask(),
+          allOf(contains('đã đạt 124 tín chỉ'), contains('chưa đủ điều kiện')),
+        );
+
+        await Course.db.updateRow(session, bulk.copyWith(credits: 120));
+        expect((await condition()).status, 'PASSED');
+        expect(await ask(), contains('Bạn đã đủ điều kiện'));
+        final done = await endpoint.registerSection(
+          studentSession,
+          f.section.id!,
+        );
+        expect(done.section.id, f.section.id);
+      },
+    );
+
+    test(
       'outside curriculum: search by scope/query/page then register and cancel',
       () async {
         Future<CourseSection> outsideSection(String code) async {
@@ -1502,7 +1566,7 @@ void main() {
         // Mon dang hoc 26 tin chi + mon cai thien 3 tin chi = 29 > 28.
         final prereq = await Course.db.updateRow(
           session,
-          (await f.addCourse(session, 'PRE', 1)).copyWith(credits: 26),
+          (await f.addCourse(session, 'PRE', 2)).copyWith(credits: 26),
         );
         await Prerequisite.db.insertRow(
           session,

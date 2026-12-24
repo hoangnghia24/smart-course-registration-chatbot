@@ -34,6 +34,7 @@ courseSection:
   - requestGradeExtension:
   - decideGradeReopen:
   - getGradeWindowStatus:
+  - getTermGradeWindowStatuses:
   - getGradeHistory:
   - downloadGradeTemplate:
   - validateGradeFile:

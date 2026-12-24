@@ -51,13 +51,17 @@ void main() {
     expect(s.canUpload, isFalse);
   });
 
-  test('het han nhung lop da co diem -> khong duoc gia han', () {
+  test('het han va da gia han -> khong duoc gia han nua', () {
     final s = GradeService.windowStatus(
-      section(start: past, end: yesterday),
+      section(
+        start: past,
+        end: past,
+        extensionActivatedAt: yesterday,
+        extensionEnd: tomorrow,
+      ),
       now,
-      hasGrades: true,
     );
-    expect(s.state, 'expired');
+    expect(s.state, 'extension');
     expect(s.canExtend, isFalse);
   });
 

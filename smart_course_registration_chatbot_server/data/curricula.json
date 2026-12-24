@@ -60,6 +60,10 @@
     {
      "code": "TTNT",
      "name": "Trí tuệ nhân tạo"
+    },
+    {
+     "code": "MANM",
+     "name": "Mạng và an ninh mạng"
     }
    ],
    "groups": [
@@ -138,6 +142,17 @@
      "credits": 20,
      "minCourses": null,
      "specialization": "CNPM",
+     "selectionNote": null
+    },
+    {
+     "code": "7.2.2/MANM",
+     "name": "Kiến thức chuyên ngành (cho các học phần lý thuyết và thí nghiệm) – Mạng và an ninh mạng",
+     "parent": "7.2.2",
+     "order": 8,
+     "groupType": "REQUIRED",
+     "credits": 20,
+     "minCourses": null,
+     "specialization": "MANM",
      "selectionNote": null
     },
     {
@@ -240,6 +255,17 @@
      "selectionNote": null
     },
     {
+     "code": "7.5/MANM",
+     "name": "Kiến thức chuyên ngành (Sinh viên chọn 2 học phần theo chuyên ngành của – Mạng và an ninh mạng",
+     "parent": "7.5",
+     "order": 18,
+     "groupType": "ELECTIVE",
+     "credits": 6,
+     "minCourses": 2,
+     "specialization": "MANM",
+     "selectionNote": null
+    },
+    {
      "code": "7.5/HTTT",
      "name": "Kiến thức chuyên ngành (Sinh viên chọn 2 học phần theo chuyên ngành của – Hệ thống thông tin",
      "parent": "7.5",
@@ -287,7 +313,9 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "LLCT130105"
+     ],
      "corequisites": [],
      "semester": 1,
      "teachingPhase": null,
@@ -306,7 +334,9 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "LLCT130105"
+     ],
      "corequisites": [],
      "semester": 2,
      "teachingPhase": null,
@@ -344,7 +374,9 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "LLCT130105"
+     ],
      "corequisites": [],
      "semester": 2,
      "teachingPhase": null,
@@ -363,7 +395,12 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "LLCT130105",
+      "LLCT120205",
+      "LLCT120405",
+      "LLCT120314"
+     ],
      "corequisites": [],
      "semester": 3,
      "teachingPhase": null,
@@ -1130,6 +1167,7 @@
       }
      ],
      "prerequisites": [
+      "SOEN330679",
       "DBSY240184"
      ],
      "corequisites": [],
@@ -1170,6 +1208,131 @@
       {
        "group": "7.2.2/CNPM",
        "specialization": "CNPM"
+      }
+     ],
+     "prerequisites": [],
+     "corequisites": [],
+     "semester": 7,
+     "teachingPhase": null,
+     "isScheduled": true
+    },
+    {
+     "code": "NPRO430980",
+     "name": "Lập trình mạng",
+     "credits": 3,
+     "theoryCredits": 2,
+     "practiceCredits": 1,
+     "countsTowardDegree": true,
+     "groups": [
+      {
+       "group": "7.2.2/MANM",
+       "specialization": "MANM"
+      }
+     ],
+     "prerequisites": [
+      "MATH143001",
+      "DASA230179"
+     ],
+     "corequisites": [],
+     "semester": 6,
+     "teachingPhase": null,
+     "isScheduled": true
+    },
+    {
+     "code": "ADNT330580",
+     "name": "Mạng máy tính nâng cao",
+     "credits": 3,
+     "theoryCredits": 2,
+     "practiceCredits": 1,
+     "countsTowardDegree": true,
+     "groups": [
+      {
+       "group": "7.2.2/MANM",
+       "specialization": "MANM"
+      }
+     ],
+     "prerequisites": [
+      "NEES330380"
+     ],
+     "corequisites": [],
+     "semester": 6,
+     "teachingPhase": null,
+     "isScheduled": true
+    },
+    {
+     "code": "ETHA332080",
+     "name": "Tấn công mạng và phòng thủ",
+     "credits": 3,
+     "theoryCredits": 2,
+     "practiceCredits": 1,
+     "countsTowardDegree": true,
+     "groups": [
+      {
+       "group": "7.2.2/MANM",
+       "specialization": "MANM"
+      }
+     ],
+     "prerequisites": [
+      "INSE330380"
+     ],
+     "corequisites": [],
+     "semester": 6,
+     "teachingPhase": null,
+     "isScheduled": true
+    },
+    {
+     "code": "CNDE430780",
+     "name": "Thiết kế mạng",
+     "credits": 3,
+     "theoryCredits": 2,
+     "practiceCredits": 1,
+     "countsTowardDegree": true,
+     "groups": [
+      {
+       "group": "7.2.2/MANM",
+       "specialization": "MANM"
+      }
+     ],
+     "prerequisites": [
+      "ADNT330580"
+     ],
+     "corequisites": [],
+     "semester": 6,
+     "teachingPhase": null,
+     "isScheduled": true
+    },
+    {
+     "code": "NSEC430880",
+     "name": "An ninh mạng",
+     "credits": 3,
+     "theoryCredits": 2,
+     "practiceCredits": 1,
+     "countsTowardDegree": true,
+     "groups": [
+      {
+       "group": "7.2.2/MANM",
+       "specialization": "MANM"
+      }
+     ],
+     "prerequisites": [
+      "NEES330380"
+     ],
+     "corequisites": [],
+     "semester": 8,
+     "teachingPhase": null,
+     "isScheduled": true
+    },
+    {
+     "code": "POCN451280",
+     "name": "Tiểu luận chuyên ngành Mạng và an ninh mạng",
+     "credits": 5,
+     "theoryCredits": null,
+     "practiceCredits": null,
+     "countsTowardDegree": true,
+     "groups": [
+      {
+       "group": "7.2.2/MANM",
+       "specialization": "MANM"
       }
      ],
      "prerequisites": [],
@@ -1894,6 +2057,90 @@
      "isScheduled": true
     },
     {
+     "code": "DIFO432180",
+     "name": "Pháp lý kỹ thuật số",
+     "credits": 3,
+     "theoryCredits": 2,
+     "practiceCredits": 1,
+     "countsTowardDegree": true,
+     "groups": [
+      {
+       "group": "7.5/MANM",
+       "specialization": "MANM"
+      }
+     ],
+     "prerequisites": [
+      "INSE330380"
+     ],
+     "corequisites": [],
+     "semester": 6,
+     "teachingPhase": null,
+     "isScheduled": true
+    },
+    {
+     "code": "WISE432380",
+     "name": "An toàn mạng không dây và di động",
+     "credits": 3,
+     "theoryCredits": 2,
+     "practiceCredits": 1,
+     "countsTowardDegree": true,
+     "groups": [
+      {
+       "group": "7.5/MANM",
+       "specialization": "MANM"
+      }
+     ],
+     "prerequisites": [
+      "INSE330380"
+     ],
+     "corequisites": [],
+     "semester": 6,
+     "teachingPhase": null,
+     "isScheduled": true
+    },
+    {
+     "code": "BCAP433280",
+     "name": "Blookchain và ứng dụng",
+     "credits": 3,
+     "theoryCredits": 2,
+     "practiceCredits": 1,
+     "countsTowardDegree": true,
+     "groups": [
+      {
+       "group": "7.5/MANM",
+       "specialization": "MANM"
+      }
+     ],
+     "prerequisites": [
+      "NEES330380"
+     ],
+     "corequisites": [],
+     "semester": 6,
+     "teachingPhase": null,
+     "isScheduled": true
+    },
+    {
+     "code": "CLAD432480",
+     "name": "Quản trị trên môi trường cloud",
+     "credits": 3,
+     "theoryCredits": 2,
+     "practiceCredits": 1,
+     "countsTowardDegree": true,
+     "groups": [
+      {
+       "group": "7.5/MANM",
+       "specialization": "MANM"
+      }
+     ],
+     "prerequisites": [
+      "NEES330380"
+     ],
+     "corequisites": [],
+     "semester": 6,
+     "teachingPhase": null,
+     "isScheduled": true
+    },
+    {
      "code": "ADDB331784",
      "name": "Cơ sở dữ liệu Nâng cao",
      "credits": 3,
@@ -2566,6 +2813,42 @@
     {
      "semester": 6,
      "teachingPhase": null,
+     "courseCode": "NPRO430980",
+     "label": "Lập Trình Mạng",
+     "credits": 3,
+     "specialization": "MANM",
+     "group": null
+    },
+    {
+     "semester": 6,
+     "teachingPhase": null,
+     "courseCode": "ADNT330580",
+     "label": "Mạng máy tính nâng cao",
+     "credits": 3,
+     "specialization": "MANM",
+     "group": null
+    },
+    {
+     "semester": 6,
+     "teachingPhase": null,
+     "courseCode": "ETHA332080",
+     "label": "Tấn công mạng và phòng thủ",
+     "credits": 3,
+     "specialization": "MANM",
+     "group": null
+    },
+    {
+     "semester": 6,
+     "teachingPhase": null,
+     "courseCode": "CNDE430780",
+     "label": "Thiết kế mạng",
+     "credits": 3,
+     "specialization": "MANM",
+     "group": null
+    },
+    {
+     "semester": 6,
+     "teachingPhase": null,
      "courseCode": "ISAD330384",
      "label": "Phân tích và thiết kế hệ thống thông tin",
      "credits": 3,
@@ -2639,7 +2922,7 @@
      "semester": 6,
      "teachingPhase": null,
      "courseCode": null,
-     "label": "Tự chọn chuyên ngành CNPM",
+     "label": "Tự chọn chuyên ngành CNPM 1",
      "credits": 3,
      "specialization": "CNPM",
      "group": "7.5/CNPM"
@@ -2648,7 +2931,34 @@
      "semester": 6,
      "teachingPhase": null,
      "courseCode": null,
-     "label": "Tự chọn chuyên ngành HTTT",
+     "label": "Tự chọn chuyên ngành CNPM 2",
+     "credits": 3,
+     "specialization": "CNPM",
+     "group": "7.5/CNPM"
+    },
+    {
+     "semester": 6,
+     "teachingPhase": null,
+     "courseCode": null,
+     "label": "Tự chọn chuyên ngành MANM 1",
+     "credits": 3,
+     "specialization": "MANM",
+     "group": "7.5/MANM"
+    },
+    {
+     "semester": 6,
+     "teachingPhase": null,
+     "courseCode": null,
+     "label": "Tự chọn chuyên ngành MANM 2",
+     "credits": 3,
+     "specialization": "MANM",
+     "group": "7.5/MANM"
+    },
+    {
+     "semester": 6,
+     "teachingPhase": null,
+     "courseCode": null,
+     "label": "Tự chọn chuyên ngành HTTT 1",
      "credits": 3,
      "specialization": "HTTT",
      "group": "7.5/HTTT"
@@ -2657,7 +2967,25 @@
      "semester": 6,
      "teachingPhase": null,
      "courseCode": null,
-     "label": "Tự chọn chuyên ngành TTNT",
+     "label": "Tự chọn chuyên ngành HTTT 2",
+     "credits": 3,
+     "specialization": "HTTT",
+     "group": "7.5/HTTT"
+    },
+    {
+     "semester": 6,
+     "teachingPhase": null,
+     "courseCode": null,
+     "label": "Tự chọn chuyên ngành TTNT 1",
+     "credits": 3,
+     "specialization": "TTNT",
+     "group": "7.5/TTNT"
+    },
+    {
+     "semester": 6,
+     "teachingPhase": null,
+     "courseCode": null,
+     "label": "Tự chọn chuyên ngành TTNT 2",
      "credits": 3,
      "specialization": "TTNT",
      "group": "7.5/TTNT"
@@ -2692,6 +3020,15 @@
     {
      "semester": 7,
      "teachingPhase": null,
+     "courseCode": "POCN451280",
+     "label": "Tiểu luận chuyên ngành MMT",
+     "credits": 5,
+     "specialization": "MANM",
+     "group": null
+    },
+    {
+     "semester": 7,
+     "teachingPhase": null,
      "courseCode": "POIS451184",
      "label": "Tiểu luận chuyên ngành HTTT",
      "credits": 5,
@@ -2714,6 +3051,15 @@
      "label": "Bảo mật web",
      "credits": 3,
      "specialization": "CNPM",
+     "group": null
+    },
+    {
+     "semester": 8,
+     "teachingPhase": null,
+     "courseCode": "NSEC430880",
+     "label": "An ninh mạng",
+     "credits": 3,
+     "specialization": "MANM",
      "group": null
     },
     {
@@ -2944,7 +3290,9 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "LLCT130105"
+     ],
      "corequisites": [],
      "semester": 1,
      "teachingPhase": null,
@@ -2963,7 +3311,9 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "LLCT130105"
+     ],
      "corequisites": [],
      "semester": 2,
      "teachingPhase": null,
@@ -3001,7 +3351,9 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "LLCT130105"
+     ],
      "corequisites": [],
      "semester": 2,
      "teachingPhase": null,
@@ -3020,7 +3372,12 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "LLCT130105",
+      "LLCT120205",
+      "LLCT120405",
+      "LLCT120314"
+     ],
      "corequisites": [],
      "semester": 3,
      "teachingPhase": null,
@@ -4223,9 +4580,9 @@
       "INSE330380"
      ],
      "corequisites": [],
-     "semester": 7,
+     "semester": 6,
      "teachingPhase": null,
-     "isScheduled": false
+     "isScheduled": true
     },
     {
      "code": "ANMA432880",
@@ -4246,7 +4603,7 @@
      "corequisites": [],
      "semester": 6,
      "teachingPhase": null,
-     "isScheduled": false
+     "isScheduled": true
     },
     {
      "code": "NSMS432280",
@@ -4266,9 +4623,9 @@
       "NEES330380"
      ],
      "corequisites": [],
-     "semester": 5,
+     "semester": 6,
      "teachingPhase": null,
-     "isScheduled": false
+     "isScheduled": true
     },
     {
      "code": "CLAD432480",
@@ -4287,9 +4644,9 @@
       "NEES330380"
      ],
      "corequisites": [],
-     "semester": 4,
+     "semester": 6,
      "teachingPhase": null,
-     "isScheduled": false
+     "isScheduled": true
     },
     {
      "code": "RSMI432980",
@@ -4309,9 +4666,9 @@
       "INSE330380"
      ],
      "corequisites": [],
-     "semester": 7,
+     "semester": 6,
      "teachingPhase": null,
-     "isScheduled": false
+     "isScheduled": true
     },
     {
      "code": "IDPS433080",
@@ -4331,9 +4688,9 @@
       "INSE330380"
      ],
      "corequisites": [],
-     "semester": 7,
+     "semester": 6,
      "teachingPhase": null,
-     "isScheduled": false
+     "isScheduled": true
     },
     {
      "code": "INOT431780",
@@ -4352,9 +4709,9 @@
       "NSEC430880"
      ],
      "corequisites": [],
-     "semester": 7,
+     "semester": 6,
      "teachingPhase": null,
-     "isScheduled": false
+     "isScheduled": true
     },
     {
      "code": "ESYS431080",
@@ -4373,9 +4730,9 @@
       "CAAL230180"
      ],
      "corequisites": [],
-     "semester": 4,
+     "semester": 6,
      "teachingPhase": null,
-     "isScheduled": false
+     "isScheduled": true
     },
     {
      "code": "TRCO433380",
@@ -4394,9 +4751,9 @@
       "NSEC430880"
      ],
      "corequisites": [],
-     "semester": 7,
+     "semester": 6,
      "teachingPhase": null,
-     "isScheduled": false
+     "isScheduled": true
     },
     {
      "code": "DIGI330163",
@@ -4892,6 +5249,24 @@
      "group": null
     },
     {
+     "semester": 6,
+     "teachingPhase": null,
+     "courseCode": null,
+     "label": "Tự chọn CN 1 và 2 : Chọn 2 từ danh sách các môn chuyên ngành tự chọn (mục 7B.2)",
+     "credits": 3,
+     "specialization": null,
+     "group": "7B.2"
+    },
+    {
+     "semester": 6,
+     "teachingPhase": null,
+     "courseCode": null,
+     "label": "Tự chọn CN 1 và 2 : Chọn 2 từ danh sách các môn chuyên ngành tự chọn (mục 7B.2)",
+     "credits": 3,
+     "specialization": null,
+     "group": "7B.2"
+    },
+    {
      "semester": 7,
      "teachingPhase": null,
      "courseCode": "ITIN421085",
@@ -5090,7 +5465,9 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "LLCT130105"
+     ],
      "corequisites": [],
      "semester": 1,
      "teachingPhase": null,
@@ -5109,7 +5486,9 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "LLCT130105"
+     ],
      "corequisites": [],
      "semester": 2,
      "teachingPhase": null,
@@ -5147,7 +5526,9 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "LLCT130105"
+     ],
      "corequisites": [],
      "semester": 2,
      "teachingPhase": null,
@@ -5166,7 +5547,12 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "LLCT130105",
+      "LLCT120205",
+      "LLCT120405",
+      "LLCT120314"
+     ],
      "corequisites": [],
      "semester": 3,
      "teachingPhase": null,
@@ -7919,7 +8305,9 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "INPR130285"
+     ],
      "corequisites": [],
      "semester": 4,
      "teachingPhase": 2,
@@ -8042,7 +8430,9 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "INPR130285"
+     ],
      "corequisites": [],
      "semester": 4,
      "teachingPhase": 1,
@@ -8124,7 +8514,9 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "INPR130285"
+     ],
      "corequisites": [],
      "semester": 4,
      "teachingPhase": 2,
@@ -9716,7 +10108,7 @@
      "semester": 6,
      "teachingPhase": 2,
      "courseCode": null,
-     "label": "Tự chọn chuyên ngành CNPM",
+     "label": "Tự chọn chuyên ngành CNPM 1",
      "credits": 3,
      "specialization": "CNPM",
      "group": "II.3.2/CNPM"
@@ -9725,7 +10117,16 @@
      "semester": 6,
      "teachingPhase": 2,
      "courseCode": null,
-     "label": "Tự chọn chuyên ngành HTTT",
+     "label": "Tự chọn chuyên ngành CNPM 2",
+     "credits": 3,
+     "specialization": "CNPM",
+     "group": "II.3.2/CNPM"
+    },
+    {
+     "semester": 6,
+     "teachingPhase": 2,
+     "courseCode": null,
+     "label": "Tự chọn chuyên ngành HTTT 1",
      "credits": 3,
      "specialization": "HTTT",
      "group": "II.3.2/HTTT"
@@ -9734,7 +10135,25 @@
      "semester": 6,
      "teachingPhase": 2,
      "courseCode": null,
-     "label": "Tự chọn chuyên ngành TTNT",
+     "label": "Tự chọn chuyên ngành HTTT 2",
+     "credits": 3,
+     "specialization": "HTTT",
+     "group": "II.3.2/HTTT"
+    },
+    {
+     "semester": 6,
+     "teachingPhase": 2,
+     "courseCode": null,
+     "label": "Tự chọn chuyên ngành TTNT 1",
+     "credits": 3,
+     "specialization": "TTNT",
+     "group": "II.3.2/TTNT"
+    },
+    {
+     "semester": 6,
+     "teachingPhase": 2,
+     "courseCode": null,
+     "label": "Tự chọn chuyên ngành TTNT 2",
      "credits": 3,
      "specialization": "TTNT",
      "group": "II.3.2/TTNT"
@@ -14743,7 +15162,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -14764,7 +15183,7 @@
      ],
      "corequisites": [],
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -14785,7 +15204,7 @@
      ],
      "corequisites": [],
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -14806,7 +15225,7 @@
      ],
      "corequisites": [],
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -14830,7 +15249,7 @@
      ],
      "corequisites": [],
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -14849,7 +15268,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -14868,7 +15287,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -14887,7 +15306,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -14906,7 +15325,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -14925,7 +15344,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -14944,7 +15363,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 4,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -14962,9 +15381,9 @@
      ],
      "prerequisites": [],
      "corequisites": [],
-     "semester": 4,
-     "teachingPhase": null,
-     "isScheduled": false
+     "semester": 5,
+     "teachingPhase": 1,
+     "isScheduled": true
     },
     {
      "code": "VJEC232447",
@@ -14982,7 +15401,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -15081,7 +15500,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -15157,7 +15576,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15176,7 +15595,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15195,7 +15614,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15214,7 +15633,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15233,7 +15652,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -15252,7 +15671,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -15271,7 +15690,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15290,7 +15709,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15309,7 +15728,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -15330,7 +15749,7 @@
      ],
      "corequisites": [],
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15351,7 +15770,7 @@
      ],
      "corequisites": [],
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15372,7 +15791,7 @@
      ],
      "corequisites": [],
      "semester": 4,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15388,10 +15807,12 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "INPR130285"
+     ],
      "corequisites": [],
      "semester": 4,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -15412,7 +15833,7 @@
      ],
      "corequisites": [],
      "semester": 5,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15433,7 +15854,7 @@
      ],
      "corequisites": [],
      "semester": 5,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15455,7 +15876,7 @@
      ],
      "corequisites": [],
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15476,7 +15897,7 @@
      ],
      "corequisites": [],
      "semester": 4,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15495,7 +15916,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -15511,10 +15932,12 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "INPR130285"
+     ],
      "corequisites": [],
      "semester": 4,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15535,7 +15958,7 @@
      ],
      "corequisites": [],
      "semester": 5,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15556,7 +15979,7 @@
      ],
      "corequisites": [],
      "semester": 4,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -15577,7 +16000,7 @@
      ],
      "corequisites": [],
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -15593,10 +16016,12 @@
        "specialization": null
       }
      ],
-     "prerequisites": [],
+     "prerequisites": [
+      "INPR130285"
+     ],
      "corequisites": [],
      "semester": 4,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -15617,7 +16042,7 @@
      ],
      "corequisites": [],
      "semester": 5,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -15638,7 +16063,7 @@
      ],
      "corequisites": [],
      "semester": 5,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -15659,7 +16084,7 @@
      ],
      "corequisites": [],
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15802,7 +16227,7 @@
      ],
      "corequisites": [],
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15823,7 +16248,7 @@
      ],
      "corequisites": [],
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15844,7 +16269,7 @@
      ],
      "corequisites": [],
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -15865,7 +16290,7 @@
      ],
      "corequisites": [],
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -15907,7 +16332,7 @@
      ],
      "corequisites": [],
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15928,7 +16353,7 @@
      ],
      "corequisites": [],
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -15949,7 +16374,7 @@
      ],
      "corequisites": [],
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -15970,7 +16395,7 @@
      ],
      "corequisites": [],
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -16012,7 +16437,7 @@
      ],
      "corequisites": [],
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -16033,7 +16458,7 @@
      ],
      "corequisites": [],
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "isScheduled": true
     },
     {
@@ -16054,7 +16479,7 @@
      ],
      "corequisites": [],
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -16075,7 +16500,7 @@
      ],
      "corequisites": [],
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -16367,7 +16792,7 @@
      "prerequisites": [],
      "corequisites": [],
      "semester": 7,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "isScheduled": true
     },
     {
@@ -16697,7 +17122,7 @@
    "plan": [
     {
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "MATH132101",
      "label": "Giải tích một biến số",
      "credits": 3,
@@ -16706,7 +17131,7 @@
     },
     {
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "MATH143001",
      "label": "Đại số tuyến tính và cấu trúc đại số",
      "credits": 4,
@@ -16715,7 +17140,7 @@
     },
     {
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "INIS130180",
      "label": "Nhập môn ngành CNTT",
      "credits": 3,
@@ -16724,7 +17149,7 @@
     },
     {
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "INPR130285",
      "label": "Nhập môn lập trình",
      "credits": 3,
@@ -16733,7 +17158,7 @@
     },
     {
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "PHYS130902",
      "label": "Vật lý 1",
      "credits": 3,
@@ -16742,7 +17167,7 @@
     },
     {
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "LLCT130105",
      "label": "Triết học Mác – Lênin",
      "credits": 3,
@@ -16751,7 +17176,7 @@
     },
     {
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "LLCT120205",
      "label": "Kinh tế chính trị Mác - Lênin",
      "credits": 2,
@@ -16760,7 +17185,7 @@
     },
     {
      "semester": 1,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "VJEC131847",
      "label": "Tiếng Nhật JPA1",
      "credits": 3,
@@ -16778,7 +17203,7 @@
     },
     {
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "MATH133601",
      "label": "Giải tích nhiều biến số",
      "credits": 3,
@@ -16787,7 +17212,7 @@
     },
     {
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "MATH132901",
      "label": "Xác suất thống kê ứng dụng",
      "credits": 3,
@@ -16796,7 +17221,7 @@
     },
     {
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "PRTE230385",
      "label": "Kỹ thuật lập trình",
      "credits": 3,
@@ -16805,7 +17230,7 @@
     },
     {
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "PHYS111202",
      "label": "Thí nghiệm vật lý 1",
      "credits": 1,
@@ -16814,7 +17239,7 @@
     },
     {
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "EEEN234162",
      "label": "Điện tử căn bản",
      "credits": 3,
@@ -16823,7 +17248,7 @@
     },
     {
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "DIGR230485",
      "label": "Toán rời rạc và lý thuyết đồ thị",
      "credits": 3,
@@ -16832,7 +17257,7 @@
     },
     {
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "GELA236939",
      "label": "Pháp luật đại cương",
      "credits": 3,
@@ -16841,7 +17266,7 @@
     },
     {
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "LLCT120405",
      "label": "Chủ nghĩa xã hội khoa học",
      "credits": 2,
@@ -16850,7 +17275,7 @@
     },
     {
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "LLCT120314",
      "label": "Tư tưởng Hồ Chí Minh",
      "credits": 2,
@@ -16859,7 +17284,7 @@
     },
     {
      "semester": 2,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "VJEC131947",
      "label": "Tiếng Nhật JPA2",
      "credits": 3,
@@ -16868,7 +17293,7 @@
     },
     {
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "PRBE214262",
      "label": "Thực tập điện tử căn bản",
      "credits": 1,
@@ -16877,7 +17302,7 @@
     },
     {
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "DASA230179",
      "label": "Cấu trúc dữ liệu và giải thuật",
      "credits": 3,
@@ -16886,7 +17311,7 @@
     },
     {
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "OOPR230279",
      "label": "Lập trình hướng đối tượng",
      "credits": 3,
@@ -16895,7 +17320,7 @@
     },
     {
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "CAAL230180",
      "label": "Kiến trúc máy tính và hợp ngữ",
      "credits": 3,
@@ -16904,7 +17329,7 @@
     },
     {
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "LLCT220514",
      "label": "Lịch sử Đảng CSVN",
      "credits": 2,
@@ -16913,7 +17338,7 @@
     },
     {
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "NEES330380",
      "label": "Mạng máy tính căn bản",
      "credits": 3,
@@ -16922,7 +17347,7 @@
     },
     {
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "IPPA233277",
      "label": "Lập trình Python",
      "credits": 3,
@@ -16940,7 +17365,7 @@
     },
     {
      "semester": 3,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "VJEC132047",
      "label": "Tiếng Nhật JPA3",
      "credits": 3,
@@ -16949,7 +17374,7 @@
     },
     {
      "semester": 4,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "WIPR230579",
      "label": "Lập trình trên Windows",
      "credits": 3,
@@ -16958,7 +17383,7 @@
     },
     {
      "semester": 4,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "DBSY230184",
      "label": "Cơ sở dữ liệu",
      "credits": 3,
@@ -16967,7 +17392,7 @@
     },
     {
      "semester": 4,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "OPSY330280",
      "label": "Hệ điều hành",
      "credits": 3,
@@ -16976,7 +17401,7 @@
     },
     {
      "semester": 4,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "ARIN330585",
      "label": "Trí tuệ nhân tạo",
      "credits": 3,
@@ -16985,7 +17410,7 @@
     },
     {
      "semester": 4,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "INSE330380",
      "label": "An toàn thông tin",
      "credits": 3,
@@ -16994,7 +17419,7 @@
     },
     {
      "semester": 4,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "INOT231780",
      "label": "Vạn Vật Kết Nối",
      "credits": 3,
@@ -17003,16 +17428,16 @@
     },
     {
      "semester": 4,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": null,
      "label": "Khối tự chọn Khoa học xã hội nhân văn/ kỹ năng học tập/ mục tiêu nghề nghiệp – chọn 1 nhóm",
-     "credits": 7,
+     "credits": 3,
      "specialization": null,
      "group": "I.4"
     },
     {
      "semester": 4,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "VJEC232247",
      "label": "Tiếng Nhật JPA4.1",
      "credits": 3,
@@ -17021,7 +17446,7 @@
     },
     {
      "semester": 5,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "WEPR330479",
      "label": "Lập trình Web",
      "credits": 3,
@@ -17030,7 +17455,7 @@
     },
     {
      "semester": 5,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "DBMS330284",
      "label": "Hệ quản trị cơ sở dữ liệu",
      "credits": 3,
@@ -17039,7 +17464,7 @@
     },
     {
      "semester": 5,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "SOEN330679",
      "label": "Công nghệ phần mềm",
      "credits": 3,
@@ -17048,7 +17473,7 @@
     },
     {
      "semester": 5,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "MALE431985",
      "label": "Học máy",
      "credits": 3,
@@ -17057,7 +17482,7 @@
     },
     {
      "semester": 5,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "MOPR331279",
      "label": "Lập trình di động",
      "credits": 3,
@@ -17066,34 +17491,43 @@
     },
     {
      "semester": 5,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": null,
      "label": "Môn ngành tự chọn 1 – Chọn 1 môn trong số các môn trong II.2.2",
-     "credits": 6,
+     "credits": 3,
      "specialization": null,
      "group": "II.2.2"
     },
     {
      "semester": 5,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": null,
      "label": "Môn ngành tự chọn 2 – Chọn 1 môn trong số các môn trong II.2.2",
-     "credits": 7,
+     "credits": 3,
      "specialization": null,
      "group": "II.2.2"
     },
     {
      "semester": 5,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": null,
      "label": "Môn ngành tự chọn 3 – Chọn 1 môn trong số các môn trong II.2.2",
-     "credits": 8,
+     "credits": 3,
      "specialization": null,
      "group": "II.2.2"
+    },
+    {
+     "semester": 5,
+     "teachingPhase": 1,
+     "courseCode": "VJEC232347",
+     "label": "Tiếng Nhật JPA4.2",
+     "credits": 3,
+     "specialization": null,
+     "group": null
     },
     {
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "VJEC232447",
      "label": "Tiếng Nhật JPA5",
      "credits": 3,
@@ -17102,7 +17536,7 @@
     },
     {
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "WESE331479",
      "label": "Bảo mật web",
      "credits": 3,
@@ -17111,7 +17545,7 @@
     },
     {
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "OOSD330879",
      "label": "Thiết kế phần mềm hướng đối tượng",
      "credits": 3,
@@ -17120,7 +17554,7 @@
     },
     {
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "SOTE431079",
      "label": "Kiểm thử phần mềm",
      "credits": 3,
@@ -17129,7 +17563,7 @@
     },
     {
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "MTSE431179",
      "label": "Các công nghệ phần mềm mới",
      "credits": 3,
@@ -17138,7 +17572,7 @@
     },
     {
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "ISAD330384",
      "label": "Phân tích và thiết kế hệ thống thông tin",
      "credits": 3,
@@ -17147,7 +17581,7 @@
     },
     {
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "DAMI330484",
      "label": "Khai phá dữ liệu",
      "credits": 3,
@@ -17156,7 +17590,7 @@
     },
     {
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "BDES333877",
      "label": "Nhập môn dữ liệu lớn (Big data essential)",
      "credits": 3,
@@ -17165,7 +17599,7 @@
     },
     {
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "DBSE431284",
      "label": "Bảo mật CSDL",
      "credits": 3,
@@ -17174,7 +17608,7 @@
     },
     {
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "MAAI330985",
      "label": "Toán cho trí tuệ nhân tạo",
      "credits": 3,
@@ -17183,7 +17617,7 @@
     },
     {
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": "INDS331085",
      "label": "Nhập môn Khoa học dữ liệu",
      "credits": 3,
@@ -17192,7 +17626,7 @@
     },
     {
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "BDPR431385",
      "label": "Xử lý dữ liệu lớn",
      "credits": 3,
@@ -17201,7 +17635,7 @@
     },
     {
      "semester": 6,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "DLEA432085",
      "label": "Học sâu",
      "credits": 3,
@@ -17212,7 +17646,7 @@
      "semester": 6,
      "teachingPhase": 2,
      "courseCode": null,
-     "label": "Tự chọn chuyên ngành CNPM",
+     "label": "Tự chọn chuyên ngành CNPM 1",
      "credits": 3,
      "specialization": "CNPM",
      "group": "II.3.2/CNPM"
@@ -17221,7 +17655,16 @@
      "semester": 6,
      "teachingPhase": 2,
      "courseCode": null,
-     "label": "Tự chọn chuyên ngành HTTT",
+     "label": "Tự chọn chuyên ngành CNPM 2",
+     "credits": 3,
+     "specialization": "CNPM",
+     "group": "II.3.2/CNPM"
+    },
+    {
+     "semester": 6,
+     "teachingPhase": 2,
+     "courseCode": null,
+     "label": "Tự chọn chuyên ngành HTTT 1",
      "credits": 3,
      "specialization": "HTTT",
      "group": "II.3.2/HTTT"
@@ -17230,14 +17673,32 @@
      "semester": 6,
      "teachingPhase": 2,
      "courseCode": null,
-     "label": "Tự chọn chuyên ngành TTNT",
+     "label": "Tự chọn chuyên ngành HTTT 2",
+     "credits": 3,
+     "specialization": "HTTT",
+     "group": "II.3.2/HTTT"
+    },
+    {
+     "semester": 6,
+     "teachingPhase": 2,
+     "courseCode": null,
+     "label": "Tự chọn chuyên ngành TTNT 1",
+     "credits": 3,
+     "specialization": "TTNT",
+     "group": "II.3.2/TTNT"
+    },
+    {
+     "semester": 6,
+     "teachingPhase": 2,
+     "courseCode": null,
+     "label": "Tự chọn chuyên ngành TTNT 2",
      "credits": 3,
      "specialization": "TTNT",
      "group": "II.3.2/TTNT"
     },
     {
      "semester": 7,
-     "teachingPhase": null,
+     "teachingPhase": 2,
      "courseCode": "ITIN421085",
      "label": "Thực tập tốt nghiệp (CNTT)",
      "credits": 2,
@@ -17255,7 +17716,7 @@
     },
     {
      "semester": 7,
-     "teachingPhase": null,
+     "teachingPhase": 1,
      "courseCode": null,
      "label": "Khối tự chọn Khoa học xã hội nhân văn/ kỹ năng học tập/ mục tiêu nghề nghiệp – chọn 1 nhóm",
      "credits": 3,

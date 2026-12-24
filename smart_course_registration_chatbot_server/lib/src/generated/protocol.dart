@@ -153,24 +153,26 @@ import 'package:smart_course_registration_chatbot_server/src/generated/academic_
     as _i136;
 import 'package:smart_course_registration_chatbot_server/src/generated/course_dto.dart'
     as _i137;
-import 'package:smart_course_registration_chatbot_server/src/generated/grade_history_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/grade_window_status_dto.dart'
     as _i138;
-import 'package:smart_course_registration_chatbot_server/src/generated/registered_student_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/grade_history_dto.dart'
     as _i139;
-import 'package:smart_course_registration_chatbot_server/src/generated/course_section_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/registered_student_dto.dart'
     as _i140;
-import 'package:smart_course_registration_chatbot_server/src/generated/room.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/course_section_dto.dart'
     as _i141;
-import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/room.dart'
     as _i142;
-import 'package:smart_course_registration_chatbot_server/src/generated/department_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/admin_curriculum_dto.dart'
     as _i143;
-import 'package:smart_course_registration_chatbot_server/src/generated/eligible_lecturer_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/department_dto.dart'
     as _i144;
-import 'package:smart_course_registration_chatbot_server/src/generated/student_enrollment_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/eligible_lecturer_dto.dart'
     as _i145;
-import 'package:smart_course_registration_chatbot_server/src/generated/registration_recommendation_dto.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/student_enrollment_dto.dart'
     as _i146;
+import 'package:smart_course_registration_chatbot_server/src/generated/registration_recommendation_dto.dart'
+    as _i147;
 export 'academic_course_attempt_dto.dart';
 export 'academic_course_progress_dto.dart';
 export 'academic_progress_dto.dart';
@@ -4847,55 +4849,61 @@ class Protocol extends _i1.SerializationManagerServer {
       return (data as List).map((e) => deserialize<_i137.CourseDto>(e)).toList()
           as T;
     }
-    if (t == List<_i138.GradeHistoryDto>) {
+    if (t == List<_i138.GradeWindowStatusDto>) {
       return (data as List)
-              .map((e) => deserialize<_i138.GradeHistoryDto>(e))
+              .map((e) => deserialize<_i138.GradeWindowStatusDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i139.RegisteredStudentDto>) {
+    if (t == List<_i139.GradeHistoryDto>) {
       return (data as List)
-              .map((e) => deserialize<_i139.RegisteredStudentDto>(e))
+              .map((e) => deserialize<_i139.GradeHistoryDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i140.CourseSectionDto>) {
+    if (t == List<_i140.RegisteredStudentDto>) {
       return (data as List)
-              .map((e) => deserialize<_i140.CourseSectionDto>(e))
+              .map((e) => deserialize<_i140.RegisteredStudentDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i141.Room>) {
-      return (data as List).map((e) => deserialize<_i141.Room>(e)).toList()
-          as T;
-    }
-    if (t == List<_i142.AdminCurriculumDto>) {
+    if (t == List<_i141.CourseSectionDto>) {
       return (data as List)
-              .map((e) => deserialize<_i142.AdminCurriculumDto>(e))
+              .map((e) => deserialize<_i141.CourseSectionDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i143.DepartmentDto>) {
+    if (t == List<_i142.Room>) {
+      return (data as List).map((e) => deserialize<_i142.Room>(e)).toList()
+          as T;
+    }
+    if (t == List<_i143.AdminCurriculumDto>) {
       return (data as List)
-              .map((e) => deserialize<_i143.DepartmentDto>(e))
+              .map((e) => deserialize<_i143.AdminCurriculumDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i144.EligibleLecturerDto>) {
+    if (t == List<_i144.DepartmentDto>) {
       return (data as List)
-              .map((e) => deserialize<_i144.EligibleLecturerDto>(e))
+              .map((e) => deserialize<_i144.DepartmentDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i145.StudentEnrollmentDto>) {
+    if (t == List<_i145.EligibleLecturerDto>) {
       return (data as List)
-              .map((e) => deserialize<_i145.StudentEnrollmentDto>(e))
+              .map((e) => deserialize<_i145.EligibleLecturerDto>(e))
               .toList()
           as T;
     }
-    if (t == List<_i146.RegistrationRecommendationDto>) {
+    if (t == List<_i146.StudentEnrollmentDto>) {
       return (data as List)
-              .map((e) => deserialize<_i146.RegistrationRecommendationDto>(e))
+              .map((e) => deserialize<_i146.StudentEnrollmentDto>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i147.RegistrationRecommendationDto>) {
+      return (data as List)
+              .map((e) => deserialize<_i147.RegistrationRecommendationDto>(e))
               .toList()
           as T;
     }

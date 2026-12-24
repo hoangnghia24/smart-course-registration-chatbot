@@ -78,6 +78,37 @@ void main() {
       acceptWarnings: accept,
     );
 
+    test('a course with one section fits every group of the cohort', () async {
+      final students = await w.addStudents(s, 8);
+      final result = await preview([
+        item(w.math, count: 2, capacity: 4),
+        item(w.lab, count: 1, capacity: 8, periods: 5),
+        item(w.english, count: 2, capacity: 4),
+      ]);
+      expect(result.issues, isEmpty);
+      List<WeeklySlot> slotsOf(Course c, {String? number}) => [
+        for (final r in result.sections)
+          if (r.courseId == c.id &&
+              (number == null || r.planKey.endsWith('-$number')))
+            ...r.timetable.map(timetableSlotDto),
+      ];
+      for (final number in ['1', '2']) {
+        _expectNoOverlap([
+          ...slotsOf(w.lab),
+          ...slotsOf(w.math, number: number),
+          ...slotsOf(w.english, number: number),
+        ]);
+      }
+      await sections.createTermSections(admin, draft(result.sections));
+      await sections.openSections(admin, w.term.id!, []);
+      final assigned = await sections.confirmTermAutoAssignment(
+        admin,
+        w.term.id!,
+      );
+      expect(assigned.unassigned, isEmpty);
+      expect(assigned.assignedEnrollments, students.length * 3);
+    });
+
     group('suggestTermOffering', () {
       test('counts only on-track students who have not passed', () async {
         // 3 sinh vien K26 hoc ky 1: mot nguoi da dat mon.
@@ -125,6 +156,116 @@ void main() {
               .admissionYear,
           2027,
         );
+      });
+
+      test('only students who passed the prerequisites count', () async {
+        // physics (HK1) can dat w.extra truoc; chemistry hoc song song physics.
+        final physics = await w.addCourse(s, 'PHYS');
+        final chemistry = await w.addCourse(s, 'CHEM');
+        await w.addItem(s, physics, phase: 2);
+        await w.addItem(s, chemistry);
+        Future<void> require(Course course, Course before) =>
+            Prerequisite.db.insertRow(
+              s,
+              Prerequisite(
+                courseId: course.id!,
+                prerequisiteCourseId: before.id!,
+                curriculumVersionId: w.version.id,
+                relationType: 'PREREQUISITE',
+              ),
+            );
+        await require(physics, w.extra);
+        await require(chemistry, physics);
+        final [passed, pending, _] = await w.addStudents(s, 3);
+
+        Future<(int, int)> counts() async {
+          final items = (await terms.suggestTermOffering(
+            admin,
+            w.term.id!,
+          )).items;
+          TermOfferingItemDto of(Course c) =>
+              items.firstWhere((i) => i.courseId == c.id);
+          // Dot day va khoa hoc van hien du chua ai du dieu kien.
+          expect(of(physics).teachingPhase, 2);
+          expect(of(physics).cohorts, hasLength(1));
+          expect(of(w.math).expectedStudents, 3);
+          return (of(physics).expectedStudents, of(chemistry).expectedStudents);
+        }
+
+        expect(await counts(), (0, 0));
+        await w.addResult(s, passed, w.extra, 'PASSED');
+        // Dang hoc mon tien quyet, chua co diem: chua tinh.
+        await w.addResult(
+          s,
+          pending,
+          w.extra,
+          'PENDING',
+          gradeStatus: 'NOT_ENTERED',
+          status: 'ENROLLED',
+        );
+        expect(await counts(), (1, 1));
+      });
+
+      test('courses of one semester are assigned together', () async {
+        // Ma mon va so lop deu xep ENGL truoc MATH: van phai xep MATH truoc.
+        await Prerequisite.db.insertRow(
+          s,
+          Prerequisite(
+            courseId: w.english.id!,
+            prerequisiteCourseId: w.math.id!,
+            curriculumVersionId: w.version.id,
+            relationType: 'PREREQUISITE',
+          ),
+        );
+        await w.addStudents(s, 2);
+        await w.addSection(
+          s,
+          w.english,
+          'E-01',
+          slots: const [(day: 3, start: 1, end: 3)],
+          status: 'OPEN',
+        );
+        AutoAssignmentRequest one(Course course) => AutoAssignmentRequest(
+          termId: w.term.id!,
+          courseId: course.id!,
+          curriculumVersionId: w.version.id!,
+          admissionYear: 2026,
+          sectionIds: [],
+        );
+        // Chua co lop MATH nen ENGL chua xep duoc.
+        final blocked = await sections.previewTermAutoAssignment(
+          admin,
+          w.term.id!,
+        );
+        expect(blocked.assignedEnrollments, 0);
+        final alone = await sections.previewAutoAssignment(
+          admin,
+          one(w.english),
+        );
+        expect(alone.assignedStudents, 0);
+        expect(alone.unassigned.first.reason, contains('cùng học kỳ trước'));
+
+        await w.addSection(s, w.math, 'M-01', capacity: 1, status: 'OPEN');
+        await w.addSection(
+          s,
+          w.math,
+          'M-02',
+          capacity: 1,
+          slots: const [(day: 4, start: 1, end: 3)],
+          status: 'OPEN',
+        );
+        final together = await sections.previewTermAutoAssignment(
+          admin,
+          w.term.id!,
+        );
+        expect(together.assignedEnrollments, 4);
+        // Phan lop tung mon: MATH truoc roi ENGL.
+        await sections.confirmAutoAssignment(admin, one(w.math));
+        final english = await sections.confirmAutoAssignment(
+          admin,
+          one(w.english),
+        );
+        expect(english.assignedStudents, 2);
       });
 
       test('different phases must be resolved before previewing', () async {
@@ -301,7 +442,7 @@ void main() {
       );
     });
 
-    test('creating and assigning wait for the previous term grades', () async {
+    test('only assigning waits for the previous term grades', () async {
       final student = (await w.addStudents(s, 1)).single;
       final open = await w.addSection(s, w.math, 'M-01', status: 'OPEN');
       await w.addResult(s, student, w.extra, 'PASSED', gradeStatus: 'DRAFT');
@@ -339,22 +480,13 @@ void main() {
         reservedSeats: 0,
       );
 
-      await expectLater(
-        sections.createSection(admin, w.sectionInput(w.math, 'M-02', day: 3)),
-        throwsA(
-          isA<AppException>()
-              .having((e) => e.code, 'code', code)
-              .having(
-                (e) => e.message,
-                'message',
-                contains(pending!.sectionCode),
-              ),
-        ),
+      // Tao lop khong can cho diem ky truoc.
+      await sections.createSection(
+        admin,
+        w.sectionInput(w.math, 'M-02', day: 3),
       );
-      await expectLater(
-        sections.createSectionsBatch(admin, batch),
-        _appError(code),
-      );
+      await sections.createSectionsBatch(admin, batch);
+      expect(await CourseSection.db.count(s, where: w.ofTerm), 3);
       for (final call in [
         sections.previewAutoAssignment,
         sections.confirmAutoAssignment,
@@ -367,23 +499,29 @@ void main() {
       ]) {
         await expectLater(call(admin, w.term.id!), _appError(code));
       }
-      // Van xem truoc duoc ke hoach, nhung khong ghi lop nao.
+      // Ke hoach chi canh bao so lop co the thieu, chap nhan thi tao duoc.
       final plan = await preview([item(w.english)]);
       expect(plan.issues.single.code, code);
-      expect(plan.issues.single.severity, 'BLOCKING');
-      final blocked = await sections.createTermSections(
+      expect(plan.issues.single.severity, 'WARNING');
+      expect(plan.issues.single.message, contains(pending!.sectionCode));
+      final warned = await sections.createTermSections(
+        admin,
+        draft(plan.sections),
+      );
+      expect(warned.committed, isFalse);
+      final created = await sections.createTermSections(
         admin,
         draft(plan.sections, accept: true),
       );
-      expect(blocked.committed, isFalse);
-      expect(await CourseSection.db.count(s, where: w.ofTerm), 1);
+      expect(created.committed, isTrue);
+      expect(await CourseSection.db.count(s, where: w.ofTerm), 4);
       // Sua lop da co khong bi chan.
       await sections.updateSection(
         admin,
         w.sectionInput(w.math, 'M-01', status: 'OPEN').copyWith(id: open.id),
       );
 
-      // Giang vien cong bo diem xong thi tao lop va phan lop duoc.
+      // Giang vien cong bo diem xong thi phan lop duoc.
       final grade = (await Enrollment.db.find(
         s,
         where: (t) => t.sectionId.equals(pending.id!),
@@ -392,11 +530,6 @@ void main() {
         s,
         grade.copyWith(gradeStatus: 'PUBLISHED', publishedAt: w.past.endAt),
       );
-      final created = await sections.createTermSections(
-        admin,
-        draft(plan.sections),
-      );
-      expect(created.committed, isTrue);
 
       // Phan lop vao lop chinh thuc co hieu luc ngay, bo qua lop nhap.
       final result = await sections.confirmTermAutoAssignment(
@@ -409,7 +542,10 @@ void main() {
         where: (t) => t.sectionId.equals(open.id!),
       )).single;
       expect(enrolled.status, 'ENROLLED');
-      expect(result.skippedSections.single.reason, contains('bản nháp'));
+      expect(result.skippedSections, hasLength(3));
+      for (final skipped in result.skippedSections) {
+        expect(skipped.reason, contains('bản nháp'));
+      }
     });
 
     group('lecturers', () {
@@ -827,7 +963,9 @@ void main() {
           w.term.id!,
         );
         expect(result.totalStudents, 3);
-        // Sinh vien 1, 2 vao lab hoac math; nguoi con lai thieu cho/trung gio.
+        // Sinh vien 1, 2 vao math (lab trung gio); nguoi 3 het cho math nen
+        // vao lab.
+        expect(result.assignedEnrollments, 3);
         expect(result.unassignedStudents, 3);
         expect(result.unassignedEnrollments, result.unassigned.length);
         expect(
@@ -843,7 +981,10 @@ void main() {
           );
         }
         final reasons = {for (final u in result.unassigned) u.reasonCode};
-        expect(reasons, {'NO_SECTION', 'SCHEDULE_CONFLICT'});
+        expect(
+          reasons,
+          {'NO_SECTION', 'SCHEDULE_CONFLICT', 'NO_AUTO_SEAT'},
+        );
         expect(result.skippedSections.single.sectionCode, 'E-01');
         expect(result.unassigned.first.studentName, isNotNull);
       });
@@ -891,6 +1032,229 @@ void main() {
         final math = result.courses.firstWhere((c) => c.courseId == w.math.id);
         expect(math.sections.single.assignedCount, lessThanOrEqualTo(1));
         expect(math.sections.single.autoAssignmentCapacity, 1);
+      });
+
+      /// Lop thu i cua moi mon hoc cung thu, khac gio giua ba mon.
+      Future<Map<int, int>> addStreams(int count, {int capacity = 40}) async {
+        final streams = <int, int>{};
+        for (var i = 1; i <= count; i++) {
+          for (final (j, c) in [w.math, w.lab, w.english].indexed) {
+            final section = await w.addSection(
+              s,
+              c,
+              '${c.name}-0$i',
+              capacity: capacity,
+              slots: [(day: 1 + i, start: 1 + 3 * j, end: 3 + 3 * j)],
+              status: 'OPEN',
+            );
+            streams[section.id!] = i;
+          }
+        }
+        return streams;
+      }
+
+      Future<List<Enrollment>> enrollmentsOf(Student student) =>
+          Enrollment.db.find(
+            s,
+            where: (t) =>
+                t.studentId.equals(student.id!) & t.status.equals('ENROLLED'),
+          );
+
+      test('every student of a group has the same classes', () async {
+        final students = await w.addStudents(s, 7);
+        final streams = await addStreams(3, capacity: 4);
+        // Sinh vien thu 3 chua dat mon hoc truoc cua LAB.
+        for (final student in students) {
+          if (student != students[2]) {
+            await w.addResult(s, student, w.extra, 'PASSED');
+          }
+        }
+        await Prerequisite.db.insertRow(
+          s,
+          Prerequisite(
+            courseId: w.lab.id!,
+            prerequisiteCourseId: w.extra.id!,
+          ),
+        );
+        final result = await sections.confirmTermAutoAssignment(
+          admin,
+          w.term.id!,
+        );
+        expect(result.assignedEnrollments, 20);
+        expect(
+          result.unassigned.map((u) => (u.studentId, u.reasonCode)),
+          [(students[2].id, 'PREREQUISITE_NOT_MET')],
+        );
+        // 7 nguoi, moi lop 4 cho: hai nhom theo thu tu ma sinh vien.
+        final groups = <int>[];
+        for (final (i, student) in students.indexed) {
+          final own = await enrollmentsOf(student);
+          expect(own, hasLength(i == 2 ? 2 : 3));
+          groups.add({for (final e in own) streams[e.sectionId]!}.single);
+        }
+        expect(groups, [1, 1, 1, 1, 2, 2, 2]);
+      });
+
+      test('a small cohort is kept in one group', () async {
+        final first = await w.addStudents(s, 6);
+        final other = await w.addVersion(s, 'KTDL');
+        for (final c in [w.math, w.lab, w.english]) {
+          await w.addItem(s, c, version: other);
+        }
+        final second = await w.addStudents(s, 3, version: other);
+        final streams = await addStreams(3, capacity: 5);
+        await sections.confirmTermAutoAssignment(admin, w.term.id!);
+        Future<Set<int>> streamsOf(List<Student> students) async => {
+          for (final student in students)
+            for (final e in await enrollmentsOf(student)) streams[e.sectionId]!,
+        };
+        expect(await streamsOf(first), {1, 2});
+        expect(await streamsOf(second), {3});
+      });
+
+      test('a later run keeps the groups, also course by course', () async {
+        final students = await w.addStudents(s, 6);
+        final streams = <int, int>{};
+        Future<void> open(Course c, int i, int start) async {
+          final section = await w.addSection(
+            s,
+            c,
+            '${c.name}-0$i',
+            capacity: 3,
+            slots: [(day: 1 + i, start: start, end: start + 2)],
+            status: 'OPEN',
+          );
+          streams[section.id!] = i;
+        }
+
+        for (final i in [1, 2]) {
+          await open(w.math, i, 1);
+        }
+        await sections.confirmTermAutoAssignment(admin, w.term.id!);
+        for (final i in [1, 2]) {
+          await open(w.lab, i, 4);
+        }
+        final again = await sections.confirmTermAutoAssignment(
+          admin,
+          w.term.id!,
+        );
+        expect(again.assignedEnrollments, 6);
+        for (final i in [1, 2]) {
+          await open(w.english, i, 7);
+        }
+        final english = await sections.confirmAutoAssignment(
+          admin,
+          AutoAssignmentRequest(
+            termId: w.term.id!,
+            courseId: w.english.id!,
+            curriculumVersionId: w.version.id!,
+            admissionYear: 2026,
+            sectionIds: [],
+          ),
+        );
+        expect(english.assignedStudents, 6);
+        for (final student in students) {
+          final own = await enrollmentsOf(student);
+          expect(own, hasLength(3));
+          expect({for (final e in own) streams[e.sectionId]}, hasLength(1));
+        }
+      });
+
+      test('a clash inside the timetable is reported for the whole group, '
+          'nobody gets a mixed timetable', () async {
+        await w.addStudents(s, 4);
+        // LAB trung gio voi MATH; ENGL xep duoc.
+        await w.addSection(s, w.math, 'M-01', status: 'OPEN');
+        await w.addSection(
+          s,
+          w.lab,
+          'L-01',
+          lecturer: w.seB,
+          room: 'A1-102',
+          status: 'OPEN',
+        );
+        await w.addSection(
+          s,
+          w.english,
+          'E-01',
+          slots: const [(day: 4, start: 1, end: 3)],
+          status: 'OPEN',
+        );
+        final result = await sections.previewTermAutoAssignment(
+          admin,
+          w.term.id!,
+        );
+        expect(result.assignedEnrollments, 8);
+        expect(
+          {for (final u in result.unassigned) (u.courseId, u.reasonCode)},
+          hasLength(1),
+        );
+        expect(result.unassigned.first.reasonCode, 'SCHEDULE_CONFLICT');
+      });
+
+      test('the graduation thesis needs the project and 125 credits', () async {
+        final project = await w.addCourse(s, 'TLCN', credits: 5);
+        final thesis = await w.addCourse(s, 'KLTN', credits: 10);
+        final bulk = await w.addCourse(s, 'BULK', credits: 120);
+        await Course.db.updateRow(
+          s,
+          project.copyWith(name: 'Tiểu luận chuyên ngành CNPM'),
+        );
+        await Course.db.updateRow(
+          s,
+          thesis.copyWith(name: 'Khóa luận tốt nghiệp'),
+        );
+        for (final c in [project, thesis, bulk]) {
+          await w.addItem(s, c);
+        }
+        final students = await w.addStudents(s, 3);
+        // 1: du ca hai; 2: thieu tieu luan; 3: chi co 5 tin chi.
+        await w.addResult(s, students[0], project, 'PASSED');
+        await w.addResult(s, students[0], bulk, 'PASSED');
+        await w.addResult(s, students[1], bulk, 'PASSED');
+        await w.addResult(s, students[2], project, 'PASSED');
+        await w.addSection(s, thesis, 'KL-01', status: 'OPEN');
+        final result = await sections.previewTermAutoAssignment(
+          admin,
+          w.term.id!,
+        );
+        final row = result.courses.firstWhere((c) => c.courseId == thesis.id);
+        expect(row.assignedStudents, 1);
+        final reasons = {
+          for (final u in result.unassigned)
+            if (u.courseId == thesis.id) u.studentId: u,
+        };
+        expect(reasons.keys, {students[1].id, students[2].id});
+        expect(
+          reasons.values.map((u) => u.reasonCode).toSet(),
+          {'PREREQUISITE_NOT_MET'},
+        );
+        expect(
+          reasons[students[1].id]!.reason,
+          allOf(contains('tiểu luận chuyên ngành'), contains('120/125')),
+        );
+        expect(
+          reasons[students[2].id]!.reason,
+          allOf(contains('5/125'), isNot(contains('tiểu luận'))),
+        );
+        final suggestion = await terms.suggestTermOffering(admin, w.term.id!);
+        expect(
+          suggestion.items
+              .firstWhere((i) => i.courseId == thesis.id)
+              .expectedStudents,
+          1,
+        );
+        final single = await sections.previewAutoAssignment(
+          admin,
+          AutoAssignmentRequest(
+            termId: w.term.id!,
+            courseId: thesis.id!,
+            curriculumVersionId: w.version.id!,
+            admissionYear: 2026,
+            sectionIds: [],
+          ),
+        );
+        expect(single.assignments.single.studentId, students[0].id);
       });
 
       test('does not assign a retake and closes when round 1 opens', () async {

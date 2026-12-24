@@ -53,8 +53,8 @@ class StudentEndpoint extends Endpoint {
       session,
       action: AuditService.registrationCreated,
       details:
-          'Đăng ký lớp ${result.section.sectionCode} '
-          '(${result.enrollmentType})',
+          'Đăng ký lớp ${result.section.sectionCode}'
+          '${result.enrollmentType == 'IMPROVEMENT' ? ' (học cải thiện)' : ''}',
     );
     return result;
   }

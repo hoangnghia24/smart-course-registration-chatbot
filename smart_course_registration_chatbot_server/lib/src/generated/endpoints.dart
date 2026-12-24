@@ -781,6 +781,26 @@ class Endpoints extends _i1.EndpointDispatch {
                         params['sectionId'],
                       ),
         ),
+        'getTermGradeWindowStatuses': _i1.MethodConnector(
+          name: 'getTermGradeWindowStatuses',
+          params: {
+            'termId': _i1.ParameterDescription(
+              name: 'termId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .getTermGradeWindowStatuses(
+                        session,
+                        params['termId'],
+                      ),
+        ),
         'getGradeHistory': _i1.MethodConnector(
           name: 'getGradeHistory',
           params: {
