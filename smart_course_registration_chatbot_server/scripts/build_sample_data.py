@@ -775,7 +775,7 @@ def finish_current(sections, kinds, table, students, rng):
             s.grades = "PUBLISHED"
     mine = [s for s in first if grade in s.members and s.lecturer not in
             (1, 8, 20)]
-    for s, state in zip(mine, ("NONE", "DRAFT", "FINALIZED", "PUBLISHED")):
+    for s, state in zip(mine, ("NONE", "DRAFT", "DRAFT", "PUBLISHED")):
         s.grades = state
     own = sorted((s for s in sections if s.lecturer == 8),
                  key=lambda s: (s.phase, s.section_code))

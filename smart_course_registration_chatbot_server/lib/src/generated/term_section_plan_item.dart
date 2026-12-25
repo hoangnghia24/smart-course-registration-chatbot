@@ -85,7 +85,7 @@ abstract class TermSectionPlanItem
   /// Trong sectionCount, bao nhieu lop hoc truc tuyen (cac lop cuoi)
   int onlineSectionCount;
 
-  /// Rong = server tu chon
+  /// Rong = chua chon; Admin phai chon tung lop trong ban nhap
   List<int> lecturerIds;
 
   /// Returns a shallow copy of this [TermSectionPlanItem]

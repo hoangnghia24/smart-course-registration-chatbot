@@ -17,8 +17,8 @@ import 'package:smart_course_registration_chatbot_server/src/generated/protocol.
     as _i3;
 
 /// F21 - Bang diem cua mot lop hoc phan (Admin hoac giang vien phu trach).
-/// Diem duoc cong bo ngay khi giang vien tai file len (F19).
-/// gradeState: NO_STUDENTS, NOT_ENTERED, PARTIAL, PUBLISHED
+/// Diem duoc cong bo khi giang vien luu chinh thuc va khoa diem (F19).
+/// gradeState: NO_STUDENTS, NOT_ENTERED, DRAFT, PARTIAL, PUBLISHED
 abstract class SectionGradeSheetDto
     implements _i1.SerializableModel, _i1.ProtocolSerialization {
   SectionGradeSheetDto._({
@@ -30,8 +30,9 @@ abstract class SectionGradeSheetDto
     required this.termId,
     required this.gradeState,
     this.publishedAt,
+    bool? hasDraft,
     required this.rows,
-  });
+  }) : hasDraft = hasDraft ?? false;
 
   factory SectionGradeSheetDto({
     required int sectionId,
@@ -42,6 +43,7 @@ abstract class SectionGradeSheetDto
     required int termId,
     required String gradeState,
     DateTime? publishedAt,
+    bool? hasDraft,
     required List<_i2.SectionGradeRowDto> rows,
   }) = _SectionGradeSheetDtoImpl;
 
@@ -61,6 +63,9 @@ abstract class SectionGradeSheetDto
           : _i1.DateTimeJsonExtension.fromJson(
               jsonSerialization['publishedAt'],
             ),
+      hasDraft: jsonSerialization['hasDraft'] == null
+          ? null
+          : _i1.BoolJsonExtension.fromJson(jsonSerialization['hasDraft']),
       rows: _i3.Protocol().deserialize<List<_i2.SectionGradeRowDto>>(
         jsonSerialization['rows'],
       ),
@@ -84,6 +89,9 @@ abstract class SectionGradeSheetDto
   /// Lan cong bo gan nhat
   DateTime? publishedAt;
 
+  /// Co diem dang luu tam, chua khoa
+  bool hasDraft;
+
   List<_i2.SectionGradeRowDto> rows;
 
   /// Returns a shallow copy of this [SectionGradeSheetDto]
@@ -98,6 +106,7 @@ abstract class SectionGradeSheetDto
     int? termId,
     String? gradeState,
     DateTime? publishedAt,
+    bool? hasDraft,
     List<_i2.SectionGradeRowDto>? rows,
   });
   @override
@@ -112,6 +121,7 @@ abstract class SectionGradeSheetDto
       'termId': termId,
       'gradeState': gradeState,
       if (publishedAt != null) 'publishedAt': publishedAt?.toJson(),
+      'hasDraft': hasDraft,
       'rows': rows.toJson(valueToJson: (v) => v.toJson()),
     };
   }
@@ -128,6 +138,7 @@ abstract class SectionGradeSheetDto
       'termId': termId,
       'gradeState': gradeState,
       if (publishedAt != null) 'publishedAt': publishedAt?.toJson(),
+      'hasDraft': hasDraft,
       'rows': rows.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
@@ -150,6 +161,7 @@ class _SectionGradeSheetDtoImpl extends SectionGradeSheetDto {
     required int termId,
     required String gradeState,
     DateTime? publishedAt,
+    bool? hasDraft,
     required List<_i2.SectionGradeRowDto> rows,
   }) : super._(
          sectionId: sectionId,
@@ -160,6 +172,7 @@ class _SectionGradeSheetDtoImpl extends SectionGradeSheetDto {
          termId: termId,
          gradeState: gradeState,
          publishedAt: publishedAt,
+         hasDraft: hasDraft,
          rows: rows,
        );
 
@@ -176,6 +189,7 @@ class _SectionGradeSheetDtoImpl extends SectionGradeSheetDto {
     int? termId,
     String? gradeState,
     Object? publishedAt = _Undefined,
+    bool? hasDraft,
     List<_i2.SectionGradeRowDto>? rows,
   }) {
     return SectionGradeSheetDto(
@@ -187,6 +201,7 @@ class _SectionGradeSheetDtoImpl extends SectionGradeSheetDto {
       termId: termId ?? this.termId,
       gradeState: gradeState ?? this.gradeState,
       publishedAt: publishedAt is DateTime? ? publishedAt : this.publishedAt,
+      hasDraft: hasDraft ?? this.hasDraft,
       rows: rows ?? this.rows.map((e0) => e0.copyWith()).toList(),
     );
   }

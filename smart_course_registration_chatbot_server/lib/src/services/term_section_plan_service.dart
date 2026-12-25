@@ -14,7 +14,7 @@ import 'teaching_schedule_rules.dart';
 import 'term_planning_rules.dart';
 import 'term_section_scheduler.dart';
 
-/// Tao lop cho ca hoc ky: xem truoc (xep lich, phong, giang vien), kiem tra
+/// Tao lop cho ca hoc ky: xem truoc (xep lich, phong), kiem tra
 /// ban nhap da sua, goi y doi giang vien va ghi vao DB.
 ///
 /// Ban nhap nam o client. [create] khong chay lai thuat toan: no kiem tra bang
@@ -58,7 +58,6 @@ class TermSectionPlanService {
     for (final item in items) {
       final facts = ctx.facts(item.courseId);
       final range = ctx.range(item.teachingPhase);
-      final eligible = ctx.eligible(facts);
       final codes = nextSectionCodes(
         usedCodes,
         prefix: facts.course.code.trim().toUpperCase(),
@@ -69,7 +68,7 @@ class TermSectionPlanService {
         final number = counters[key] = (counters[key] ?? 0) + 1;
         final planKey = '${item.courseId}-${item.teachingPhase}-$number';
         final isOnline = i >= item.sectionCount - item.onlineSectionCount;
-        final fixed = item.lecturerIds.isEmpty
+        final lecturerId = item.lecturerIds.isEmpty
             ? null
             : item.lecturerIds[i % item.lecturerIds.length];
         drafts.add((
@@ -85,7 +84,7 @@ class TermSectionPlanService {
             reservedSeats: item.reservedSeats,
             minimumEnrollment: item.minimumEnrollment,
             deliveryMode: isOnline ? kDeliveryOnline : kDeliveryOnsite,
-            lecturerSource: fixed == null ? 'AUTO' : 'MANUAL',
+            lecturerSource: lecturerId == null ? 'NONE' : 'MANUAL',
             weeklyPeriods: 0,
             timetable: [],
           ),
@@ -105,8 +104,7 @@ class TermSectionPlanService {
               number,
               shared: true,
             ),
-            candidates: fixed == null ? eligible : [ctx.lecturers[fixed]!],
-            fixedLecturerId: fixed,
+            lecturerId: lecturerId,
           ),
         ));
       }
@@ -114,14 +112,11 @@ class TermSectionPlanService {
 
     final scheduler = TermSectionScheduler(
       rooms: ctx.rules.rooms.values.toList(),
-      loads: await ctx.existingLoads(session),
     );
     final toSchedule = [for (final (_, s) in drafts) s];
     if (input.autoSchedule) {
       _occupyExisting(scheduler, ctx, streams);
       scheduler.scheduleAll(toSchedule);
-    } else {
-      scheduler.assignLecturersOnly(toSchedule);
     }
     return _evaluate(session, ctx, [
       for (final (dto, s) in drafts)
@@ -877,11 +872,7 @@ class _DraftRow {
     deliveryMode: isOnline ? kDeliveryOnline : kDeliveryOnsite,
     lecturerCode: lecturer?.code,
     lecturerName: lecturer?.fullName,
-    lecturerSource: lecturerId == null
-        ? 'NONE'
-        : dto.lecturerSource == 'AUTO'
-        ? 'AUTO'
-        : 'MANUAL',
+    lecturerSource: lecturerId == null ? 'NONE' : 'MANUAL',
     weeklyPeriods: weeklyPeriods,
     scheduleReasonCode: slots.isEmpty ? scheduleReason : null,
     timetable: [

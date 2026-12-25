@@ -65,6 +65,7 @@ class _FakeSectionRepo implements SectionManagementRepository {
   Object? saveError;
   int createCalls = 0;
   int updateCalls = 0;
+  AdminCourseSection? updated;
 
   @override
   bool get supportsLecturerCatalog => true;
@@ -177,6 +178,7 @@ class _FakeSectionRepo implements SectionManagementRepository {
   @override
   Future<AdminCourseSection> updateSection(AdminCourseSection section) async {
     updateCalls++;
+    updated = section;
     if (saveError != null) throw saveError!;
     return section;
   }
@@ -492,6 +494,54 @@ void main() {
           lessThanOrEqualTo(tester.getRect(f11Save).top),
         );
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'F11 chuyển sang Đã hủy trong form sửa phải hỏi xác nhận và gửi lý do',
+      (tester) async {
+        final repo = _FakeSectionRepo(existingSection: _validSection());
+        await tester.pumpWidget(
+          MaterialApp(home: SectionFormScreen(repository: repo, sectionId: 20)),
+        );
+        await tester.pumpAndSettle();
+
+        final status = find.byKey(const ValueKey('f11-status-dropdown'));
+        await tester.scrollUntilVisible(
+          status,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(status);
+        await tester.pumpAndSettle();
+        await tester.tap(status);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Đã hủy').last);
+        await tester.pumpAndSettle();
+
+        final save = find.byKey(const ValueKey('f11-form-save'));
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(find.text('Xác nhận hủy lớp'), findsOneWidget);
+        expect(repo.updateCalls, 0);
+
+        // Đóng hộp thoại thì chưa có gì được lưu.
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
+        expect(find.text('Xác nhận hủy lớp'), findsNothing);
+        expect(repo.updateCalls, 0);
+
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('f11-cancel-reason-input')),
+          'Không đủ đăng ký',
+        );
+        await tester.tap(find.widgetWithText(FilledButton, 'Hủy lớp'));
+        await tester.pumpAndSettle();
+        expect(repo.updateCalls, 1);
+        expect(repo.updated?.status, 'CANCELLED');
+        expect(repo.updated?.cancelReason, 'Không đủ đăng ký');
       },
     );
   });

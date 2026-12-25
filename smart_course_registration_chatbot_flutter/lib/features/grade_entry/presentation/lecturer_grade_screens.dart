@@ -2,17 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 import '../../../core/navigation/app_screen.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/dashboard_widgets.dart';
 import '../../../core/widgets/shared_app_header.dart';
 import '../../auth/f01_auth_scope.dart';
 import '../../auth/data/f01_auth_gateway.dart';
 import '../data/grade_entry_repository.dart';
+import 'grade_edit_screen.dart';
 import 'grade_entry_controller.dart';
+import 'grade_entry_widgets.dart';
+import 'grade_error_text.dart';
 import 'lecturer_section_grade_view.dart';
 
 const _blue = Color(0xFF0D47A1);
-const _muted = Color(0xFF68788D);
 
 class LecturerGradeSectionsScreen extends StatefulWidget {
   const LecturerGradeSectionsScreen({super.key, required this.repository});
@@ -43,7 +44,7 @@ class _LecturerGradeSectionsScreenState
       final result = await widget.repository.mySections();
       if (mounted) setState(() => sections = result);
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted) setState(() => error = gradeErrorText(e));
     }
   }
 
@@ -57,7 +58,7 @@ class _LecturerGradeSectionsScreenState
     body: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _Title(
+        const GradeEntryTitle(
           'Lớp học phần phụ trách',
           'Chọn lớp để xem danh sách sinh viên và nhập điểm',
         ),
@@ -69,12 +70,12 @@ class _LecturerGradeSectionsScreenState
             ),
           )
         else if (error != null)
-          _Message(error!, onRetry: _load)
+          GradeEntryMessage(error!, onRetry: _load)
         else if (sections!.isEmpty)
-          const _Message('Chưa có lớp học phần được phân công.')
+          const GradeEntryMessage('Chưa có lớp học phần được phân công.')
         else
           for (final section in sections!)
-            _Card(
+            GradeEntryCard(
               child: ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(
@@ -121,6 +122,7 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
   late final GradeEntryController controller;
   String query = '';
   bool _showGrades = false;
+  int _gradeRevision = 0;
 
   @override
   void initState() {
@@ -133,6 +135,14 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
   void dispose() {
     controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _open(AppScreen screen, Widget child) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(settings: screen.settings, builder: (_) => child),
+    );
+    // Điểm có thể vừa được sửa: bảng điểm đang mở phải đọc lại.
+    if (mounted) setState(() => _gradeRevision++);
   }
 
   @override
@@ -162,14 +172,14 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const _Title('Sinh viên trong lớp', ''),
-            _Card(
+            const GradeEntryTitle('Sinh viên trong lớp', ''),
+            GradeEntryCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
                     'LỚP HỌC PHẦN ĐANG XEM',
-                    style: TextStyle(fontSize: 10, color: _muted),
+                    style: TextStyle(fontSize: 10, color: gradeEntryMuted),
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -181,7 +191,7 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
                   ),
                   Text(
                     '${widget.section.sectionCode} · ${widget.section.credits} tín chỉ',
-                    style: const TextStyle(color: _muted),
+                    style: const TextStyle(color: gradeEntryMuted),
                   ),
                   const SizedBox(height: 12),
                   Text(
@@ -195,17 +205,18 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            _Card(
+            GradeEntryCard(
               child: ExpansionTile(
                 key: const ValueKey('lecturer-grade-expand'),
                 tilePadding: EdgeInsets.zero,
                 title: const Text('Bảng điểm lớp'),
-                subtitle: const Text('Xem điểm đã nhập và trạng thái công bố'),
+                subtitle: const Text('Xem nhanh điểm và trạng thái công bố'),
                 onExpansionChanged: (expanded) =>
                     setState(() => _showGrades = expanded),
                 children: [
                   if (_showGrades)
                     LecturerSectionGradeView(
+                      key: ValueKey(_gradeRevision),
                       repository: widget.repository,
                       sectionId: widget.section.id,
                     ),
@@ -214,10 +225,10 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
             ),
             const SizedBox(height: 12),
             if (!controller.supportsF19Api)
-              const _Message(
+              const GradeEntryMessage(
                 'Backend chưa cung cấp kiểm tra file và trạng thái hạn F19. Tải mẫu Excel vẫn khả dụng; cập nhật điểm đang tạm khóa.',
               ),
-            _Card(
+            GradeEntryCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -227,50 +238,60 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
                   ),
                   Text(
                     '${controller.students.length} đang đăng ký',
-                    style: const TextStyle(color: _muted),
+                    style: const TextStyle(color: gradeEntryMuted),
                   ),
                   const SizedBox(height: 12),
-                  _Action(
+                  GradeEntryAction(
                     'Tải danh sách sinh viên (Excel)',
                     Icons.download_outlined,
                     controller.busy == null ? controller.download : null,
                   ),
                   const SizedBox(height: 8),
-                  _Action(
+                  GradeEntryAction(
                     'Tải bảng điểm Excel lên',
                     Icons.upload_file_outlined,
                     controller.busy == null && controller.canUploadNow
-                        ? () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              settings: AppScreen.gradeUpload.settings,
-                              builder: (_) =>
-                                  GradeUploadScreen(controller: controller),
-                            ),
+                        ? () => _open(
+                            AppScreen.gradeUpload,
+                            GradeUploadScreen(controller: controller),
                           )
                         : null,
                   ),
-                  if (controller.window != null &&
-                      !controller.canUploadNow) ...[
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: controller.busy == null
-                          ? () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                settings: AppScreen.gradeUpload.settings,
-                                builder: (_) =>
-                                    GradeUploadScreen(controller: controller),
-                              ),
-                            )
-                          : null,
-                      child: const Text('Xem trạng thái thời hạn nhập điểm'),
+                  const SizedBox(height: 4),
+                  Text(
+                    controller.window?.fileUploadedAt == null
+                        ? 'Mỗi lớp chỉ được tải file điểm lên một lần.'
+                        : 'Đã tải file lúc '
+                              '${formatGradeDate(controller.window!.fileUploadedAt!)}. '
+                              'Mỗi lớp chỉ được tải một lần, '
+                              'hãy sửa điểm trên ứng dụng.',
+                    key: const ValueKey('grade-upload-note'),
+                    style: const TextStyle(
+                      color: gradeEntryMuted,
+                      fontSize: 12,
                     ),
-                  ],
+                  ),
+                  const SizedBox(height: 8),
+                  GradeEntryAction(
+                    controller.canEditNow
+                        ? 'Nhập và sửa điểm'
+                        : 'Xem điểm và thời hạn nhập điểm',
+                    controller.canEditNow
+                        ? Icons.edit_note_rounded
+                        : Icons.fact_check_outlined,
+                    controller.busy == null && controller.window != null
+                        ? () => _open(
+                            AppScreen.gradeEdit,
+                            GradeEditScreen(controller: controller),
+                          )
+                        : null,
+                  ),
                 ],
               ),
             ),
-            if (controller.busy != null) _Busy(controller.busy!),
+            if (controller.busy != null) GradeEntryBusy(controller.busy!),
             if (controller.error != null)
-              _Message(controller.error!, onRetry: controller.load),
+              GradeEntryMessage(controller.error!, onRetry: controller.load),
             const SizedBox(height: 12),
             TextField(
               decoration: const InputDecoration(
@@ -286,12 +307,12 @@ class _LecturerRosterScreenState extends State<LecturerRosterScreen> {
             if (controller.busy == null &&
                 controller.students.isEmpty &&
                 controller.error == null)
-              const _Message('Lớp chưa có sinh viên đăng ký.')
+              const GradeEntryMessage('Lớp chưa có sinh viên đăng ký.')
             else if (filtered.isEmpty && controller.students.isNotEmpty)
-              const _Message('Không tìm thấy sinh viên phù hợp.')
+              const GradeEntryMessage('Không tìm thấy sinh viên phù hợp.')
             else
               for (final student in filtered)
-                _Card(
+                GradeEntryCard(
                   child: ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const CircleAvatar(
@@ -336,36 +357,39 @@ class GradeUploadScreen extends StatelessWidget {
         draftChanges: controller,
         blockLeaving: controller.busy != null,
         header: SharedAppHeader.academic(
-          sectionTitle: 'GIẢNG VIÊN · CẬP NHẬT ĐIỂM',
+          sectionTitle: 'GIẢNG VIÊN · TẢI FILE ĐIỂM',
           identityLine: 'Giảng viên đang đăng nhập',
           onLeading: () => Navigator.of(context).maybePop(),
         ),
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Title(
+            GradeEntryTitle(
               controller.canUploadNow
-                  ? 'Cập nhật điểm từ Excel'
+                  ? 'Tải điểm từ file Excel'
                   : 'Quản lý nhập điểm',
               '${controller.section.courseName} · ${controller.section.sectionCode}',
             ),
             if (!controller.supportsF19Api)
-              const _Message(
+              const GradeEntryMessage(
                 'Backend chưa cung cấp kiểm tra file, trạng thái hạn và mở lại điểm F19.',
               )
             else if (window == null)
-              _Message(
+              GradeEntryMessage(
                 'Chưa tải được thời hạn.',
                 onRetry: controller.refreshWindow,
               )
             else
-              _WindowPanel(controller: controller),
-            if (controller.busy != null) _Busy(controller.busy!),
+              GradeWindowPanel(controller: controller),
+            if (controller.busy != null) GradeEntryBusy(controller.busy!),
             if (controller.error != null)
-              _Message(controller.error!, onRetry: controller.refreshWindow),
+              GradeEntryMessage(
+                controller.error!,
+                onRetry: controller.refreshWindow,
+              ),
             if (controller.updatedCount != null || controller.canUploadNow) ...[
               if (controller.updatedCount case final count?)
-                _Card(
+                GradeEntryCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -376,7 +400,7 @@ class GradeUploadScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       const Text(
-                        'Cập nhật điểm thành công',
+                        'Đã lưu tạm điểm từ file',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 20,
@@ -384,22 +408,35 @@ class GradeUploadScreen extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'Sinh viên được cập nhật: $count',
+                        'Số sinh viên có điểm: $count',
                         textAlign: TextAlign.center,
                       ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Sinh viên chưa thấy điểm. Hãy xem lại, sửa nếu cần '
+                        'rồi bấm Lưu chính thức (khóa điểm).',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: gradeEntryMuted),
+                      ),
                       const SizedBox(height: 12),
-                      _Action(
-                        'Tải file Excel khác lên',
-                        Icons.upload_file,
-                        controller.busy == null && controller.canUploadNow
-                            ? controller.selectFile
+                      GradeEntryAction(
+                        'Xem và sửa điểm',
+                        Icons.edit_note_rounded,
+                        controller.busy == null
+                            ? () => Navigator.of(context).pushReplacement(
+                                MaterialPageRoute<void>(
+                                  settings: AppScreen.gradeEdit.settings,
+                                  builder: (_) =>
+                                      GradeEditScreen(controller: controller),
+                                ),
+                              )
                             : null,
                       ),
                     ],
                   ),
                 )
               else ...[
-                _Card(
+                GradeEntryCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -407,7 +444,10 @@ class GradeUploadScreen extends StatelessWidget {
                         controller.selectedFile == null
                             ? 'CHỌN FILE ĐIỂM'
                             : 'FILE ĐÃ CHỌN',
-                        style: const TextStyle(fontSize: 11, color: _muted),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: gradeEntryMuted,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Text(
@@ -417,10 +457,10 @@ class GradeUploadScreen extends StatelessWidget {
                       ),
                       const Text(
                         'Định dạng hỗ trợ: .xlsx',
-                        style: TextStyle(color: _muted),
+                        style: TextStyle(color: gradeEntryMuted),
                       ),
                       const SizedBox(height: 12),
-                      _Action(
+                      GradeEntryAction(
                         controller.selectedFile == null
                             ? 'Chọn tệp Excel'
                             : 'Chọn file khác',
@@ -433,7 +473,7 @@ class GradeUploadScreen extends StatelessWidget {
                 if (controller.selectedFile != null &&
                     controller.preview == null) ...[
                   const SizedBox(height: 12),
-                  _Action(
+                  GradeEntryAction(
                     'Kiểm tra dữ liệu',
                     Icons.fact_check_outlined,
                     controller.busy == null ? controller.validate : null,
@@ -441,7 +481,7 @@ class GradeUploadScreen extends StatelessWidget {
                 ],
                 if (controller.preview case final preview?) ...[
                   const SizedBox(height: 12),
-                  _Card(
+                  GradeEntryCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -506,14 +546,20 @@ class GradeUploadScreen extends StatelessWidget {
                           ),
                         ],
                         const SizedBox(height: 12),
-                        if (preview.isValid)
-                          _Action(
-                            'Xác nhận cập nhật điểm',
-                            Icons.check,
+                        if (preview.isValid) ...[
+                          const Text(
+                            'Mỗi lớp chỉ được tải file lên một lần. Điểm trong '
+                            'file thay cho điểm đang lưu tạm của lớp.',
+                            style: TextStyle(color: gradeEntryMuted),
+                          ),
+                          const SizedBox(height: 8),
+                          GradeEntryAction(
+                            'Lưu tạm điểm từ file',
+                            Icons.save_outlined,
                             controller.busy == null ? controller.confirm : null,
-                          )
-                        else
-                          _Action(
+                          ),
+                        ] else
+                          GradeEntryAction(
                             'Chọn file Excel đã chỉnh sửa',
                             Icons.upload_file,
                             controller.busy == null
@@ -535,191 +581,5 @@ class GradeUploadScreen extends StatelessWidget {
         ),
       );
     },
-  );
-}
-
-class _WindowPanel extends StatelessWidget {
-  const _WindowPanel({required this.controller});
-  final GradeEntryController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final window = controller.window!;
-    final state = window.state;
-    final label = controller.extensionActivatedLocally && window.canExtend
-        ? 'Đã kích hoạt gia hạn · đang làm mới trạng thái'
-        : !controller.canUploadNow &&
-              (state == 'open' || state == 'extension' || state == 'reopened')
-        ? 'Đã hết hạn · đang làm mới trạng thái'
-        : switch (state) {
-            'open' => 'Đang trong hạn',
-            'extension' => 'Đang gia hạn',
-            'expired' => 'Đã quá hạn',
-            'reopened' => 'Được Admin mở lại',
-            'upcoming' => 'Chưa đến hạn',
-            'unconfigured' => 'Chưa thiết lập thời hạn',
-            _ => 'Đã hết hạn gia hạn · Liên hệ Admin',
-          };
-    final date = window.extensionEndAt ?? window.endAt;
-    final rawRemaining = date?.difference(
-      controller.estimatedServerNow ?? window.serverNow,
-    );
-    final remaining = rawRemaining == null
-        ? null
-        : rawRemaining.isNegative
-        ? Duration.zero
-        : rawRemaining;
-    return _Card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: controller.canUploadNow
-                  ? const Color(0xFF2A7A4B)
-                  : const Color(0xFFB42318),
-            ),
-          ),
-          if (window.endAt != null)
-            Text(
-              'Hạn ban đầu: ${_date(window.endAt!)}',
-              style: const TextStyle(color: _muted),
-            ),
-          if (state == 'extension' && remaining != null)
-            Text(
-              'Còn ${remaining.inDays} ngày ${remaining.inHours % 24} giờ · đến ${_date(window.extensionEndAt!)}',
-            ),
-          if (state == 'reopened' && window.reopenEndAt != null)
-            Text('Mở lại đến ${_date(window.reopenEndAt!)}'),
-          if (controller.extensionActivatedLocally && window.canExtend) ...[
-            const SizedBox(height: 12),
-            const Text(
-              'Đã kích hoạt gia hạn. Tải lại trạng thái để nhập điểm.',
-            ),
-            TextButton(
-              onPressed: controller.busy == null
-                  ? controller.refreshWindow
-                  : null,
-              child: const Text('Tải lại trạng thái'),
-            ),
-          ],
-          if (window.canExtend && !controller.extensionActivatedLocally) ...[
-            const SizedBox(height: 12),
-            const Text('Mỗi lớp chỉ có một lượt gia hạn tự động 3 ngày.'),
-            const SizedBox(height: 8),
-            _Action(
-              'Gia hạn tự động 3 ngày',
-              Icons.schedule,
-              controller.canRequestExtension ? controller.extend : null,
-            ),
-          ],
-          if (!window.canUpload &&
-              !window.canExtend &&
-              !controller.extensionActivatedLocally)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text('Quyền cập nhật điểm đang bị khóa trên hệ thống.'),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-String _date(DateTime utc) {
-  final time = utc.toUtc().add(const Duration(hours: 7));
-  String two(int value) => value.toString().padLeft(2, '0');
-  return '${two(time.day)}/${two(time.month)}/${time.year} · ${two(time.hour)}:${two(time.minute)}';
-}
-
-class _Title extends StatelessWidget {
-  const _Title(this.title, this.subtitle);
-  final String title;
-  final String subtitle;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 23,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFF173B69),
-          ),
-        ),
-        if (subtitle.isNotEmpty)
-          Text(subtitle, style: const TextStyle(fontSize: 12, color: _muted)),
-      ],
-    ),
-  );
-}
-
-class _Card extends StatelessWidget {
-  const _Card({required this.child});
-  final Widget child;
-  @override
-  Widget build(BuildContext context) => Card(
-    color: Colors.white,
-    margin: const EdgeInsets.only(bottom: 10),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-    child: Padding(padding: const EdgeInsets.all(15), child: child),
-  );
-}
-
-class _Action extends StatelessWidget {
-  const _Action(this.label, this.icon, this.onPressed);
-  final String label;
-  final IconData icon;
-  final VoidCallback? onPressed;
-  @override
-  Widget build(BuildContext context) => FilledButton.icon(
-    onPressed: onPressed,
-    style: FilledButton.styleFrom(
-      backgroundColor: AppColors.primary,
-      padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 10),
-    ),
-    icon: Icon(icon, size: 18),
-    label: Text(label),
-  );
-}
-
-class _Busy extends StatelessWidget {
-  const _Busy(this.label);
-  final String label;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(12),
-    child: Row(
-      children: [
-        const SizedBox(
-          width: 20,
-          height: 20,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
-        const SizedBox(width: 12),
-        Text(label),
-      ],
-    ),
-  );
-}
-
-class _Message extends StatelessWidget {
-  const _Message(this.label, {this.onRetry});
-  final String label;
-  final VoidCallback? onRetry;
-  @override
-  Widget build(BuildContext context) => _Card(
-    child: Column(
-      children: [
-        Text(label, textAlign: TextAlign.center),
-        if (onRetry != null)
-          TextButton(onPressed: onRetry, child: const Text('Thử lại')),
-      ],
-    ),
   );
 }

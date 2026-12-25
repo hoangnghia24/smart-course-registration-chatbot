@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'academic_year_summary_service.dart';
 import 'curriculum/curriculum_rules.dart';
 import 'enrollment_rules.dart';
 
@@ -62,7 +63,7 @@ class AcademicProgressService {
       historyByCourse.putIfAbsent(section.courseId, () => []).add(enrollment);
     }
 
-    // 3. Tien do tung mon; GPA lay diem cao nhat da cong bo cua moi mon.
+    // 3. Tien do tung mon; GPA lay diem dat cao nhat cua moi mon da dat.
     final progressCourses = <AcademicCourseProgressDto>[];
     final gpaCourses = <int, GpaCourse>{};
     for (final item in items) {
@@ -70,15 +71,20 @@ class AcademicProgressService {
       if (course == null) {
         throw StateError('Missing Course for courseId=${item.courseId}');
       }
-      final group = item.groupId == null ? null : groupsById[item.groupId];
-      if (item.groupId != null && group == null) {
+      if (item.groupId != null && !groupsById.containsKey(item.groupId)) {
         throw StateError(
           'Invalid CurriculumGroup for courseId=${item.courseId}',
         );
       }
+      final group = displayGroup(
+        item,
+        memberships,
+        groupsById,
+        student.specializationId,
+      );
       final history = historyByCourse[item.courseId] ?? <Enrollment>[];
       if (item.countsTowardDegree) {
-        final best = _bestOfficialScore(history);
+        final best = _bestPassedScore(history);
         if (best != null) {
           gpaCourses[item.courseId] = (
             score: best,
@@ -136,6 +142,9 @@ class AcademicProgressService {
       academicStatus: student.academicStatus,
       academicStatusLabel: academicStatusLabel(student.academicStatus),
       courses: progressCourses,
+      years: student.id == null
+          ? const []
+          : await loadYearSummaries(session, student),
     );
   }
 
@@ -146,10 +155,10 @@ class AcademicProgressService {
     courseCode: p.course.code,
   );
 
-  /// Diem cao nhat trong cac ket qua chinh thuc; null neu chua co.
-  static double? _bestOfficialScore(List<Enrollment> history) {
+  /// Diem cao nhat trong cac luot dat chinh thuc; null neu mon chua dat.
+  static double? _bestPassedScore(List<Enrollment> history) {
     double? best;
-    for (final enrollment in history.where(isOfficialResult)) {
+    for (final enrollment in history.where(isOfficiallyPassed)) {
       final score = enrollment.score;
       if (score != null && (best == null || score > best)) best = score;
     }
@@ -327,11 +336,12 @@ Future<List<CurriculumItemMembership>> loadItemMemberships(
       );
 
 // 11. GPA tích lũy (F22), thang 10 và thang 4 (quy đổi HCMUTE):
-// - Chỉ dùng điểm tổng kết đã công bố chính thức.
+// - Chỉ tính môn đã đạt, theo điểm tổng kết đã công bố chính thức (khoản 1
+//   Điều 12, Quy chế đào tạo ban hành theo QĐ 3116/QĐ-ĐHSPKT ngày 22/8/2025).
+//   Môn chưa đạt vẫn tính vào điểm trung bình học kỳ và năm học.
 // - Môn học nhiều lần (học lại, cải thiện) lấy điểm cao nhất.
 // - Bỏ môn không tính vào tốt nghiệp (GDTC, GDQP...): countsTowardDegree=false.
-// - Trung bình có trọng số tín chỉ: Σ(điểm × tín chỉ) / Σ tín chỉ;
-//   môn rớt vẫn tính cho tới khi học lại đạt.
+// - Trung bình có trọng số tín chỉ: Σ(điểm × tín chỉ) / Σ tín chỉ.
 
 /// Tin chi toi thieu chuan cua HCMUTE khi phien ban CTDT chua ghi tong:
 /// he ky su 150, chuong trinh Viet - Nhat 160.
@@ -457,6 +467,29 @@ int? groupSpecialization(int groupId, Map<int, CurriculumGroup> groupsById) {
   return null;
 }
 
+/// Group under which [item] is shown to a student of [specializationId]. A
+/// course shared by several specializations keeps only one primary group, so a
+/// student of another one must see it under their own specialization.
+CurriculumGroup? displayGroup(
+  CurriculumItem item,
+  List<CurriculumItemMembership> memberships,
+  Map<int, CurriculumGroup> groupsById,
+  int? specializationId,
+) {
+  final primary = item.groupId;
+  if (primary != null && specializationId != null) {
+    final spec = groupSpecialization(primary, groupsById);
+    if (spec != null && spec != specializationId) {
+      for (final id in itemGroupIds(item, memberships)) {
+        if (groupSpecialization(id, groupsById) == specializationId) {
+          return groupsById[id];
+        }
+      }
+    }
+  }
+  return groupsById[primary];
+}
+
 /// True when the item is common to every student, or belongs to
 /// [specializationId] (a course can sit in several specializations).
 bool belongsToSpecialization(
@@ -492,7 +525,7 @@ int earnedDegreeCredits({
     if (!passedCourseIds.contains(item.courseId)) continue;
     if (!counted.add(item.courseId)) continue;
     final credits = creditsOf(item);
-    final cap = _electiveRoot(item, memberships, groupsById);
+    final cap = electiveRoot(item, memberships, groupsById);
     if (cap == null) {
       earned += credits;
       continue;
@@ -507,7 +540,51 @@ int earnedDegreeCredits({
 }
 
 /// Outermost elective block with a choice rule containing the item.
-CurriculumGroup? _electiveRoot(
+typedef ElectiveShortage = ({CurriculumGroup block, int earned});
+
+/// Elective blocks of [student] with fewer passed credits than required.
+Future<List<ElectiveShortage>> electiveShortages(
+  Session session,
+  Student student,
+  Set<int> passedCourseIds,
+) async {
+  final items = await studentPlanItems(session, student);
+  if (items.isEmpty) return const [];
+  final memberships = await loadItemMemberships(session, items);
+  final groupsById = {
+    for (final group in await CurriculumGroup.db.find(
+      session,
+      where: (t) => t.curriculumVersionId.equals(student.curriculumVersionId),
+    ))
+      group.id!: group,
+  };
+  final coursesById = {
+    for (final course in await Course.db.find(
+      session,
+      where: (t) => t.id.inSet(<int>{for (final i in items) i.courseId}),
+    ))
+      course.id!: course,
+  };
+  final earned = <int, int>{};
+  for (final item in items) {
+    if (!item.countsTowardDegree) continue;
+    final block = electiveRoot(item, memberships, groupsById);
+    if (block == null) continue;
+    earned[block.id!] =
+        (earned[block.id!] ?? 0) +
+        (passedCourseIds.contains(item.courseId)
+            ? item.credits ?? coursesById[item.courseId]!.credits
+            : 0);
+  }
+  return [
+    for (final MapEntry(key: id, value: credits) in earned.entries)
+      if (credits < (groupsById[id]!.requiredCredits ?? 0))
+        (block: groupsById[id]!, earned: credits),
+  ]..sort((a, b) => a.block.groupOrder.compareTo(b.block.groupOrder));
+}
+
+/// Khối tự chọn ngoài cùng có quy định số môn, chứa [item]; null nếu không có.
+CurriculumGroup? electiveRoot(
   CurriculumItem item,
   List<CurriculumItemMembership> memberships,
   Map<int, CurriculumGroup> groupsById,

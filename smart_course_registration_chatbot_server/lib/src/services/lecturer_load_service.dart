@@ -65,16 +65,6 @@ class LecturerLoads {
     }
     return loads;
   }
-
-  /// R15: it tiet/tuan nhat o dot cua lop truoc, roi ma giang vien.
-  /// Khong uu tien nguoi da tung day mon.
-  List<LecturerProfile> rank(Iterable<LecturerProfile> lecturers, int phase) =>
-      lecturers.toList()..sort((a, b) {
-        final byLoad = of(a.id, phase).periods.compareTo(
-          of(b.id, phase).periods,
-        );
-        return byLoad != 0 ? byLoad : a.code.compareTo(b.code);
-      });
 }
 
 /// Moi giang vien dang day co tai khoan giang vien hoat dong, theo ma.

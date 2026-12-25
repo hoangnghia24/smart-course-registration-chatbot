@@ -234,7 +234,7 @@
     },
     {
      "code": "7.5",
-     "name": "Kiến thức chuyên ngành (Sinh viên chọn 2 học phần theo chuyên ngành của",
+     "name": "Kiến thức chuyên ngành (Sinh viên chọn 2 học phần theo chuyên ngành của mình)",
      "parent": "B",
      "order": 16,
      "groupType": "ELECTIVE",
@@ -245,7 +245,7 @@
     },
     {
      "code": "7.5/CNPM",
-     "name": "Kiến thức chuyên ngành (Sinh viên chọn 2 học phần theo chuyên ngành của – Công nghệ phần mềm",
+     "name": "Kiến thức chuyên ngành (Sinh viên chọn 2 học phần theo chuyên ngành của mình) – Công nghệ phần mềm",
      "parent": "7.5",
      "order": 17,
      "groupType": "ELECTIVE",
@@ -256,7 +256,7 @@
     },
     {
      "code": "7.5/MANM",
-     "name": "Kiến thức chuyên ngành (Sinh viên chọn 2 học phần theo chuyên ngành của – Mạng và an ninh mạng",
+     "name": "Kiến thức chuyên ngành (Sinh viên chọn 2 học phần theo chuyên ngành của mình) – Mạng và an ninh mạng",
      "parent": "7.5",
      "order": 18,
      "groupType": "ELECTIVE",
@@ -267,7 +267,7 @@
     },
     {
      "code": "7.5/HTTT",
-     "name": "Kiến thức chuyên ngành (Sinh viên chọn 2 học phần theo chuyên ngành của – Hệ thống thông tin",
+     "name": "Kiến thức chuyên ngành (Sinh viên chọn 2 học phần theo chuyên ngành của mình) – Hệ thống thông tin",
      "parent": "7.5",
      "order": 19,
      "groupType": "ELECTIVE",
@@ -278,7 +278,7 @@
     },
     {
      "code": "7.5/TTNT",
-     "name": "Kiến thức chuyên ngành (Sinh viên chọn 2 học phần theo chuyên ngành của – Trí tuệ nhân tạo",
+     "name": "Kiến thức chuyên ngành (Sinh viên chọn 2 học phần theo chuyên ngành của mình) – Trí tuệ nhân tạo",
      "parent": "7.5",
      "order": 20,
      "groupType": "ELECTIVE",

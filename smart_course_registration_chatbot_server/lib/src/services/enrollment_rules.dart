@@ -193,19 +193,22 @@ typedef SectionRosterEntry = ({
 /// theo thoi gian dang ky.
 Future<List<SectionRosterEntry>> enrolledRoster(
   Session session,
-  int sectionId,
-) async {
+  int sectionId, {
+  Transaction? transaction,
+}) async {
   final enrollments = await Enrollment.db.find(
     session,
     where: (t) =>
         t.sectionId.equals(sectionId) & t.status.inSet(kSectionMemberStatuses),
     orderBy: (t) => t.registeredAt,
+    transaction: transaction,
   );
   if (enrollments.isEmpty) return [];
   final students = {
     for (final s in await Student.db.find(
       session,
       where: (t) => t.id.inSet(<int>{for (final e in enrollments) e.studentId}),
+      transaction: transaction,
     ))
       s.id!: s,
   };
@@ -217,6 +220,7 @@ Future<List<SectionRosterEntry>> enrolledRoster(
             where: (t) => t.id.inSet(<int>{
               for (final s in students.values) s.userAccountId,
             }),
+            transaction: transaction,
           ))
             a.id!: a,
         };

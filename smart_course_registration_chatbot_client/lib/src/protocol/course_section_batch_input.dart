@@ -76,8 +76,8 @@ abstract class CourseSectionBatchInput implements _i1.SerializableModel {
 
   /// Giang vien phan cong xoay vong theo thu tu: lop 1 -> lecturerIds[0],
   /// lop 2 -> lecturerIds[1], ... Mot phan tu = moi lop cung giang vien.
-  /// De rong: server tu chon giang vien dung bo mon cua mon, it lop nhat
-  /// trong hoc ky truoc. Moi giang vien deu phai dung bo mon cua mon.
+  /// Admin phai chon it nhat mot nguoi, server khong tu phan cong.
+  /// Moi giang vien deu phai dung bo mon cua mon.
   List<int> lecturerIds;
 
   /// Cau hinh si so ap dung cho moi lop

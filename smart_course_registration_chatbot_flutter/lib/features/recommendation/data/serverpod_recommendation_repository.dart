@@ -118,7 +118,6 @@ class ServerpodRecommendationRepository
       hasCurriculum: academic?.hasCurriculum ?? false,
       hasProgress: academic?.hasProgress ?? false,
       curriculumName: academic?.curriculumName,
-      curriculumVersion: academic?.curriculumVersion,
       earnedCredits: academic?.earnedCredits,
       totalCredits: academic?.totalCredits,
       failedCourseCount: academic?.failedCourseCount,
@@ -306,7 +305,6 @@ class ServerpodRecommendationRepository
       failedCourseCount: progressDetails?.courses
           .where((c) => c.status == 'FAILED')
           .length,
-      curriculumVersion: curriculumDetails?.versionCode,
       partialMessage: notes.isEmpty ? null : notes.join(' '),
     );
   }

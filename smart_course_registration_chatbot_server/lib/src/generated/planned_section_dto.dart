@@ -117,7 +117,7 @@ abstract class PlannedSectionDto
 
   String? lecturerName;
 
-  /// AUTO, MANUAL, NONE
+  /// MANUAL = Admin da chon, NONE = chua chon
   String lecturerSource;
 
   /// Tu lich; chua co lich thi la so uoc luong

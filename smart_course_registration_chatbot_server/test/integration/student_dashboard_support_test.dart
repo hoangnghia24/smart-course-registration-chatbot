@@ -200,6 +200,7 @@ void main() {
       expect(analytics.termGpa, 8.6);
       expect(analytics.termGpa4, 3.7);
       expect(analytics.termGpaStatus, 'PARTIAL');
+      expect(analytics.termClassification, 'Xuất sắc');
       expect(analytics.academicStatus, 'STUDYING');
       expect(analytics.academicStatusLabel, 'Đang học');
     });

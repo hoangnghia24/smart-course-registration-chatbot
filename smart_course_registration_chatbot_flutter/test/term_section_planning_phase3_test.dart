@@ -423,7 +423,7 @@ TermSectionPlanResult _samplePlanResult() => TermSectionPlanResult(
       lecturerId: 7,
       lecturerCode: 'GV001',
       lecturerName: 'Nguyễn Văn A',
-      lecturerSource: 'AUTO',
+      lecturerSource: 'MANUAL',
       weeklyPeriods: 5,
       timetable: [
         TimetableSlotDto(
@@ -1074,7 +1074,7 @@ void main() {
           lecturerId: 7,
           lecturerCode: 'GV001',
           lecturerName: 'Nguyễn Văn A',
-          lecturerSource: 'AUTO',
+          lecturerSource: 'MANUAL',
           weeklyPeriods: 3,
           timetable: [
             TimetableSlotDto(
@@ -1144,51 +1144,50 @@ void main() {
               );
 
         TermSectionPlanResult? createdCallbackResult;
-        await tester.pumpWidget(
-          _wrapAdmin(
-            Scaffold(
-              body: TermSectionPlanView(
+        Widget view() => _wrapAdmin(
+          Scaffold(
+            body: TermSectionPlanView(
+              termId: 10,
+              termCourses: const [
+                AdminTermCourse(
+                  courseId: 101,
+                  code: 'OOPR230279',
+                  name: 'Lập trình hướng đối tượng',
+                  credits: 3,
+                  hasSections: false,
+                  canOpenOnline: false,
+                ),
+              ],
+              sectionRepository: sectionRepo,
+              planningRepository: sectionRepo,
+              suggestion: TermOfferingSuggestionDto(
                 termId: 10,
-                termCourses: const [
-                  AdminTermCourse(
+                items: [
+                  TermOfferingItemDto(
                     courseId: 101,
                     code: 'OOPR230279',
                     name: 'Lập trình hướng đối tượng',
                     credits: 3,
-                    hasSections: false,
+                    teachingPhase: 1,
+                    phaseConflict: false,
+                    phaseOptions: const [],
+                    expectedStudents: 50,
+                    cohorts: const [],
+                    alreadyOffered: false,
+                    existingSectionCount: 0,
+                    existingSectionCountPhase1: 0,
+                    existingSectionCountPhase2: 0,
+                    suggestedSessionPeriods: 3,
                     canOpenOnline: false,
                   ),
                 ],
-                sectionRepository: sectionRepo,
-                planningRepository: sectionRepo,
-                suggestion: TermOfferingSuggestionDto(
-                  termId: 10,
-                  items: [
-                    TermOfferingItemDto(
-                      courseId: 101,
-                      code: 'OOPR230279',
-                      name: 'Lập trình hướng đối tượng',
-                      credits: 3,
-                      teachingPhase: 1,
-                      phaseConflict: false,
-                      phaseOptions: const [],
-                      expectedStudents: 50,
-                      cohorts: const [],
-                      alreadyOffered: false,
-                      existingSectionCount: 0,
-                      existingSectionCountPhase1: 0,
-                      existingSectionCountPhase2: 0,
-                      suggestedSessionPeriods: 3,
-                      canOpenOnline: false,
-                    ),
-                  ],
-                  unresolvedCohorts: const [],
-                ),
-                onSectionsCreated: (res) => createdCallbackResult = res,
+                unresolvedCohorts: const [],
               ),
+              onSectionsCreated: (res) => createdCallbackResult = res,
             ),
           ),
         );
+        await tester.pumpWidget(view());
         await tester.pumpAndSettle();
 
         final listScroll = find.byType(Scrollable).first;
@@ -1297,6 +1296,12 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('Bỏ qua 1 lớp'), findsOneWidget);
+
+        // Học kỳ tải lại gợi ý mới sau khi tạo: thông báo đã tạo vẫn còn.
+        await tester.pumpWidget(view());
+        await tester.pumpAndSettle();
+        expect(successCard, findsOneWidget);
+        expect(createBtn, findsNothing);
       },
     );
 
@@ -1426,9 +1431,14 @@ void main() {
           scrollable: listScroll,
         );
         expect(blockingCard, findsOneWidget);
+        // Hiện câu thông báo, không lộ mã lỗi kỹ thuật.
+        expect(
+          find.textContaining('Kỳ trước còn lớp chưa chốt điểm.'),
+          findsOneWidget,
+        );
         expect(
           find.textContaining('PREVIOUS_GRADES_NOT_FINAL'),
-          findsOneWidget,
+          findsNothing,
         );
         final createBtn = find.byKey(
           const ValueKey('f10-step3-create-sections'),

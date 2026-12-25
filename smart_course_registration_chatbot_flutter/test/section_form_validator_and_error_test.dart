@@ -188,7 +188,6 @@ void main() {
       'INVALID_TEACHING_PHASE',
       'INVALID_SECTION_CODE',
       'INVALID_CAPACITY',
-      'INVALID_SECTION_STATUS',
       'SECTION_INCOMPLETE',
       'INVALID_TIMETABLE',
       'INVALID_ROOM',
@@ -220,6 +219,15 @@ void main() {
       sectionErrorMessage(StateError('secret')),
       isNot(contains('secret')),
     );
+    expect(
+      sectionErrorMessage(
+        AppException(
+          code: 'INVALID_SECTION_STATUS',
+          message: 'Lớp đã hủy có sinh viên nên không mở lại được.',
+        ),
+      ),
+      'Lớp đã hủy có sinh viên nên không mở lại được.',
+    );
   });
 
   test(
@@ -246,14 +254,14 @@ void main() {
   );
 
   test(
-    'validateBatch kiểm tra giới hạn 1–50 lớp, tiền tố tối đa 40 ký tự, sĩ số và chế độ phân công giảng viên',
+    'validateBatch kiểm tra giới hạn 1–50 lớp, tiền tố tối đa 40 ký tự, sĩ số và bắt buộc chọn giảng viên',
     () {
       AdminSectionBatchInput batch({
         int termId = 2,
         int courseId = 101,
         int teachingPhase = 1,
         int count = 1,
-        List<int> lecturerIds = const [],
+        List<int> lecturerIds = const [7],
         int capacity = 40,
         int minimumEnrollment = 10,
         int reservedSeats = 4,
@@ -270,27 +278,24 @@ void main() {
         sectionCodePrefix: prefix,
       );
 
-      // Tạo 1 lớp và 50 lớp với phân công tự động (lecturerIds rỗng)
+      // Tạo 1 lớp và 50 lớp
       expect(
         SectionFormValidator.validateBatch(
-          batch(count: 1, lecturerIds: const []),
-          manualLecturerSelection: false,
+          batch(count: 1),
         ),
         isNull,
       );
       expect(
         SectionFormValidator.validateBatch(
-          batch(count: 50, lecturerIds: const [], prefix: 'A' * 40),
-          manualLecturerSelection: false,
+          batch(count: 50, prefix: 'A' * 40),
         ),
         isNull,
       );
 
-      // Phân công thủ công 1 hoặc nhiều giảng viên
+      // Chọn nhiều giảng viên
       expect(
         SectionFormValidator.validateBatch(
           batch(count: 5, lecturerIds: const [7, 3]),
-          manualLecturerSelection: true,
         ),
         isNull,
       );
@@ -299,14 +304,12 @@ void main() {
       expect(
         SectionFormValidator.validateBatch(
           batch(count: 0),
-          manualLecturerSelection: false,
         ),
         isNotNull,
       );
       expect(
         SectionFormValidator.validateBatch(
           batch(count: 51),
-          manualLecturerSelection: false,
         ),
         isNotNull,
       );
@@ -315,16 +318,14 @@ void main() {
       expect(
         SectionFormValidator.validateBatch(
           batch(prefix: 'X' * 41),
-          manualLecturerSelection: false,
         ),
         isNotNull,
       );
 
-      // Chặn chế độ thủ công nhưng danh sách giảng viên rỗng
+      // Chưa chọn giảng viên thì không tạo được
       expect(
         SectionFormValidator.validateBatch(
           batch(lecturerIds: const []),
-          manualLecturerSelection: true,
         ),
         isNotNull,
       );
@@ -333,35 +334,30 @@ void main() {
       expect(
         SectionFormValidator.validateBatch(
           batch(termId: 0),
-          manualLecturerSelection: false,
         ),
         isNotNull,
       );
       expect(
         SectionFormValidator.validateBatch(
           batch(courseId: 0),
-          manualLecturerSelection: false,
         ),
         isNotNull,
       );
       expect(
         SectionFormValidator.validateBatch(
           batch(teachingPhase: 3),
-          manualLecturerSelection: false,
         ),
         isNotNull,
       );
       expect(
         SectionFormValidator.validateBatch(
           batch(capacity: 20, minimumEnrollment: 21),
-          manualLecturerSelection: false,
         ),
         isNotNull,
       );
       expect(
         SectionFormValidator.validateBatch(
           batch(capacity: 20, reservedSeats: 25),
-          manualLecturerSelection: false,
         ),
         isNotNull,
       );

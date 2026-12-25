@@ -6,6 +6,8 @@ import '../services/ai/ai_service.dart';
 import '../services/ai/chatbot_conversation_rules.dart';
 import '../services/ai/rag_service.dart';
 import '../services/academic_advisory_service.dart';
+import '../services/academic_question_service.dart';
+import '../services/chatbot_scope_rules.dart';
 import '../services/student_question_service.dart';
 
 typedef ChatbotAnswerGenerator =
@@ -33,11 +35,26 @@ class ChatbotEndpoint extends Endpoint {
   ) async {
     final student = await Student.db.findById(session, studentId);
 
+    // Dữ liệu của sinh viên khác, yêu cầu thao tác thay, học phí: trả lời cố
+    // định, không đọc dữ liệu và không gọi LLM.
+    final outOfScope = ChatbotScopeRules.answer(
+      question,
+      studentCode: student?.studentCode,
+    );
+    if (outOfScope != null) return outOfScope;
+
+    // Vào chuyên ngành cần gì, điểm trung bình và xếp loại từng học kỳ.
+    final academicResult = student == null
+        ? null
+        : await AcademicQuestionService.answer(session, student, question);
+    if (academicResult != null) return academicResult;
+
     // Câu hỏi chỉ liệt kê điểm/kết quả: backend tự trả lời, không gọi LLM.
     StudentAcademicContext? academic;
     if (student != null &&
         isPersonalAdvisory(question, const []) &&
         AcademicAdvisoryService.isGradeListQuestion(question) &&
+        !StudentQuestionService.asksRemainingCourses(question) &&
         !AiService.refersToHistory(question)) {
       academic = await AcademicAdvisoryService.getStudentAcademicContext(
         session,
@@ -171,10 +188,13 @@ class ChatbotEndpoint extends Endpoint {
       return context;
     }
     final profile = _studentProfileHeader(curriculum);
-    final answer = await AiService.instance.generateAnswer(
-      question,
-      profile == null ? context : '$profile\n\n$context',
-      history: history,
+    final answer = AiService.hideDocumentCohort(
+      await AiService.instance.generateAnswer(
+        question,
+        profile == null ? context : '$profile\n\n$context',
+        history: history,
+      ),
+      question: '$question $retrievalQuery',
     );
     if (cacheKey != null) answerCache.put(cacheKey, answer);
     return answer;

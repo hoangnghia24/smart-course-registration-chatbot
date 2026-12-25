@@ -361,9 +361,14 @@ void main() {
 
         final dto = await sectionEndpoint.updateSection(
           adminSession,
-          input.copyWith(id: created.id, status: 'CANCELLED'),
+          input.copyWith(
+            id: created.id,
+            status: 'CANCELLED',
+            cancelReason: '  Không đủ sĩ số ',
+          ),
         );
         expect(dto.status, 'CANCELLED');
+        expect(dto.cancelReason, 'Không đủ sĩ số');
         final activeAfter = await Enrollment.db.findById(setup, active.id!);
         expect(activeAfter!.status, 'SECTION_CANCELLED');
         expect(activeAfter.cancelledAt, isNotNull);
@@ -379,16 +384,10 @@ void main() {
           where: (t) => t.action.equals(AuditService.sectionCancelled),
         );
         expect(audit, hasLength(1));
+        expect(audit.single.details, contains('Không đủ sĩ số'));
 
         // Sua lai lop da huy (van CANCELLED) giu ly do huy va khong ghi
         // them nhat ky huy lop.
-        await CourseSection.db.updateRow(
-          setup,
-          (await CourseSection.db.findById(
-            setup,
-            created.id,
-          ))!.copyWith(cancelReason: 'Không đủ sĩ số'),
-        );
         final edited = await sectionEndpoint.updateSection(
           adminSession,
           input.copyWith(id: created.id, status: 'CANCELLED', capacity: 35),
@@ -1765,9 +1764,17 @@ void main() {
           ),
           1,
         );
+        // F19: file chi luu tam; khoa diem moi cong bo.
+        final draft = (await Enrollment.db.findById(setup, enrollment.id!))!;
+        expect((draft.score, draft.draftScore), (null, 8.5));
+        expect((draft.gradeStatus, draft.status), ('DRAFT', 'ENROLLED'));
+        expect(
+          await sectionEndpoint.lockGrades(lecturerSession, section.id),
+          1,
+        );
         final saved = await Enrollment.db.findById(setup, enrollment.id!);
         expect(saved!.score, 8.5);
-        // F19: tai len la cong bo ngay, khong can xac nhan thu cong.
+        expect(saved.draftScore, isNull);
         expect(saved.gradeStatus, 'PUBLISHED');
         expect(saved.status, 'COMPLETED');
         expect(saved.resultStatus, 'PASSED');
@@ -1805,12 +1812,13 @@ void main() {
           'WINDOW_SET',
           'EXTENSION_ACTIVATED',
           'GRADES_UPLOADED',
+          'GRADES_LOCKED',
         });
       },
     );
 
     test(
-      'F19/F21: uploading grades publishes them, re-upload updates in window',
+      'F19/F21: one upload saved as draft, edited in the app, then locked',
       () async {
         final passing = await _studentFixture(setup, course);
         final failing = await _studentFixture(setup, course, required: false);
@@ -1897,31 +1905,142 @@ void main() {
           return excel.encode()!;
         }
 
-        // Tai file len: diem duoc cong bo ngay, khong can xac nhan.
-        expect(
-          await sectionEndpoint.uploadGrades(
-            lecturerSession,
-            section.id,
-            await fileWith({'SV-required': 8.5, 'SV-elective': 3}),
+        Future<Map<String, Enrollment>> stored() async => {
+          for (final e in await Enrollment.db.find(
+            setup,
+            where: (t) => t.id.inSet(enrollmentIds.toSet()),
+          ))
+            e.studentId == passing.student.id ? 'pass' : 'fail': e,
+        };
+        Future<GradeWindowStatusDto> window([Session? session]) =>
+            sectionEndpoint.getGradeWindowStatus(
+              session ?? lecturerSession,
+              section.id,
+            );
+        GradeDraftInput edit(int index, double? p, double? f, double? t) =>
+            GradeDraftInput(
+              enrollmentId: enrollmentIds[index],
+              processScore: p,
+              finalExamScore: f,
+              totalScore: t,
+            );
+
+        // Chua du diem thi chua khoa duoc.
+        await expectLater(
+          sectionEndpoint.lockGrades(lecturerSession, section.id),
+          throwsA(
+            isA<AppException>()
+                .having((e) => e.code, 'code', 'GRADES_INCOMPLETE')
+                .having((e) => e.message, 'message', contains('SV-elective')),
           ),
+        );
+        expect((await window()).canUpload, isTrue);
+
+        // Tai file len: chi luu tam, chi giang vien thay.
+        final file = await fileWith({'SV-required': 8, 'SV-elective': 3});
+        expect(
+          await sectionEndpoint.uploadGrades(lecturerSession, section.id, file),
           2,
         );
-        var saved = await Enrollment.db.find(
-          setup,
-          where: (t) => t.id.inSet(enrollmentIds.toSet()),
+        await expectLater(
+          sectionEndpoint.uploadGrades(lecturerSession, section.id, file),
+          fails('GRADE_FILE_ALREADY_UPLOADED'),
         );
-        expect(saved.map((e) => e.status).toSet(), {'COMPLETED'});
-        expect(saved.map((e) => e.gradeStatus).toSet(), {'PUBLISHED'});
-        expect(saved.every((e) => e.publishedAt != null), isTrue);
+        var saved = await stored();
+        expect(saved.values.map((e) => e.status).toSet(), {'ENROLLED'});
+        expect(saved.values.map((e) => e.gradeStatus).toSet(), {'DRAFT'});
+        expect(saved.values.every((e) => e.score == null), isTrue);
+        sheet = await sectionEndpoint.getSectionGrades(
+          lecturerSession,
+          section.id,
+        );
+        expect((sheet.gradeState, sheet.hasDraft), ('DRAFT', true));
         expect(
-          {for (final e in saved) e.studentId: e.resultStatus},
-          {passing.student.id!: 'PASSED', failing.student.id!: 'FAILED'},
+          {for (final r in sheet.rows) r.studentCode: r.draftScore},
+          {'SV-required': 8.0, 'SV-elective': 3.0},
+        );
+        expect(sheet.rows.every((r) => r.score == null), isTrue);
+        final adminSheet = await sectionEndpoint.getSectionGrades(
+          adminSession,
+          section.id,
+        );
+        expect((adminSheet.gradeState, adminSheet.hasDraft), ('DRAFT', true));
+        expect(adminSheet.rows.every((r) => r.draftScore == null), isTrue);
+        final hidden = (await AcademicEndpoint().getMyProgress(
+          studentSession,
+        ))!;
+        expect(hidden.gpa, isNull);
+        expect(hidden.earnedCredits, 0);
+        expect(hidden.courses.single.totalScore, isNull);
+        expect(hidden.courses.single.status, 'IN_PROGRESS');
+
+        // Tai file mot lan thoi; van sua duoc tren ung dung.
+        var state = await window();
+        expect(state.state, 'open');
+        expect((state.canUpload, state.canEdit), (false, true));
+        expect(state.fileUploadedAt, isNotNull);
+
+        // Sua tren ung dung: sai thi khong luu gi, thieu cot van luu tam duoc.
+        for (final (rows, message) in [
+          ([edit(0, 11, 8, 8)], 'Quá trình'),
+          ([edit(0, 8, -1, 8)], 'Cuối kỳ'),
+          ([edit(0, 8, 9, 5)], 'nằm giữa'),
+          ([edit(0, 9, 9, 9), edit(1, double.nan, 4, 4)], 'SV-elective'),
+        ]) {
+          await expectLater(
+            sectionEndpoint.saveGradeDrafts(lecturerSession, section.id, rows),
+            throwsA(
+              isA<AppException>()
+                  .having((e) => e.code, 'code', 'INVALID_GRADE_DRAFT')
+                  .having((e) => e.message, 'message', contains(message)),
+            ),
+          );
+        }
+        expect((await stored())['pass']!.draftScore, 8);
+        await expectLater(
+          sectionEndpoint.saveGradeDrafts(studentSession, section.id, []),
+          fails('FORBIDDEN'),
+        );
+        sheet = await sectionEndpoint.saveGradeDrafts(
+          lecturerSession,
+          section.id,
+          [edit(0, 8, 9, 8.5), edit(1, 3, null, null)],
+        );
+        expect(
+          {for (final r in sheet.rows) r.studentCode: r.draftScore},
+          {'SV-required': 8.5, 'SV-elective': null},
+        );
+        await expectLater(
+          sectionEndpoint.lockGrades(lecturerSession, section.id),
+          fails('GRADES_INCOMPLETE'),
+        );
+        await sectionEndpoint.saveGradeDrafts(lecturerSession, section.id, [
+          edit(1, 3, 3, 3),
+        ]);
+
+        // Luu chinh thuc: cong bo diem va khoa lop.
+        await expectLater(
+          sectionEndpoint.lockGrades(adminSession, section.id),
+          fails('FORBIDDEN'),
+        );
+        expect(
+          await sectionEndpoint.lockGrades(lecturerSession, section.id),
+          2,
+        );
+        saved = await stored();
+        expect(saved.values.map((e) => e.status).toSet(), {'COMPLETED'});
+        expect(saved.values.map((e) => e.gradeStatus).toSet(), {'PUBLISHED'});
+        expect(saved.values.every((e) => e.publishedAt != null), isTrue);
+        expect(saved.values.every((e) => e.draftScore == null), isTrue);
+        expect(
+          (saved['pass']!.resultStatus, saved['fail']!.resultStatus),
+          ('PASSED', 'FAILED'),
         );
         sheet = await sectionEndpoint.getSectionGrades(
           adminSession,
           section.id,
         );
-        expect(sheet.gradeState, 'PUBLISHED');
+        expect((sheet.gradeState, sheet.hasDraft), ('PUBLISHED', false));
         expect(sheet.publishedAt, isNotNull);
         expect(sheet.courseCode, 'CS101');
         expect(
@@ -1956,78 +2075,130 @@ void main() {
           fails('STUDENT_NOT_FOUND'),
         );
 
-        // Trong thoi han, tai lai file de sua diem: cap nhat ngay.
+        // Da khoa: con trong han cung khong sua, tai hay khoa lai duoc.
+        state = await window();
+        expect(state.state, 'locked');
+        expect(state.lockedAt, isNotNull);
         expect(
-          await sectionEndpoint.uploadGrades(
-            lecturerSession,
-            section.id,
-            await fileWith({'SV-required': 8.5, 'SV-elective': 6}),
-          ),
-          2,
+          (state.canUpload, state.canEdit, state.canExtend),
+          (false, false, true),
         );
-        saved = await Enrollment.db.find(
-          setup,
-          where: (t) => t.id.inSet(enrollmentIds.toSet()),
-        );
-        expect(saved.map((e) => e.resultStatus).toSet(), {'PASSED'});
-        final failingRow = saved.singleWhere(
-          (e) => e.studentId == failing.student.id,
-        );
-        expect(failingRow.score, 6);
-        expect(saved.length, 2);
-
-        // Het han thi khong sua duoc nua.
-        await sectionEndpoint.setGradeEntryWindow(
-          adminSession,
-          section.id,
-          now.subtract(const Duration(days: 3)),
-          now.subtract(const Duration(days: 2)),
-        );
+        for (final call in [
+          () => sectionEndpoint.uploadGrades(lecturerSession, section.id, file),
+          () => sectionEndpoint.saveGradeDrafts(lecturerSession, section.id, [
+            edit(0, 1, 1, 1),
+          ]),
+          () => sectionEndpoint.lockGrades(lecturerSession, section.id),
+        ]) {
+          await expectLater(call(), fails('GRADES_LOCKED'));
+        }
         await expectLater(
-          sectionEndpoint.uploadGrades(
-            lecturerSession,
+          sectionEndpoint.setGradeEntryWindow(
+            adminSession,
             section.id,
-            await fileWith({'SV-required': 1, 'SV-elective': 1}),
+            now,
+            now.add(const Duration(days: 9)),
           ),
-          fails('GRADE_WINDOW_CLOSED'),
+          fails('GRADE_WINDOW_LOCKED'),
         );
-        // Lop da co diem van duoc tu gia han mot lan de sua diem.
-        expect(
-          (await sectionEndpoint.getGradeWindowStatus(
-            lecturerSession,
-            section.id,
-          )).canExtend,
-          isTrue,
-        );
+
+        // Gia han mo khoa: diem chinh thuc giu nguyen toi khi khoa lai.
         await sectionEndpoint.requestGradeExtension(
           lecturerSession,
           section.id,
         );
+        state = await window();
+        expect(state.state, 'extension');
+        expect((state.canUpload, state.canEdit), (false, true));
+        expect(state.lockedAt, isNull);
         expect(
-          (await sectionEndpoint.getGradeWindowStatus(
-            lecturerSession,
-            section.id,
-          )).canUpload,
+          state.extensionEndAt!.isAfter(now.add(const Duration(days: 2))),
           isTrue,
         );
+        sheet = await sectionEndpoint.saveGradeDrafts(
+          lecturerSession,
+          section.id,
+          [edit(0, 8, 9, 8.5), edit(1, 6, 6, 6)],
+        );
+        // Dong nhap lai dung diem cu thi khong can luu tam.
+        expect(
+          {for (final r in sheet.rows) r.studentCode: r.draftScore},
+          {'SV-required': null, 'SV-elective': 6.0},
+        );
+        expect(sheet.gradeState, 'PUBLISHED');
+        expect((await stored())['fail']!.score, 3);
+        final firstPublished = (await stored())['pass']!.publishedAt;
+        expect(
+          await sectionEndpoint.lockGrades(lecturerSession, section.id),
+          2,
+        );
+        saved = await stored();
+        expect(saved['fail']!.score, 6);
+        expect(saved['fail']!.resultStatus, 'PASSED');
+        expect(saved['pass']!.publishedAt, firstPublished);
+
+        // Het luot gia han: chi Admin mo lai duoc.
+        state = await window();
+        expect((state.state, state.canExtend), ('locked', false));
         await expectLater(
           sectionEndpoint.requestGradeExtension(lecturerSession, section.id),
           fails('EXTENSION_UNAVAILABLE'),
         );
+        final denied = await sectionEndpoint.decideGradeReopen(
+          adminSession,
+          section.id,
+          false,
+          'Không đủ căn cứ',
+          null,
+          null,
+        );
+        expect(denied.state, 'locked');
+        final reopened = await sectionEndpoint.decideGradeReopen(
+          adminSession,
+          section.id,
+          true,
+          'Phúc khảo',
+          now.subtract(const Duration(hours: 1)),
+          now.add(const Duration(days: 1)),
+        );
+        expect(reopened.state, 'reopened');
+        expect((reopened.canUpload, reopened.canEdit), (false, true));
+
+        // Sua thong tin lop khong lam mat dau vet tai file va khoa diem.
+        await sectionEndpoint.lockGrades(lecturerSession, section.id);
+        await sectionEndpoint.updateSection(
+          adminSession,
+          _sectionInput(
+            course,
+            term,
+            lecturer,
+            'CS101-PUBLISH',
+            capacity: 31,
+          ).copyWith(id: section.id),
+        );
+        state = await window(adminSession);
+        expect(state.state, 'locked');
+        expect(state.fileUploadedAt, isNotNull);
 
         final history = await sectionEndpoint.getGradeHistory(
           adminSession,
           section.id,
         );
+        int count(String action) =>
+            history.where((e) => e.action == action).length;
+        expect(count('GRADES_UPLOADED'), 1);
+        expect(count('GRADES_SAVED'), 3);
+        expect(count('GRADES_LOCKED'), 3);
         expect(
-          history.where((e) => e.action == 'GRADES_UPLOADED').length,
-          2,
+          history.any(
+            (e) => e.details?.contains('SV-elective: 3.0 → 6.0') ?? false,
+          ),
+          isTrue,
         );
-        final audit = await AuditLog.db.find(
-          setup,
-          where: (t) => t.action.equals(AuditService.gradesUploaded),
-        );
-        expect(audit.length, 2);
+        Future<int> audits(String action) =>
+            AuditLog.db.count(setup, where: (t) => t.action.equals(action));
+        expect(await audits(AuditService.gradesUploaded), 1);
+        expect(await audits(AuditService.gradesLocked), 3);
       },
     );
   });

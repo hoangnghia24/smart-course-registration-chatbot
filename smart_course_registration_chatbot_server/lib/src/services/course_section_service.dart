@@ -2,11 +2,9 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import 'app_errors.dart';
-import 'course_facts_service.dart';
 import 'db_utils.dart';
 import 'department_service.dart';
 import 'enrollment_rules.dart';
-import 'lecturer_load_service.dart';
 import 'schedule_book.dart';
 import 'section_open_rules.dart';
 import 'teaching_schedule_rules.dart';
@@ -165,9 +163,11 @@ class CourseSectionService {
         deliveryMode: deliveryMode,
         status: input.status.trim().toUpperCase(),
         // Sua lop da huy giu ly do cu; mo lai lop thi xoa ly do (nhu changeStatus).
-        cancelReason: input.status.trim().toUpperCase() == 'CANCELLED'
+        cancelReason: input.status.trim().toUpperCase() != 'CANCELLED'
+            ? null
+            : existing?.status == 'CANCELLED'
             ? existing?.cancelReason
-            : null,
+            : _cancelReason(input.cancelReason),
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
         gradeEntryStartAt: existing?.gradeEntryStartAt,
@@ -177,6 +177,8 @@ class CourseSectionService {
         gradeExtensionEndAt: existing?.gradeExtensionEndAt,
         gradeReopenStartAt: existing?.gradeReopenStartAt,
         gradeReopenEndAt: existing?.gradeReopenEndAt,
+        gradeFileUploadedAt: existing?.gradeFileUploadedAt,
+        gradeLockedAt: existing?.gradeLockedAt,
       );
       if (existing != null) {
         await _requireStatusChange(session, tx, existing, row.status);
@@ -252,10 +254,9 @@ class CourseSectionService {
 
   /// Tao [CourseSectionBatchInput.count] lop DRAFT, chua co lich, cung mon,
   /// hoc ky, dot va cau hinh si so. Giang vien gan xoay vong theo
-  /// `lecturerIds`; de rong thi server tu chon giang vien dung bo mon, it tiet
-  /// day moi tuan nhat o dot cua lop. Moi giang vien phai dung bo mon cua mon. Ma lop `<tien to>-NN` noi
-  /// tiep so lon nhat da co trong hoc ky. Mot transaction: loi bat ky thi
-  /// khong tao lop nao.
+  /// `lecturerIds` do Admin chon, khong duoc de rong. Moi giang vien phai dung
+  /// bo mon cua mon. Ma lop `<tien to>-NN` noi tiep so lon nhat da co trong hoc
+  /// ky. Mot transaction: loi bat ky thi khong tao lop nao.
   static Future<List<CourseSection>> createBatch(
     Session session,
     CourseSectionBatchInput input,
@@ -286,6 +287,12 @@ class CourseSectionService {
       throw AppException(
         code: 'INVALID_CAPACITY',
         message: 'Cấu hình sĩ số hoặc chỗ dự phòng không hợp lệ.',
+      );
+    }
+    if (input.lecturerIds.isEmpty) {
+      throw AppException(
+        code: 'LECTURER_REQUIRED',
+        message: 'Vui lòng chọn ít nhất một giảng viên cho các lớp cần tạo.',
       );
     }
     final customPrefix = input.sectionCodePrefix?.trim().toUpperCase() ?? '';
@@ -336,10 +343,8 @@ class CourseSectionService {
         input.courseId,
         transaction: tx,
       );
-      final range = requireTeachingPhaseRange(term, input.teachingPhase);
-      final lecturerIds = input.lecturerIds.isEmpty
-          ? await _autoLecturers(session, tx, input, term, range)
-          : input.lecturerIds;
+      requireTeachingPhaseRange(term, input.teachingPhase);
+      final lecturerIds = input.lecturerIds;
       for (final lecturerId in lecturerIds.toSet()) {
         final lecturer = await _requireAvailableLecturer(
           session,
@@ -382,46 +387,6 @@ class CourseSectionService {
       ];
       return CourseSection.db.insert(session, rows, transaction: tx);
     });
-  }
-
-  /// Tu chon giang vien cho tung lop khi Admin khong chi dinh: trong so giang
-  /// vien duoc day mon, moi lop giao cho nguoi it tiet/tuan nhat o dot cua lop
-  /// (R15). Lop chua co lich nen tiet/tuan la so uoc luong.
-  static Future<List<int>> _autoLecturers(
-    Session session,
-    Transaction tx,
-    CourseSectionBatchInput input,
-    AcademicTerm term,
-    TeachingPhaseRange range,
-  ) async {
-    final facts = (await CourseFactsService.load(
-      session,
-      {input.courseId},
-      transaction: tx,
-    ))[input.courseId]!;
-    final eligible = [
-      for (final l in await loadActiveLecturers(session, transaction: tx))
-        if (facts.canTeach(l.departmentId)) l,
-    ];
-    if (eligible.isEmpty) {
-      throw AppException(
-        code: 'NO_ELIGIBLE_LECTURER',
-        message: 'Không có giảng viên đang hoạt động thuộc bộ môn của môn này.',
-      );
-    }
-    final loads = await LecturerLoads.load(
-      session,
-      await ScheduleBook.load(session, term, transaction: tx),
-      transaction: tx,
-    );
-    final weekly = facts.estimatedWeeklyPeriods(range);
-    final picked = <int>[];
-    for (var n = 0; n < input.count; n++) {
-      final best = loads.rank(eligible, input.teachingPhase).first;
-      loads.of(best.id, input.teachingPhase).add(weekly, isEstimate: true);
-      picked.add(best.id);
-    }
-    return picked;
   }
 
   /// Moi ma lop da dung trong hoc ky, ke ca lop da huy.
@@ -639,6 +604,18 @@ class CourseSectionService {
   /// Do dai toi da cua ly do huy lop.
   static const maxCancelReasonLength = 500;
 
+  /// Ly do huy da cat khoang trang; null khi de trong.
+  static String? _cancelReason(String? value) {
+    final reason = value?.trim() ?? '';
+    if (reason.runes.length > maxCancelReasonLength) {
+      throw AppException(
+        code: 'INVALID_CANCEL_REASON',
+        message: 'Lý do hủy lớp tối đa $maxCancelReasonLength ký tự.',
+      );
+    }
+    return reason.isEmpty ? null : reason;
+  }
+
   /// [cancelReason] chi dung khi chuyen sang CANCELLED (rong = khong ghi);
   /// chuyen sang trang thai khac thi xoa ly do cu.
   static Future<void> changeStatus(
@@ -654,13 +631,7 @@ class CourseSectionService {
         message: 'Trạng thái lớp không hợp lệ.',
       );
     }
-    final reason = cancelReason?.trim() ?? '';
-    if (reason.runes.length > maxCancelReasonLength) {
-      throw AppException(
-        code: 'INVALID_CANCEL_REASON',
-        message: 'Lý do hủy lớp tối đa $maxCancelReasonLength ký tự.',
-      );
-    }
+    final reason = _cancelReason(cancelReason);
     await session.db.transaction((tx) async {
       await lockSectionRow(session, tx, sectionId);
       final section = await requireSection(session, sectionId, transaction: tx);
@@ -688,9 +659,7 @@ class CourseSectionService {
         session,
         section.copyWith(
           status: target,
-          cancelReason: target == 'CANCELLED' && reason.isNotEmpty
-              ? reason
-              : null,
+          cancelReason: target == 'CANCELLED' ? reason : null,
           updatedAt: DateTime.now().toUtc(),
         ),
         transaction: tx,

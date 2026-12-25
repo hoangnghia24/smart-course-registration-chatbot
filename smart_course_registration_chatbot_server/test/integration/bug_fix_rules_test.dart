@@ -5,8 +5,10 @@ import 'package:smart_course_registration_chatbot_server/src/endpoints/academic_
 import 'package:smart_course_registration_chatbot_server/src/endpoints/audit_log_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/course_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/course_section_endpoint.dart';
+import 'package:smart_course_registration_chatbot_server/src/endpoints/lecturer_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/endpoints/student_endpoint.dart';
 import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart';
+import 'package:smart_course_registration_chatbot_server/src/services/academic_progress_service.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/prerequisite_rules.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/student_question_service.dart';
 import 'package:test/test.dart';
@@ -648,6 +650,78 @@ void main() {
       );
     });
 
+    test('D04: only the latest grading term allows self extension', () async {
+      final old = await addSection('FIX101_01');
+      final nextTerm = await terms.createTerm(
+        admin,
+        _term(2027).copyWith(courseIds: [course.id!]),
+      );
+      final next = await sections.createSection(
+        admin,
+        _section(course, nextTerm, lecturer, 'FIX101_01', day: 3),
+      );
+      final now = DateTime.now().toUtc();
+      Future<void> update(
+        int id,
+        CourseSection Function(CourseSection) change,
+      ) async => CourseSection.db.updateRow(
+        db,
+        change((await CourseSection.db.findById(db, id))!),
+      );
+      Future<void> gradeEntry(int id, int startInDays, int endInDays) => update(
+        id,
+        (s) => s.copyWith(
+          gradeEntryStartAt: now.add(Duration(days: startInDays)),
+          gradeEntryEndAt: now.add(Duration(days: endInDays)),
+        ),
+      );
+      Future<(String, bool)> window(int id) async {
+        final one = await sections.getGradeWindowStatus(teacher, id);
+        return (one.state, one.canExtend);
+      }
+
+      // Kỳ sau đã có lớp nhưng chưa tới đợt nhập điểm: kỳ cũ vẫn là gần nhất.
+      await gradeEntry(old.id, -9, -2);
+      expect(await window(old.id), ('expired', true));
+      await gradeEntry(next.id, 5, 9);
+      expect(await window(old.id), ('expired', true));
+
+      // Kỳ sau bắt đầu nhập điểm: chỉ lớp kỳ sau còn tự gia hạn được.
+      await gradeEntry(next.id, -5, -1);
+      expect(await window(old.id), ('awaitingAdmin', false));
+      expect(await window(next.id), ('expired', true));
+      await expectLater(
+        sections.requestGradeExtension(teacher, old.id),
+        fails('EXTENSION_UNAVAILABLE', 'học kỳ gần nhất'),
+      );
+      final summary = await LecturerEndpoint().getMyGradeSummary(
+        teacher,
+        termId: term.id!,
+      );
+      expect(summary.sections.single.gradeWindowState, 'awaitingAdmin');
+      final all = await sections.getTermGradeWindowStatuses(admin, term.id!);
+      expect(all.single.state, 'awaitingAdmin');
+
+      // Lớp đã hủy của kỳ sau không tính.
+      await update(next.id, (s) => s.copyWith(status: 'CANCELLED'));
+      expect(await window(old.id), ('expired', true));
+      await update(next.id, (s) => s.copyWith(status: next.status));
+
+      // Admin mở lại được dù giảng viên chưa từng gia hạn.
+      final reopened = await sections.decideGradeReopen(
+        admin,
+        old.id,
+        true,
+        'Sửa điểm nhập nhầm',
+        now.subtract(const Duration(hours: 1)),
+        now.add(const Duration(days: 1)),
+      );
+      expect((reopened.state, reopened.canUpload), ('reopened', true));
+
+      await sections.requestGradeExtension(teacher, next.id);
+      expect(await window(next.id), ('extension', false));
+    });
+
     test('N09: course codes have only plain letters and digits', () async {
       final courses = CourseEndpoint();
       CourseDto dto(String code, {int? id}) => CourseDto(
@@ -836,6 +910,285 @@ void main() {
       await expectLater(
         student.registerSection(me, after.id),
         fails('PREREQUISITE_NOT_MET', 'Môn FIX101 (FIX101).'),
+      );
+    });
+
+    test('S01, S06: shared courses and remaining courses', () async {
+      final passed = await addCourse('FIX401');
+      final shared = await addCourse('FIX402');
+      final choice = await addCourse('FIX403');
+      final versionId = await publishedVersion([passed]);
+      final specs = [
+        for (final code in ['CNPM', 'TTNT'])
+          await Specialization.db.insertRow(
+            db,
+            Specialization(
+              curriculumVersionId: versionId,
+              startSemester: 5,
+              code: code,
+              name: code,
+            ),
+          ),
+      ];
+      Future<int> group(int order, String type, {int? spec, int? min}) async =>
+          (await CurriculumGroup.db.insertRow(
+            db,
+            CurriculumGroup(
+              curriculumVersionId: versionId,
+              groupCode: 'G$order',
+              groupName: 'Khối $order',
+              groupOrder: order,
+              groupType: type,
+              specializationId: spec,
+              minCourses: min,
+              requiredCredits: min == null ? null : min * 3,
+            ),
+          )).id!;
+      final software = await group(1, 'REQUIRED', spec: specs[0].id);
+      final ai = await group(2, 'REQUIRED', spec: specs[1].id);
+      final elective = await group(3, 'ELECTIVE', min: 1);
+      final item = await CurriculumItem.db.insertRow(
+        db,
+        CurriculumItem(
+          curriculumVersionId: versionId,
+          courseId: shared.id!,
+          semester: 6,
+          isRequired: true,
+          groupId: software,
+        ),
+      );
+      await CurriculumItem.db.insertRow(
+        db,
+        CurriculumItem(
+          curriculumVersionId: versionId,
+          courseId: choice.id!,
+          semester: 6,
+          isRequired: false,
+          groupId: elective,
+        ),
+      );
+      for (final id in [software, ai]) {
+        await CurriculumItemMembership.db.insertRow(
+          db,
+          CurriculumItemMembership(curriculumItemId: item.id!, groupId: id),
+        );
+      }
+      final student = await Student.db.updateRow(
+        db,
+        (await addStudent('24110001', versionId: versionId)).copyWith(
+          specializationId: specs[1].id,
+        ),
+      );
+      await terms.saveTermCourses(admin, term.id!, [course.id!, passed.id!]);
+      final section = await addSection('FIX401_01', of: passed);
+      await Enrollment.db.updateRow(
+        db,
+        (await enroll(student, section.id)).copyWith(
+          status: 'COMPLETED',
+          score: 8,
+          gradeStatus: 'PUBLISHED',
+          resultStatus: 'PASSED',
+          publishedAt: DateTime.now().toUtc(),
+        ),
+      );
+
+      final progress = await AcademicProgressService.getProgress(db, student);
+      String? groupOf(Course c) =>
+          progress!.courses.firstWhere((p) => p.courseId == c.id).groupName;
+      expect(groupOf(shared), 'Khối 2');
+      final details = await StudentEndpoint().getMyCurriculum(
+        signIn('sv-24110001'),
+      );
+      expect(
+        details!.items
+            .firstWhere((i) => i.course.code == shared.code)
+            .groupName,
+        'Khối 2',
+      );
+
+      final answer = await StudentQuestionService.answer(
+        db,
+        student,
+        'Tôi đã tích lũy bao nhiêu tín chỉ và còn thiếu những môn nào?',
+      );
+      expect(answer, contains('Bạn đã tích lũy 3/'));
+      expect(answer, contains('chưa đạt (1 môn):\n- Môn FIX402 (FIX402)'));
+      expect(answer, contains('- Khối 3: đã đạt 0/3 tín chỉ'));
+      expect(answer, isNot(contains('FIX401')));
+
+      Future<String?> retakes() => StudentQuestionService.answer(
+        db,
+        student,
+        'Hệ thống có ưu tiên gợi ý học lại môn rớt không?',
+      );
+      expect(await retakes(), contains('không có môn nào cần học lại'));
+      final row = (await Enrollment.db.findFirstRow(db))!;
+      await Enrollment.db.updateRow(
+        db,
+        row.copyWith(score: 3, resultStatus: 'FAILED'),
+      );
+      expect(
+        await retakes(),
+        allOf(startsWith('Có. '), contains('- Môn FIX401 (FIX401): 3 tín chỉ')),
+      );
+    });
+
+    test('S04, S09: credit limit and own timetable', () async {
+      final today = DateTime.now().toUtc().add(const Duration(hours: 7));
+      final student = await addStudent('24110001');
+      final now = DateTime.now().toUtc();
+      await AcademicTerm.db.updateRow(
+        db,
+        (await AcademicTerm.db.findById(db, term.id!))!.copyWith(
+          startAt: now.subtract(const Duration(days: 30)),
+          endAt: now.add(const Duration(days: 60)),
+          phase1StartAt: now.subtract(const Duration(days: 30)),
+          phase1EndAt: now.add(const Duration(days: 30)),
+          phase2StartAt: now.add(const Duration(days: 31)),
+          phase2EndAt: now.add(const Duration(days: 60)),
+        ),
+      );
+      Future<CourseSection> put(String code, int day, {int phase = 1}) async {
+        final own = await CourseSection.db.insertRow(
+          db,
+          CourseSection(
+            courseId: course.id!,
+            termId: term.id!,
+            teachingPhase: phase,
+            lecturerId: lecturer.id!,
+            sectionCode: code,
+            capacity: 30,
+            status: 'OPEN',
+            createdAt: now,
+          ),
+        );
+        await TimetableSlot.db.insertRow(
+          db,
+          TimetableSlot(
+            courseSectionId: own.id!,
+            dayOfWeek: day,
+            startPeriod: 1,
+            endPeriod: 3,
+            room: 'A101',
+          ),
+        );
+        return own;
+      }
+
+      final tomorrow = today.weekday % 7 + 1;
+      final classes = [
+        await put('FIX101_01', today.weekday),
+        await put('FIX101_02', tomorrow),
+        await put('FIX101_03', today.weekday, phase: 2),
+      ];
+      for (final own in classes) {
+        await enroll(student, own.id!);
+      }
+      Future<String?> ask(String q) =>
+          StudentQuestionService.answer(db, student, q);
+
+      final day = await ask('Hôm nay tôi học môn gì?');
+      expect(day, contains('bạn có 1 buổi học'));
+      expect(day, contains('Tiết 1–3: Môn FIX101 (lớp FIX101_01)'));
+      expect(await ask('Ngày mai tôi học gì'), contains('FIX101_02'));
+      expect(await ask('Ngày kia có lớp không'), contains('không có buổi học'));
+      final week = await ask('Lịch học tuần này của tôi');
+      expect(week, contains('FIX101_01'));
+      expect(week, isNot(contains('FIX101_03')));
+
+      final limit = await ask('Một học kỳ đăng ký tối đa bao nhiêu tín chỉ?');
+      expect(limit, contains('tối đa 28 tín chỉ'));
+      expect(limit, contains('đang có 9 tín chỉ'));
+      expect(limit, contains('tối đa 19 tín chỉ'));
+    });
+
+    test('S03, S05: questions about conditions', () async {
+      final basic = await Course.db.updateRow(
+        db,
+        course.copyWith(name: 'Nhập môn lập trình'),
+      );
+      final data = await Course.db.insertRow(
+        db,
+        Course(
+          code: 'FIX501',
+          name: 'Cấu trúc dữ liệu và giải thuật',
+          credits: 3,
+          isActive: true,
+        ),
+      );
+      final graphs = await Course.db.insertRow(
+        db,
+        Course(
+          code: 'FIX502',
+          name: 'Thuật toán nâng cao',
+          credits: 3,
+          isActive: true,
+        ),
+      );
+      final versionId = await publishedVersion([basic]);
+      await CurriculumItem.db.insertRow(
+        db,
+        CurriculumItem(
+          curriculumVersionId: versionId,
+          courseId: data.id!,
+          semester: 2,
+          isRequired: true,
+        ),
+      );
+      await Prerequisite.db.insertRow(
+        db,
+        Prerequisite(
+          courseId: data.id!,
+          prerequisiteCourseId: basic.id!,
+          curriculumVersionId: versionId,
+          relationType: 'PREREQUISITE',
+        ),
+      );
+      await Prerequisite.db.insertRow(
+        db,
+        Prerequisite(
+          courseId: graphs.id!,
+          prerequisiteCourseId: data.id!,
+          curriculumVersionId: versionId,
+          relationType: 'PREREQUISITE',
+        ),
+      );
+      final student = await addStudent('24110001', versionId: versionId);
+      Future<String?> ask(String q) =>
+          StudentQuestionService.answer(db, student, q);
+
+      final blocked = await ask(
+        'Chưa qua Nhập môn lập trình thì có đăng ký được Cấu trúc dữ liệu '
+        'không?',
+      );
+      expect(blocked, startsWith('Không. Nhập môn lập trình là môn học trước'));
+      expect(blocked, contains('bạn chưa đạt'));
+      final free = await ask(
+        'Rớt Cấu trúc dữ liệu thì có đăng ký được Nhập môn lập trình không?',
+      );
+      expect(free, startsWith('Được, nếu đủ các điều kiện khác'));
+      expect(
+        await ask(
+          'Thuật toán nâng cao có đăng ký được không nếu chưa qua Nhập môn '
+          'lập trình?',
+        ),
+        startsWith(
+          'Không. Bạn phải lần lượt đạt: Nhập môn lập trình → Cấu trúc dữ '
+          'liệu và giải thuật, rồi mới',
+        ),
+      );
+
+      expect(
+        await ask('Môn học trước của Cấu trúc dữ liệu của K24 là gì?'),
+        contains('Nhập môn lập trình (FIX101)'),
+      );
+      expect(
+        await ask('Môn học trước của Cấu trúc dữ liệu của K26 là gì?'),
+        isNull,
+      );
+      expect(
+        await ask('Điều kiện làm khóa luận tốt nghiệp của K26 là gì?'),
+        contains('ít nhất 125 tín chỉ'),
       );
     });
 

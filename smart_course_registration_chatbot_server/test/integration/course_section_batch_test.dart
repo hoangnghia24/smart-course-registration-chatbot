@@ -211,6 +211,15 @@ void main() {
         ),
         appError('LECTURER_NOT_AVAILABLE'),
       );
+      // Admin phai tu chon giang vien, he thong khong tu phan cong.
+      await expectLater(
+        sectionEndpoint.createSectionsBatch(
+          adminSession,
+          batch(lecturerIds: []),
+        ),
+        appError('LECTURER_REQUIRED'),
+      );
+      expect(await CourseSection.db.count(setup), 0);
       await expectLater(
         sectionEndpoint.createSectionsBatch(adminSession, batch(phase: 3)),
         appError('INVALID_TEACHING_PHASE'),

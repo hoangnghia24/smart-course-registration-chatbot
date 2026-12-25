@@ -3,6 +3,7 @@ import 'package:smart_course_registration_chatbot_client/smart_course_registrati
 
 import '../../auth/f01_auth_scope.dart';
 import '../data/grade_entry_repository.dart';
+import 'grade_error_text.dart';
 
 const _blue = Color(0xFF0D47A1);
 const _muted = Color(0xFF68788D);
@@ -76,7 +77,7 @@ class _AdminGradeSheetTabState extends State<AdminGradeSheetTab> {
     setState(() {
       _sheet = null;
       _loadingSheet = false;
-      _error = handled ? 'Phiên đăng nhập đã kết thúc.' : error.toString();
+      _error = handled ? 'Phiên đăng nhập đã kết thúc.' : gradeErrorText(error);
     });
   }
 
@@ -393,6 +394,7 @@ String formatGradeScore(double? score) =>
 String gradeSheetStateLabel(String state) => switch (state) {
   'NO_STUDENTS' => 'Chưa có sinh viên',
   'NOT_ENTERED' => 'Chưa nhập điểm',
+  'DRAFT' => 'Đang lưu tạm, chưa công bố',
   'PARTIAL' => 'Đã nhập một phần',
   'PUBLISHED' => 'Đã công bố',
   _ => state,
@@ -400,7 +402,7 @@ String gradeSheetStateLabel(String state) => switch (state) {
 
 String gradeRowStatusLabel(String state) => switch (state) {
   'NOT_ENTERED' => 'Chưa nhập',
-  'DRAFT' => 'Đang nhập',
+  'DRAFT' => 'Lưu tạm',
   'FINALIZED' => 'Đã chốt',
   'PUBLISHED' => 'Đã công bố',
   _ => state,

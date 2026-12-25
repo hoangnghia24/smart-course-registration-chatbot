@@ -15,6 +15,7 @@ class AcademicProgressDetails {
     this.academicStatus,
     this.academicStatusLabel,
     required this.courses,
+    this.years = const [],
   });
 
   final int? curriculumVersionId;
@@ -28,6 +29,9 @@ class AcademicProgressDetails {
   final String? academicStatus;
   final String? academicStatusLabel;
   final List<AcademicCourseProgress> courses;
+
+  /// Điểm trung bình và xếp loại theo năm học, năm mới trước.
+  final List<AcademicYearSummaryDto> years;
 }
 
 class AcademicCourseProgress {

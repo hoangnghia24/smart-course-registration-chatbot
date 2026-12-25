@@ -9,7 +9,6 @@ void main() {
     for (final code in [
       'INVALID_ID',
       'ID_REQUIRED',
-      'INVALID_TERM',
       'INVALID_TERM_STATUS',
       'INVALID_MAX_CREDITS',
       'INVALID_TIME_RANGE',
@@ -39,6 +38,24 @@ void main() {
     expect(
       termErrorMessage(TimeoutException('timed out')),
       contains('quá thời gian chờ'),
+    );
+    expect(
+      termErrorMessage(
+        AppException(
+          code: 'INVALID_TERM',
+          message: 'Năm học phải có dạng YYYY-YYYY.',
+        ),
+      ),
+      'Năm học phải có dạng YYYY-YYYY.',
+    );
+    expect(
+      termErrorMessage(
+        AppException(
+          code: 'TERM_DATES_OVERLAP',
+          message: 'Thời gian học kỳ trùng với HK1 2026-2027.',
+        ),
+      ),
+      contains('HK1 2026-2027'),
     );
     expect(
       termErrorMessage(

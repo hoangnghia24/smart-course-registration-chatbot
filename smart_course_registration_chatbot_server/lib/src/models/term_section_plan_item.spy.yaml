@@ -13,5 +13,5 @@ fields:
   minimumEnrollment: int
   ### Trong sectionCount, bao nhieu lop hoc truc tuyen (cac lop cuoi)
   onlineSectionCount: int, default=0
-  ### Rong = server tu chon
+  ### Rong = chua chon; Admin phai chon tung lop trong ban nhap
   lecturerIds: List<int>

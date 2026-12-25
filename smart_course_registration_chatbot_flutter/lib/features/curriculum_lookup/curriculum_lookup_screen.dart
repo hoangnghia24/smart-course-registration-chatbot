@@ -229,8 +229,8 @@ class _CurriculumLookupScreenState extends State<CurriculumLookupScreen> {
     final courses = details.items.where((course) {
       return switch (_filter) {
         _CourseFilter.all => true,
-        _CourseFilter.mandatory => course.isRequired,
-        _CourseFilter.elective => !course.isRequired,
+        _CourseFilter.mandatory => course.isMandatory,
+        _CourseFilter.elective => !course.isMandatory,
       };
     }).toList()..sort(_compareByKnowledgeGroup);
 
@@ -389,32 +389,11 @@ class _CurriculumLookupScreenState extends State<CurriculumLookupScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-              decoration: BoxDecoration(
-                color: _Palette.blueSoft,
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: Text(
-                'Bản ${d.versionCode}',
-                style: const TextStyle(
-                  color: _Palette.primary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
           ],
         ),
         const SizedBox(height: 7),
         Text(
           'Mã CTĐT: ${d.code}  •  Mã ngành: ${d.majorCode}',
-          style: const TextStyle(color: _Palette.muted, fontSize: 12),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Năm hiệu lực: ${d.effectiveYear}  •  Trạng thái: ${d.versionStatus}',
           style: const TextStyle(color: _Palette.muted, fontSize: 12),
         ),
       ],
@@ -770,7 +749,7 @@ class _CourseLine extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  "${course.code} · ${course.credits} TC · ${course.isRequired ? 'Bắt buộc' : 'Tự chọn'}${course.semester > 0 ? ' · HK ${course.semester}' : ''}",
+                  "${course.code} · ${course.credits} TC · ${course.typeLabel}${course.semester > 0 ? ' · HK ${course.semester}' : ''}",
                   style: const TextStyle(fontSize: 12, color: _Palette.muted),
                 ),
                 if (course.description != null &&

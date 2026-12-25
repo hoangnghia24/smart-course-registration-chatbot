@@ -727,7 +727,7 @@ void main() {
       expect(answer, isNot(contains('C1')));
       expect(
         AcademicAdvisoryService.quickGradeAnswer(academic, 'Điểm trung bình?'),
-        contains('chưa có điểm tổng kết'),
+        contains('chưa có môn nào đạt'),
       );
     });
 

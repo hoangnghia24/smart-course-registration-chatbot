@@ -19,3 +19,8 @@ fields:
   resultStatus: String
   submittedAt: DateTime?
   publishedAt: DateTime?
+  ### Diem dang luu tam; chi co khi giang vien cua lop xem, Admin luon nhan null.
+  ### Ca ba cot null thi dong dang dung diem chinh thuc o tren.
+  draftProcessScore: double?
+  draftFinalExamScore: double?
+  draftScore: double?

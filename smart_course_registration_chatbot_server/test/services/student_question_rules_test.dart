@@ -157,6 +157,13 @@ void main() {
       // Khóa của sinh viên và năm học không phải phiên bản CTĐT.
       ('Bạn thuộc khóa 2024.', 'Bạn thuộc khóa 2024.'),
       ('HK1 năm học 2026-2027', 'HK1 năm học 2026-2027'),
+      (
+        'Quy định K15 không áp dụng cho khóa K23.',
+        'Quy định K15 không áp dụng.',
+      ),
+      ('CTĐT của sinh viên K24 có 150 tín chỉ.', 'CTĐT có 150 tín chỉ.'),
+      ('Bạn học CTĐT CNTT (K23).', 'Bạn học CTĐT CNTT.'),
+      ('Khóa K23 cần đạt 150 tín chỉ.', 'Khóa này cần đạt 150 tín chỉ.'),
     ]) {
       expect(AiService.hideCurriculumVersion(answer), expected);
     }

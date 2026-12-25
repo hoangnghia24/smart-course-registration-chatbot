@@ -18,7 +18,7 @@ fields:
   ### CONFIRMED, POLICY_PENDING
   creditStatus: String
 
-  ### Diem trung binh tich luy thang 10 (trong so tin chi)
+  ### Diem trung binh tich luy thang 10 (trong so tin chi), chi tinh mon da dat
   gpa: double?
 
   ### Diem trung binh tich luy thang 4, quy doi tung mon theo bang HCMUTE
@@ -35,3 +35,6 @@ fields:
 
   ### Danh sach tien do tung hoc phan
   courses: List<AcademicCourseProgressDto>
+
+  ### Diem trung binh va xep loai theo nam hoc, hoc ky; nam moi truoc
+  years: List<AcademicYearSummaryDto>?

@@ -194,39 +194,6 @@ void main() {
     );
 
     test(
-      'batch without lecturers picks same-department lecturers, least loaded first',
-      () async {
-        // seA da co 1 lop trong hoc ky.
-        await sections.createSection(admin, input(mobile, seA, 'MOPR01-01'));
-        final created = await sections.createSectionsBatch(
-          admin,
-          batch(testing, count: 3),
-        );
-        final ids = created.map((s) => s.lecturerId).toList();
-        expect(ids.toSet(), {seA.id, seB.id});
-        // R15: theo tiet/tuan, lop chua co lich uoc luong 6 tiet.
-        // seB (0) -> seA (3) -> seB (6 < 9).
-        expect(ids, [seB.id, seA.id, seB.id]);
-        expect(ids, isNot(contains(ai.id)));
-      },
-    );
-
-    test(
-      'batch reports when no lecturer belongs to the course department',
-      () async {
-        final ds = await Department.db.insertRow(
-          setup,
-          Department(code: 'KTDL', name: 'Kỹ thuật dữ liệu'),
-        );
-        await departments.setCourseDepartments(admin, general.id!, [ds.id!]);
-        await expectLater(
-          sections.createSectionsBatch(admin, batch(general)),
-          appError('NO_ELIGIBLE_LECTURER'),
-        );
-      },
-    );
-
-    test(
       'eligible lecturers are filtered and ordered by department and load',
       () async {
         await sections.createSection(admin, input(general, seA, 'MATH01-01'));

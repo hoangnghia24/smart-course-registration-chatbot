@@ -39,6 +39,8 @@ courseSection:
   - downloadGradeTemplate:
   - validateGradeFile:
   - uploadGrades:
+  - saveGradeDrafts:
+  - lockGrades:
   - getSectionGrades:
   - getRegisteredStudents:
   - createSection:

@@ -773,7 +773,7 @@ void main() {
           lecturerId: 7,
           lecturerCode: 'GV001',
           lecturerName: 'Nguyễn Văn A',
-          lecturerSource: 'AUTO',
+          lecturerSource: 'MANUAL',
           weeklyPeriods: 3,
           scheduleReasonCode: 'NO_FREE_ROOM',
           timetable: [
@@ -800,7 +800,7 @@ void main() {
           lecturerId: 7,
           lecturerCode: 'GV001',
           lecturerName: 'Nguyễn Văn A',
-          lecturerSource: 'AUTO',
+          lecturerSource: 'MANUAL',
           weeklyPeriods: 3,
           scheduleReasonCode: 'NO_FREE_ROOM',
           timetable: [

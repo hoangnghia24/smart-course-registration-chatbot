@@ -528,6 +528,18 @@ Nếu chưa rõ tham chiếu, giữ nguyên câu hỏi. Chỉ xuất một câu 
     caseSensitive: false,
   );
 
+  /// "cho khóa K23", "của sinh viên K23": bỏ cả cụm, nếu chỉ bỏ "K23" thì câu
+  /// còn "cho khóa" lửng lơ. Khóa đứng làm chủ ngữ thì thành "khóa này".
+  static final _cohortPhrase = RegExp(
+    r'\s+(?:của|cho|thuộc|theo|với|đối với)\s+(?:(?:các|những)\s+)?'
+    r'(?:(?:khóa|sinh viên|SV)\s+)*K2\d(?![A-Za-z0-9])',
+    caseSensitive: false,
+  );
+  static final _cohortSubject = RegExp(
+    r'\b(khóa)\s+K2\d(?![A-Za-z0-9])',
+    caseSensitive: false,
+  );
+
   static final _cohort = RegExp(r'\b(?:20|k)(2\d)\b', caseSensitive: false);
 
   /// Bỏ phiên bản và năm áp dụng của CTĐT mà LLM vẫn nêu trong câu trả lời.
@@ -535,9 +547,41 @@ Nếu chưa rõ tham chiếu, giữ nguyên câu hỏi. Chỉ xuất một câu 
   /// được các khóa.
   static String hideCurriculumVersion(String answer, {String question = ''}) {
     final cohorts = {for (final m in _cohort.allMatches(question)) m[1]};
-    return cohorts.length > 1
-        ? answer
-        : answer.replaceAll(_curriculumVersion, '');
+    if (cohorts.length > 1) return answer;
+    return answer
+        .replaceAll(_cohortPhrase, '')
+        .replaceAllMapped(_cohortSubject, (m) => '${m[1]} này')
+        .replaceAll(_curriculumVersion, '')
+        .replaceAll(_emptyBrackets, '');
+  }
+
+  static final _cohortYearPhrase = RegExp(
+    r'\s+(?:(?:của|cho|thuộc|theo|với|đối với)\s+)?(?:(?:các|những)\s+)?'
+    r'(?:(?:khóa|sinh viên|SV|tuyển sinh|nhập học|năm)\s+)*'
+    r'khóa\s+(?:tuyển sinh\s+)?(?:năm\s+)?(20\d\d)(?!\d|\s*[-–]\s*20)',
+    caseSensitive: false,
+  );
+
+  static final _emptyBrackets = RegExp(r'\s*\(\s*\)');
+  static final _aboutAsker = RegExp(
+    r'\bbạn (?:(?:đang|hiện) )*(?:theo|học|thuộc|là)\b[^.\n]*',
+    caseSensitive: false,
+  );
+
+  /// Tài liệu CTĐT ghi "khóa 2023" nhưng khóa 2024, 2025 cũng dùng CTĐT đó, nên
+  /// LLM có thể nói sai khóa của người hỏi. Bỏ mọi khóa mà [question] không nêu,
+  /// và mọi khóa gán cho người hỏi ("bạn đang theo ... khóa 2023").
+  static String hideDocumentCohort(String answer, {required String question}) {
+    final asked = {for (final m in _cohort.allMatches(question)) '20${m[1]}'};
+    return answer
+        .replaceAllMapped(
+          _aboutAsker,
+          (m) => m[0]!.replaceAll(_cohortYearPhrase, ''),
+        )
+        .replaceAllMapped(
+          _cohortYearPhrase,
+          (m) => asked.contains(m[1]) ? m[0]! : '',
+        );
   }
 
   static final _courseCode = RegExp(r'\b[A-Z]{4}\d{6}\b');

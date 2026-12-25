@@ -110,6 +110,19 @@ AdminCourseSection _adminSection({
   timetable: const [],
 );
 
+Future<void> _chooseLecturer(WidgetTester tester) async {
+  final tile = find.byKey(const ValueKey('f11-batch-lecturer-7'));
+  await tester.scrollUntilVisible(
+    tile,
+    200,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.ensureVisible(tile);
+  await tester.pumpAndSettle();
+  await tester.tap(tile);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   const term1 = AdminSectionTermOption(
     id: 1,
@@ -241,7 +254,7 @@ void main() {
               courseId: 10,
               teachingPhase: 1,
               count: 2,
-              lecturerIds: [],
+              lecturerIds: [7],
               capacity: 40,
               minimumEnrollment: 10,
               deliveryMode: 'HYBRID',
@@ -257,12 +270,11 @@ void main() {
               courseId: 10,
               teachingPhase: 1,
               count: 2,
-              lecturerIds: [],
+              lecturerIds: [7],
               capacity: 40,
               minimumEnrollment: 10,
               deliveryMode: 'HYBRID',
             ),
-            manualLecturerSelection: false,
           ),
           isNotNull,
         );
@@ -314,6 +326,8 @@ void main() {
           findsOneWidget,
         );
 
+        await _chooseLecturer(tester);
+
         // Double tap save -> only 1 RPC call
         final saveBtn = find.byKey(const ValueKey('f11-batch-save'));
         await tester.tap(saveBtn);
@@ -329,6 +343,12 @@ void main() {
           _adminSection(id: 101, code: 'CS101-01', deliveryMode: 'ONLINE'),
           _adminSection(id: 102, code: 'CS101-02', deliveryMode: 'ONLINE'),
         ]);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('f11-batch-result-card')),
+          -200,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.pumpAndSettle();
 
         expect(
@@ -474,6 +494,7 @@ void main() {
         );
 
         // Submitting sends ONSITE
+        await _chooseLecturer(tester);
         await tester.tap(find.byKey(const ValueKey('f11-batch-save')));
         await tester.pumpAndSettle();
         expect(repo.batchCalls.single.deliveryMode, 'ONSITE');
@@ -518,6 +539,7 @@ void main() {
           find.byKey(const ValueKey('f11-batch-delivery-online')),
         );
         await tester.pumpAndSettle();
+        await _chooseLecturer(tester);
         await tester.tap(find.byKey(const ValueKey('f11-batch-save')));
         await tester.pumpAndSettle();
 

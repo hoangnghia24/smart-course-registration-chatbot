@@ -13,8 +13,9 @@
 
 import 'package:serverpod_client/serverpod_client.dart' as _i1;
 import 'academic_course_progress_dto.dart' as _i2;
+import 'academic_year_summary_dto.dart' as _i3;
 import 'package:smart_course_registration_chatbot_client/src/protocol/protocol.dart'
-    as _i3;
+    as _i4;
 
 /// F23 - Tong hop tien do hoc tap
 abstract class AcademicProgressDto implements _i1.SerializableModel {
@@ -30,6 +31,7 @@ abstract class AcademicProgressDto implements _i1.SerializableModel {
     this.academicStatus,
     this.academicStatusLabel,
     required this.courses,
+    this.years,
   });
 
   factory AcademicProgressDto({
@@ -44,6 +46,7 @@ abstract class AcademicProgressDto implements _i1.SerializableModel {
     String? academicStatus,
     String? academicStatusLabel,
     required List<_i2.AcademicCourseProgressDto> courses,
+    List<_i3.AcademicYearSummaryDto>? years,
   }) = _AcademicProgressDtoImpl;
 
   factory AcademicProgressDto.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -59,9 +62,14 @@ abstract class AcademicProgressDto implements _i1.SerializableModel {
       gpaStatus: jsonSerialization['gpaStatus'] as String,
       academicStatus: jsonSerialization['academicStatus'] as String?,
       academicStatusLabel: jsonSerialization['academicStatusLabel'] as String?,
-      courses: _i3.Protocol().deserialize<List<_i2.AcademicCourseProgressDto>>(
+      courses: _i4.Protocol().deserialize<List<_i2.AcademicCourseProgressDto>>(
         jsonSerialization['courses'],
       ),
+      years: jsonSerialization['years'] == null
+          ? null
+          : _i4.Protocol().deserialize<List<_i3.AcademicYearSummaryDto>>(
+              jsonSerialization['years'],
+            ),
     );
   }
 
@@ -80,7 +88,7 @@ abstract class AcademicProgressDto implements _i1.SerializableModel {
   /// CONFIRMED, POLICY_PENDING
   String creditStatus;
 
-  /// Diem trung binh tich luy thang 10 (trong so tin chi)
+  /// Diem trung binh tich luy thang 10 (trong so tin chi), chi tinh mon da dat
   double? gpa;
 
   /// Diem trung binh tich luy thang 4, quy doi tung mon theo bang HCMUTE
@@ -98,6 +106,9 @@ abstract class AcademicProgressDto implements _i1.SerializableModel {
   /// Danh sach tien do tung hoc phan
   List<_i2.AcademicCourseProgressDto> courses;
 
+  /// Diem trung binh va xep loai theo nam hoc, hoc ky; nam moi truoc
+  List<_i3.AcademicYearSummaryDto>? years;
+
   /// Returns a shallow copy of this [AcademicProgressDto]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -113,6 +124,7 @@ abstract class AcademicProgressDto implements _i1.SerializableModel {
     String? academicStatus,
     String? academicStatusLabel,
     List<_i2.AcademicCourseProgressDto>? courses,
+    List<_i3.AcademicYearSummaryDto>? years,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -130,6 +142,7 @@ abstract class AcademicProgressDto implements _i1.SerializableModel {
       if (academicStatusLabel != null)
         'academicStatusLabel': academicStatusLabel,
       'courses': courses.toJson(valueToJson: (v) => v.toJson()),
+      if (years != null) 'years': years?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -154,6 +167,7 @@ class _AcademicProgressDtoImpl extends AcademicProgressDto {
     String? academicStatus,
     String? academicStatusLabel,
     required List<_i2.AcademicCourseProgressDto> courses,
+    List<_i3.AcademicYearSummaryDto>? years,
   }) : super._(
          curriculumVersionId: curriculumVersionId,
          totalCredits: totalCredits,
@@ -166,6 +180,7 @@ class _AcademicProgressDtoImpl extends AcademicProgressDto {
          academicStatus: academicStatus,
          academicStatusLabel: academicStatusLabel,
          courses: courses,
+         years: years,
        );
 
   /// Returns a shallow copy of this [AcademicProgressDto]
@@ -184,6 +199,7 @@ class _AcademicProgressDtoImpl extends AcademicProgressDto {
     Object? academicStatus = _Undefined,
     Object? academicStatusLabel = _Undefined,
     List<_i2.AcademicCourseProgressDto>? courses,
+    Object? years = _Undefined,
   }) {
     return AcademicProgressDto(
       curriculumVersionId: curriculumVersionId ?? this.curriculumVersionId,
@@ -205,6 +221,9 @@ class _AcademicProgressDtoImpl extends AcademicProgressDto {
           ? academicStatusLabel
           : this.academicStatusLabel,
       courses: courses ?? this.courses.map((e0) => e0.copyWith()).toList(),
+      years: years is List<_i3.AcademicYearSummaryDto>?
+          ? years
+          : this.years?.map((e0) => e0.copyWith()).toList(),
     );
   }
 }

@@ -1,0 +1,8 @@
+### F19 - Diem giang vien sua tren ung dung cho mot sinh vien. Cot de trong la
+### chua nhap; ca ba cot trong thi bo diem dang luu tam cua sinh vien do.
+class: GradeDraftInput
+fields:
+  enrollmentId: int
+  processScore: double?
+  finalExamScore: double?
+  totalScore: double?

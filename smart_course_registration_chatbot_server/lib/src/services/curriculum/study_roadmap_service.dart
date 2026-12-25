@@ -340,6 +340,7 @@ class StudyRoadmapService {
         courseName: item.courseName ?? course.name,
         credits: item.credits ?? course.credits,
         displayOrder: item.itemOrder,
+        countsTowardDegree: item.countsTowardDegree,
         theoryPeriods: item.theoryPeriods,
         practicePeriods: item.practicePeriods,
         prerequisiteCourses: references('PREREQUISITE'),

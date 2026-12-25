@@ -73,10 +73,7 @@ abstract final class SectionFormValidator {
     return null;
   }
 
-  static String? validateBatch(
-    AdminSectionBatchInput input, {
-    required bool manualLecturerSelection,
-  }) {
+  static String? validateBatch(AdminSectionBatchInput input) {
     if (input.termId <= 0) {
       return 'Vui lòng chọn học kỳ.';
     }
@@ -103,11 +100,8 @@ abstract final class SectionFormValidator {
     if (prefix.length > maxSectionCodePrefixLength) {
       return 'Tiền tố mã lớp tối đa $maxSectionCodePrefixLength ký tự.';
     }
-    if (manualLecturerSelection && input.lecturerIds.isEmpty) {
-      return 'Vui lòng chọn ít nhất một giảng viên hoặc chọn chế độ phân công tự động.';
-    }
-    if (!manualLecturerSelection && input.lecturerIds.isNotEmpty) {
-      return 'Chế độ phân công tự động không nhận danh sách giảng viên thủ công.';
+    if (input.lecturerIds.isEmpty) {
+      return 'Vui lòng chọn ít nhất một giảng viên cho các lớp cần tạo.';
     }
     if (input.lecturerIds.any((id) => id <= 0)) {
       return 'Danh sách giảng viên đã chọn không hợp lệ.';

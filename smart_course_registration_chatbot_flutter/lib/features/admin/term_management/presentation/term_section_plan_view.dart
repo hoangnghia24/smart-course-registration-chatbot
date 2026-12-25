@@ -227,8 +227,12 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
     final tokenChanged =
         oldWidget.invalidationToken != widget.invalidationToken;
 
-    if (termChanged || coursesChanged || suggestionChanged) {
+    // Tạo lớp xong thì học kỳ tải lại gợi ý mới: phải giữ thông báo đã tạo.
+    final committed = _commitResult?.committed == true;
+    if (termChanged || coursesChanged || (suggestionChanged && !committed)) {
       _syncRows(resetPreview: true);
+    } else if (suggestionChanged) {
+      _syncRows(resetPreview: false);
     } else if (tokenChanged) {
       if (_commitResult?.committed == true) {
         return;
@@ -541,13 +545,13 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
                   )
                 : lecturers.isEmpty
                 ? const Text(
-                    'Chưa có giảng viên đủ điều kiện trong danh mục. Để trống để hệ thống chọn tự động.',
+                    'Không có giảng viên đang hoạt động thuộc bộ môn của môn này.',
                   )
                 : ListView(
                     shrinkWrap: true,
                     children: [
                       const Text(
-                        'Bỏ chọn tất cả để dùng chế độ "Tự động theo bộ môn".',
+                        'Chọn nhiều người thì các lớp của môn được chia lần lượt cho từng người.',
                         style: TextStyle(fontSize: 11, color: TermUi.secondary),
                       ),
                       const SizedBox(height: 8),
@@ -796,7 +800,7 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
         context: context,
         builder: (dialogCtx) => AlertDialog(
           title: Text(
-            'Đổi giảng viên · ${sec.sectionCode}',
+            'Chọn giảng viên · ${sec.sectionCode}',
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           content: SizedBox(
@@ -1585,7 +1589,7 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
               Expanded(
                 child: Text(
                   row.lecturerLabels.isEmpty
-                      ? 'Giảng viên: Tự động theo bộ môn'
+                      ? 'Giảng viên: Chưa chọn'
                       : 'Giảng viên: ${row.lecturerLabels.join(', ')}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -1887,7 +1891,7 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
                 const SizedBox(height: 4),
                 for (final issue in blockingIssues)
                   Text(
-                    '• [${issue.code}] ${issue.message}',
+                    '• ${issue.message}',
                     style: const TextStyle(
                       fontSize: 11,
                       color: Color(0xFFB3261E),
@@ -1922,7 +1926,7 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
                 const SizedBox(height: 4),
                 for (final issue in warningIssues)
                   Text(
-                    '• [${issue.code}] ${issue.message}',
+                    '• ${issue.message}',
                     style: const TextStyle(
                       fontSize: 11,
                       color: Color(0xFF7A4B0A),
@@ -2079,7 +2083,7 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
           const SizedBox(height: 4),
           Text(
             missingLecturer
-                ? 'Giảng viên: Chưa có giảng viên phù hợp'
+                ? 'Giảng viên: Chưa chọn'
                 : 'Giảng viên: ${sec.lecturerName ?? sec.lecturerCode ?? ''} (${sec.lecturerCode ?? ''})',
             style: TextStyle(
               fontSize: 11,
@@ -2129,6 +2133,8 @@ class _TermSectionPlanViewState extends State<TermSectionPlanView> {
                   label: Text(
                     _loadingLecturerPlanKey == sec.planKey
                         ? 'Đang tải GV...'
+                        : missingLecturer
+                        ? 'Chọn giảng viên'
                         : 'Đổi giảng viên',
                     style: const TextStyle(fontSize: 11),
                   ),

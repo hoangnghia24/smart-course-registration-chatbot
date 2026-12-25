@@ -12,6 +12,8 @@ void main() {
     DateTime? extensionEnd,
     DateTime? reopenStart,
     DateTime? reopenEnd,
+    DateTime? uploadedAt,
+    DateTime? lockedAt,
   }) => CourseSection(
     id: 1,
     courseId: 1,
@@ -28,9 +30,13 @@ void main() {
     gradeExtensionEndAt: extensionEnd,
     gradeReopenStartAt: reopenStart,
     gradeReopenEndAt: reopenEnd,
+    gradeFileUploadedAt: uploadedAt,
+    gradeLockedAt: lockedAt,
   );
 
-  String state(CourseSection s) => GradeService.windowStatus(s, now).state;
+  GradeWindowStatusDto status(CourseSection s, {bool latestTerm = true}) =>
+      GradeService.windowStatus(s, now, latestTerm: latestTerm);
+  String state(CourseSection s) => status(s).state;
   final past = now.subtract(const Duration(days: 5));
   final yesterday = now.subtract(const Duration(days: 1));
   final tomorrow = now.add(const Duration(days: 1));
@@ -42,24 +48,49 @@ void main() {
   });
 
   test('het han -> duoc gia han mot lan', () {
-    final s = GradeService.windowStatus(
-      section(start: past, end: yesterday),
-      now,
-    );
+    final s = status(section(start: past, end: yesterday));
     expect(s.state, 'expired');
     expect(s.canExtend, isTrue);
     expect(s.canUpload, isFalse);
   });
 
+  test('het han o ky cu -> khong tu gia han, cho Admin mo lai', () {
+    final old = status(section(start: past, end: yesterday), latestTerm: false);
+    expect(old.state, 'awaitingAdmin');
+    expect(old.canExtend, isFalse);
+    expect(old.canUpload, isFalse);
+
+    // Admin mo lai lop chua tung gia han: tai diem duoc, ky nao cung vay.
+    for (final latestTerm in [true, false]) {
+      final reopened = status(
+        section(
+          start: past,
+          end: past,
+          reopenStart: yesterday,
+          reopenEnd: tomorrow,
+        ),
+        latestTerm: latestTerm,
+      );
+      expect(reopened.state, 'reopened');
+      expect(reopened.canUpload, isTrue);
+      expect(reopened.canExtend, isFalse);
+    }
+
+    // Han nhap diem chinh van dung cho moi ky.
+    expect(
+      status(section(start: past, end: tomorrow), latestTerm: false).state,
+      'open',
+    );
+  });
+
   test('het han va da gia han -> khong duoc gia han nua', () {
-    final s = GradeService.windowStatus(
+    final s = status(
       section(
         start: past,
         end: past,
         extensionActivatedAt: yesterday,
         extensionEnd: tomorrow,
       ),
-      now,
     );
     expect(s.state, 'extension');
     expect(s.canExtend, isFalse);
@@ -77,14 +108,13 @@ void main() {
       ),
       'extension',
     );
-    final waiting = GradeService.windowStatus(
+    final waiting = status(
       section(
         start: past,
         end: past,
         extensionActivatedAt: past,
         extensionEnd: yesterday,
       ),
-      now,
     );
     expect(waiting.state, 'awaitingAdmin');
     expect(waiting.canExtend, isFalse);
@@ -105,5 +135,60 @@ void main() {
     );
     expect(state(base(yesterday, tomorrow)), 'reopened');
     expect(state(base(past, yesterday)), 'awaitingAdmin');
+  });
+
+  test('chi tai file mot lan, van sua duoc tren ung dung', () {
+    final before = status(section(start: past, end: tomorrow));
+    expect((before.canUpload, before.canEdit), (true, true));
+    final after = status(
+      section(start: past, end: tomorrow, uploadedAt: yesterday),
+    );
+    expect((after.canUpload, after.canEdit), (false, true));
+    expect(after.fileUploadedAt, yesterday);
+  });
+
+  test('khoa diem -> khong sua duoc, muon sua phai gia han', () {
+    for (final end in [yesterday, tomorrow]) {
+      final s = status(section(start: past, end: end, lockedAt: yesterday));
+      expect(s.state, 'locked');
+      expect((s.canUpload, s.canEdit, s.canExtend), (false, false, true));
+    }
+    // Ky cu, da gia han hoac da duoc mo lai: chi Admin mo khoa duoc.
+    for (final s in [
+      status(
+        section(start: past, end: past, lockedAt: past),
+        latestTerm: false,
+      ),
+      status(
+        section(
+          start: past,
+          end: past,
+          extensionActivatedAt: past,
+          extensionEnd: tomorrow,
+          lockedAt: yesterday,
+        ),
+      ),
+      status(
+        section(
+          start: past,
+          end: past,
+          reopenStart: past,
+          reopenEnd: tomorrow,
+          lockedAt: yesterday,
+        ),
+      ),
+    ]) {
+      expect((s.state, s.canEdit, s.canExtend), ('locked', false, false));
+    }
+  });
+
+  test('gia han 3 ngay, khoa som thi khong mat han con lai', () {
+    final in3Days = now.add(const Duration(days: 3));
+    final in9Days = now.add(const Duration(days: 9));
+    DateTime until(DateTime end) =>
+        GradeService.extendedUntil(section(start: past, end: end), now);
+    expect(until(yesterday), in3Days);
+    expect(until(tomorrow), in3Days);
+    expect(until(in9Days), in9Days);
   });
 }

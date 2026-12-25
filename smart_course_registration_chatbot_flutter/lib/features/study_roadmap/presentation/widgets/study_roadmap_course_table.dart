@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/curriculum/course_type_label.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../domain/study_roadmap_models.dart';
 
@@ -238,7 +239,17 @@ class _StudyRoadmapCourseTableState extends State<StudyRoadmapCourseTable> {
         // 6: LOẠI
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          child: Center(child: _CourseTypeBadge(isRequired: row.isRequired)),
+          child: Center(
+            child: _CourseTypeBadge(
+              isRequired: row.isRequired,
+              label: courseTypeLabel(
+                isRequired: row.isRequired,
+                countsTowardDegree: row.course.countsTowardDegree,
+                courseName: row.course.courseName,
+                groupName: row.electiveGroupName,
+              ),
+            ),
+          ),
         ),
         // 7: NHÓM TỰ CHỌN (để trống hoàn toàn nếu môn bắt buộc / không có nhóm)
         _optionalTextCell(
@@ -369,9 +380,10 @@ class _StudyRoadmapCourseTableState extends State<StudyRoadmapCourseTable> {
 }
 
 class _CourseTypeBadge extends StatelessWidget {
-  const _CourseTypeBadge({required this.isRequired});
+  const _CourseTypeBadge({required this.isRequired, required this.label});
 
   final bool isRequired;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -387,7 +399,7 @@ class _CourseTypeBadge extends StatelessWidget {
         ),
       ),
       child: Text(
-        isRequired ? 'Bắt buộc' : 'Tự chọn',
+        label,
         textAlign: TextAlign.center,
         style: TextStyle(
           color: isRequired ? AppColors.primary : AppColors.text,

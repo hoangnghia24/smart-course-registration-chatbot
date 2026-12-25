@@ -731,6 +731,7 @@ void main() {
       repo.pendingList = null;
       gateway.nextSignInUser = const F01User(
         accountId: 302,
+        adminCode: 'qt302',
         role: F01Role.admin,
         status: 'active',
       );
@@ -740,7 +741,7 @@ void main() {
       await login.onServerSignIn!('admin2@school.edu.vn', 'password');
       await tester.pumpAndSettle();
       expect(find.byType(AdminDashboard), findsOneWidget);
-      expect(find.textContaining('Mã tài khoản: 302'), findsOneWidget);
+      expect(find.textContaining('Mã quản trị: qt302'), findsOneWidget);
 
       // Request trễ của Admin 1 thất bại với AUTH_REQUIRED -> bị từ chối cho caller cũ nhưng KHÔNG đăng xuất Admin 2
       Completer<List<AdminAcademicTerm>>? captured;

@@ -23,9 +23,23 @@ abstract class GradeEntryRepository {
   Future<List<CourseSectionDto>> adminSections();
   Future<List<RegisteredStudentDto>> students(int sectionId);
   Future<GradeWindowStatus> status(int sectionId);
+
+  /// Trạng thái nhập điểm của mọi lớp trong học kỳ (Admin).
+  Future<List<GradeWindowStatus>> termStatuses(int termId);
   Future<List<GradeHistory>> history(int sectionId);
   Future<GradePreview> validate(int sectionId, Uint8List bytes);
+
+  /// Tải file điểm lên (mỗi lớp một lần); điểm chỉ lưu tạm.
   Future<int> upload(int sectionId, Uint8List bytes);
+
+  /// Lưu tạm điểm sửa trên ứng dụng; trả về bảng điểm mới nhất.
+  Future<SectionGradeSheetDto> saveDrafts(
+    int sectionId,
+    List<GradeDraftInput> rows,
+  );
+
+  /// Lưu chính thức: công bố điểm và khóa lớp. Trả về số sinh viên của lớp.
+  Future<int> lock(int sectionId);
   Future<void> download(int sectionId, String sectionCode);
   Future<PickedGradeFile?> pickFile();
   Future<void> extend(int sectionId);
@@ -96,6 +110,12 @@ class ServerpodGradeEntryRepository implements GradeEntryRepository {
   );
 
   @override
+  Future<List<GradeWindowStatus>> termStatuses(int termId) async =>
+      (await client.courseSection.getTermGradeWindowStatuses(
+        termId,
+      )).map(mapWindowStatus).toList(growable: false);
+
+  @override
   Future<List<GradeHistory>> history(int sectionId) async =>
       (await client.courseSection.getGradeHistory(
         sectionId,
@@ -110,6 +130,15 @@ class ServerpodGradeEntryRepository implements GradeEntryRepository {
   @override
   Future<int> upload(int sectionId, Uint8List bytes) =>
       client.courseSection.uploadGrades(sectionId, bytes);
+
+  @override
+  Future<SectionGradeSheetDto> saveDrafts(
+    int sectionId,
+    List<GradeDraftInput> rows,
+  ) => client.courseSection.saveGradeDrafts(sectionId, rows);
+
+  @override
+  Future<int> lock(int sectionId) => client.courseSection.lockGrades(sectionId);
 
   @override
   Future<void> download(int sectionId, String sectionCode) async {
@@ -173,12 +202,15 @@ class ServerpodGradeEntryRepository implements GradeEntryRepository {
         state: dto.state,
         serverNow: dto.serverNow,
         canUpload: dto.canUpload,
+        canEdit: dto.canEdit,
         canExtend: dto.canExtend,
         startAt: dto.startAt,
         endAt: dto.endAt,
         extensionEndAt: dto.extensionEndAt,
         reopenStartAt: dto.reopenStartAt,
         reopenEndAt: dto.reopenEndAt,
+        fileUploadedAt: dto.fileUploadedAt,
+        lockedAt: dto.lockedAt,
       );
 
   static GradeHistory mapHistory(GradeHistoryDto dto) => GradeHistory(

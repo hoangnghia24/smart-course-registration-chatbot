@@ -78,9 +78,6 @@ const _testCurriculum = CurriculumDetails(
   code: 'CNTT',
   name: 'Công nghệ thông tin',
   majorCode: '7480201',
-  versionCode: '2026',
-  effectiveYear: 2026,
-  versionStatus: 'published',
   items: [
     CurriculumCourse(
       code: 'CS101',
@@ -312,9 +309,6 @@ void main() {
       code: _testCurriculum.code,
       name: _testCurriculum.name,
       majorCode: _testCurriculum.majorCode,
-      versionCode: _testCurriculum.versionCode,
-      effectiveYear: _testCurriculum.effectiveYear,
-      versionStatus: _testCurriculum.versionStatus,
       items: [_testCurriculum.items.first, _testCurriculum.items.first],
     );
     await _render(
@@ -378,7 +372,8 @@ void main() {
     await _render(tester, _FakeRepository(() async => _testCurriculum));
 
     expect(find.text('Công nghệ thông tin'), findsOneWidget);
-    expect(find.text('Bản 2026'), findsOneWidget);
+    expect(find.textContaining('Bản '), findsNothing);
+    expect(find.textContaining('Năm hiệu lực'), findsNothing);
     expect(find.text('Khối kiến thức đại cương'), findsOneWidget);
     expect(find.text('Nhập môn lập trình'), findsOneWidget);
     expect(
@@ -439,9 +434,6 @@ void main() {
       code: 'CNTT',
       name: 'Công nghệ thông tin',
       majorCode: '7480201',
-      versionCode: '2026',
-      effectiveYear: 2026,
-      versionStatus: 'published',
       items: [],
     );
     await _render(tester, _FakeRepository(() async => emptyCurriculum));
@@ -487,9 +479,6 @@ void main() {
       code: 'CNTT',
       name: 'Công nghệ thông tin',
       majorCode: '7480201',
-      versionCode: '2026',
-      effectiveYear: 2026,
-      versionStatus: 'published',
       items: [
         CurriculumCourse(
           code: 'CS999',

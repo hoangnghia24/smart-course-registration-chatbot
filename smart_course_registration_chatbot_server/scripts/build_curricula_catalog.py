@@ -486,9 +486,14 @@ def parse_k23(v: Version, items):
     current = None
     track = None
     part = None
+    open_head = None  # heading whose "(" is closed on the next line
     for page, kind, value in items:
         if kind == "text":
             text = value
+            if open_head:
+                v.groups[open_head]["name"] += f" {text}"
+                open_head = None
+                continue
             if re.match(r"^7\.\s*Nội dung chương trình", text):
                 mode = "detail"
                 continue
@@ -527,6 +532,8 @@ def parse_k23(v: Version, items):
                 kind = "ELECTIVE" if part == "B" else None
                 v.group(raw, name, parent, kind=kind)
                 current, track = raw, None
+                if name.count("(") > name.count(")"):
+                    open_head = raw
             continue
         if mode != "detail" or current is None:
             continue

@@ -150,12 +150,12 @@ class SharedAppHeader extends StatelessWidget implements PreferredSizeWidget {
     final code = switch (user.role) {
       F01Role.student => user.studentCode?.trim(),
       F01Role.lecturer => user.lecturerCode?.trim(),
-      F01Role.admin => user.accountId.toString(),
+      F01Role.admin => user.adminCode?.trim(),
     };
     final codeLabel = switch (user.role) {
       F01Role.student => 'MSSV',
       F01Role.lecturer => 'MSGV',
-      F01Role.admin => 'Mã tài khoản',
+      F01Role.admin => 'Mã quản trị',
     };
     final avatarIcon = switch (user.role) {
       F01Role.student => Icons.person_outline_rounded,

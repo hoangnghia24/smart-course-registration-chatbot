@@ -252,6 +252,7 @@ class ServerpodSectionManagementRepository
       reservedSeats: section.reservedSeats,
       status: section.status.trim().toUpperCase(),
       deliveryMode: section.deliveryMode.trim().toUpperCase(),
+      cancelReason: section.cancelReason,
       timetable: section.timetable
           .map(
             (slot) => TimetableSlotDto(

@@ -35,6 +35,7 @@ class AuditService {
   static const gradeWindowSet = 'GRADE_WINDOW_UPDATED';
   static const gradeExtensionActivated = 'GRADE_EXTENSION_ACTIVATED';
   static const gradesUploaded = 'GRADE_IMPORTED';
+  static const gradesLocked = 'GRADE_LOCKED';
   static const gradeReopenApproved = 'GRADE_REOPEN_APPROVED';
   static const gradeReopenDenied = 'GRADE_REOPEN_REJECTED';
 

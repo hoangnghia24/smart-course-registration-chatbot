@@ -24,6 +24,7 @@ abstract class StudentTermAnalyticsDto implements _i1.SerializableModel {
     required this.results,
     this.termGpa,
     this.termGpa4,
+    this.termClassification,
     String? termGpaStatus,
     this.academicStatus,
     this.academicStatusLabel,
@@ -35,6 +36,7 @@ abstract class StudentTermAnalyticsDto implements _i1.SerializableModel {
     required List<_i3.StudentTermResultDto> results,
     double? termGpa,
     double? termGpa4,
+    String? termClassification,
     String? termGpaStatus,
     String? academicStatus,
     String? academicStatusLabel,
@@ -53,6 +55,7 @@ abstract class StudentTermAnalyticsDto implements _i1.SerializableModel {
       ),
       termGpa: (jsonSerialization['termGpa'] as num?)?.toDouble(),
       termGpa4: (jsonSerialization['termGpa4'] as num?)?.toDouble(),
+      termClassification: jsonSerialization['termClassification'] as String?,
       termGpaStatus: jsonSerialization['termGpaStatus'] as String?,
       academicStatus: jsonSerialization['academicStatus'] as String?,
       academicStatusLabel: jsonSerialization['academicStatusLabel'] as String?,
@@ -66,11 +69,14 @@ abstract class StudentTermAnalyticsDto implements _i1.SerializableModel {
   List<_i3.StudentTermResultDto> results;
 
   /// GPA hoc ky dang chon, thang 10 (trong so tin chi); null khi chua co diem
-  /// cong bo. Chi tinh mon tinh vao tot nghiep, moi luot hoc trong hoc ky.
+  /// cong bo. Chi tinh mon tinh vao tot nghiep; hoc ky he gop vao hoc ky chinh.
   double? termGpa;
 
   /// GPA hoc ky thang 4 (quy doi HCMUTE tung mon), cung tap mon voi termGpa
   double? termGpa4;
+
+  /// Xep loai hoc luc hoc ky theo thang 4; null khi chua co diem cong bo
+  String? termClassification;
 
   /// AVAILABLE: moi ket qua tinh GPA da cong bo
   /// PARTIAL: mot phan da cong bo, GPA tam tinh tren phan da cong bo
@@ -93,6 +99,7 @@ abstract class StudentTermAnalyticsDto implements _i1.SerializableModel {
     List<_i3.StudentTermResultDto>? results,
     double? termGpa,
     double? termGpa4,
+    String? termClassification,
     String? termGpaStatus,
     String? academicStatus,
     String? academicStatusLabel,
@@ -106,6 +113,7 @@ abstract class StudentTermAnalyticsDto implements _i1.SerializableModel {
       'results': results.toJson(valueToJson: (v) => v.toJson()),
       if (termGpa != null) 'termGpa': termGpa,
       if (termGpa4 != null) 'termGpa4': termGpa4,
+      if (termClassification != null) 'termClassification': termClassification,
       'termGpaStatus': termGpaStatus,
       if (academicStatus != null) 'academicStatus': academicStatus,
       if (academicStatusLabel != null)
@@ -128,6 +136,7 @@ class _StudentTermAnalyticsDtoImpl extends StudentTermAnalyticsDto {
     required List<_i3.StudentTermResultDto> results,
     double? termGpa,
     double? termGpa4,
+    String? termClassification,
     String? termGpaStatus,
     String? academicStatus,
     String? academicStatusLabel,
@@ -137,6 +146,7 @@ class _StudentTermAnalyticsDtoImpl extends StudentTermAnalyticsDto {
          results: results,
          termGpa: termGpa,
          termGpa4: termGpa4,
+         termClassification: termClassification,
          termGpaStatus: termGpaStatus,
          academicStatus: academicStatus,
          academicStatusLabel: academicStatusLabel,
@@ -152,6 +162,7 @@ class _StudentTermAnalyticsDtoImpl extends StudentTermAnalyticsDto {
     List<_i3.StudentTermResultDto>? results,
     Object? termGpa = _Undefined,
     Object? termGpa4 = _Undefined,
+    Object? termClassification = _Undefined,
     String? termGpaStatus,
     Object? academicStatus = _Undefined,
     Object? academicStatusLabel = _Undefined,
@@ -164,6 +175,9 @@ class _StudentTermAnalyticsDtoImpl extends StudentTermAnalyticsDto {
       results: results ?? this.results.map((e0) => e0.copyWith()).toList(),
       termGpa: termGpa is double? ? termGpa : this.termGpa,
       termGpa4: termGpa4 is double? ? termGpa4 : this.termGpa4,
+      termClassification: termClassification is String?
+          ? termClassification
+          : this.termClassification,
       termGpaStatus: termGpaStatus ?? this.termGpaStatus,
       academicStatus: academicStatus is String?
           ? academicStatus

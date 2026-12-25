@@ -915,8 +915,10 @@ void main() {
       expect(course.attempts!.last.resultStatus, 'FAILED');
       expect(course.score, 7);
       expect(course.scoreStatus, 'AVAILABLE');
-      expect(progress.gpa, 3);
-      expect(progress.gpa4, 0);
+      // Mon chua dat khong tinh vao GPA tich luy.
+      expect(progress.gpa, isNull);
+      expect(progress.gpa4, isNull);
+      expect(progress.gpaStatus, 'NO_DATA');
       expect(progress.earnedCredits, 0);
 
       await Enrollment.db.updateRow(

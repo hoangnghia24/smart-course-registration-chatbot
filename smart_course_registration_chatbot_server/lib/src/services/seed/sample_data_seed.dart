@@ -377,6 +377,10 @@ class SampleDataSeed {
     int courseId,
   ) {
     final window = _gradeWindow(spec['window'] as String, term);
+    final grades = spec['grades'] as String;
+    final graded = grades != 'NONE' && (spec['members'] as Map).isNotEmpty;
+    // Lop dang gia han hoac duoc mo lai thi con sua diem nen khong khoa.
+    final editing = const {'extension', 'reopened'}.contains(spec['window']);
     return CourseSection(
       courseId: courseId,
       termId: term.id!,
@@ -397,8 +401,29 @@ class SampleDataSeed {
       gradeExtensionEndAt: window.extensionEnd,
       gradeReopenStartAt: window.reopenStart,
       gradeReopenEndAt: window.reopenEnd,
+      gradeFileUploadedAt: graded ? _gradedAt(spec, term) : null,
+      gradeLockedAt: graded && grades == 'PUBLISHED' && !editing
+          ? _gradedAt(spec, term).add(const Duration(minutes: 5))
+          : null,
     );
   }
+
+  /// Luc giang vien tai file diem cua lop.
+  static DateTime _gradedAt(Map<String, dynamic> spec, AcademicTerm term) =>
+      spec['term'] == _currentTerm
+      ? term.phase2StartAt!.add(
+          Duration(
+            days: 12,
+            minutes:
+                37 *
+                (spec['code'] as String).codeUnits.fold<int>(
+                  0,
+                  (a, b) => a + b,
+                ) %
+                500,
+          ),
+        )
+      : term.endAt.add(const Duration(days: 3));
 
   /// Moc nhap diem theo ten trang thai trong tep du lieu, xem
   /// [GradeService.windowStatus]. "Dang mo" keo dai toi 30 ngay sau hoc ky.
@@ -506,16 +531,14 @@ class SampleDataSeed {
         spec['term'] == _currentTerm &&
         mix % 9 == 0;
     final opened = late ? term.round2SeniorStartAt! : term.round1SeniorStartAt!;
-    final gradedAt = spec['term'] == _currentTerm
-        ? term.phase2StartAt!.add(
-            Duration(days: 12, minutes: section.id! % 500),
-          )
-        : term.endAt.add(const Duration(days: 3));
+    final gradedAt = section.gradeFileUploadedAt;
     // Tong ket la trung binh cua hai diem thanh phan.
     final spread = score == null
         ? 0.0
         : math.min((mix % 13) / 10, math.min(score, 10 - score));
     double tenth(double value) => (value * 10).round() / 10;
+    final process = score == null ? null : tenth(score + spread);
+    final finalExam = score == null ? null : tenth(score - spread);
     return Enrollment(
       studentId: student.id!,
       sectionId: section.id!,
@@ -536,14 +559,17 @@ class SampleDataSeed {
           seconds: mix % 60,
         ),
       ),
-      score: score,
-      processScore: score == null ? null : tenth(score + spread),
-      finalExamScore: score == null ? null : tenth(score - spread),
+      score: published ? score : null,
+      processScore: published ? process : null,
+      finalExamScore: published ? finalExam : null,
+      draftScore: published ? null : score,
+      draftProcessScore: published ? null : process,
+      draftFinalExamScore: published ? null : finalExam,
       gradeStatus: grades,
       resultStatus: published ? GradeService.resultFor(score!) : 'PENDING',
-      submittedAt: published || grades == 'FINALIZED' ? gradedAt : null,
-      publishedAt: published ? gradedAt.add(const Duration(minutes: 5)) : null,
-      enteredByLecturerId: score == null ? null : section.lecturerId,
+      submittedAt: published ? gradedAt : null,
+      publishedAt: published ? gradedAt!.add(const Duration(minutes: 5)) : null,
+      enteredByLecturerId: published ? section.lecturerId : null,
     );
   }
 

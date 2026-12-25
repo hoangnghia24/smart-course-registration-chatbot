@@ -1,5 +1,4 @@
 import '../generated/protocol.dart';
-import 'lecturer_load_service.dart';
 import 'schedule_book.dart';
 import 'teaching_schedule_rules.dart';
 import 'term_planning_rules.dart';
@@ -12,7 +11,7 @@ const kNoEligibleLecturer = 'NO_ELIGIBLE_LECTURER';
 const kLecturerNotSelected = 'LECTURER_NOT_SELECTED';
 const kScheduleSkipped = 'SCHEDULE_SKIPPED';
 
-/// Mot lop can xep lich; ket qua ghi vao [slots], [lecturerId], [reasonCode].
+/// Mot lop can xep lich; ket qua ghi vao [slots], [reasonCode].
 class SectionToSchedule {
   SectionToSchedule({
     required this.planKey,
@@ -25,8 +24,7 @@ class SectionToSchedule {
     required this.isOnline,
     required this.streams,
     this.sharedStreams = const {},
-    required this.candidates,
-    this.fixedLecturerId,
+    this.lecturerId,
   });
 
   final String planKey;
@@ -48,24 +46,21 @@ class SectionToSchedule {
   /// neu con ca, khong con thi chi can tranh [streams].
   final Set<String> sharedStreams;
 
-  /// Giang vien duoc phep day; chi gom nguoi Admin chi dinh neu co.
-  final List<LecturerProfile> candidates;
-  final int? fixedLecturerId;
+  /// Giang vien Admin chon; null = chua chon, he thong khong tu phan cong.
+  final int? lecturerId;
 
   /// Rong = chua co lich. Phong rong = truc tuyen hoac het phong.
   List<RoomSlot> slots = const [];
-
-  /// null = khong co nguoi day phu hop.
-  int? lecturerId;
 
   /// Vi sao [slots] rong.
   String? reasonCode;
 }
 
-/// Xep ca hoc, phong va giang vien cho cac lop trong bo nho. On dinh: cung
+/// Xep ca hoc va phong cho cac lop trong bo nho, tranh gio ban cua giang vien
+/// da chon. On dinh: cung
 /// dau vao cho cung ket qua.
 class TermSectionScheduler {
-  TermSectionScheduler({required List<Room> rooms, required this.loads})
+  TermSectionScheduler({required List<Room> rooms})
     : _rooms = [...rooms]
         ..sort((a, b) {
           final bySize = a.capacity.compareTo(b.capacity);
@@ -74,12 +69,9 @@ class TermSectionScheduler {
 
   final List<Room> _rooms;
 
-  /// Khoi luong hien tai; tang dan theo tung lop duoc giao.
-  final LecturerLoads loads;
-
   final _streamBusy = <(String, int), List<WeeklySlot>>{};
   final _roomBusy = <(String, int), List<WeeklySlot>>{};
-  final _lecturerBusy = <(int, int), List<WeeklySlot>>{};
+  final _lecturerBusy = <(int?, int), List<WeeklySlot>>{};
 
   /// Danh dau gio da ban o dot [phase] (dung cho lop da co trong DB).
   void occupyStream(String stream, int phase, Iterable<WeeklySlot> slots) =>
@@ -100,12 +92,12 @@ class TermSectionScheduler {
         (day: day, start: start, end: start + sessionPeriods - 1),
   ];
 
-  /// Lop kho xep truoc: ca 5 tiet, nhieu buoi, it giang vien day duoc.
+  /// Lop kho xep truoc: ca 5 tiet, nhieu buoi, da chon giang vien.
   static int _hardestFirst(SectionToSchedule a, SectionToSchedule b) {
     for (final order in [
       b.sessionPeriods.compareTo(a.sessionPeriods),
       b.sessions.compareTo(a.sessions),
-      a.candidates.length.compareTo(b.candidates.length),
+      (a.lecturerId == null ? 1 : 0).compareTo(b.lecturerId == null ? 1 : 0),
       a.courseCode.compareTo(b.courseCode),
       a.phase.compareTo(b.phase),
     ]) {
@@ -116,13 +108,6 @@ class TermSectionScheduler {
 
   void scheduleAll(List<SectionToSchedule> sections) =>
       ([...sections]..sort(_hardestFirst)).forEach(_schedule);
-
-  /// Chi giao giang vien, khong xep lich (Admin tat xep lich tu dong).
-  void assignLecturersOnly(List<SectionToSchedule> sections) {
-    for (final s in [...sections]..sort(_hardestFirst)) {
-      _leaveUnscheduled(s, kScheduleSkipped);
-    }
-  }
 
   void _schedule(SectionToSchedule s) {
     List<WeeklySlot> openFor(Set<String> streams) => [
@@ -145,65 +130,37 @@ class TermSectionScheduler {
       first = _combinations(usable, s.sessions).firstOrNull;
     }
     if (first == null) {
-      _leaveUnscheduled(s, kNoFreeSlot);
+      s.reasonCode = kNoFreeSlot;
       return;
     }
 
-    final ranked = loads.rank(s.candidates, s.phase);
-    final freeAt = {
-      for (final l in ranked)
-        l.id: {
-          for (final slot in usable)
-            if (!_busy(_lecturerBusy[(l.id, s.phase)], slot)) slot,
-        },
-    };
-    for (final combination in _combinations(usable, s.sessions)) {
-      for (final l in ranked) {
-        if (!freeAt[l.id]!.containsAll(combination)) continue;
-        _place(s, combination, rooms, lecturerId: l.id);
-        return;
-      }
-    }
-    if (s.fixedLecturerId != null) {
-      // Khong tu doi sang nguoi khac khi Admin da chi dinh.
-      _leaveUnscheduled(s, kNoFreeLecturer);
+    final lecturer = _lecturerBusy[(s.lecturerId, s.phase)];
+    final combination = _combinations([
+      for (final slot in usable)
+        if (!_busy(lecturer, slot)) slot,
+    ], s.sessions).firstOrNull;
+    if (combination == null) {
+      s.reasonCode = kNoFreeLecturer;
       return;
     }
-    _place(s, first, rooms, lecturerId: null);
+    _place(s, combination, rooms);
   }
 
   void _place(
     SectionToSchedule s,
     List<WeeklySlot> combination,
-    Map<WeeklySlot, String> rooms, {
-    required int? lecturerId,
-  }) {
+    Map<WeeklySlot, String> rooms,
+  ) {
     s.slots = [
       for (final slot in combination) (slot: slot, room: rooms[slot] ?? ''),
     ]..sort((a, b) => a.slot.day.compareTo(b.slot.day));
-    s.lecturerId = lecturerId;
     for (final stream in {...s.streams, ...s.sharedStreams}) {
       occupyStream(stream, s.phase, combination);
     }
     for (final (:slot, :room) in s.slots) {
       if (room.isNotEmpty) occupyRoom(room, s.phase, slot);
     }
-    if (lecturerId == null) return;
-    occupyLecturer(lecturerId, s.phase, combination);
-    loads
-        .of(lecturerId, s.phase)
-        .add(weeklyPeriodsOf(combination), isEstimate: false);
-  }
-
-  void _leaveUnscheduled(SectionToSchedule s, String reason) {
-    s.reasonCode = reason;
-    s.lecturerId =
-        s.fixedLecturerId ?? loads.rank(s.candidates, s.phase).firstOrNull?.id;
-    if (s.lecturerId case final id?) {
-      loads
-          .of(id, s.phase)
-          .add(s.sessions * s.sessionPeriods, isEstimate: true);
-    }
+    if (s.lecturerId case final id?) occupyLecturer(id, s.phase, combination);
   }
 
   /// Phong trong nho nhat du cho.

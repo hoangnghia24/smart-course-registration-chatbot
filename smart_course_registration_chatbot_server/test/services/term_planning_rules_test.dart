@@ -1,23 +1,10 @@
 import 'package:smart_course_registration_chatbot_server/src/generated/protocol.dart';
-import 'package:smart_course_registration_chatbot_server/src/services/lecturer_load_service.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/registration_plan_rules.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/schedule_book.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/teaching_schedule_rules.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/term_planning_rules.dart';
 import 'package:smart_course_registration_chatbot_server/src/services/term_section_scheduler.dart';
 import 'package:test/test.dart';
-
-LecturerProfile _lecturer(int id, String code) => (
-  id: id,
-  code: code,
-  fullName: code,
-  departmentId: 1,
-  departmentCode: 'CNPM',
-  departmentName: 'CNPM',
-);
-
-final _a = _lecturer(1, 'GV01');
-final _b = _lecturer(2, 'GV02');
 
 SectionToSchedule _section(
   String key, {
@@ -28,8 +15,7 @@ SectionToSchedule _section(
   int capacity = 40,
   bool online = false,
   Set<String> streams = const {'K26#1'},
-  List<LecturerProfile>? candidates,
-  int? fixed,
+  int? lecturer = 1,
 }) => SectionToSchedule(
   planKey: key,
   courseCode: key,
@@ -40,20 +26,17 @@ SectionToSchedule _section(
   capacity: capacity,
   isOnline: online,
   streams: streams,
-  candidates: candidates ?? [_a, _b],
-  fixedLecturerId: fixed,
+  lecturerId: lecturer,
 );
 
-TermSectionScheduler _scheduler({List<Room>? rooms, LecturerLoads? loads}) =>
-    TermSectionScheduler(
-      rooms:
-          rooms ??
-          [
-            Room(code: 'A1-101', capacity: 60),
-            Room(code: 'A1-102', capacity: 45),
-          ],
-      loads: loads ?? LecturerLoads(),
-    );
+TermSectionScheduler _scheduler({List<Room>? rooms}) => TermSectionScheduler(
+  rooms:
+      rooms ??
+      [
+        Room(code: 'A1-101', capacity: 60),
+        Room(code: 'A1-102', capacity: 45),
+      ],
+);
 
 void main() {
   test('weeks, sessions per week and section length follow R22', () {
@@ -136,16 +119,6 @@ void main() {
       TermSectionScheduler.slotGrid(3).every((s) => s.day <= 6),
       isTrue,
     );
-  });
-
-  test('lecturers rank by weekly periods of the phase, then code', () {
-    final loads = LecturerLoads();
-    loads.of(_a.id, 1).add(6, isEstimate: false);
-    loads.of(_b.id, 2).add(9, isEstimate: true);
-    expect(loads.rank([_a, _b], 1), [_b, _a]);
-    expect(loads.rank([_b, _a], 2), [_a, _b]);
-    expect(loads.of(_b.id, 2).estimated, 9);
-    expect(LecturerLoads().rank([_b, _a], 1), [_a, _b]);
   });
 
   group('room conflict', () {
@@ -231,7 +204,12 @@ void main() {
       'different streams share a slot only with other room and lecturer',
       () {
         final one = _section('X', streams: {'K26#1'});
-        final two = _section('X', index: 2, streams: {'K26#2'});
+        final two = _section(
+          'X',
+          index: 2,
+          streams: {'K26#2'},
+          lecturer: 2,
+        );
         _scheduler().scheduleAll([one, two]);
         expect(one.slots.single.slot, two.slots.single.slot);
         expect(one.slots.single.room, isNot(two.slots.single.room));
@@ -256,41 +234,48 @@ void main() {
       }
     });
 
-    test('nobody eligible keeps the schedule but no lecturer', () {
-      final s = _section('X', candidates: const []);
-      _scheduler().scheduleAll([s]);
-      expect(s.slots, hasLength(1));
-      expect(s.lecturerId, isNull);
-    });
-
-    test('every lecturer busy keeps the schedule but no lecturer', () {
-      final s = _section('X', candidates: [_a]);
+    test('no chosen lecturer keeps the schedule and stays without one', () {
+      final s = _section('X', lecturer: null);
       _scheduler()
-        ..occupyLecturer(_a.id, 1, TermSectionScheduler.slotGrid(3))
+        ..occupyLecturer(1, 1, TermSectionScheduler.slotGrid(3))
         ..scheduleAll([s]);
       expect(s.slots.single.room, isNotEmpty);
       expect(s.lecturerId, isNull);
+      expect(s.reasonCode, isNull);
     });
 
-    test('a fixed lecturer without a free slot is kept, unscheduled', () {
-      final s = _section('X', candidates: [_a], fixed: _a.id);
+    test('a chosen lecturer is never double booked', () {
+      final sections = [
+        for (var i = 1; i <= 2; i++)
+          _section('X', index: i, streams: {'K26#$i'}),
+      ];
+      _scheduler().scheduleAll(sections);
+      expect(
+        weeklySlotsOverlap(
+          sections[0].slots.single.slot,
+          sections[1].slots.single.slot,
+        ),
+        isFalse,
+      );
+    });
+
+    test('a chosen lecturer without a free slot is kept, unscheduled', () {
+      final s = _section('X');
       _scheduler()
-        ..occupyLecturer(_a.id, 1, TermSectionScheduler.slotGrid(3))
+        ..occupyLecturer(1, 1, TermSectionScheduler.slotGrid(3))
         ..scheduleAll([s]);
       expect(s.slots, isEmpty);
-      expect(s.lecturerId, _a.id);
+      expect(s.lecturerId, 1);
       expect(s.reasonCode, kNoFreeLecturer);
     });
 
-    test('a full stream leaves the section unscheduled with a lecturer', () {
+    test('a full stream leaves the section unscheduled', () {
       final s = _section('X');
-      final scheduler = _scheduler()
+      _scheduler()
         ..occupyStream('K26#1', 1, TermSectionScheduler.slotGrid(3))
         ..scheduleAll([s]);
       expect(s.slots, isEmpty);
       expect(s.reasonCode, kNoFreeSlot);
-      expect(s.lecturerId, _a.id);
-      expect(scheduler.loads.of(_a.id, 1).estimated, 3);
     });
 
     test('no room keeps slots and lecturer with an empty room', () {
@@ -301,15 +286,6 @@ void main() {
       expect(onsite.lecturerId, isNotNull);
       expect(online.slots.single.room, isEmpty);
       expect(online.lecturerId, isNotNull);
-    });
-
-    test('automatic schedule off only assigns lecturers by load', () {
-      final sections = [
-        for (var i = 1; i <= 3; i++) _section('X', index: i, sessions: 2),
-      ];
-      _scheduler().assignLecturersOnly(sections);
-      expect(sections.map((s) => s.lecturerId), [_a.id, _b.id, _a.id]);
-      expect(sections.every((s) => s.reasonCode == kScheduleSkipped), isTrue);
     });
   });
 }

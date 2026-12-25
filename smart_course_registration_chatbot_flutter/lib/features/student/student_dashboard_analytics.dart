@@ -8,6 +8,7 @@ import '../../core/time/academic_time.dart';
 import '../../core/widgets/dashboard_widgets.dart';
 import '../academic_progress/academic_credit_presentation.dart';
 import '../academic_progress/academic_progress_repository_scope.dart';
+import '../academic_progress/academic_year_summary_card.dart';
 import '../academic_progress/data/academic_progress_repository.dart';
 import '../academic_progress/data/academic_progress_session_repository.dart';
 import '../auth/data/f01_auth_gateway.dart';
@@ -941,6 +942,12 @@ class _StudentAnalyticsDashboardState extends State<StudentAnalyticsDashboard> {
                   fontWeight: FontWeight.w800,
                 ),
               ),
+              if (hasValidTermGpa)
+                if (termAnalytics?.termClassification case final rank?)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: ClassificationPill(rank),
+                  ),
               Text(
                 termGpaSubtitle,
                 key: const ValueKey('student-term-gpa-subtitle'),

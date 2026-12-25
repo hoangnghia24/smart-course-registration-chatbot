@@ -12,4 +12,6 @@ fields:
   status: String, default='DRAFT'
   ### ONSITE/ONLINE; null = giu nguyen khi sua, ONSITE khi tao
   deliveryMode: String?
+  ### Ly do huy; chi dung khi sua lop sang CANCELLED
+  cancelReason: String?
   timetable: List<TimetableSlotDto>

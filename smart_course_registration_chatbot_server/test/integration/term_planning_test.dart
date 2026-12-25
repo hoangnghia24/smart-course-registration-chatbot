@@ -44,7 +44,7 @@ void main() {
       int reserved = 0,
       int periods = 3,
       int online = 0,
-      List<int> lecturerIds = const [],
+      List<int>? lecturerIds,
     }) => TermSectionPlanItem(
       courseId: course.id!,
       sectionCount: count,
@@ -54,7 +54,7 @@ void main() {
       reservedSeats: reserved,
       minimumEnrollment: 1,
       onlineSectionCount: online,
-      lecturerIds: lecturerIds,
+      lecturerIds: lecturerIds ?? [w.seA.id!, w.seB.id!],
     );
 
     Future<TermSectionPlanResult> preview(
@@ -473,7 +473,7 @@ void main() {
         termId: w.term.id!,
         courseId: w.math.id!,
         teachingPhase: 1,
-        lecturerIds: [],
+        lecturerIds: [w.seA.id!],
         count: 1,
         capacity: 40,
         minimumEnrollment: 1,
@@ -559,7 +559,10 @@ void main() {
           lecturer: w.alone,
           slots: [for (var d = 1; d <= 6; d++) (day: d, start: 1, end: 12)],
         );
-        final result = await preview([item(w.math), item(w.lab, periods: 5)]);
+        final result = await preview([
+          item(w.math, lecturerIds: const []),
+          item(w.lab, periods: 5),
+        ]);
         final math = result.sections.first;
         expect(math.lecturerId, isNull);
         expect(math.lecturerSource, 'NONE');
@@ -603,7 +606,7 @@ void main() {
           Department(code: 'ATTT-T', name: 'An toàn thông tin'),
         );
         await w.setDepartment(s, w.math, empty);
-        final result = await preview([item(w.math)]);
+        final result = await preview([item(w.math, lecturerIds: const [])]);
         expect(
           result.incompleteSections.single.reasonCodes,
           ['NO_ELIGIBLE_LECTURER'],
@@ -678,6 +681,36 @@ void main() {
           ]),
           _appError('LECTURER_DEPARTMENT_MISMATCH'),
         );
+      });
+
+      test('no lecturer is chosen for the admin', () async {
+        final result = await preview([
+          item(w.math, count: 2, lecturerIds: const []),
+        ]);
+        for (final row in result.sections) {
+          expect(row.lecturerId, isNull);
+          expect(row.lecturerSource, 'NONE');
+          expect(row.timetable, isNotEmpty);
+        }
+        expect(
+          result.incompleteSections.map((i) => i.reasonCodes.single).toSet(),
+          {'LECTURER_NOT_SELECTED'},
+        );
+        expect(result.skippedPlanKeys, hasLength(2));
+
+        // Admin chon tung lop roi moi tao duoc.
+        final [first, second] = result.sections;
+        final chosen = await sections.validateTermSections(
+          admin,
+          draft([first.copyWith(lecturerId: w.seB.id), second]),
+        );
+        expect(chosen.sections.first.lecturerSource, 'MANUAL');
+        expect(chosen.skippedPlanKeys, [second.planKey]);
+        final created = await sections.createTermSections(
+          admin,
+          draft(chosen.sections, accept: true),
+        );
+        expect(created.createdSectionIds, hasLength(1));
       });
 
       test('automatic schedule off creates sections without slots', () async {

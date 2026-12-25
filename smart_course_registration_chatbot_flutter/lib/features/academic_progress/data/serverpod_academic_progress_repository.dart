@@ -99,6 +99,7 @@ class ServerpodAcademicProgressRepository
       academicStatus: dto.academicStatus,
       academicStatusLabel: dto.academicStatusLabel,
       courses: mapped,
+      years: dto.years ?? const [],
     );
   }
 }

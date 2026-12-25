@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 import '../data/grade_entry_repository.dart';
+import '../data/grade_entry_view_models.dart';
 import 'admin_grade_sheet_tab.dart'
     show
         formatGradeScore,
@@ -9,7 +10,7 @@ import 'admin_grade_sheet_tab.dart'
         gradeRowStatusLabel,
         gradeSheetStateLabel;
 
-/// Read-only F21 data for the section already selected in the F19 roster.
+/// Bảng điểm xem nhanh của lớp; dòng đang lưu tạm hiện điểm lưu tạm.
 class LecturerSectionGradeView extends StatefulWidget {
   const LecturerSectionGradeView({
     super.key,
@@ -164,15 +165,28 @@ class _LecturerSectionGradeViewState extends State<LecturerSectionGradeView> {
                           cells: [
                             DataCell(Text(row.studentCode)),
                             DataCell(Text(row.studentName ?? '—')),
-                            DataCell(Text(formatGradeScore(row.processScore))),
+                            for (final score in _workingScores(row))
+                              DataCell(Text(formatGradeScore(score))),
                             DataCell(
-                              Text(formatGradeScore(row.finalExamScore)),
+                              Text(
+                                row.hasDraft
+                                    ? '—'
+                                    : _textOrDash(row.letterGrade),
+                              ),
                             ),
-                            DataCell(Text(formatGradeScore(row.score))),
-                            DataCell(Text(_textOrDash(row.letterGrade))),
-                            DataCell(Text(formatGradeScore(row.gradePoint4))),
                             DataCell(
-                              Text(gradeRowStatusLabel(row.gradeStatus)),
+                              Text(
+                                formatGradeScore(
+                                  row.hasDraft ? null : row.gradePoint4,
+                                ),
+                              ),
+                            ),
+                            DataCell(
+                              Text(
+                                gradeRowStatusLabel(
+                                  row.hasDraft ? 'DRAFT' : row.gradeStatus,
+                                ),
+                              ),
                             ),
                             DataCell(
                               Text(gradeResultStatusLabel(row.resultStatus)),
@@ -190,6 +204,10 @@ class _LecturerSectionGradeViewState extends State<LecturerSectionGradeView> {
       ),
     );
   }
+
+  List<double?> _workingScores(SectionGradeRowDto row) => row.hasDraft
+      ? [row.draftProcessScore, row.draftFinalExamScore, row.draftScore]
+      : [row.processScore, row.finalExamScore, row.score];
 
   String _textOrDash(String? value) =>
       value == null || value.trim().isEmpty ? '—' : value;
