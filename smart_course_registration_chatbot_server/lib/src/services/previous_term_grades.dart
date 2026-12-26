@@ -7,8 +7,8 @@ import 'section_open_rules.dart';
 /// So lop neu ten trong thong bao; con lai chi bao so luong.
 const _listedSections = 10;
 
-/// Tao lop va phan lop dua tren ket qua hoc tap, nen giang vien phai cong bo
-/// xong diem hoc ky gan nhat co sinh vien hoc truoc [term]: moi lop khong bi
+/// Phan lop tu dong dua tren ket qua hoc tap, nen giang vien phai cong bo xong
+/// diem hoc ky gan nhat co sinh vien hoc truoc [term]: moi lop khong bi
 /// huy deu co ket qua chinh thuc cho tat ca sinh vien cua lop.
 ///
 /// Tra ve ly do con thieu (kem ma lop), hoac null khi da chot het diem. Hoc
@@ -71,7 +71,7 @@ Future<SectionProblem?> previousTermGradesProblem(
         '${codes.length} lớp chưa chốt điểm: '
         '${codes.take(_listedSections).join(', ')}'
         '${more > 0 ? ' và $more lớp khác' : ''}. '
-        'Giảng viên cần công bố hết điểm trước khi tạo lớp và phân lớp.',
+        'Giảng viên cần công bố hết điểm trước khi phân lớp tự động.',
   );
 }
 

@@ -7,3 +7,4 @@ fields:
   studentCode: String?
   admissionYear: int?
   lecturerCode: String?
+  adminCode: String?

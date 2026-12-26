@@ -1,6 +1,6 @@
 ### F21 - Bang diem cua mot lop hoc phan (Admin hoac giang vien phu trach).
-### Diem duoc cong bo ngay khi giang vien tai file len (F19).
-### gradeState: NO_STUDENTS, NOT_ENTERED, PARTIAL, PUBLISHED
+### Diem duoc cong bo khi giang vien luu chinh thuc va khoa diem (F19).
+### gradeState: NO_STUDENTS, NOT_ENTERED, DRAFT, PARTIAL, PUBLISHED
 class: SectionGradeSheetDto
 fields:
   sectionId: int
@@ -12,4 +12,6 @@ fields:
   gradeState: String
   ### Lan cong bo gan nhat
   publishedAt: DateTime?
+  ### Co diem dang luu tam, chua khoa
+  hasDraft: bool, default=false
   rows: List<SectionGradeRowDto>

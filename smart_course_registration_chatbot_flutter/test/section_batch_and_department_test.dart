@@ -416,7 +416,7 @@ void _setViewport(WidgetTester tester) {
 
 void main() {
   testWidgets(
-    'F11 Tạo nhiều lớp: kiểm tra giới hạn 1–50 & tiền tố <= 40, phân công tự động lecturerIds rỗng, hiển thị mã DRAFT thực tế từ Backend và hoàn thiện mở lớp',
+    'F11 Tạo nhiều lớp: kiểm tra giới hạn 1–50 & tiền tố <= 40, bắt buộc chọn giảng viên, hiển thị mã DRAFT thực tế từ Backend và hoàn thiện mở lớp',
     (tester) async {
       _setViewport(tester);
       final repo = _FakeBatchDeptRepo()
@@ -469,7 +469,7 @@ void main() {
       expect(repo.batchCalls, 0);
       expect(find.text('Tiền tố mã lớp tối đa 40 ký tự.'), findsOneWidget);
 
-      // Nhập hợp lệ 2 lớp, tiền tố ' clc ', chế độ phân công tự động mặc định
+      // Nhập hợp lệ 2 lớp, tiền tố ' clc '
       await tester.enterText(
         find.byKey(const ValueKey('f11-batch-prefix-field')),
         ' clc ',
@@ -487,14 +487,35 @@ void main() {
         '5',
       );
 
+      // Không còn lựa chọn phân công tự động; chưa chọn giảng viên thì bị chặn.
+      expect(find.textContaining('tự động'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('f11-batch-save')));
+      await tester.pumpAndSettle();
+      expect(repo.batchCalls, 0);
+      expect(
+        find.text('Vui lòng chọn ít nhất một giảng viên cho các lớp cần tạo.'),
+        findsOneWidget,
+      );
+
+      final lecturerTile = find.byKey(const ValueKey('f11-batch-lecturer-7'));
+      await tester.scrollUntilVisible(
+        lecturerTile,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(lecturerTile);
+      await tester.pumpAndSettle();
+      await tester.tap(lecturerTile);
+      await tester.pumpAndSettle();
+
       await tester.tap(find.byKey(const ValueKey('f11-batch-save')));
       await tester.pumpAndSettle();
 
-      // Đã gọi createSectionsBatch đúng 1 lần, không gọi createSection đơn lẻ, lecturerIds rỗng
+      // Đã gọi createSectionsBatch đúng 1 lần, không gọi createSection đơn lẻ
       expect(repo.batchCalls, 1);
       expect(repo.createSingleCalls, 0);
       expect(repo.lastBatchInput!.count, 2);
-      expect(repo.lastBatchInput!.lecturerIds, isEmpty);
+      expect(repo.lastBatchInput!.lecturerIds, [7]);
       expect(repo.lastBatchInput!.capacity, 50);
       expect(repo.lastBatchInput!.minimumEnrollment, 15);
       expect(repo.lastBatchInput!.reservedSeats, 5);
@@ -597,15 +618,6 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('f11-batch-pick-course')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Kiểm thử phần mềm'));
-      await tester.pumpAndSettle();
-
-      // Chuyển sang Chọn giảng viên thủ công
-      final manualModeChip = find.byKey(
-        const ValueKey('f11-batch-mode-manual'),
-      );
-      await tester.ensureVisible(manualModeChip);
-      await tester.pumpAndSettle();
-      await tester.tap(manualModeChip);
       await tester.pumpAndSettle();
 
       // Kiểm tra thứ tự ưu tiên từ Backend (GV-SE-B 0 lớp đứng trên GV-SE-A 2 lớp) và đầy đủ mã, tên, bộ môn, số lớp

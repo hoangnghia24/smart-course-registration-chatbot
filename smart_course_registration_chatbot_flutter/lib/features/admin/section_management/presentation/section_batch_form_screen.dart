@@ -42,7 +42,6 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
   int? _termId;
   int _teachingPhase = 1;
   String _deliveryMode = 'ONSITE';
-  bool _autoAssign = true;
 
   bool _loading = true;
   bool _saving = false;
@@ -72,7 +71,6 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
     _minEnrollment.text,
     _reserved.text,
     _prefix.text,
-    _autoAssign,
     ..._selectedLecturerIds,
   ];
 
@@ -422,9 +420,7 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
       courseId: _selectedCourse?.id ?? 0,
       teachingPhase: _teachingPhase,
       count: count,
-      lecturerIds: _autoAssign
-          ? const <int>[]
-          : List<int>.unmodifiable(_selectedLecturerIds),
+      lecturerIds: List<int>.unmodifiable(_selectedLecturerIds),
       capacity: cap,
       minimumEnrollment: minEnroll,
       reservedSeats: res,
@@ -445,17 +441,15 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
       setState(() => _error = _termCoursesError);
       return;
     }
-    if (!_autoAssign) {
-      if (_lecturersLoading) {
-        setState(() {
-          _error = 'Đang tải danh sách giảng viên phù hợp. Vui lòng chờ.';
-        });
-        return;
-      }
-      if (_lecturersError != null) {
-        setState(() => _error = _lecturersError);
-        return;
-      }
+    if (_lecturersLoading) {
+      setState(() {
+        _error = 'Đang tải danh sách giảng viên phù hợp. Vui lòng chờ.';
+      });
+      return;
+    }
+    if (_lecturersError != null) {
+      setState(() => _error = _lecturersError);
+      return;
     }
 
     final candidate = _buildCandidate();
@@ -463,10 +457,7 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
       setState(() {});
       return;
     }
-    final validation = SectionFormValidator.validateBatch(
-      candidate,
-      manualLecturerSelection: !_autoAssign,
-    );
+    final validation = SectionFormValidator.validateBatch(candidate);
     if (validation != null) {
       setState(() => _error = validation);
       return;
@@ -544,7 +535,8 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
         _blockedByApi ||
         _termCoursesLoading ||
         _termCoursesError != null ||
-        (!_autoAssign && (_lecturersLoading || _lecturersError != null));
+        _lecturersLoading ||
+        _lecturersError != null;
 
     return AppScaffold(
       blockLeaving: _saving,
@@ -1075,47 +1067,12 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Phân công giảng viên theo bộ môn',
+            'Chọn giảng viên theo bộ môn',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
               color: SectionUi.ink,
             ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              ChoiceChip(
-                key: const ValueKey('f11-batch-mode-auto'),
-                label: const Text(
-                  'Phân công tự động',
-                  style: TextStyle(fontSize: 11),
-                ),
-                selected: _autoAssign,
-                onSelected: _saving
-                    ? null
-                    : (_) => setState(() {
-                        _autoAssign = true;
-                        _error = null;
-                      }),
-              ),
-              ChoiceChip(
-                key: const ValueKey('f11-batch-mode-manual'),
-                label: const Text(
-                  'Chọn giảng viên thủ công',
-                  style: TextStyle(fontSize: 11),
-                ),
-                selected: !_autoAssign,
-                onSelected: _saving
-                    ? null
-                    : (_) => setState(() {
-                        _autoAssign = false;
-                        _error = null;
-                      }),
-              ),
-            ],
           ),
           const SizedBox(height: 8),
           if (_selectedCourse == null || _termId == null)
@@ -1209,35 +1166,6 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
                 style: TextStyle(fontSize: 11, color: SectionUi.ink),
               ),
             )
-          else if (_autoAssign)
-            Container(
-              key: const ValueKey('f11-batch-auto-summary'),
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: SectionUi.blueSoft.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(color: SectionUi.outline),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Hệ thống tự động phân công từ ${_lecturers.length} giảng viên đủ điều kiện (ưu tiên đúng bộ môn và ít lớp nhất trong học kỳ).',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: SectionUi.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Ứng dụng truyền danh sách rỗng để Backend trực tiếp thực hiện phân công.',
-                    style: TextStyle(fontSize: 10, color: SectionUi.secondary),
-                  ),
-                ],
-              ),
-            )
           else ...[
             if (_selectedLecturerIds.isNotEmpty) ...[
               Container(
@@ -1310,7 +1238,7 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'Thứ tự lựa chọn được giữ nguyên để Backend phân công xoay vòng cho từng lớp.',
+                      'Mỗi lớp nhận một giảng viên theo thứ tự này, hết danh sách thì quay lại từ đầu.',
                       style: TextStyle(
                         fontSize: 10,
                         color: SectionUi.secondary,
@@ -1324,7 +1252,7 @@ class _SectionBatchFormScreenState extends State<SectionBatchFormScreen> {
               const Padding(
                 padding: EdgeInsets.only(bottom: 6),
                 child: Text(
-                  'Chọn một hoặc nhiều giảng viên theo thứ tự ưu tiên từ Backend bên dưới:',
+                  'Chọn ít nhất một giảng viên cho các lớp sắp tạo:',
                   style: TextStyle(fontSize: 11, color: SectionUi.secondary),
                 ),
               ),

@@ -610,7 +610,7 @@ class _LecturerAnalyticsDashboardState
                     Text(
                       _windowLabel(window),
                       style: TextStyle(
-                        color: window.canUpload
+                        color: window.canEdit
                             ? AppColors.green
                             : AppColors.mutedText,
                         fontWeight: FontWeight.w700,
@@ -665,6 +665,7 @@ class _LecturerAnalyticsDashboardState
     'expired' => 'Đã quá hạn',
     'awaitingAdmin' => 'Chờ Admin xử lý',
     'unconfigured' => 'Chưa thiết lập thời hạn',
+    'locked' => 'Đã khóa điểm',
     'cancelled' => 'Đã hủy',
     _ => 'Cửa sổ nhập điểm chưa mở',
   };

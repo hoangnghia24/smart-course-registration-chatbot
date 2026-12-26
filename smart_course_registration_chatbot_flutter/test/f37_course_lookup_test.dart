@@ -30,9 +30,6 @@ CurriculumDetails curriculum(List<CurriculumCourse> items) => CurriculumDetails(
   code: 'CT01',
   name: 'CTĐT thử nghiệm',
   majorCode: 'CNPM',
-  versionCode: '2026',
-  effectiveYear: 2026,
-  versionStatus: 'ACTIVE',
   items: items,
 );
 

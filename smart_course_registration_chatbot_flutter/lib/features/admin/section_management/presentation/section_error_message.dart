@@ -10,7 +10,10 @@ String sectionErrorMessage(Object error) {
         'Mã lớp học phần không hợp lệ (tối đa 50 ký tự).',
       'INVALID_CAPACITY' =>
         'Cấu hình sĩ số tối đa, tối thiểu hoặc chỗ dự phòng không hợp lệ.',
-      'INVALID_SECTION_STATUS' => 'Trạng thái lớp học phần không hợp lệ.',
+      'INVALID_SECTION_STATUS' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Trạng thái lớp học phần không hợp lệ.',
       'INVALID_CANCEL_REASON' =>
         error.message.trim().isNotEmpty
             ? error.message.trim()

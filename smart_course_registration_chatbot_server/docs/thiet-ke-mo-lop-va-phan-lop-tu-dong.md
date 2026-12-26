@@ -39,7 +39,11 @@ dựa trên các quy tắc nghiệp vụ đã chốt ở mục 1.
 | R22 | **Môn có thực hành học ca 5 tiết**, các môn khác học ca 3 tiết (mục 3.4, bước 1–2). Áp dụng khi xếp lịch tự động; Admin nhập lịch tay thì không bị ép độ dài ca. |
 | R23 | **Học vượt không yêu cầu GPA và không giới hạn số môn**; vẫn phải đạt tiên quyết, không trùng lịch và không quá 28 tín chỉ/kỳ. |
 | R24 | **Phân lớp tự động chỉ xếp vào lớp chính thức (đã mở) và có hiệu lực ngay.** Lớp `DRAFT` bị bỏ qua và nằm trong `skippedSections`; Admin phải mở lớp trước. (Chốt 2026-12-21) |
-| R25 | **Chỉ tạo lớp và phân lớp khi giảng viên đã chốt hết điểm kỳ trước**: học kỳ gần nhất có sinh viên học trước kỳ đang mở phải có điểm đã công bố cho mọi sinh viên của mọi lớp không bị hủy. Còn thiếu → `PREVIOUS_GRADES_NOT_FINAL` kèm mã lớp. Xem trước kế hoạch tạo lớp vẫn được. (Chốt 2026-12-21) |
+| R25 | **Chỉ phân lớp tự động khi giảng viên đã chốt hết điểm kỳ trước**: học kỳ gần nhất có sinh viên học trước kỳ đang mở phải có điểm đã công bố cho mọi sinh viên của mọi lớp không bị hủy. Còn thiếu → `PREVIOUS_GRADES_NOT_FINAL` kèm mã lớp. Tạo lớp và lập kế hoạch thì không phải chờ, chỉ có cảnh báo. (Sửa 2026-12-23) |
+| R26 | **Học song song**: hai môn được CTĐT xếp cùng học kỳ thì môn sau chỉ cần môn học trước đã đạt hoặc đang đăng ký trong cùng kỳ. Phân lớp cả kỳ xếp môn học trước rồi mới xếp môn sau. (Chốt 2026-12-23) |
+| R27 | **SV dự kiến phải đủ tiên quyết**: số lớp gợi ý chỉ tính sinh viên đúng tiến độ và đã đạt môn tiên quyết (hoặc học song song được theo R26). Đang học, chưa có điểm, thì chưa tính. (Chốt 2026-12-23) |
+| R28 | **Phân lớp theo nhóm**: sinh viên cùng khóa, cùng CTĐT, cùng chuyên ngành trong một nhóm có cùng một bộ lớp, nên lịch học ban đầu giống nhau. Chỉ môn chưa đạt tiên quyết mới không xếp cho sinh viên đó. Sau đó sinh viên tự điều chỉnh trong đợt đăng ký và đợt điều chỉnh. (Chốt 24/12/2026) |
+| R29 | **Khóa luận tốt nghiệp** chỉ đăng ký hoặc phân lớp được khi đã đạt tiểu luận chuyên ngành **và** đã tích lũy ít nhất 125 tín chỉ tính tốt nghiệp (không gồm GDTC, GDQP). Áp dụng cho mọi CTĐT, kể cả khi CTĐT không khai báo môn học trước. (Chốt 24/12/2026) |
 
 Giữ nguyên, không đổi: quy tắc đợt đăng ký, giới hạn 28 tín chỉ, tiên quyết,
 cho phép học cải thiện (`improvementAllowed = true`), cho phép môn ngoài CTĐT.
@@ -343,6 +347,8 @@ không chặn cả kế hoạch**; riêng lớp đó xử lý theo R16.
    lớp thuộc đợt của khóa). Các lớp trong cùng một luồng,
    cùng đợt giảng dạy **không được trùng giờ**. Khi mọi lớp của luồng đều có lịch,
    sinh viên theo luồng đó có một tổ hợp lớp không trùng lịch cho phân lớp tự động (3.6).
+   Môn có ít lớp hơn số luồng của khóa thì mỗi lớp phục vụ nhiều luồng (môn một lớp phục vụ
+   mọi luồng) và tránh giờ với tất cả các luồng đó; hết ca mới chỉ tránh luồng của chính nó.
 4. **Chọn ca, phòng và giảng viên** cho từng lớp:
    - Ca hợp lệ: không trùng luồng và có phòng trống (R11); lớp trực tuyến không xét phòng. Lớp nhiều buổi phải tìm đủ
      mọi buổi, do **cùng một giảng viên** dạy; không giữ lịch thiếu buổi.
@@ -547,14 +553,19 @@ Thuật toán:
 1. Lấy các khóa và môn kế hoạch theo 3.1 (R2, R3).
 2. Với từng sinh viên, xử lý các môn của học kỳ kế hoạch theo thứ tự **môn có ít
    lớp nhất trước** (ràng buộc chặt nhất), rồi theo mã môn.
-3. Với từng (sinh viên, môn): dùng lại logic của `AutoAssignmentService._build` —
-   kiểm tra R4, chọn lớp ít người nhất còn chỗ phân lớp (R5), không trùng lịch.
-   Khác biệt: danh sách đăng ký của sinh viên **gồm cả các lớp vừa được xếp trong
-   lần chạy này** (giữ trong bộ nhớ), để kiểm tra trùng lịch và giới hạn 28 tín chỉ
-   cho đúng.
-4. Môn mở ở cả hai đợt (3.3.1): ưu tiên lớp thuộc đợt ghi trong CTĐT của sinh viên, hết
-   chỗ hoặc trùng lịch mới xét đợt kia. Sau đó ưu tiên lớp cùng "luồng" với các lớp đã xếp cho sinh viên đó (3.4), giúp sinh
-   viên cùng khóa học cùng nhau.
+3. Xếp **theo nhóm** (`assignment_groups.dart`, quyết định 24/12/2026): sinh viên cùng
+   khóa, cùng chuyên ngành được giữ chung một nhóm nếu đủ chỗ, nếu không thì chia đều theo
+   mã sinh viên thành ít nhóm nhất. **Cả nhóm học chung một bộ lớp**, nên lịch ban đầu giống
+   nhau. Chỉ môn chưa đạt tiên quyết (R4) mới bị bỏ ra khỏi lịch của từng người.
+   - Bộ lớp của nhóm phải đủ chỗ phân lớp (R5) và không trùng giờ; ưu tiên đợt ghi trong
+     CTĐT, rồi các lớp cùng "luồng" (3.4), rồi luồng ít người.
+   - Không ghép lớp riêng cho từng người. Nếu lịch không cho phép một bộ lớp đủ môn, môn đó
+     được báo `SCHEDULE_CONFLICT` hoặc `NO_AUTO_SEAT` cho cả nhóm để Admin sửa lịch hoặc
+     mở thêm lớp.
+4. Chạy lại, hoặc phân lớp từng môn sau khi đã có lớp: nhóm được nhận ra từ các lớp đã xếp,
+   nên người cùng nhóm tiếp tục vào cùng lớp. Sinh viên tự đổi lớp trong đợt đăng ký và
+   điều chỉnh.
+   Khóa luận tốt nghiệp chỉ xếp cho người đã đạt tiểu luận chuyên ngành và đủ 125 tín chỉ.
 5. Bỏ qua (không tạo trùng) nếu sinh viên đã có đăng ký môn đó trong kỳ — chạy lại
    nhiều lần an toàn.
 6. `confirm`: kiểm tra R6, khóa sinh viên → lớp → học kỳ theo thứ tự id, tính lại
@@ -710,7 +721,7 @@ còn tối đa 52 môn mở trực tuyến được.
 
 | Mã | Khi nào |
 |---|---|
-| `PREVIOUS_GRADES_NOT_FINAL` | Tạo lớp hoặc phân lớp khi kỳ trước còn lớp chưa công bố hết điểm (R25). |
+| `PREVIOUS_GRADES_NOT_FINAL` | Phân lớp khi kỳ trước còn lớp chưa công bố hết điểm (R25). Khi lập kế hoạch tạo lớp thì chỉ là cảnh báo. |
 | `ROOM_CONFLICT` | Lưu/mở lớp trùng phòng với lớp khác (R11). |
 | `ROOM_NOT_AVAILABLE` | Mở lớp trực tiếp mà phòng trống, không có trong `app_room` hoặc đã ngừng dùng (R19). |
 | `ROOM_CAPACITY_EXCEEDED` | Mở lớp trực tiếp có sức chứa lớn hơn sức chứa phòng (R19). |
@@ -736,7 +747,7 @@ còn tối đa 52 môn mở trực tuyến được.
 |---|---|
 | `SECTION_CREATED` | `Tạo 140 lớp cho HK1 2026-2027 (3 lớp chưa có lịch, bỏ qua 2 lớp chưa có giảng viên)` |
 | `SECTION_OPENED` | `Mở hàng loạt 137 lớp HK1 2026-2027 (bỏ qua 3)` |
-| `AUTO_ASSIGNMENT_CONFIRMED` | `Phân lớp tự động HK1 2026-2027: xếp 6.420 lượt; chưa xếp 112 lượt của 85 sinh viên` |
+| `AUTO_ASSIGNMENT_EXECUTED` | `Phân lớp tự động HK1 2026-2027: xếp 6.420 lượt; chưa xếp 112 lượt của 85 sinh viên` |
 
 ---
 
@@ -936,7 +947,7 @@ Mỗi giai đoạn dùng được ngay khi xong, không phụ thuộc giai đo�
 - Đăng ký đồng thời: sinh viên tự đăng ký trong lúc Admin xác nhận không làm vượt sĩ số
   (giữ thứ tự khóa sinh viên → lớp).
 
-**Dữ liệu thử**: seed hiện có (khóa 2023–2026, ba ngành, học kỳ `HK1`/`HK2`
+**Dữ liệu thử**: seed hiện có (xem [seed_data.md](seed_data.md); khóa 2023–2026, ba ngành, học kỳ `HK1`/`HK2`
 2026-2027) đủ cho các kịch bản trên; seed thêm dữ liệu phòng khi làm 3.7.
 Xung đột đợt cần dữ liệu riêng trong test nếu kỳ của seed không có môn nào bị lệch.
 

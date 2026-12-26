@@ -3,6 +3,8 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import 'academic_progress_service.dart';
 import 'enrollment_rules.dart';
+import 'graduation_thesis_rules.dart';
+import 'prerequisite_rules.dart';
 import 'registration_plan_rules.dart';
 
 /// Mot khoa: sinh vien STUDYING cung phien ban CTDT va cung nam nhap hoc.
@@ -29,8 +31,15 @@ class TermCohort {
   /// dien hoc lai).
   final itemsByStudent = <int, List<CurriculumItem>>{};
 
-  /// So sinh vien du kien va dot ghi trong CTDT, theo mon.
+  /// So sinh vien dung tien do can hoc mon, chua xet tien quyet.
+  final plannedByCourse = <int, int>{};
+
+  /// So sinh vien trong [plannedByCourse] da dat mon tien quyet (khoa luan: du
+  /// dieu kien o [GraduationThesisRules]), dung de tinh
+  /// so lop can mo. 0 = mon co trong ke hoach nhung chua ai du dieu kien.
   final expectedByCourse = <int, int>{};
+
+  /// Dot ghi trong CTDT, theo mon.
   final phaseByCourse = <int, int?>{};
 
   String get key => '${version.id}-$admissionYear';
@@ -51,7 +60,8 @@ class TermCohort {
 /// Khoa nao hoc mon nao trong hoc ky: dung chung cho goi y mo lop, xep lich
 /// va phan lop tu dong ca ky.
 ///
-/// Chi tinh sinh vien dung tien do: hoc lai, hoc bu, hoc vuot khong nam trong
+/// So lop can mo chi tinh sinh vien dung tien do va da dat mon tien quyet (dang
+/// hoc, chua co diem thi chua tinh); hoc lai, hoc bu, hoc vuot khong nam trong
 /// nhu cau nay, vi cac truong hop do sinh vien tu dang ky.
 class TermDemand {
   TermDemand({
@@ -59,6 +69,8 @@ class TermDemand {
     required this.unresolved,
     required this.enrollmentsByStudent,
     required this.sectionsById,
+    required this.prerequisites,
+    required this.thesis,
   });
 
   final List<TermCohort> cohorts;
@@ -68,20 +80,37 @@ class TermDemand {
   /// Moi lop xuat hien trong [enrollmentsByStudent].
   final Map<int, CourseSection> sectionsById;
 
+  /// Mon hoc truoc cua cac mon ke hoach, theo CTDT cua tung khoa.
+  final CurriculumPrerequisites prerequisites;
+
+  /// Dieu kien dang ky khoa luan tot nghiep.
+  final GraduationThesisRules thesis;
+
   /// Khoa co it nhat mot sinh vien can hoc mon [courseId].
   Iterable<TermCohort> cohortsOf(int courseId) =>
-      cohorts.where((c) => c.expectedByCourse.containsKey(courseId));
+      cohorts.where((c) => c.plannedByCourse.containsKey(courseId));
 
   Set<int> get courseIds => {
-    for (final c in cohorts) ...c.expectedByCourse.keys,
+    for (final c in cohorts) ...c.plannedByCourse.keys,
   };
 
-  /// So sinh vien du kien theo dot ghi trong CTDT cua khoa.
-  Map<int?, int> studentsByPhase(int courseId) {
+  /// So sinh vien du dieu kien hoc theo dot ghi trong CTDT cua khoa.
+  Map<int?, int> studentsByPhase(int courseId) =>
+      _byPhase(courseId, (c) => c.expectedByCourse);
+
+  /// Nhu [studentsByPhase] nhung chua xet tien quyet: dot day cua mon theo ke
+  /// hoach cua khoa, khong doi theo so sinh vien da dat tien quyet.
+  Map<int?, int> plannedByPhase(int courseId) =>
+      _byPhase(courseId, (c) => c.plannedByCourse);
+
+  Map<int?, int> _byPhase(
+    int courseId,
+    Map<int, int> Function(TermCohort cohort) counts,
+  ) {
     final result = <int?, int>{};
     for (final cohort in cohortsOf(courseId)) {
       final phase = cohort.phaseByCourse[courseId];
-      result[phase] = (result[phase] ?? 0) + cohort.expectedByCourse[courseId]!;
+      result[phase] = (result[phase] ?? 0) + (counts(cohort)[courseId] ?? 0);
     }
     return result;
   }
@@ -216,15 +245,16 @@ class CohortDemandService {
       for (final c in cohorts)
         for (final s in c.students) s.id!,
     }, transaction);
-    await _fillPlannedCourses(
+    final (:prerequisites, :thesis) = await _fillPlannedCourses(
       session,
       cohorts,
       (studentId) {
         final enrollments = byStudent[studentId] ?? const <Enrollment>[];
-        return passedCourseIds(
-          enrollments,
-          sections,
-        ).union(retakeCourseIds(enrollments, sections));
+        return (
+          passed: passedCourseIds(enrollments, sections),
+          retake: retakeCourseIds(enrollments, sections),
+          current: currentCourseIds(enrollments, sections, term.id!),
+        );
       },
       transaction,
     );
@@ -233,6 +263,8 @@ class CohortDemandService {
       unresolved: unresolved,
       enrollmentsByStudent: byStudent,
       sectionsById: sections,
+      prerequisites: prerequisites,
+      thesis: thesis,
     );
   }
 
@@ -277,14 +309,22 @@ class CohortDemandService {
     );
   }
 
-  static Future<void> _fillPlannedCourses(
+  static Future<
+    ({CurriculumPrerequisites prerequisites, GraduationThesisRules thesis})
+  >
+  _fillPlannedCourses(
     Session session,
     List<TermCohort> cohorts,
-    Set<int> Function(int studentId) studiedBy,
+    ({Set<int> passed, Set<int> retake, Set<int> current}) Function(
+      int studentId,
+    )
+    historyOf,
     Transaction? transaction,
   ) async {
     final versionIds = {for (final c in cohorts) c.version.id!};
-    if (versionIds.isEmpty) return;
+    final semesters = {
+      for (final c in cohorts) (c.version.id!, c.plannedSemester),
+    };
     final items = [
       for (final i in await CurriculumItem.db.find(
         session,
@@ -293,7 +333,9 @@ class CohortDemandService {
         orderBy: (t) => t.id,
         transaction: transaction,
       ))
-        if (autoAssignmentItemProblem(i) == null) i,
+        if (semesters.contains((i.curriculumVersionId, i.semester)) &&
+            autoAssignmentItemProblem(i) == null)
+          i,
     ];
     final specializations = await SpecializationFilter.load(
       session,
@@ -301,28 +343,55 @@ class CohortDemandService {
       transaction: transaction,
     );
 
+    final prerequisites = await CurriculumPrerequisites.load(
+      session,
+      versionIds: versionIds,
+      courseIds: {for (final i in items) i.courseId},
+      transaction: transaction,
+    );
+    final thesis = await GraduationThesisRules.load(
+      session,
+      versionIds: versionIds,
+      courseIds: {for (final i in items) i.courseId},
+      transaction: transaction,
+    );
+
     for (final cohort in cohorts) {
+      final versionId = cohort.version.id!;
       final planned = [
         for (final i in items)
-          if (i.curriculumVersionId == cohort.version.id &&
+          if (i.curriculumVersionId == versionId &&
               i.semester == cohort.plannedSemester)
             i,
       ];
       for (final student in cohort.students) {
-        final studied = studiedBy(student.id!);
+        final (:passed, :retake, :current) = historyOf(student.id!);
         final own = [
           for (final item in planned)
-            if (!studied.contains(item.courseId) &&
+            if (!passed.contains(item.courseId) &&
+                !retake.contains(item.courseId) &&
                 specializations.allows(item, student))
               item,
         ];
         cohort.itemsByStudent[student.id!] = own;
-        for (final item in own) {
-          cohort.expectedByCourse[item.courseId] =
-              (cohort.expectedByCourse[item.courseId] ?? 0) + 1;
-          cohort.phaseByCourse[item.courseId] = item.teachingPhase;
+        final takeable = takeableCourseIds(
+          {for (final item in own) item.courseId},
+          rulesOf: (courseId) => prerequisites.of(versionId, courseId),
+          passed: passed,
+          current: current,
+        ).where((id) => thesis.problem(id, versionId, passed) == null).toSet();
+        for (final MapEntry(key: courseId, value: phase) in {
+          for (final item in own) item.courseId: item.teachingPhase,
+        }.entries) {
+          cohort.phaseByCourse[courseId] = phase;
+          cohort.plannedByCourse[courseId] =
+              (cohort.plannedByCourse[courseId] ?? 0) + 1;
+          cohort.expectedByCourse[courseId] =
+              (cohort.expectedByCourse[courseId] ?? 0) +
+              (takeable.contains(courseId) ? 1 : 0);
         }
       }
     }
+    return (prerequisites: prerequisites, thesis: thesis);
   }
 }

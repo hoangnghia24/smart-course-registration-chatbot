@@ -2,6 +2,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
+import '../services/academic_progress_service.dart' show loadItemMemberships;
 import '../services/audit_service.dart';
 import '../services/curriculum/curriculum_read_service.dart';
 import '../services/curriculum/study_roadmap_service.dart';
@@ -53,8 +54,8 @@ class StudentEndpoint extends Endpoint {
       session,
       action: AuditService.registrationCreated,
       details:
-          'Đăng ký lớp ${result.section.sectionCode} '
-          '(${result.enrollmentType})',
+          'Đăng ký lớp ${result.section.sectionCode}'
+          '${result.enrollmentType == 'IMPROVEMENT' ? ' (học cải thiện)' : ''}',
     );
     return result;
   }
@@ -195,6 +196,10 @@ class StudentEndpoint extends Endpoint {
       session,
       student.curriculumVersionId,
     );
-    return snapshot?.toStudentDto();
+    if (snapshot == null) return null;
+    return snapshot.toStudentDto(
+      specializationId: student.specializationId,
+      memberships: await loadItemMemberships(session, snapshot.items),
+    );
   }
 }

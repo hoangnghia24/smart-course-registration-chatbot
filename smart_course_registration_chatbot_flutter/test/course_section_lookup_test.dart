@@ -1482,16 +1482,32 @@ void main() {
   });
 
   test(
-    'registrationErrorMessage ánh xạ PREREQUISITE_NOT_MET sang thông báo tiếng Việt an toàn',
+    'registrationErrorMessage giữ tên môn máy chủ nêu cho PREREQUISITE_NOT_MET và PARALLEL_COURSE_REGISTERED',
     () {
-      final msg = registrationErrorMessage(
-        AppException(
-          code: 'PREREQUISITE_NOT_MET',
-          message: 'internal prerequisite trace',
+      expect(
+        registrationErrorMessage(
+          AppException(
+            code: 'PREREQUISITE_NOT_MET',
+            message: 'Chưa đạt môn học trước: Nhập môn lập trình.',
+          ),
         ),
+        'Chưa đạt môn học trước: Nhập môn lập trình.',
       );
-      expect(msg, 'Chưa đạt điều kiện môn tiên quyết.');
-      expect(msg, isNot(contains('internal')));
+      expect(
+        registrationErrorMessage(
+          AppException(code: 'PREREQUISITE_NOT_MET', message: ''),
+        ),
+        'Chưa đạt điều kiện môn tiên quyết.',
+      );
+      expect(
+        registrationErrorMessage(
+          AppException(
+            code: 'PARALLEL_COURSE_REGISTERED',
+            message: 'Phải hủy Kinh tế chính trị trước.',
+          ),
+        ),
+        'Phải hủy Kinh tế chính trị trước.',
+      );
     },
   );
 }

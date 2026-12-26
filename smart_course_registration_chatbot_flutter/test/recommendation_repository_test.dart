@@ -21,9 +21,6 @@ const _curriculum = CurriculumDetails(
   code: 'CNTT',
   name: 'Công nghệ thông tin',
   majorCode: '7480201',
-  versionCode: '2025',
-  effectiveYear: 2025,
-  versionStatus: 'ACTIVE',
   items: [
     CurriculumCourse(
       code: 'CS101',
@@ -191,9 +188,6 @@ void main() {
       code: 'CNTT',
       name: 'CNTT',
       majorCode: '7480201',
-      versionCode: '2025',
-      effectiveYear: 2025,
-      versionStatus: 'ACTIVE',
       items: [],
     );
     final data = await _repo(

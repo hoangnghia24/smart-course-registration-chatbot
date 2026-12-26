@@ -58,7 +58,8 @@ abstract class GradeEntryEvent
 
   int actorUserAccountId;
 
-  /// WINDOW_SET, EXTENSION_ACTIVATED, GRADES_UPLOADED, REOPEN_APPROVED, REOPEN_DENIED
+  /// WINDOW_SET, EXTENSION_ACTIVATED, GRADES_UPLOADED, GRADES_SAVED, GRADES_LOCKED,
+  /// REOPEN_APPROVED, REOPEN_DENIED
   String action;
 
   DateTime createdAt;
@@ -231,7 +232,8 @@ class GradeEntryEventTable extends _i1.Table<int?> {
 
   late final _i1.ColumnInt actorUserAccountId;
 
-  /// WINDOW_SET, EXTENSION_ACTIVATED, GRADES_UPLOADED, REOPEN_APPROVED, REOPEN_DENIED
+  /// WINDOW_SET, EXTENSION_ACTIVATED, GRADES_UPLOADED, GRADES_SAVED, GRADES_LOCKED,
+  /// REOPEN_APPROVED, REOPEN_DENIED
   late final _i1.ColumnString action;
 
   late final _i1.ColumnDateTime createdAt;

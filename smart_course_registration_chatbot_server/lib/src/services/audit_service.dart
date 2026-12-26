@@ -25,18 +25,19 @@ class AuditService {
   static const sectionOpened = 'SECTION_OPENED';
   static const sectionClosed = 'SECTION_CLOSED';
   static const sectionCancelled = 'SECTION_CANCELLED';
-  static const autoAssignmentConfirmed = 'AUTO_ASSIGNMENT_CONFIRMED';
+  static const autoAssignmentConfirmed = 'AUTO_ASSIGNMENT_EXECUTED';
 
   // Bộ môn (admin)
   static const lecturerDepartmentSet = 'LECTURER_DEPARTMENT_SET';
   static const courseDepartmentsSet = 'COURSE_DEPARTMENTS_SET';
 
   // Điểm
-  static const gradeWindowSet = 'GRADE_WINDOW_SET';
+  static const gradeWindowSet = 'GRADE_WINDOW_UPDATED';
   static const gradeExtensionActivated = 'GRADE_EXTENSION_ACTIVATED';
-  static const gradesUploaded = 'GRADES_UPLOADED';
+  static const gradesUploaded = 'GRADE_IMPORTED';
+  static const gradesLocked = 'GRADE_LOCKED';
   static const gradeReopenApproved = 'GRADE_REOPEN_APPROVED';
-  static const gradeReopenDenied = 'GRADE_REOPEN_DENIED';
+  static const gradeReopenDenied = 'GRADE_REOPEN_REJECTED';
 
   // Cấu hình học kỳ / cửa sổ đăng ký (admin)
   static const termCreated = 'TERM_CREATED';
@@ -46,6 +47,48 @@ class AuditService {
   // Tài khoản (admin)
   static const accountActivated = 'ACCOUNT_ACTIVATED';
   static const accountLocked = 'ACCOUNT_LOCKED';
+
+  /// Mã đã lưu trước đây -> mã hiện tại (mã mà ứng dụng có nhãn tiếng Việt).
+  static const _legacyActions = {
+    'AUTO_ASSIGNMENT_CONFIRMED': autoAssignmentConfirmed,
+    'GRADE_WINDOW_SET': gradeWindowSet,
+    'GRADES_UPLOADED': gradesUploaded,
+    'GRADE_REOPEN_DENIED': gradeReopenDenied,
+  };
+
+  /// Mã hiện tại của [action]; dòng nhật ký cũ được đọc như dòng mới.
+  static String currentAction(String action) =>
+      _legacyActions[action] ?? action;
+
+  /// Mọi mã có thể đã lưu cho [action], để lọc được cả nhật ký cũ.
+  static Set<String> storedActions(String action) {
+    final current = currentAction(action);
+    return {
+      current,
+      for (final entry in _legacyActions.entries)
+        if (entry.value == current) entry.key,
+    };
+  }
+
+  /// Tên trạng thái lớp học phần để ghi vào nhật ký.
+  static String sectionStatusLabel(String status) => switch (status) {
+    'DRAFT' => 'Nháp',
+    'OPEN' => 'Đang mở',
+    'CLOSED' => 'Đã đóng',
+    'IN_PROGRESS' => 'Đang học',
+    'COMPLETED' => 'Đã hoàn thành',
+    'CANCELLED' => 'Đã hủy',
+    _ => status,
+  };
+
+  /// Tên trạng thái học kỳ để ghi vào nhật ký.
+  static String termStatusLabel(String status) => switch (status) {
+    'PLANNED' => 'Dự kiến',
+    'ACTIVE' => 'Đang diễn ra',
+    'CLOSED' => 'Đã đóng',
+    'COMPLETED' => 'Hoàn thành',
+    _ => status,
+  };
 
   /// Ghi một dòng nhật ký cho người đang đăng nhập.
   ///

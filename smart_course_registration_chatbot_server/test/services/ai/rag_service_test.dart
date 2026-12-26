@@ -134,7 +134,7 @@ void main() {
       );
 
       expect(scoped, contains('[ATTT 2026]'));
-      expect(outside, startsWith('Không tìm thấy dữ liệu phù hợp'));
+      expect(outside, RagService.outOfScopeAnswer);
     },
   );
 
@@ -144,9 +144,32 @@ void main() {
       contains('Chưa xác định được chương trình'),
     );
     expect(
-      await service.retrieve('CNTT khóa 2024 có bao nhiêu tín chỉ?'),
-      contains('chỉ hỗ trợ khóa 2023 và 2026'),
+      await service.retrieve('CNTT khóa 2022 có bao nhiêu tín chỉ?'),
+      contains('chỉ hỗ trợ khóa 2023 đến 2026'),
     );
+  });
+
+  test('cohorts 2024 and 2025 use the 2023 curriculum', () async {
+    for (final question in [
+      'CNTT khóa 2024 học kỳ 3 học môn gì?',
+      'CNTT K25 học kỳ 3 học môn gì?',
+      'CNTT khóa 24 học kỳ 3 học môn gì?',
+    ]) {
+      final context = await service.retrieve(question);
+      expect(context, isNot(contains('CTĐT năm 2023')), reason: question);
+      expect(context, contains('[CNTT 2023]'), reason: question);
+      expect(context, isNot(contains('[CNTT 2026]')), reason: question);
+    }
+  });
+
+  test('an academic year is not a cohort', () async {
+    final context = await service.retrieve(
+      'Học kỳ 1 năm học 2026-2027 học môn gì?',
+      defaultProgram: 'CNTT',
+      defaultCohort: 2023,
+    );
+    expect(context, contains('[CNTT 2023]'));
+    expect(context, isNot(contains('[CNTT 2026]')));
   });
 
   test(

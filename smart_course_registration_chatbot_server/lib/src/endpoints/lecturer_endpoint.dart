@@ -59,14 +59,11 @@ class LecturerEndpoint extends Endpoint {
       for (final row in rows) row[0] as int: (row[1] as int, row[2] as int),
     };
     final now = DateTime.now().toUtc();
+    final windows = await GradeService.windowStatuses(session, sections, now);
     final items = <LecturerSectionGradeSummaryDto>[];
-    for (final section in sections) {
+    for (final (index, section) in sections.indexed) {
       final (enrolled, submitted) = counts[section.id] ?? (0, 0);
-      final window = GradeService.windowStatus(
-        section,
-        now,
-        hasGrades: submitted > 0,
-      );
+      final window = windows[index];
       items.add(
         LecturerSectionGradeSummaryDto(
           sectionId: section.id!,

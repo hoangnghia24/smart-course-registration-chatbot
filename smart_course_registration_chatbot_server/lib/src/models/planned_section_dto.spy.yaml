@@ -18,7 +18,7 @@ fields:
   lecturerId: int?
   lecturerCode: String?
   lecturerName: String?
-  ### AUTO, MANUAL, NONE
+  ### MANUAL = Admin da chon, NONE = chua chon
   lecturerSource: String
   ### Tu lich; chua co lich thi la so uoc luong
   weeklyPeriods: int

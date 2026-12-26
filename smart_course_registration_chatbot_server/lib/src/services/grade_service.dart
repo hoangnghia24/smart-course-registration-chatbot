@@ -1,12 +1,21 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:archive/archive.dart';
 import 'package:excel/excel.dart';
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import 'academic_progress_service.dart' show gradePoint4, letterGrade;
-import 'enrollment_rules.dart';
 import 'app_errors.dart';
+import 'db_utils.dart';
+import 'enrollment_rules.dart';
 
-/// Nhap diem bang file XLSX va quan ly thoi han nhap diem cua mot lop.
+/// Nhap diem va quan ly thoi han nhap diem cua mot lop.
+///
+/// Giang vien tai file diem (moi lop mot lan) hoac nhap tren ung dung; diem chi
+/// luu tam, sinh vien chua thay. Khi luu chinh thuc ([lockGrades]) diem moi
+/// duoc cong bo va lop bi khoa; muon sua tiep thi gia han hoac nho Admin mo lai.
 ///
 /// Mau file: trang "Grades" co 5 cot theo [headers], trang "Section" chua
 /// ma lop. Giang vien dien 3 cot diem: Qua trinh, Cuoi ky, Tong ket.
@@ -23,76 +32,121 @@ class GradeService {
 
   /// Tinh trang thai nhap diem tai thoi diem [now] (gio server, UTC).
   ///
-  /// [hasGrades]: lop da duoc tai diem len chua. Giang vien chi duoc gia han
-  /// khi da het han ma lop van chua co diem.
+  /// Het han hoac da khoa diem thi giang vien duoc tu gia han mot lan, neu lop
+  /// thuoc hoc ky gan nhat ([latestTerm], xem [latestGradingTermId]). Lop cua
+  /// ky cu hon, hoac da dung luot gia han, phai cho Admin mo lai.
   static GradeWindowStatusDto windowStatus(
     CourseSection section,
     DateTime now, {
-    bool hasGrades = false,
+    required bool latestTerm,
   }) {
     final start = section.gradeEntryStartAt;
     final end = section.gradeEntryEndAt;
     final extensionEnd = section.gradeExtensionEndAt;
     final reopenStart = section.gradeReopenStartAt;
     final reopenEnd = section.gradeReopenEndAt;
+    final extensionLeft =
+        latestTerm &&
+        section.gradeExtensionActivatedAt == null &&
+        reopenEnd == null;
 
     String state;
     if (section.status == 'CANCELLED') {
       state = 'cancelled';
     } else if (start == null || end == null) {
       state = 'unconfigured';
+    } else if (section.gradeLockedAt != null) {
+      state = 'locked';
     } else if (now.isBefore(start)) {
       state = 'upcoming';
-    } else if (now.isBefore(end)) {
-      state = 'open';
-    } else if (section.gradeExtensionActivatedAt == null) {
-      state = 'expired'; // het han, chua dung luot gia han
+    } else if (reopenStart != null &&
+        reopenEnd != null &&
+        !now.isBefore(reopenStart) &&
+        now.isBefore(reopenEnd)) {
+      state = 'reopened';
     } else if (extensionEnd != null && now.isBefore(extensionEnd)) {
       state = 'extension';
+    } else if (now.isBefore(end)) {
+      state = 'open';
+    } else if (extensionLeft) {
+      state = 'expired'; // het han, chua dung luot gia han
     } else if (reopenStart != null && now.isBefore(reopenStart)) {
       state = 'reopenScheduled';
-    } else if (reopenEnd != null && now.isBefore(reopenEnd)) {
-      state = 'reopened';
     } else {
-      state = 'awaitingAdmin'; // da het gia han, chi Admin mo lai duoc
+      state = 'awaitingAdmin'; // het gia han hoac ky cu, chi Admin mo lai duoc
     }
 
+    final canEdit =
+        state == 'open' || state == 'extension' || state == 'reopened';
     return GradeWindowStatusDto(
       sectionId: section.id!,
       state: state,
       serverNow: now,
-      canUpload: state == 'open' || state == 'extension' || state == 'reopened',
-      canExtend: state == 'expired' && !hasGrades,
+      canEdit: canEdit,
+      canUpload: canEdit && section.gradeFileUploadedAt == null,
+      canExtend: state == 'expired' || (state == 'locked' && extensionLeft),
       startAt: start,
       endAt: end,
       extensionEndAt: extensionEnd,
       reopenStartAt: reopenStart,
       reopenEndAt: reopenEnd,
+      fileUploadedAt: section.gradeFileUploadedAt,
+      lockedAt: section.gradeLockedAt,
     );
   }
 
-  /// Lop da co diem chua: co it nhat mot sinh vien dang hoc (hoac da hoan
-  /// thanh sau khi cong bo) da duoc tai diem.
-  static Future<bool> hasGrades(Session session, int sectionId) async {
-    final graded = await Enrollment.db.count(
-      session,
-      where: (t) =>
-          t.sectionId.equals(sectionId) &
-          t.status.inSet(kSectionMemberStatuses) &
-          t.submittedAt.notEquals(null),
+  /// Han moi khi giang vien tu gia han luc [now]. Khoa diem som roi gia han thi
+  /// khong bi mat phan han nhap diem con lai.
+  static DateTime extendedUntil(CourseSection section, DateTime now) {
+    final extended = now.add(extensionDuration);
+    final end = section.gradeEntryEndAt;
+    return end != null && end.isAfter(extended) ? end : extended;
+  }
+
+  /// Hoc ky gan nhat da toi dot nhap diem: co lop chua huy ma thoi gian nhap
+  /// diem da bat dau. Khong lay hoc ky dang dien ra, vi diem ky truoc thuong
+  /// con nhap khi ky moi da bat dau. Null khi chua ky nao nhap diem.
+  static Future<int?> latestGradingTermId(Session session, DateTime now) async {
+    final rows = await session.db.unsafeQuery(
+      '''
+      SELECT t.id
+      FROM app_academic_term t
+      WHERE EXISTS (
+        SELECT 1 FROM app_course_section s
+        WHERE s."termId" = t.id AND s.status <> 'CANCELLED'
+          AND s."gradeEntryStartAt" <= @now)
+      ORDER BY t."startAt" DESC
+      LIMIT 1
+    ''',
+      parameters: QueryParameters.named({'now': now}),
     );
-    return graded > 0;
+    return rows.isEmpty ? null : rows.first[0] as int;
+  }
+
+  /// Trang thai nhap diem cua cac lop, theo thu tu cua [sections].
+  static Future<List<GradeWindowStatusDto>> windowStatuses(
+    Session session,
+    List<CourseSection> sections,
+    DateTime now,
+  ) async {
+    final latestTermId = await latestGradingTermId(session, now);
+    return [
+      for (final s in sections)
+        windowStatus(s, now, latestTerm: s.termId == latestTermId),
+    ];
   }
 
   // ---------------------------------------------------------------------------
   // F21 - Bang diem lop
   // ---------------------------------------------------------------------------
 
-  /// Bang diem cua lop, sap xep theo MSSV.
+  /// Bang diem cua lop, sap xep theo MSSV. [withDrafts] chi bat cho giang vien
+  /// cua lop: nguoi khac khong thay diem dang luu tam.
   static Future<SectionGradeSheetDto> gradeSheet(
     Session session,
-    CourseSection section,
-  ) async {
+    CourseSection section, {
+    required bool withDrafts,
+  }) async {
     final roster = await enrolledRoster(session, section.id!);
     final rows = [
       for (final (:enrollment, :student, :account) in roster)
@@ -114,6 +168,11 @@ class GradeService {
           resultStatus: enrollment.resultStatus,
           submittedAt: enrollment.submittedAt,
           publishedAt: enrollment.publishedAt,
+          draftProcessScore: withDrafts ? enrollment.draftProcessScore : null,
+          draftFinalExamScore: withDrafts
+              ? enrollment.draftFinalExamScore
+              : null,
+          draftScore: withDrafts ? enrollment.draftScore : null,
         ),
     ]..sort((a, b) => a.studentCode.compareTo(b.studentCode));
 
@@ -136,6 +195,7 @@ class GradeService {
       termId: section.termId,
       gradeState: state,
       publishedAt: latestPublishedAt,
+      hasDraft: enrollments.any(_hasDraft),
       rows: rows,
     );
   }
@@ -144,6 +204,7 @@ class GradeService {
   /// - NO_STUDENTS: lop khong co sinh vien.
   /// - PUBLISHED: moi sinh vien da co diem cong bo.
   /// - PARTIAL: mot phan co diem (vd du lieu cu chi FINALIZED, chua cong bo).
+  /// - DRAFT: chua cong bo diem nao, giang vien dang luu tam.
   /// - NOT_ENTERED: chua co diem nao.
   static String gradeSheetState(List<Enrollment> enrollments) {
     if (enrollments.isEmpty) return 'NO_STUDENTS';
@@ -151,13 +212,31 @@ class GradeService {
     if (enrollments.any((e) => e.submittedAt != null || _isPublished(e))) {
       return 'PARTIAL';
     }
-    return 'NOT_ENTERED';
+    return enrollments.any(_hasDraft) ? 'DRAFT' : 'NOT_ENTERED';
   }
 
   static bool _isPublished(Enrollment e) =>
       e.status == 'COMPLETED' &&
       e.gradeStatus == 'PUBLISHED' &&
       e.publishedAt != null;
+
+  static bool _hasDraft(Enrollment e) =>
+      e.draftProcessScore != null ||
+      e.draftFinalExamScore != null ||
+      e.draftScore != null;
+
+  /// Diem giang vien dang lam viec: ban luu tam neu co, khong thi diem chinh
+  /// thuc.
+  static _Scores _workingScores(Enrollment e) => _hasDraft(e)
+      ? (
+          process: e.draftProcessScore,
+          finalExam: e.draftFinalExamScore,
+          total: e.draftScore,
+        )
+      : _officialScores(e);
+
+  static _Scores _officialScores(Enrollment e) =>
+      (process: e.processScore, finalExam: e.finalExamScore, total: e.score);
 
   /// Ket qua dat/khong dat theo diem tong ket thang 10.
   static String resultFor(double score) =>
@@ -231,13 +310,13 @@ class GradeService {
     final grades = excel['Grades'];
     grades.appendRow(headers.map(TextCellValue.new).toList());
     for (final member in roster) {
-      final e = member.enrollment;
+      final scores = _workingScores(member.enrollment);
       grades.appendRow([
         TextCellValue(member.studentCode),
         TextCellValue(member.studentName),
-        _numberCell(e.processScore),
-        _numberCell(e.finalExamScore),
-        _numberCell(e.score),
+        _numberCell(scores.process),
+        _numberCell(scores.finalExam),
+        _numberCell(scores.total),
       ]);
     }
     excel['Section'].appendRow([TextCellValue(section.sectionCode)]);
@@ -259,65 +338,261 @@ class GradeService {
     return _validate(section.sectionCode, roster, bytes);
   }
 
-  /// F19 - Luu va cong bo diem ngay khi file hop le va lop dang trong thoi
-  /// han nhap diem; khong can buoc xac nhan thu cong. Luot hoc chuyen sang
-  /// COMPLETED/PUBLISHED, ket qua PASSED/FAILED thanh chinh thuc ngay.
-  ///
-  /// Trong thoi han, giang vien tai file lai de sua diem (ke ca diem da cong
-  /// bo); het han thi chi sua duoc khi Admin mo lai (gia han/decideGradeReopen),
-  /// moi lan deu ghi lich su. Tra ve so sinh vien duoc cap nhat.
+  /// F19 - Tai file diem len, moi lop chi mot lan. Diem chi luu tam: giang vien
+  /// xem lai, sua tren ung dung roi [lockGrades]. Tra ve so sinh vien trong file.
   static Future<int> importGrades(
     Session session,
-    CourseSection section,
+    int sectionId,
     int lecturerUserAccountId,
     List<int> bytes,
-  ) async {
-    final now = DateTime.now().toUtc();
-    if (section.status == 'CANCELLED') {
-      failWith('SECTION_CANCELLED', 'Lớp học phần đã bị hủy.');
+  ) => _editGrades(session, sectionId, (section, roster, now, tx) async {
+    if (section.gradeFileUploadedAt != null) {
+      failWith(
+        'GRADE_FILE_ALREADY_UPLOADED',
+        'Mỗi lớp chỉ được tải file điểm lên một lần. '
+            'Hãy sửa điểm trực tiếp trên ứng dụng.',
+      );
     }
-    if (!windowStatus(section, now).canUpload) {
-      failWith('GRADE_WINDOW_CLOSED', 'Đã ngoài thời gian nhập điểm.');
-    }
-    final roster = await _roster(session, section.id!);
     final preview = _validate(section.sectionCode, roster, bytes);
     if (!preview.isValid) {
       failWith('INVALID_GRADE_FILE', preview.errors.first.message);
     }
-
     final byCode = {for (final m in roster) m.studentCode: m.enrollment};
+    await Enrollment.db.update(
+      session,
+      [
+        for (final row in preview.rows)
+          _withDraft(byCode[row.studentCode]!, (
+            process: row.processScore,
+            finalExam: row.finalExamScore,
+            total: row.totalScore,
+          )),
+      ],
+      transaction: tx,
+    );
+    await CourseSection.db.updateRow(
+      session,
+      section.copyWith(gradeFileUploadedAt: now),
+      transaction: tx,
+    );
+    await addEvent(
+      session,
+      sectionId: sectionId,
+      actorUserAccountId: lecturerUserAccountId,
+      action: 'GRADES_UPLOADED',
+      details:
+          'Tải file điểm ${preview.rows.length} sinh viên, lưu tạm '
+          '(chưa công bố)',
+      transaction: tx,
+    );
+    return preview.rows.length;
+  });
+
+  /// F19 - Luu tam diem giang vien sua tren ung dung. Cho phep nhap chua du cot;
+  /// sinh vien khong co trong [rows] giu nguyen diem. Tra ve so sinh vien co
+  /// diem thay doi.
+  static Future<int> saveDrafts(
+    Session session,
+    int sectionId,
+    int lecturerUserAccountId,
+    List<GradeDraftInput> rows,
+  ) => _editGrades(session, sectionId, (section, roster, now, tx) async {
+    final members = {for (final m in roster) m.enrollment.id!: m};
+    final changed = <int, Enrollment>{};
+    for (final row in rows) {
+      final member = members[row.enrollmentId];
+      if (member == null) {
+        failWith(
+          'INVALID_GRADE_DRAFT',
+          'Có sinh viên không còn trong lớp. Vui lòng tải lại bảng điểm.',
+        );
+      }
+      final scores = (
+        process: row.processScore,
+        finalExam: row.finalExamScore,
+        total: row.totalScore,
+      );
+      if (_scoreProblem(scores) case final problem?) {
+        failWith('INVALID_GRADE_DRAFT', '${member.studentCode}: $problem');
+      }
+      if (scores != _workingScores(member.enrollment)) {
+        changed[row.enrollmentId] = _withDraft(member.enrollment, scores);
+      }
+    }
+    if (changed.isEmpty) return 0;
+    await Enrollment.db.update(
+      session,
+      changed.values.toList(),
+      transaction: tx,
+    );
+    await addEvent(
+      session,
+      sectionId: sectionId,
+      actorUserAccountId: lecturerUserAccountId,
+      action: 'GRADES_SAVED',
+      details: 'Lưu tạm điểm ${changed.length} sinh viên (chưa công bố)',
+      transaction: tx,
+    );
+    return changed.length;
+  });
+
+  /// F19 - Luu chinh thuc va khoa diem: moi sinh vien phai du ba cot diem. Diem
+  /// duoc cong bo ngay (COMPLETED/PUBLISHED, PASSED/FAILED) va khong sua duoc
+  /// nua cho toi khi gia han hoac Admin mo lai. Tra ve so sinh vien cua lop.
+  static Future<int> lockGrades(
+    Session session,
+    int sectionId,
+    int lecturerUserAccountId,
+  ) => _editGrades(session, sectionId, (section, roster, now, tx) async {
+    if (roster.isEmpty) {
+      failWith('GRADES_INCOMPLETE', 'Lớp chưa có sinh viên đăng ký.');
+    }
+    final missing = [
+      for (final m in roster)
+        if (!_isComplete(_workingScores(m.enrollment))) m.studentCode,
+    ]..sort();
+    if (missing.isNotEmpty) {
+      final more = missing.length > 5 ? '…' : '';
+      failWith(
+        'GRADES_INCOMPLETE',
+        'Còn ${missing.length} sinh viên chưa đủ điểm: '
+            '${missing.take(5).join(', ')}$more',
+      );
+    }
+
     var failed = 0;
-    await session.db.transaction((tx) async {
-      for (final row in preview.rows) {
-        final total = row.totalScore!; // _validate bao dam du 3 cot diem
-        final result = resultFor(total);
-        if (result == 'FAILED') failed++;
-        final enrollment = byCode[row.studentCode]!.copyWith(
-          processScore: row.processScore,
-          finalExamScore: row.finalExamScore,
-          score: total, // score = diem tong ket
+    final updates = <Enrollment>[];
+    final corrections = <String>[];
+    for (final m in roster) {
+      final e = m.enrollment;
+      final scores = _workingScores(e);
+      final result = resultFor(scores.total!);
+      if (result == 'FAILED') failed++;
+      if (_isPublished(e) && !_hasDraft(e)) continue;
+      if (_isPublished(e) && e.score != scores.total) {
+        corrections.add('${m.studentCode}: ${e.score} → ${scores.total}');
+      }
+      updates.add(
+        e.copyWith(
+          processScore: scores.process,
+          finalExamScore: scores.finalExam,
+          score: scores.total, // score = diem tong ket
           status: 'COMPLETED',
           gradeStatus: 'PUBLISHED',
           resultStatus: result,
           submittedAt: now,
           publishedAt: now,
           enteredByLecturerId: section.lecturerId,
-        );
-        await Enrollment.db.updateRow(session, enrollment, transaction: tx);
-      }
-      await addEvent(
-        session,
-        sectionId: section.id!,
-        actorUserAccountId: lecturerUserAccountId,
-        action: 'GRADES_UPLOADED',
-        details:
-            'Cập nhật và công bố điểm ${preview.rows.length} sinh viên '
-            '(${preview.rows.length - failed} đạt, $failed không đạt)',
-        transaction: tx,
+          draftProcessScore: null,
+          draftFinalExamScore: null,
+          draftScore: null,
+        ),
       );
-    });
-    return preview.rows.length;
+    }
+    if (updates.isNotEmpty) {
+      await Enrollment.db.update(session, updates, transaction: tx);
+    }
+    await CourseSection.db.updateRow(
+      session,
+      section.copyWith(gradeLockedAt: now),
+      transaction: tx,
+    );
+    corrections.sort();
+    await addEvent(
+      session,
+      sectionId: sectionId,
+      actorUserAccountId: lecturerUserAccountId,
+      action: 'GRADES_LOCKED',
+      details:
+          'Lưu chính thức và khóa điểm ${roster.length} sinh viên '
+          '(${roster.length - failed} đạt, $failed không đạt)'
+          '${corrections.isEmpty ? '' : ' · Sửa tổng kết: '
+                    '${corrections.take(10).join('; ')}'
+                    '${corrections.length > 10 ? '; …' : ''}'}',
+      transaction: tx,
+    );
+    return roster.length;
+  });
+
+  /// Khoa dong lop roi chay [action] khi lop con duoc sua diem, de hai lan bam
+  /// cung luc khong tai file hoac khoa diem hai lan.
+  static Future<T> _editGrades<T>(
+    Session session,
+    int sectionId,
+    Future<T> Function(
+      CourseSection section,
+      List<_Member> roster,
+      DateTime now,
+      Transaction tx,
+    )
+    action,
+  ) => session.db.transaction((tx) async {
+    await lockSectionRow(session, tx, sectionId);
+    final section = (await CourseSection.db.findById(
+      session,
+      sectionId,
+      transaction: tx,
+    ))!;
+    if (section.status == 'CANCELLED') {
+      failWith('SECTION_CANCELLED', 'Lớp học phần đã bị hủy.');
+    }
+    final now = DateTime.now().toUtc();
+    // Quyen sua diem khong phu thuoc hoc ky, chi quyen tu gia han moi phu thuoc.
+    final window = windowStatus(section, now, latestTerm: false);
+    if (window.state == 'locked') {
+      failWith(
+        'GRADES_LOCKED',
+        'Điểm của lớp đã khóa. Hãy gia hạn hoặc liên hệ Quản trị để mở lại.',
+      );
+    }
+    if (!window.canEdit) {
+      failWith('GRADE_WINDOW_CLOSED', 'Đã ngoài thời gian nhập điểm.');
+    }
+    final roster = await _roster(session, sectionId, transaction: tx);
+    return action(section, roster, now, tx);
+  });
+
+  /// [e] voi diem luu tam moi. Diem trung voi diem chinh thuc thi khong can ban
+  /// luu tam.
+  static Enrollment _withDraft(Enrollment e, _Scores scores) {
+    final draft = scores == _officialScores(e)
+        ? (process: null, finalExam: null, total: null)
+        : scores;
+    final updated = e.copyWith(
+      draftProcessScore: draft.process,
+      draftFinalExamScore: draft.finalExam,
+      draftScore: draft.total,
+    );
+    // Diem da nop hoac da cong bo giu nguyen trang thai cho toi khi khoa lai.
+    if (e.submittedAt != null || _isPublished(e)) return updated;
+    return updated.copyWith(
+      gradeStatus: _hasDraft(updated) ? 'DRAFT' : 'NOT_ENTERED',
+    );
   }
+
+  static bool _isComplete(_Scores s) =>
+      s.process != null && s.finalExam != null && s.total != null;
+
+  /// Loi cua mot dong diem nhap do; null = hop le. Cot trong la chua nhap.
+  static String? _scoreProblem(_Scores scores) {
+    for (final (label, value) in [
+      (headers[2], scores.process),
+      (headers[3], scores.finalExam),
+      (headers[4], scores.total),
+    ]) {
+      if (value != null && !(value >= 0 && value <= 10)) {
+        return 'Điểm $label phải là số từ 0 đến 10.';
+      }
+    }
+    if (_isComplete(scores) &&
+        !isConsistentTotal(scores.process!, scores.finalExam!, scores.total!)) {
+      return _inconsistentTotal;
+    }
+    return null;
+  }
+
+  static const _inconsistentTotal =
+      'Điểm Tổng kết phải nằm giữa điểm Quá trình và điểm Cuối kỳ.';
 
   static GradePreviewDto _validate(
     String sectionCode,
@@ -359,7 +634,7 @@ class GradeService {
     }
     Excel excel;
     try {
-      excel = Excel.decodeBytes(bytes);
+      excel = _decodeWorkbook(bytes);
     } catch (_) {
       addError('Không đọc được file XLSX.');
       return result();
@@ -412,6 +687,13 @@ class GradeService {
         }
         scores.add(score);
       }
+      final [process, finalExam, total] = scores;
+      if (process != null &&
+          finalExam != null &&
+          total != null &&
+          !isConsistentTotal(process, finalExam, total)) {
+        addError(_inconsistentTotal, row: rowNumber, code: code);
+      }
 
       rows.add(
         GradePreviewRowDto(
@@ -437,12 +719,55 @@ class GradeService {
 
   /// Sinh vien trong bang diem (dang hoc hoac da hoan thanh), theo thoi gian
   /// dang ky.
-  static Future<List<_Member>> _roster(Session session, int sectionId) async {
-    final roster = await enrolledRoster(session, sectionId);
+  static Future<List<_Member>> _roster(
+    Session session,
+    int sectionId, {
+    Transaction? transaction,
+  }) async {
+    final roster = await enrolledRoster(
+      session,
+      sectionId,
+      transaction: transaction,
+    );
     return [
       for (final (:enrollment, :student, :account) in roster)
         _Member(enrollment, student.studentCode, account?.name ?? ''),
     ];
+  }
+
+  /// Tong ket la trung binh co trong so cua hai diem thanh phan. He thong khong
+  /// luu trong so tung mon, nhung voi trong so nao thi tong ket cung nam giua
+  /// hai diem do; cho lech 0.05 do lam tron mot chu so thap phan.
+  static bool isConsistentTotal(
+    double process,
+    double finalExam,
+    double total,
+  ) {
+    const tolerance = 0.05 + 1e-9;
+    return total >= math.min(process, finalExam) - tolerance &&
+        total <= math.max(process, finalExam) + tolerance;
+  }
+
+  /// Doc file XLSX. Mot so thu vien (vd openpyxl) ghi duong dan tuyet doi
+  /// "/xl/..." trong workbook.xml.rels: dung chuan nhung package `excel` khong
+  /// hieu, nen doi sang duong dan tuong doi roi doc lai.
+  static Excel _decodeWorkbook(List<int> bytes) {
+    const relsPath = 'xl/_rels/workbook.xml.rels';
+    final archive = ZipDecoder().decodeBytes(bytes);
+    final rels = archive.findFile(relsPath);
+    if (rels == null) return Excel.decodeBytes(bytes);
+    final xml = utf8.decode(rels.content as List<int>);
+    if (!xml.contains('Target="/xl/')) return Excel.decodeBytes(bytes);
+    final fixed = utf8.encode(xml.replaceAll('Target="/xl/', 'Target="'));
+    final relative = Archive();
+    for (final file in archive.files) {
+      relative.addFile(
+        file.name == relsPath
+            ? ArchiveFile(relsPath, fixed.length, fixed)
+            : file,
+      );
+    }
+    return Excel.decodeBytes(ZipEncoder().encode(relative)!);
   }
 
   /// Tra ve diem 0-10, hoac null neu trong/khong hop le.
@@ -467,6 +792,8 @@ class GradeService {
     };
   }
 }
+
+typedef _Scores = ({double? process, double? finalExam, double? total});
 
 class _Member {
   _Member(this.enrollment, this.studentCode, this.studentName);

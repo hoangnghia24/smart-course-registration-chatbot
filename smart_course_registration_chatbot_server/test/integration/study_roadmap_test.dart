@@ -180,8 +180,8 @@ void main() {
         expect(p.majorCode, curriculum.majorCode);
         expect(p.majorName, isNull);
         expect(p.curriculumVersionId, version.id);
-        expect(p.curriculumVersionCode, '2026');
-        expect(p.effectiveYear, 2026);
+        expect(p.curriculumVersionCode, isNull);
+        expect(p.effectiveYear, isNull);
         expect(p.totalCredits, 150);
         expect(p.facultyName, faculty.name);
         expect(p.specializationName, spec.name);
@@ -189,6 +189,48 @@ void main() {
           result.semesters.single.requiredCourses.single.courseId,
           c.courseId,
         );
+      },
+    );
+
+    test(
+      'a student follows one curriculum and never sees its version',
+      () async {
+        final spec = await Specialization.db.insertRow(
+          session,
+          Specialization(
+            curriculumVersionId: version.id!,
+            code: 'CNPM',
+            name: 'Công nghệ phần mềm',
+            startSemester: 5,
+          ),
+        );
+        await Student.db.updateRow(
+          session,
+          student.copyWith(specializationId: spec.id),
+        );
+        await item('FIRST');
+
+        final details = await endpoints.student.getMyCurriculum(
+          studentBuilder,
+        );
+        expect(details!.items, hasLength(1));
+        expect(details.version.versionCode, isEmpty);
+        expect(details.version.effectiveYear, 0);
+
+        final next = await CurriculumVersion.db.insertRow(
+          session,
+          version.copyWith(id: null, versionCode: 'NEXT', effectiveYear: 2027),
+        );
+        await CurriculumAdminService.changeStudentVersion(
+          session,
+          actorId: (await addAccount('ADM', AccountRole.admin)).id!,
+          studentCode: student.studentCode,
+          versionId: next.id!,
+          reason: 'Đổi chương trình đào tạo',
+        );
+        final moved = await Student.db.findById(session, student.id!);
+        expect(moved!.curriculumVersionId, next.id);
+        expect(moved.specializationId, isNull);
       },
     );
 
@@ -642,10 +684,28 @@ void main() {
       );
       await slot(5, groupId: ownGroup.id);
       await slot(6, groupId: otherGroup.id);
+      // D05: chua co chuyen nganh thi thay mon cua moi chuyen nganh, theo nhom.
+      final all = await roadmap();
+      expect(all.semesters.map((s) => s.semesterNumber), [1, 5, 6]);
       expect(
-        (await roadmap()).semesters.single.requiredCourses.single.courseId,
+        all.semesters.first.requiredCourses.single.courseId,
         common.courseId,
       );
+      expect(all.semesters.first.electiveGroups, isEmpty);
+      for (final (semester, name) in [(5, 'A'), (6, 'B')]) {
+        final own = all.semesters.firstWhere(
+          (s) => s.semesterNumber == semester,
+        );
+        expect(own.requiredCourses, isEmpty);
+        expect(
+          own.electiveGroups.single.groupName,
+          'Chuyên ngành $name: học phần tự chọn',
+        );
+        expect(
+          own.electiveGroups.single.courses.single.courseId,
+          shared.courseId,
+        );
+      }
       await Student.db.updateRow(
         session,
         student.copyWith(specializationId: specs.first.id),

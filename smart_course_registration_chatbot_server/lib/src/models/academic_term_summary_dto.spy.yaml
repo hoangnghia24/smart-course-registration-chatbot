@@ -1,0 +1,24 @@
+### Diem trung binh va xep loai cua mot hoc ky chinh. Hoc ky he gop vao hoc ky
+### chinh ngay truoc no trong cung nam hoc.
+class: AcademicTermSummaryDto
+
+fields:
+  ### Hoc ky chinh, kem hoc ky he da gop (neu co)
+  termIds: List<int>
+
+  ### Vi du: HK1, "HK2 (gồm HK hè)"
+  termName: String
+
+  ### Diem trung binh hoc ky thang 10 va thang 4, tinh ca mon chua dat
+  gpa: double?
+  gpa4: double?
+
+  ### Xep loai hoc luc theo thang 4: Xuất sắc, Giỏi, Khá, Trung bình, Yếu, Kém
+  classification: String?
+
+  ### AVAILABLE, PARTIAL (tam tinh), PENDING, NO_DATA
+  status: String
+
+  ### Tin chi tinh diem trung binh: da dang ky va da dat
+  registeredCredits: int
+  passedCredits: int

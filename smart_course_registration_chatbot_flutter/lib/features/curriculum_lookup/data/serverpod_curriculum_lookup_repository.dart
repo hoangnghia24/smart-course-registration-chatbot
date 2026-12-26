@@ -27,6 +27,7 @@ class ServerpodCurriculumLookupRepository
                 credits: item.course.credits,
                 semester: item.semester,
                 isRequired: item.isRequired,
+                countsTowardDegree: item.countsTowardDegree ?? true,
                 description: item.course.description,
                 groupCode: item.groupCode,
                 groupName: item.groupName,
@@ -41,9 +42,6 @@ class ServerpodCurriculumLookupRepository
       code: dto.curriculum.code,
       name: dto.curriculum.name,
       majorCode: dto.curriculum.majorCode,
-      versionCode: dto.version.versionCode,
-      effectiveYear: dto.version.effectiveYear,
-      versionStatus: dto.version.status,
       items: courses,
     );
   }

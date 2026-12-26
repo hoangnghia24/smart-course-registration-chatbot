@@ -1,21 +1,21 @@
-import 'dart:math';
-
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'assignment_groups.dart';
 import 'cohort_demand_service.dart';
 import 'db_utils.dart';
 import 'enrollment_rules.dart';
+import 'graduation_thesis_rules.dart';
 import 'previous_term_grades.dart';
 import 'registration_plan_rules.dart';
-import 'teaching_schedule_rules.dart';
 import 'prerequisite_rules.dart';
 import 'section_open_rules.dart';
+import 'teaching_schedule_rules.dart';
 import 'term_auto_assignment_service.dart';
 import 'term_planning_rules.dart';
 
-/// Phan lop tu dong cho mot mon cua mot khoa. Ca hoc ky: xem
-/// [TermAutoAssignmentService].
+/// Phan lop tu dong cho mot mon cua mot khoa, theo nhom ([assignGroups]). Ca hoc
+/// ky: xem [TermAutoAssignmentService].
 class AutoAssignmentService {
   static Future<AutoAssignmentResult> preview(
     Session session,
@@ -223,24 +223,62 @@ class AutoAssignmentService {
         );
       }
     }
-    final sectionIds = {for (final s in sections) s.id!};
     final enrolled = await countEnrolledBySection(
       session,
-      sectionIds,
+      {for (final s in sections) s.id!},
       transaction: transaction,
     );
-    final baseCounts = {for (final id in sectionIds) id: enrolled[id] ?? 0};
-
-    final prerequisites = await blockingPrerequisites(
+    // Mon ke hoach khac cua khoa: lop da xep cho biet sinh vien thuoc nhom nao.
+    final plannedIds = {
+      request.courseId,
+      for (final item in await CurriculumItem.db.find(
+        session,
+        where: (t) =>
+            t.curriculumVersionId.equals(request.curriculumVersionId) &
+            t.semester.equals(plannedSemester),
+        transaction: transaction,
+      ))
+        item.courseId,
+    };
+    final booked = {for (final s in rules.book.sections) s.id: s};
+    for (final section in sections) {
+      // Dot chua cau hinh thi lop khong co trong lich: bao loi ro rang.
+      if (!booked.containsKey(section.id)) {
+        requireTeachingPhaseRange(term, section.teachingPhase);
+      }
+    }
+    final indexes = streamIndexes(rules.book, plannedIds);
+    final pool = {
+      for (final MapEntry(key: id, value: index) in indexes.entries)
+        id: PoolSection(booked[id]!, index, enrolled[id] ?? 0),
+    };
+    final usable = [for (final s in sections) pool[s.id]!];
+    List<PoolSection> sectionsOf(int courseId) => courseId == request.courseId
+        ? usable
+        : [
+            for (final s in pool.values)
+              if (s.row.courseId == courseId) s,
+          ];
+    final thesis = await GraduationThesisRules.load(
       session,
+      versionIds: {request.curriculumVersionId},
       courseIds: {request.courseId},
-      curriculumVersionId: request.curriculumVersionId,
       transaction: transaction,
     );
-    final assignedBySection = <int, int>{for (final s in sections) s.id!: 0};
+
+    final prerequisites =
+        (await prerequisiteRules(
+          session,
+          courseIds: {request.courseId},
+          curriculumVersionId: request.curriculumVersionId,
+          transaction: transaction,
+        ))[request.courseId] ??
+        const [];
     final assignments = <AutoAssignmentStudentResult>[];
     final unassigned = <AutoAssignmentStudentResult>[];
-    var eligibleStudents = 0;
+    // Nhom chi gom sinh vien cung chuyen nganh.
+    final waiting = <int?, List<GroupMember>>{};
+    final busy = <int, List<BusyTime>>{};
 
     for (final student in students) {
       if (student.academicStatus != 'STUDYING') {
@@ -269,6 +307,7 @@ class AutoAssignmentService {
         term,
         course,
         prerequisites,
+        thesis,
         enrollments,
         sectionById,
         transaction,
@@ -277,83 +316,64 @@ class AutoAssignmentService {
         unassigned.add(_unassigned(student, reason));
         continue;
       }
-      eligibleStudents++;
-      final candidates = List<CourseSection>.from(sections);
-      candidates.sort((a, b) {
-        final aCount = baseCounts[a.id!]! + assignedBySection[a.id!]!;
-        final bCount = baseCounts[b.id!]! + assignedBySection[b.id!]!;
-        final byCount = aCount.compareTo(bCount);
-        if (byCount != 0) return byCount;
-        return a.sectionCode.compareTo(b.sectionCode);
-      });
-      CourseSection? selected;
-      var sawCapacity = false;
-      for (final candidate in candidates) {
-        final current =
-            baseCounts[candidate.id!]! + assignedBySection[candidate.id!]!;
-        if (current >= candidate.capacity - candidate.reservedSeats) continue;
-        sawCapacity = true;
-        if (await _hasScheduleConflict(
-          session,
-          term,
-          candidate,
-          sectionSlots[candidate.id!]!,
-          enrollments,
-          sectionById,
-          transaction,
-        )) {
-          continue;
-        }
-        selected = candidate;
-        break;
-      }
-      if (selected == null) {
-        unassigned.add(
-          _unassigned(
-            student,
-            sections.isEmpty
-                ? 'Môn chưa có lớp đủ điều kiện phân lớp.'
-                : sawCapacity
-                ? 'Trùng lịch với các lớp đang học.'
-                : 'Không còn chỗ phân lớp tự động.',
-          ),
-        );
-        continue;
-      }
-      assignedBySection[selected.id!] = assignedBySection[selected.id!]! + 1;
-      assignments.add(
-        AutoAssignmentStudentResult(
+      final own = [
+        for (final e in enrollments)
+          if (e.status == 'ENROLLED') ?booked[e.sectionId],
+      ];
+      busy[student.id!] = [
+        for (final s in own) (range: s.range, slots: s.slots),
+      ];
+      (waiting[student.specializationId] ??= []).add(
+        GroupMember(
           studentId: student.id!,
-          studentCode: student.studentCode,
-          sectionId: selected.id!,
-          sectionCode: selected.sectionCode,
+          needs: {request.courseId},
+          fixed: {
+            for (final s in own) s.section.courseId: ?pool[s.id],
+          },
         ),
       );
     }
 
-    final sectionResults = <AutoAssignmentSectionResult>[];
-    for (final section in sections) {
-      final current = baseCounts[section.id!]!;
-      final assigned = assignedBySection[section.id!]!;
-      final autoCapacity = section.capacity - section.reservedSeats;
-      final remainingAutoCapacity = max(0, autoCapacity - current - assigned);
-      final availableSeats = max(0, section.capacity - current - assigned);
-      sectionResults.add(
-        AutoAssignmentSectionResult(
-          sectionId: section.id!,
-          sectionCode: section.sectionCode,
-          assignedCount: assigned,
-          currentEnrollment: current,
-          autoAssignmentCapacity: autoCapacity,
-          remainingAutoCapacity: remainingAutoCapacity,
-          availableSeats: availableSeats,
+    // Ca nhom vao cung mot lop, theo dung nhom cua cac mon da xep truoc.
+    final seats = {
+      for (final members in waiting.values)
+        ...assignGroups(
+          members,
+          sectionsOf: sectionsOf,
+          phaseOf: (id) =>
+              id == request.courseId ? curriculumItem.teachingPhase : null,
+        ),
+    };
+    for (final student in students) {
+      final seat = seats[student.id]?[request.courseId];
+      if (seat == null) continue;
+      final selected = seat.section;
+      if (selected == null) {
+        unassigned.add(_unassigned(student, seat.problem!.message));
+        continue;
+      }
+      if (busy[student.id]!.any(selected.overlaps)) {
+        selected.assigned--;
+        unassigned.add(
+          _unassigned(student, 'Trùng lịch với các lớp đang học.'),
+        );
+        continue;
+      }
+      assignments.add(
+        AutoAssignmentStudentResult(
+          studentId: student.id!,
+          studentCode: student.studentCode,
+          sectionId: selected.id,
+          sectionCode: selected.row.sectionCode,
         ),
       );
     }
-    sectionResults.sort((a, b) => a.sectionCode.compareTo(b.sectionCode));
+
+    final sectionResults = [for (final s in usable) s.toDto()]
+      ..sort((a, b) => a.sectionCode.compareTo(b.sectionCode));
     return AutoAssignmentResult(
       totalStudents: students.length,
-      eligibleStudents: eligibleStudents,
+      eligibleStudents: busy.length,
       assignedStudents: assignments.length,
       unassignedStudents: unassigned.length,
       sections: sectionResults,
@@ -437,7 +457,8 @@ class AutoAssignmentService {
     AutoAssignmentRequest request,
     AcademicTerm term,
     Course course,
-    List<Prerequisite> prerequisites,
+    List<PrerequisiteRule> prerequisites,
+    GraduationThesisRules thesis,
     List<Enrollment> enrollments,
     Map<int, CourseSection> sectionById,
     Transaction? transaction,
@@ -458,11 +479,23 @@ class AutoAssignmentService {
     if (retakeCourseIds(enrollments, sectionById).contains(request.courseId)) {
       return 'Sinh viên thuộc diện học lại môn này, cần tự đăng ký.';
     }
-    for (final prerequisite in prerequisites) {
-      if (!passed.contains(prerequisite.prerequisiteCourseId)) {
-        return 'Chưa đáp ứng điều kiện tiên quyết.';
-      }
+    final missing = missingPrerequisites(
+      prerequisites,
+      passed: passed,
+      current: currentCourseIds(enrollments, sectionById, request.termId),
+    );
+    if (missing.isNotEmpty) {
+      return missing.every((r) => r.parallel)
+          ? 'Chưa đáp ứng điều kiện tiên quyết: cần xếp lớp môn học trước '
+                'cùng học kỳ trước.'
+          : 'Chưa đáp ứng điều kiện tiên quyết.';
     }
+    final thesisProblem = thesis.problem(
+      request.courseId,
+      request.curriculumVersionId,
+      passed,
+    );
+    if (thesisProblem != null) return thesisProblem;
 
     final registeredCredits = await registeredCreditsForTerm(
       session,
@@ -485,27 +518,4 @@ class AutoAssignmentService {
     studentCode: student.studentCode,
     reason: reason,
   );
-
-  /// [term] la hoc ky cua moi lop ung vien (_loadSections da kiem tra).
-  static Future<bool> _hasScheduleConflict(
-    Session session,
-    AcademicTerm term,
-    CourseSection candidate,
-    List<TimetableSlot> candidateSlots,
-    List<Enrollment> enrollments,
-    Map<int, CourseSection> sectionById,
-    Transaction? transaction,
-  ) async {
-    final conflict = await findScheduleConflict(
-      session,
-      range: requireTeachingPhaseRange(term, candidate.teachingPhase),
-      slots: candidateSlots.map(timetableSlot).toList(),
-      others: enrollments
-          .where((e) => e.status == 'ENROLLED')
-          .map((e) => sectionById[e.sectionId])
-          .nonNulls,
-      transaction: transaction,
-    );
-    return conflict != null;
-  }
 }

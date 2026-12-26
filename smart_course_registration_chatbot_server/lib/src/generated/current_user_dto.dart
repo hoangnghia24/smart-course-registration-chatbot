@@ -25,6 +25,7 @@ abstract class CurrentUserDto
     this.studentCode,
     this.admissionYear,
     this.lecturerCode,
+    this.adminCode,
   });
 
   factory CurrentUserDto({
@@ -35,6 +36,7 @@ abstract class CurrentUserDto
     String? studentCode,
     int? admissionYear,
     String? lecturerCode,
+    String? adminCode,
   }) = _CurrentUserDtoImpl;
 
   factory CurrentUserDto.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -48,6 +50,7 @@ abstract class CurrentUserDto
       studentCode: jsonSerialization['studentCode'] as String?,
       admissionYear: jsonSerialization['admissionYear'] as int?,
       lecturerCode: jsonSerialization['lecturerCode'] as String?,
+      adminCode: jsonSerialization['adminCode'] as String?,
     );
   }
 
@@ -65,6 +68,8 @@ abstract class CurrentUserDto
 
   String? lecturerCode;
 
+  String? adminCode;
+
   /// Returns a shallow copy of this [CurrentUserDto]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -76,6 +81,7 @@ abstract class CurrentUserDto
     String? studentCode,
     int? admissionYear,
     String? lecturerCode,
+    String? adminCode,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -88,6 +94,7 @@ abstract class CurrentUserDto
       if (studentCode != null) 'studentCode': studentCode,
       if (admissionYear != null) 'admissionYear': admissionYear,
       if (lecturerCode != null) 'lecturerCode': lecturerCode,
+      if (adminCode != null) 'adminCode': adminCode,
     };
   }
 
@@ -102,6 +109,7 @@ abstract class CurrentUserDto
       if (studentCode != null) 'studentCode': studentCode,
       if (admissionYear != null) 'admissionYear': admissionYear,
       if (lecturerCode != null) 'lecturerCode': lecturerCode,
+      if (adminCode != null) 'adminCode': adminCode,
     };
   }
 
@@ -122,6 +130,7 @@ class _CurrentUserDtoImpl extends CurrentUserDto {
     String? studentCode,
     int? admissionYear,
     String? lecturerCode,
+    String? adminCode,
   }) : super._(
          accountId: accountId,
          name: name,
@@ -130,6 +139,7 @@ class _CurrentUserDtoImpl extends CurrentUserDto {
          studentCode: studentCode,
          admissionYear: admissionYear,
          lecturerCode: lecturerCode,
+         adminCode: adminCode,
        );
 
   /// Returns a shallow copy of this [CurrentUserDto]
@@ -144,6 +154,7 @@ class _CurrentUserDtoImpl extends CurrentUserDto {
     Object? studentCode = _Undefined,
     Object? admissionYear = _Undefined,
     Object? lecturerCode = _Undefined,
+    Object? adminCode = _Undefined,
   }) {
     return CurrentUserDto(
       accountId: accountId ?? this.accountId,
@@ -153,6 +164,7 @@ class _CurrentUserDtoImpl extends CurrentUserDto {
       studentCode: studentCode is String? ? studentCode : this.studentCode,
       admissionYear: admissionYear is int? ? admissionYear : this.admissionYear,
       lecturerCode: lecturerCode is String? ? lecturerCode : this.lecturerCode,
+      adminCode: adminCode is String? ? adminCode : this.adminCode,
     );
   }
 }

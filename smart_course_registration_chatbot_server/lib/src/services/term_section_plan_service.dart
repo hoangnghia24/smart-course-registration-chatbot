@@ -14,7 +14,7 @@ import 'teaching_schedule_rules.dart';
 import 'term_planning_rules.dart';
 import 'term_section_scheduler.dart';
 
-/// Tao lop cho ca hoc ky: xem truoc (xep lich, phong, giang vien), kiem tra
+/// Tao lop cho ca hoc ky: xem truoc (xep lich, phong), kiem tra
 /// ban nhap da sua, goi y doi giang vien va ghi vao DB.
 ///
 /// Ban nhap nam o client. [create] khong chay lai thuat toan: no kiem tra bang
@@ -58,7 +58,6 @@ class TermSectionPlanService {
     for (final item in items) {
       final facts = ctx.facts(item.courseId);
       final range = ctx.range(item.teachingPhase);
-      final eligible = ctx.eligible(facts);
       final codes = nextSectionCodes(
         usedCodes,
         prefix: facts.course.code.trim().toUpperCase(),
@@ -69,7 +68,7 @@ class TermSectionPlanService {
         final number = counters[key] = (counters[key] ?? 0) + 1;
         final planKey = '${item.courseId}-${item.teachingPhase}-$number';
         final isOnline = i >= item.sectionCount - item.onlineSectionCount;
-        final fixed = item.lecturerIds.isEmpty
+        final lecturerId = item.lecturerIds.isEmpty
             ? null
             : item.lecturerIds[i % item.lecturerIds.length];
         drafts.add((
@@ -85,7 +84,7 @@ class TermSectionPlanService {
             reservedSeats: item.reservedSeats,
             minimumEnrollment: item.minimumEnrollment,
             deliveryMode: isOnline ? kDeliveryOnline : kDeliveryOnsite,
-            lecturerSource: fixed == null ? 'AUTO' : 'MANUAL',
+            lecturerSource: lecturerId == null ? 'NONE' : 'MANUAL',
             weeklyPeriods: 0,
             timetable: [],
           ),
@@ -99,8 +98,13 @@ class TermSectionPlanService {
             capacity: item.capacity,
             isOnline: isOnline,
             streams: streams.ofNew(item.courseId, item.teachingPhase, number),
-            candidates: fixed == null ? eligible : [ctx.lecturers[fixed]!],
-            fixedLecturerId: fixed,
+            sharedStreams: streams.ofNew(
+              item.courseId,
+              item.teachingPhase,
+              number,
+              shared: true,
+            ),
+            lecturerId: lecturerId,
           ),
         ));
       }
@@ -108,14 +112,11 @@ class TermSectionPlanService {
 
     final scheduler = TermSectionScheduler(
       rooms: ctx.rules.rooms.values.toList(),
-      loads: await ctx.existingLoads(session),
     );
     final toSchedule = [for (final (_, s) in drafts) s];
     if (input.autoSchedule) {
       _occupyExisting(scheduler, ctx, streams);
       scheduler.scheduleAll(toSchedule);
-    } else {
-      scheduler.assignLecturersOnly(toSchedule);
     }
     return _evaluate(session, ctx, [
       for (final (dto, s) in drafts)
@@ -192,7 +193,7 @@ class TermSectionPlanService {
       throwIfProblem(ctx.rules.onlineProblem(item.courseId));
     }
     if (!item.phaseConfirmed &&
-        resolvePhase(demand.studentsByPhase(item.courseId)).conflict) {
+        resolvePhase(demand.plannedByPhase(item.courseId)).conflict) {
       failWith(
         'PHASE_CONFLICT_UNRESOLVED',
         'Các CTĐT ghi đợt giảng dạy khác nhau cho môn $code; '
@@ -264,12 +265,9 @@ class TermSectionPlanService {
       final slots = s.timetable.map(timetableSlotDto).toList();
       for (var i = 0; i < slots.length; i++) {
         final slot = slots[i];
-        if (slot.day < 1 ||
-            slot.day > 7 ||
-            slot.start < 1 ||
-            slot.end < slot.start ||
+        if (!isValidWeeklySlot(slot) ||
             slots.take(i).any((x) => weeklySlotsOverlap(x, slot))) {
-          failWith('INVALID_TIMETABLE', 'Ngày hoặc tiết học không hợp lệ.');
+          failWith('INVALID_TIMETABLE', kInvalidTimetableMessage);
         }
       }
     }
@@ -284,7 +282,8 @@ class TermSectionPlanService {
   ) async {
     final rows = [for (final s in sections) _DraftRow(ctx, s)];
     final existing = await ctx.existingLoads(session);
-    // Van cho xem truoc ke hoach, nhung chua tao duoc lop.
+    // Van tao duoc lop, nhung so sinh vien du kien chua tinh nguoi dang hoc
+    // mon tien quyet nen co the thieu.
     final gradesProblem = await previousTermGradesProblem(
       session,
       ctx.term,
@@ -303,9 +302,12 @@ class TermSectionPlanService {
       issues: [
         if (gradesProblem != null)
           TermPlanIssueDto(
-            severity: 'BLOCKING',
+            severity: 'WARNING',
             code: gradesProblem.code,
-            message: gradesProblem.message,
+            message:
+                '${gradesProblem.message} Vẫn tạo được lớp, nhưng số lớp gợi ý '
+                'có thể ít hơn thực tế vì chưa tính sinh viên đang học môn '
+                'tiên quyết.',
           ),
         ..._issues(ctx, rows),
       ],
@@ -870,11 +872,7 @@ class _DraftRow {
     deliveryMode: isOnline ? kDeliveryOnline : kDeliveryOnsite,
     lecturerCode: lecturer?.code,
     lecturerName: lecturer?.fullName,
-    lecturerSource: lecturerId == null
-        ? 'NONE'
-        : dto.lecturerSource == 'AUTO'
-        ? 'AUTO'
-        : 'MANUAL',
+    lecturerSource: lecturerId == null ? 'NONE' : 'MANUAL',
     weeklyPeriods: weeklyPeriods,
     scheduleReasonCode: slots.isEmpty ? scheduleReason : null,
     timetable: [
@@ -892,6 +890,9 @@ class _DraftRow {
 /// Luong song song theo khoa: lop thu i cua moi mon ke hoach thuoc khoa nam
 /// trong luong i. Cac lop cung luong, cung dot khong trung gio, nen sinh vien
 /// di theo mot luong co mot to hop lop khong trung lich.
+///
+/// Mon co it lop hon so luong cua khoa thi moi lop phuc vu nhieu luong, lan luot
+/// theo thu tu: mon chi co mot lop phuc vu moi luong.
 class _StreamMap {
   _StreamMap(_PlanContext ctx, this._demand, List<TermSectionPlanItem> items) {
     for (final s in ctx.rules.book.ofTerm) {
@@ -900,8 +901,17 @@ class _StreamMap {
       _existingIndex[s.id] = (key.$1, key.$2, index);
       _phases.putIfAbsent(key.$1, () => {}).add(key.$2);
     }
+    _total.addAll(_existingCount);
     for (final i in items) {
       _phases.putIfAbsent(i.courseId, () => {}).add(i.teachingPhase);
+      final key = (i.courseId, i.teachingPhase);
+      _total[key] = (_total[key] ?? 0) + i.sectionCount;
+    }
+    for (final MapEntry(key: (courseId, phase), value: count)
+        in _total.entries) {
+      for (final cohort in _cohortsIn(courseId, phase)) {
+        if (count > (_width[cohort.key] ?? 0)) _width[cohort.key] = count;
+      }
     }
   }
 
@@ -909,29 +919,64 @@ class _StreamMap {
   final _existingCount = <(int, int), int>{};
   final _existingIndex = <int, (int, int, int)>{};
 
+  /// So lop theo (mon, dot), ke ca lop sap tao.
+  final _total = <(int, int), int>{};
+
+  /// So luong cua moi khoa: so lop nhieu nhat trong cac mon cua khoa.
+  final _width = <String, int>{};
+
   /// Cac dot co lop cua mon (da co hoac sap tao).
   final _phases = <int, Set<int>>{};
 
   /// Luong cua lop moi thu [number] (tu 1), noi tiep sau cac lop da co.
-  Set<String> ofNew(int courseId, int phase, int number) => _streams(
+  /// [shared]: cac luong khac ma lop cung phuc vu.
+  Set<String> ofNew(
+    int courseId,
+    int phase,
+    int number, {
+    bool shared = false,
+  }) => _streams(
     courseId,
     phase,
     (_existingCount[(courseId, phase)] ?? 0) + number,
+    shared: shared,
   );
 
   Set<String> ofExisting(int sectionId) {
     final (courseId, phase, index) = _existingIndex[sectionId]!;
-    return _streams(courseId, phase, index);
+    return {
+      ..._streams(courseId, phase, index),
+      ..._streams(courseId, phase, index, shared: true),
+    };
   }
 
-  Set<String> _streams(int courseId, int phase, int index) {
-    final suggested = resolvePhase(_demand.studentsByPhase(courseId)).phase;
+  Set<String> _streams(
+    int courseId,
+    int phase,
+    int index, {
+    bool shared = false,
+  }) {
+    final count = _total[(courseId, phase)]!;
     return {
-      for (final cohort in _demand.cohortsOf(courseId))
-        // Mon tach hai dot: khoa chi theo cac lop o dot cua minh.
-        if (_phases[courseId]!.length == 1 ||
-            (cohort.phaseByCourse[courseId] ?? suggested ?? phase) == phase)
+      for (final cohort in _cohortsIn(courseId, phase))
+        if (shared) ...[
+          for (var i = index + count; i <= _width[cohort.key]!; i += count)
+            '${cohort.key}#$i',
+        ] else
           '${cohort.key}#$index',
     };
+  }
+
+  /// Khoa hoc mon o dot [phase]. Mon tach hai dot: khoa chi theo cac lop o dot
+  /// cua minh.
+  Iterable<TermCohort> _cohortsIn(int courseId, int phase) {
+    final suggested = resolvePhase(_demand.plannedByPhase(courseId)).phase;
+    return _demand
+        .cohortsOf(courseId)
+        .where(
+          (cohort) =>
+              _phases[courseId]!.length == 1 ||
+              (cohort.phaseByCourse[courseId] ?? suggested ?? phase) == phase,
+        );
   }
 }

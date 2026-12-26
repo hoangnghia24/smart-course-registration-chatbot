@@ -11,7 +11,14 @@ String termErrorMessage(Object error) {
       'INVALID_ID' ||
       'ID_REQUIRED' ||
       'TERM_NOT_FOUND' => 'Không tìm thấy học kỳ. Vui lòng tải lại danh sách.',
-      'INVALID_TERM' => 'Vui lòng nhập năm học và tên học kỳ.',
+      'INVALID_TERM' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Vui lòng nhập năm học và tên học kỳ.',
+      'TERM_DATES_OVERLAP' =>
+        error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Thời gian học kỳ trùng với học kỳ khác.',
       'INVALID_TERM_STATUS' => 'Trạng thái học kỳ không hợp lệ.',
       'INVALID_MAX_CREDITS' => 'Giới hạn tín chỉ phải lớn hơn 0.',
       'INVALID_TIME_RANGE' =>

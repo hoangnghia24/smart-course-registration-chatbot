@@ -733,7 +733,12 @@ class CurriculumAdminService {
 
       final updated = await Student.db.updateRow(
         session,
-        student.copyWith(curriculumVersionId: versionId),
+        // Chuyên ngành thuộc riêng từng CTĐT: giữ lại thì sinh viên sẽ theo
+        // hai CTĐT cùng lúc.
+        student.copyWith(
+          curriculumVersionId: versionId,
+          specializationId: null,
+        ),
         transaction: tx,
       );
 

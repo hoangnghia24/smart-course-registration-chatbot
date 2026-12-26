@@ -1,3 +1,13 @@
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
+
+extension GradeRowDraft on SectionGradeRowDto {
+  /// Dòng có điểm đang lưu tạm, chưa công bố.
+  bool get hasDraft =>
+      draftProcessScore != null ||
+      draftFinalExamScore != null ||
+      draftScore != null;
+}
+
 // UI models for the F19 screens. The production repository does not fabricate
 // these values while the corresponding Serverpod RPCs are unavailable.
 class GradeWindowStatus {
@@ -12,18 +22,32 @@ class GradeWindowStatus {
     this.extensionEndAt,
     this.reopenStartAt,
     this.reopenEndAt,
+    this.canEdit = false,
+    this.fileUploadedAt,
+    this.lockedAt,
   });
 
   final int sectionId;
   final String state;
   final DateTime serverNow;
   final bool canUpload;
+
+  /// Được sửa điểm, lưu tạm và khóa điểm trên ứng dụng.
+  final bool canEdit;
   final bool canExtend;
   final DateTime? startAt;
   final DateTime? endAt;
   final DateTime? extensionEndAt;
   final DateTime? reopenStartAt;
   final DateTime? reopenEndAt;
+
+  /// Lúc tải file điểm lên; khác null thì không tải được nữa.
+  final DateTime? fileUploadedAt;
+
+  /// Lúc giảng viên lưu chính thức và khóa điểm.
+  final DateTime? lockedAt;
+
+  bool get isLocked => state == 'locked';
 }
 
 class GradeHistory {

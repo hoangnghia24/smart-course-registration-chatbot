@@ -5,6 +5,7 @@ import 'package:smart_course_registration_chatbot_client/smart_course_registrati
 import '../../../../core/widgets/app_scaffold.dart';
 import '../data/section_management_repository.dart';
 import '../domain/admin_course_section.dart';
+import 'section_confirm_dialogs.dart';
 import 'section_error_message.dart';
 import 'section_form_validator.dart';
 import 'section_ui.dart';
@@ -78,6 +79,9 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
   String _lecturerCode = '';
   String? _lecturerName;
   String _status = 'DRAFT';
+  String _initialStatus = 'DRAFT';
+  int _currentEnrollment = 0;
+  String? _cancelReason;
   String _deliveryMode = 'ONSITE';
 
   bool _loading = true;
@@ -322,6 +326,9 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
         _lecturerCode = matchedLecturer?.code ?? existing.lecturerCode;
         _lecturerName = matchedLecturer?.name ?? existing.lecturerName;
         _status = existing.status.toUpperCase();
+        _initialStatus = _status;
+        _currentEnrollment = existing.currentEnrollment;
+        _cancelReason = existing.cancelReason;
         _deliveryMode = existing.deliveryMode.toUpperCase() == 'ONLINE'
             ? 'ONLINE'
             : 'ONSITE';
@@ -736,6 +743,7 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
       reservedSeats: res,
       status: _status,
       deliveryMode: _deliveryMode,
+      cancelReason: _cancelReason,
       timetable: _isOnline
           ? parsedSlots
                 .map((slot) => slot.copyWith(room: ''))
@@ -832,6 +840,19 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
       }
     }
 
+    // Chuyển sang "Đã hủy" sẽ hủy đăng ký của cả lớp nên phải hỏi như nút Hủy lớp.
+    var toSave = candidate;
+    if (_editing && _status == 'CANCELLED' && _initialStatus != 'CANCELLED') {
+      final result = await showSectionCancelConfirmDialog(
+        context,
+        sectionCode: candidate.sectionCode,
+        currentEnrollment: _currentEnrollment,
+      );
+      if (!result.confirmed || !mounted) return;
+      _cancelReason = result.reason;
+      toSave = _buildCandidate()!;
+    }
+
     final saveReq = ++_saveRequest;
     setState(() {
       _saving = true;
@@ -840,7 +861,7 @@ class _SectionFormScreenState extends State<SectionFormScreen> {
     });
     try {
       if (_editing) {
-        await widget.repository.updateSection(candidate);
+        await widget.repository.updateSection(toSave);
       } else {
         await widget.repository.createSection(candidate);
       }

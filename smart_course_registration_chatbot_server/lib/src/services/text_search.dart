@@ -43,13 +43,26 @@ bool containsPhrase(String text, String phrase) =>
       '(?<![a-z0-9])${RegExp.escape(phrase)}(?![a-z0-9])',
     ).hasMatch(text);
 
-/// Các cách gọi một môn (đã qua [foldText]): mã, tên đầy đủ và tên bỏ phần
-/// trong ngoặc, ví dụ "Phân tích dữ liệu lớn (Big Data Analysis)".
+/// Các cách gọi một môn (đã qua [foldText]): mã, tên đầy đủ, tên bỏ phần
+/// trong ngoặc, ví dụ "Phân tích dữ liệu lớn (Big Data Analysis)", và tên gọi
+/// ngắn ([shortCourseName]).
 List<String> courseLabels(String code, String name) => [
   foldText(code),
   foldText(name),
   if (name.contains('(')) foldText(name.replaceAll(RegExp(r'\([^)]*\)'), ' ')),
+  ?shortCourseName(name),
 ];
+
+/// Tên gọi ngắn quen dùng (đã qua [foldText]): bỏ "Mác - Lênin" ở cuối, hoặc
+/// phần sau chữ "và" khi phần trước đủ dài để không lẫn với cụm từ khác
+/// ("Cấu trúc dữ liệu và giải thuật" -> "cau truc du lieu"). Null nếu không có.
+String? shortCourseName(String name) {
+  final full = foldText(name);
+  final philosophy = RegExp(r'^(.+?) mac\s*[-–]?\s*lenin$').firstMatch(full);
+  if (philosophy != null) return philosophy[1];
+  final head = full.split(' va ').first;
+  return head != full && head.split(' ').length >= 3 ? head : null;
+}
 
 /// Thứ trong tuần: 1 = Thứ 2 ... 7 = Chủ nhật.
 String weekdayLabel(int day) => day == 7 ? 'Chủ nhật' : 'Thứ ${day + 1}';

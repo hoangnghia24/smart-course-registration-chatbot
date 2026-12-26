@@ -31,11 +31,11 @@ Mọi RPC dưới đây yêu cầu đăng nhập. BE lấy `studentId` hoặc `l
 | `courseSection.getSectionDetails(sectionId)` | `Future<CourseSectionDto>` | Chi tiết lớp mở thuộc CTĐT và kỳ đang mở. Quyền đọc của admin/giảng viên theo contract riêng. |
 | `student.getRegistrationRecommendations(termId)` | `Future<List<RegistrationRecommendationDto>>` | Môn gợi ý, lý do và các lớp hiện đủ điều kiện đăng ký. Yêu cầu kỳ đang trong thời hạn đăng ký hoặc điều chỉnh. |
 | `student.registerSection(sectionId)` | `Future<StudentEnrollmentDto>` | Tạo đăng ký `ENROLLED`. |
-| `student.cancelRegistration(enrollmentId)` | `Future<StudentEnrollmentDto>` | Hủy **đăng ký hiệu lực của chính sinh viên**; trả về bản ghi với `status = CANCELLED`. |
+| `student.cancelRegistration(enrollmentId)` | `Future<StudentEnrollmentDto>` | Hủy **đăng ký hiệu lực của chính sinh viên**; trả về bản ghi với `status = CANCELLED`. Phải hủy môn đang học song song phụ thuộc vào môn này trước (`PARALLEL_COURSE_REGISTERED`). |
 | `student.switchSection(enrollmentId, targetSectionId)` | `Future<StudentEnrollmentDto>` | Chuyển sang lớp khác cùng môn và cùng kỳ; trả về **đăng ký mới** với `enrollmentId` mới. |
 | `student.getMyRegistrations(termId: termId)` | `Future<List<StudentEnrollmentDto>>` | F17: đăng ký và lịch sử **trong kỳ duy nhất đang mở**. `termId` tùy chọn; truyền kỳ khác hoặc gọi ngoài cửa sổ sẽ bị từ chối. FE lọc `isOfficial` để chỉ hiển thị đăng ký hiệu lực. |
 | `student.getMyCancelledSections(termId: termId)` | `Future<List<StudentEnrollmentDto>>` | Chỉ đọc, không cần đợt đăng ký đang mở: đăng ký `SECTION_CANCELLED` của sinh viên kèm `cancelledAt`, `cancelReason` (nullable). `termId` null = mọi học kỳ. Dùng cho cảnh báo trên Student Dashboard. |
-| `student.getMyTimetable(termId)` | `Future<List<StudentEnrollmentDto>>` | Chỉ đăng ký `ENROLLED` của kỳ, trừ lớp `CANCELLED`; mỗi phần tử có `section.timetable` và giảng viên. |
+| `student.getMyTimetable(termId)` | `Future<List<StudentEnrollmentDto>>` | Lớp đang học và đã học xong của kỳ, trừ lớp `CANCELLED` và lớp nháp (`DRAFT`); `status` luôn là `ENROLLED`; mỗi phần tử có `section.timetable` và giảng viên. |
 
 Các RPC `student.getMyCurriculum()` và `academic.getMyProgress()` đã có sẵn nếu màn hình cần CTĐT hoặc tiến độ học tập. Chúng không thực hiện đăng ký.
 
@@ -44,10 +44,11 @@ Các RPC `student.getMyCurriculum()` và `academic.getMyProgress()` đã có s�
 - Học kỳ chưa ở trạng thái `CLOSED`/`COMPLETED`; thời điểm hiện tại nằm **bao gồm hai đầu mốc** trong khoảng `registrationStartAt`–`registrationEndAt` hoặc `adjustmentStartAt`–`adjustmentEndAt`. Khoảng chưa cấu hình không được tính là mở.
 - Sinh viên có trạng thái học vụ `STUDYING`; CTĐT được gán có trạng thái `PUBLISHED`, môn thuộc CTĐT đó.
 - Môn có `isActive = true` do admin quản lý và lớp có `status = OPEN`.
-- Chưa có kết quả `PASSED` đã `PUBLISHED` và có `publishedAt` cho môn đang đăng ký; mọi môn tiên quyết đều phải có kết quả đạt đã công bố tương tự.
+- Chưa có kết quả `PASSED` đã `PUBLISHED` và có `publishedAt` cho môn đang đăng ký; mọi môn tiên quyết đều phải có kết quả đạt đã công bố tương tự. Riêng môn tiên quyết được CTĐT xếp cùng học kỳ thì được học song song: chỉ cần đang đăng ký trong cùng kỳ. Môn ngoài CTĐT dùng tiên quyết của CTĐT đã công bố có chứa môn đó, ưu tiên năm áp dụng gần CTĐT của sinh viên nhất.
+- Khóa luận tốt nghiệp cần thêm: đã đạt tiểu luận chuyên ngành và đã tích lũy ít nhất 125 tín chỉ tính tốt nghiệp. Thiếu thì trả `PREREQUISITE_NOT_MET`, `message` nêu phần còn thiếu, ví dụ "mới đạt 117/125 tín chỉ yêu cầu".
 - Môn đang học hoặc đã hoàn thành nhưng chưa công bố điểm bị từ chối với `COURSE_IN_PROGRESS` ở cả F14 và F15. F15 đánh giá lại trong transaction. Chuyển lớp bỏ chính đăng ký cũ khỏi phép kiểm tra này.
 - Sinh viên chưa có đăng ký `ENROLLED` cho chính lớp đó hoặc một lớp khác của cùng môn trong cùng học kỳ. Đăng ký đã hủy vẫn được giữ trong lịch sử.
-- Tổng tín chỉ đang đăng ký trong kỳ cộng tín chỉ môn mới không vượt `min(28, term.maxCreditsPerTerm)`.
+- Tổng tín chỉ đang đăng ký trong kỳ cộng tín chỉ môn mới không vượt 28. `term.maxCreditsPerTerm` chỉ còn để tương thích, luôn trả 28.
 - Không trùng ngày và tiết học với lớp đang đăng ký có khoảng giảng dạy giao nhau. `startPeriod` và `endPeriod` đều được tính; ví dụ tiết `1–3` trùng `3–5`.
 - Lớp có lịch học và `currentEnrollment < capacity`. `reservedSeats` chỉ giới hạn **phân lớp tự động**, không trừ vào số chỗ sinh viên tự đăng ký.
 
@@ -109,7 +110,7 @@ Thứ tự: môn bắt buộc cần học lại (`RETAKE_REQUIRED`), môn bắt 
 | Sĩ số | `capacity: int`, `minimumEnrollment: int`, `reservedSeats: int`, `currentEnrollment: int`, `availableSeats: int`, `autoAssignmentCapacity: int` |
 | Trạng thái và lịch | `status: String`, `timetable: List<TimetableSlotDto>` |
 
-`currentEnrollment` đếm đăng ký `ENROLLED`; `availableSeats = max(0, capacity - currentEnrollment)`. `lecturerName` hiện tạm là email trường, có thể `null`. Trạng thái lớp có thể là `DRAFT`, `OPEN`, `CLOSED`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`.
+`currentEnrollment` đếm đăng ký `ENROLLED`; `availableSeats = max(0, capacity - currentEnrollment)`; với môn đúng kế hoạch học lần đầu thì trừ thêm `reservedSeats`, vì chỗ dự phòng chỉ dành cho học lại, học vượt, học bù và cải thiện. Môn Admin đã ẩn có `sections` rỗng trong `getRegistrationPlan`. `lecturerName` hiện tạm là email trường, có thể `null`. Trạng thái lớp có thể là `DRAFT`, `OPEN`, `CLOSED`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`.
 
 `TimetableSlotDto` gồm `id: int?`, `dayOfWeek: int` (`1` = Thứ Hai, `7` = Chủ Nhật), `startPeriod: int`, `endPeriod: int`, `room: String`.
 
@@ -133,7 +134,8 @@ FE nên rẽ nhánh theo `code`; `message` dùng để hiển thị. Không suy 
 | `SECTION_NOT_FOUND`, `SECTION_NOT_OPEN`, `SECTION_INCOMPLETE`, `SECTION_FULL` | Lớp không tồn tại, chưa mở, chưa có lịch hoặc hết chỗ. |
 | `COURSE_NOT_OPEN`, `CURRICULUM_NOT_PUBLISHED`, `COURSE_NOT_IN_CURRICULUM` | Môn không hoạt động, CTĐT chưa công bố hoặc môn không thuộc CTĐT. |
 | `ALREADY_ENROLLED`, `COURSE_ALREADY_ENROLLED`, `COURSE_ALREADY_PASSED`, `COURSE_IN_PROGRESS` | Đã đăng ký lớp, đã đăng ký môn trong kỳ, đã học đạt, hoặc đang học/chờ công bố điểm. |
-| `PREREQUISITE_NOT_MET`, `CREDIT_LIMIT_EXCEEDED`, `TIMETABLE_CONFLICT` | Thiếu tiên quyết, vượt tín chỉ hoặc trùng lịch. |
+| `PARALLEL_COURSE_REGISTERED` | Hủy môn học trước khi vẫn còn đăng ký môn học song song phụ thuộc vào nó. `message` nêu môn cần hủy trước. |
+| `PREREQUISITE_NOT_MET`, `CREDIT_LIMIT_EXCEEDED`, `TIMETABLE_CONFLICT` | Thiếu tiên quyết (`message` nêu tên và mã môn còn thiếu), vượt tín chỉ hoặc trùng lịch. |
 | `ENROLLMENT_NOT_FOUND`, `INVALID_SECTION_SWITCH` | Đăng ký không còn hiệu lực/không thuộc sinh viên, hoặc lớp đích khác môn hay khác kỳ. |
 
 ## Ví dụ lời gọi từ client đã sinh

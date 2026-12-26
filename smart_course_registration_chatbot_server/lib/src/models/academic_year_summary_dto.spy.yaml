@@ -1,0 +1,22 @@
+### Diem trung binh va xep loai cua mot nam hoc, kem tung hoc ky.
+class: AcademicYearSummaryDto
+
+fields:
+  academicYear: String
+
+  ### Diem trung binh nam hoc thang 10 va thang 4, tinh ca mon chua dat
+  gpa: double?
+  gpa4: double?
+
+  ### Xep loai hoc luc theo thang 4; null khi chua co diem cong bo
+  classification: String?
+
+  ### AVAILABLE, PARTIAL (tam tinh: con mon chua cong bo hoac nam hoc chua
+  ### ket thuc), PENDING, NO_DATA
+  status: String
+
+  registeredCredits: int
+  passedCredits: int
+
+  ### Hoc ky som truoc
+  terms: List<AcademicTermSummaryDto>

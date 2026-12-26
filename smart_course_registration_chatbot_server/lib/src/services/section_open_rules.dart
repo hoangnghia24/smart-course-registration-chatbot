@@ -3,6 +3,7 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import 'course_facts_service.dart';
 import 'schedule_book.dart';
+import 'teaching_schedule_rules.dart';
 import 'term_planning_rules.dart';
 
 typedef SectionProblem = ({String code, String message});
@@ -55,6 +56,7 @@ class SectionOpenRules {
   /// Ly do lop [section] voi lich [slots] chua mo duoc; null = mo duoc.
   SectionProblem? openProblem(CourseSection section, List<RoomSlot> slots) {
     if (slots.isEmpty) return missingSchedule;
+    if (slots.any((s) => !isValidWeeklySlot(s.slot))) return invalidTimetable;
     final range = ScheduleBook.phaseRange(book.term, section.teachingPhase);
     if (range == null) {
       return (
@@ -134,6 +136,11 @@ class SectionOpenRules {
   static const SectionProblem missingSchedule = (
     code: 'SECTION_INCOMPLETE',
     message: 'Lớp phải có lịch học trước khi mở.',
+  );
+
+  static const SectionProblem invalidTimetable = (
+    code: 'INVALID_TIMETABLE',
+    message: kInvalidTimetableMessage,
   );
 
   static const SectionProblem notOpened = (

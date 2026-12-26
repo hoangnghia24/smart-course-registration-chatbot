@@ -1699,6 +1699,7 @@ String registrationErrorMessage(Object error) {
       case 'REGISTRATION_NOT_YET_OPEN':
       case 'PHASE_LOCKED':
       case 'PLANNED_SEATS_FULL':
+      case 'PARALLEL_COURSE_REGISTERED':
         return error.message.trim().isNotEmpty
             ? error.message.trim()
             : 'Bạn không thể thao tác lớp học phần này trong đợt hiện tại.';
@@ -1735,7 +1736,9 @@ String registrationErrorMessage(Object error) {
       case 'CREDIT_LIMIT_EXCEEDED':
         return 'Vượt quá giới hạn tín chỉ cho phép của học kỳ.';
       case 'PREREQUISITE_NOT_MET':
-        return 'Chưa đạt điều kiện môn tiên quyết.';
+        return error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Chưa đạt điều kiện môn tiên quyết.';
       case 'SECTION_INCOMPLETE':
         return 'Lớp học phần đích chưa có lịch học hoàn chỉnh.';
       case 'TERM_PHASE_NOT_CONFIGURED':

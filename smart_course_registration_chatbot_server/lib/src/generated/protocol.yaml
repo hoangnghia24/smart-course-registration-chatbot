@@ -34,10 +34,13 @@ courseSection:
   - requestGradeExtension:
   - decideGradeReopen:
   - getGradeWindowStatus:
+  - getTermGradeWindowStatuses:
   - getGradeHistory:
   - downloadGradeTemplate:
   - validateGradeFile:
   - uploadGrades:
+  - saveGradeDrafts:
+  - lockGrades:
   - getSectionGrades:
   - getRegisteredStudents:
   - createSection:

@@ -7,6 +7,8 @@ fields:
   theoryPeriods: int?
   practicePeriods: int?
   displayOrder: int?
+  ### false: không tính vào tín chỉ tốt nghiệp (GDTC, GDQP, chuyên đề bổ trợ)
+  countsTowardDegree: bool?
   prerequisiteCourses: List<StudyRoadmapCourseReference>
   priorCourses: List<StudyRoadmapCourseReference>
   equivalentCourses: List<StudyRoadmapCourseReference>

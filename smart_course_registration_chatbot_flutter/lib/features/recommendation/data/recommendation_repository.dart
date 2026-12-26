@@ -115,7 +115,6 @@ class RecommendationOverview {
     required this.hasCurriculum,
     required this.hasProgress,
     this.curriculumName,
-    this.curriculumVersion,
     this.partialMessage,
     this.isOfficialRecommendation = false,
     this.registrationWindowClosed = false,
@@ -131,7 +130,6 @@ class RecommendationOverview {
   final bool hasCurriculum;
   final bool hasProgress;
   final String? curriculumName;
-  final String? curriculumVersion;
   final String? partialMessage;
 
   /// Chỉ true khi nguồn là API Rule Engine F24/F27 thật.

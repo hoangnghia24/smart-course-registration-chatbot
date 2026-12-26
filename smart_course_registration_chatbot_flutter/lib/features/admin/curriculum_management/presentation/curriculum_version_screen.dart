@@ -68,6 +68,7 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _saving = false;
     });
     try {
       final data = await widget.repository.getVersionById(widget.versionId);

@@ -30,22 +30,24 @@ import 'package:smart_course_registration_chatbot_server/src/generated/academic_
     as _i16;
 import 'package:smart_course_registration_chatbot_server/src/generated/course_dto.dart'
     as _i17;
-import 'package:smart_course_registration_chatbot_server/src/generated/course_section_input.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/grade_draft_input.dart'
     as _i18;
-import 'package:smart_course_registration_chatbot_server/src/generated/course_section_batch_input.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/course_section_input.dart'
     as _i19;
-import 'package:smart_course_registration_chatbot_server/src/generated/term_section_plan_input.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/course_section_batch_input.dart'
     as _i20;
-import 'package:smart_course_registration_chatbot_server/src/generated/term_section_draft_input.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/term_section_plan_input.dart'
     as _i21;
-import 'package:smart_course_registration_chatbot_server/src/generated/auto_assignment_request.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/term_section_draft_input.dart'
     as _i22;
-import 'package:smart_course_registration_chatbot_server/src/generated/curriculum_draft_input.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/auto_assignment_request.dart'
     as _i23;
-import 'package:serverpod_auth_idp_server/serverpod_auth_idp_server.dart'
+import 'package:smart_course_registration_chatbot_server/src/generated/curriculum_draft_input.dart'
     as _i24;
-import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
+import 'package:serverpod_auth_idp_server/serverpod_auth_idp_server.dart'
     as _i25;
+import 'package:serverpod_auth_core_server/serverpod_auth_core_server.dart'
+    as _i26;
 
 class Endpoints extends _i1.EndpointDispatch {
   @override
@@ -781,6 +783,26 @@ class Endpoints extends _i1.EndpointDispatch {
                         params['sectionId'],
                       ),
         ),
+        'getTermGradeWindowStatuses': _i1.MethodConnector(
+          name: 'getTermGradeWindowStatuses',
+          params: {
+            'termId': _i1.ParameterDescription(
+              name: 'termId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .getTermGradeWindowStatuses(
+                        session,
+                        params['termId'],
+                      ),
+        ),
         'getGradeHistory': _i1.MethodConnector(
           name: 'getGradeHistory',
           params: {
@@ -873,6 +895,52 @@ class Endpoints extends _i1.EndpointDispatch {
                         params['fileBytes'],
                       ),
         ),
+        'saveGradeDrafts': _i1.MethodConnector(
+          name: 'saveGradeDrafts',
+          params: {
+            'sectionId': _i1.ParameterDescription(
+              name: 'sectionId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+            'rows': _i1.ParameterDescription(
+              name: 'rows',
+              type: _i1.getType<List<_i18.GradeDraftInput>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .saveGradeDrafts(
+                        session,
+                        params['sectionId'],
+                        params['rows'],
+                      ),
+        ),
+        'lockGrades': _i1.MethodConnector(
+          name: 'lockGrades',
+          params: {
+            'sectionId': _i1.ParameterDescription(
+              name: 'sectionId',
+              type: _i1.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _i1.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['courseSection'] as _i10.CourseSectionEndpoint)
+                      .lockGrades(
+                        session,
+                        params['sectionId'],
+                      ),
+        ),
         'getSectionGrades': _i1.MethodConnector(
           name: 'getSectionGrades',
           params: {
@@ -918,7 +986,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'input': _i1.ParameterDescription(
               name: 'input',
-              type: _i1.getType<_i18.CourseSectionInput>(),
+              type: _i1.getType<_i19.CourseSectionInput>(),
               nullable: false,
             ),
           },
@@ -938,7 +1006,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'input': _i1.ParameterDescription(
               name: 'input',
-              type: _i1.getType<_i19.CourseSectionBatchInput>(),
+              type: _i1.getType<_i20.CourseSectionBatchInput>(),
               nullable: false,
             ),
           },
@@ -958,7 +1026,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'input': _i1.ParameterDescription(
               name: 'input',
-              type: _i1.getType<_i18.CourseSectionInput>(),
+              type: _i1.getType<_i19.CourseSectionInput>(),
               nullable: false,
             ),
           },
@@ -1163,7 +1231,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'input': _i1.ParameterDescription(
               name: 'input',
-              type: _i1.getType<_i20.TermSectionPlanInput>(),
+              type: _i1.getType<_i21.TermSectionPlanInput>(),
               nullable: false,
             ),
           },
@@ -1183,7 +1251,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'draft': _i1.ParameterDescription(
               name: 'draft',
-              type: _i1.getType<_i21.TermSectionDraftInput>(),
+              type: _i1.getType<_i22.TermSectionDraftInput>(),
               nullable: false,
             ),
           },
@@ -1203,7 +1271,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'draft': _i1.ParameterDescription(
               name: 'draft',
-              type: _i1.getType<_i21.TermSectionDraftInput>(),
+              type: _i1.getType<_i22.TermSectionDraftInput>(),
               nullable: false,
             ),
             'planKey': _i1.ParameterDescription(
@@ -1229,7 +1297,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'draft': _i1.ParameterDescription(
               name: 'draft',
-              type: _i1.getType<_i21.TermSectionDraftInput>(),
+              type: _i1.getType<_i22.TermSectionDraftInput>(),
               nullable: false,
             ),
           },
@@ -1289,7 +1357,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'request': _i1.ParameterDescription(
               name: 'request',
-              type: _i1.getType<_i22.AutoAssignmentRequest>(),
+              type: _i1.getType<_i23.AutoAssignmentRequest>(),
               nullable: false,
             ),
           },
@@ -1309,7 +1377,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'request': _i1.ParameterDescription(
               name: 'request',
-              type: _i1.getType<_i22.AutoAssignmentRequest>(),
+              type: _i1.getType<_i23.AutoAssignmentRequest>(),
               nullable: false,
             ),
           },
@@ -1485,7 +1553,7 @@ class Endpoints extends _i1.EndpointDispatch {
           params: {
             'input': _i1.ParameterDescription(
               name: 'input',
-              type: _i1.getType<_i23.CurriculumDraftInput>(),
+              type: _i1.getType<_i24.CurriculumDraftInput>(),
               nullable: false,
             ),
           },
@@ -2143,9 +2211,9 @@ class Endpoints extends _i1.EndpointDispatch {
         ),
       },
     );
-    modules['serverpod_auth_idp'] = _i24.Endpoints()
+    modules['serverpod_auth_idp'] = _i25.Endpoints()
       ..initializeEndpoints(server);
-    modules['serverpod_auth_core'] = _i25.Endpoints()
+    modules['serverpod_auth_core'] = _i26.Endpoints()
       ..initializeEndpoints(server);
   }
 }

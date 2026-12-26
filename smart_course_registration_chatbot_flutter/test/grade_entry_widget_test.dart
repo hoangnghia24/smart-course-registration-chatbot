@@ -57,13 +57,14 @@ void main() {
     expect(find.text('File hợp lệ · Xem trước điểm'), findsOneWidget);
     expect(repo.uploads, 0);
 
-    await tester.ensureVisible(find.text('Xác nhận cập nhật điểm'));
-    await tester.tap(find.text('Xác nhận cập nhật điểm'));
+    await tester.ensureVisible(find.text('Lưu tạm điểm từ file'));
+    await tester.tap(find.text('Lưu tạm điểm từ file'));
     await tester.pumpAndSettle();
     expect(repo.uploads, 1);
-    expect(repo.statusCalls, 1);
+    // Tải xong phải đọc lại trạng thái để khóa nút tải file.
+    expect(repo.statusCalls, 2);
     expect(controller.error, isNull);
-    expect(find.text('Cập nhật điểm thành công'), findsOneWidget);
+    expect(find.text('Đã lưu tạm điểm từ file'), findsOneWidget);
     controller.dispose();
   });
 
@@ -289,7 +290,10 @@ void main() {
         state: 'reopened',
         serverNow: DateTime.utc(2026, 12, 6, 10),
         canUpload: true,
+        canEdit: true,
         canExtend: false,
+        fileUploadedAt: DateTime.utc(2026, 12, 2),
+        lockedAt: DateTime.utc(2026, 12, 3),
         startAt: DateTime.utc(2026, 12, 1),
         endAt: DateTime.utc(2026, 12, 3),
         extensionEndAt: DateTime.utc(2026, 12, 6),
@@ -300,6 +304,9 @@ void main() {
     expect(status.sectionId, 33);
     expect(status.state, 'reopened');
     expect(status.canUpload, isTrue);
+    expect(status.canEdit, isTrue);
+    expect(status.fileUploadedAt, DateTime.utc(2026, 12, 2));
+    expect(status.lockedAt, DateTime.utc(2026, 12, 3));
     expect(status.reopenEndAt, DateTime.utc(2026, 12, 7, 8));
 
     final history = ServerpodGradeEntryRepository.mapHistory(
@@ -425,7 +432,7 @@ void main() {
         find.textContaining('Điểm tổng kết ngoài khoảng 0..10.'),
         findsOneWidget,
       );
-      expect(find.text('Xác nhận cập nhật điểm'), findsNothing);
+      expect(find.text('Lưu tạm điểm từ file'), findsNothing);
       expect(repo.uploads, 0);
 
       repo.customPreview = null;
@@ -434,11 +441,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Kiểm tra dữ liệu'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Xác nhận cập nhật điểm'));
-      await tester.tap(find.text('Xác nhận cập nhật điểm'));
+      await tester.ensureVisible(find.text('Lưu tạm điểm từ file'));
+      await tester.tap(find.text('Lưu tạm điểm từ file'));
       await tester.pump();
       await tester.tap(
-        find.text('Xác nhận cập nhật điểm'),
+        find.text('Lưu tạm điểm từ file'),
         warnIfMissed: false,
       );
       await tester.pump();
@@ -446,7 +453,7 @@ void main() {
 
       pendingUpload.complete(1);
       await tester.pumpAndSettle();
-      expect(find.text('Cập nhật điểm thành công'), findsOneWidget);
+      expect(find.text('Đã lưu tạm điểm từ file'), findsOneWidget);
       controller.dispose();
     },
   );
@@ -509,6 +516,19 @@ class _FakeGradeRepository implements GradeEntryRepository {
   }
 
   @override
+  Future<SectionGradeSheetDto> saveDrafts(
+    int sectionId,
+    List<GradeDraftInput> rows,
+  ) => throw UnimplementedError();
+  @override
+  Future<int> lock(int sectionId) => throw UnimplementedError();
+
+  @override
+  Future<List<GradeWindowStatus>> termStatuses(int termId) async => [
+    for (final section in await adminSections()) await status(section.id),
+  ];
+
+  @override
   Future<GradeWindowStatus> status(int sectionId) async {
     statusCalls++;
     if (failStatus || (failStatusAfterFirst && statusCalls > 1)) {
@@ -519,6 +539,7 @@ class _FakeGradeRepository implements GradeEntryRepository {
       state: windowState,
       serverNow: DateTime.utc(2026, 12, 4),
       canUpload: windowState == 'open' || windowState == 'extension',
+      canEdit: windowState == 'open' || windowState == 'extension',
       canExtend: windowState == 'expired' && !gradesEntered,
       startAt: DateTime.utc(2026, 12, 1),
       endAt: endAt,

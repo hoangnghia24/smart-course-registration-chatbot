@@ -3,6 +3,7 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
 import '../services/app_errors.dart';
+import '../services/audit_service.dart';
 
 /// F35 - Admin xem nhật ký quản trị.
 class AuditLogEndpoint extends Endpoint {
@@ -32,7 +33,11 @@ class AuditLogEndpoint extends Endpoint {
     Expression buildFilter(AuditLogTable t) {
       Expression filter = Constant.bool(true);
       if (action != null && action.trim().isNotEmpty) {
-        filter = filter & t.action.equals(action.trim().toUpperCase());
+        filter =
+            filter &
+            t.action.inSet(
+              AuditService.storedActions(action.trim().toUpperCase()),
+            );
       }
       if (actorAccountId != null) {
         filter = filter & t.actorUserAccountId.equals(actorAccountId);
@@ -78,7 +83,7 @@ class AuditLogEndpoint extends Endpoint {
       return AuditLogDto(
         id: log.id!,
         createdAt: log.createdAt,
-        action: log.action,
+        action: AuditService.currentAction(log.action),
         details: log.details,
         actorAccountId: log.actorUserAccountId,
         actorName: actor?.name,

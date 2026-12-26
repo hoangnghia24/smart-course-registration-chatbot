@@ -13,6 +13,7 @@ Model (mirrors the PDFs):
 - knowledge blocks keep the PDF numbering (K26: I.1, II.2.2 ...;
   K23: 7A.1, 7B.2 ...) as a tree; elective blocks carry "choose N";
 - CNTT and CNTT-JP have three specializations from year 3: CNPM, HTTT, TTNT;
+  the K23 PDF of CNTT also has MANM (networks and network security);
 - each course row keeps credits, theory/practice split, prerequisites
   ("học trước"/"tiên quyết"), corequisites ("song hành") and whether it counts
   toward the 150/160 graduation credits ("Không tính");
@@ -58,8 +59,14 @@ SPECIALIZATIONS = {
     "CNPM": "Công nghệ phần mềm",
     "HTTT": "Hệ thống thông tin",
     "TTNT": "Trí tuệ nhân tạo",
+    "MANM": "Mạng và an ninh mạng",
 }
-WITH_SPECIALIZATIONS = {"CNTT", "CNTT-JP"}
+# (program, year) -> specializations with a semester 6-8 plan in that PDF.
+WITH_SPECIALIZATIONS = {
+    ("CNTT", 2023): ("CNPM", "HTTT", "TTNT", "MANM"),
+    ("CNTT", 2026): ("CNPM", "HTTT", "TTNT"),
+    ("CNTT-JP", 2026): ("CNPM", "HTTT", "TTNT"),
+}
 SPECIALIZATION_START_SEMESTER = 5  # year 3
 
 TRACK_RE = [
@@ -68,8 +75,10 @@ TRACK_RE = [
     ("TTNT", re.compile(r"trí\s*tuệ\s*nhân\s*tạo|\bTTNT\b", re.I)),
     ("MANM", re.compile(r"mạng\s*và\s*an\s*ninh\s*mạng", re.I)),
 ]
-CODE_RE = re.compile(r"^([A-Z]{3,5})(\d{6})$")
+CODE_RE = re.compile(r"^([A-Z]{3,5})(\d{5,6})$")
 CODE_ANY = re.compile(r"\b([A-Z]{3,5})\s?(\d{5,6})\b")
+# One line of a relation cell: whole codes or a part of one.
+PART_RE = re.compile(r"^(?:[A-Z]{1,5}\d{0,6}|\d{1,6})(?:[ ,]+[A-Z]{1,5}\d{0,6})*,?$")
 CREDIT_RE = re.compile(r"^(\d{1,2})\s*(?:\(\s*(\d+)\s*\+\s*(\d+)\s*\)?)?$")
 HOURS_RE = re.compile(r"^\d+\s*tiết$")
 NUM_RE = re.compile(r"^\d{1,2}$")
@@ -174,6 +183,49 @@ def parse_course_row(row: list[str]):
     }
 
 
+def joined_rows(items):
+    """Merge the lines of a relation cell that PyMuPDF splits into extra rows.
+
+    A continuation row has no ordinal, code or name, only the codes that did
+    not fit in the first line ("Học trước:" / "LLCT130105").
+    """
+    held = None
+    for item in items:
+        page, kind, value = item
+        if kind == "row":
+            last = next((c for c in reversed(value) if c), "")
+            if held and not any(value[:3]) and PART_RE.match(last):
+                before = held[2][-1] if held[3] else ""
+                # A code may be cut in the middle: "LLCT1" / "20314".
+                cut = re.search(r"[A-Z][A-Z\d]*$", before)
+                glue = "" if cut and not CODE_RE.match(cut[0]) else " "
+                if held[3]:
+                    held[2][-1] = before + glue + last
+                else:
+                    held[2].append(last)
+                    held[3] = True
+                continue
+            if held:
+                yield tuple(held[:3])
+                held = None
+            if parse_course_row(value):
+                held = [page, kind, list(value), False]
+                continue
+        elif held:
+            yield tuple(held[:3])
+            held = None
+        yield item
+    if held:
+        yield tuple(held[:3])
+
+
+def without_ordinal(cells: list[str]) -> list[str]:
+    """Row cells without the leading "7" / "7." line number."""
+    if len(cells) > 2 and re.fullmatch(r"\d{1,2}\.?", cells[0]):
+        return cells[1:]
+    return cells
+
+
 def relations(note: str):
     """'Học trước: A B Song hành: C' -> (prerequisites, corequisites)."""
     pre, co = [], []
@@ -203,10 +255,11 @@ class Version:
             "sourceSha256": sha,
             "specializationStartSemester": (
                 SPECIALIZATION_START_SEMESTER
-                if program in WITH_SPECIALIZATIONS else None),
+                if (program, year) in WITH_SPECIALIZATIONS else None),
             "specializations": [
-                {"code": k, "name": v} for k, v in SPECIALIZATIONS.items()
-            ] if program in WITH_SPECIALIZATIONS else [],
+                {"code": k, "name": SPECIALIZATIONS[k]}
+                for k in WITH_SPECIALIZATIONS.get((program, year), ())
+            ],
             "groups": [],
             "courses": [],
             "plan": [],
@@ -215,6 +268,10 @@ class Version:
         self.courses = {}
         self.warnings = []
         self.hints = {}
+        # Printed total credits per semester, checked against the plan.
+        self.totals = {}
+        # Prerequisites printed only in the teaching plan tables.
+        self.plan_relations = {}
 
     # groups -----------------------------------------------------------------
     def group(self, code, name, parent=None, credits=None, kind=None,
@@ -324,7 +381,7 @@ class Version:
 
 
 def phase_of(row: list[str], credit_cell: str | None) -> int | None:
-    cells = [c for c in row if c]
+    cells = without_ordinal([c for c in row if c])
     if credit_cell in cells:
         after = cells[cells.index(credit_cell) + 1:]
         for c in after[:2]:
@@ -429,9 +486,14 @@ def parse_k23(v: Version, items):
     current = None
     track = None
     part = None
+    open_head = None  # heading whose "(" is closed on the next line
     for page, kind, value in items:
         if kind == "text":
             text = value
+            if open_head:
+                v.groups[open_head]["name"] += f" {text}"
+                open_head = None
+                continue
             if re.match(r"^7\.\s*Nội dung chương trình", text):
                 mode = "detail"
                 continue
@@ -470,6 +532,8 @@ def parse_k23(v: Version, items):
                 kind = "ELECTIVE" if part == "B" else None
                 v.group(raw, name, parent, kind=kind)
                 current, track = raw, None
+                if name.count("(") > name.count(")"):
+                    open_head = raw
             continue
         if mode != "detail" or current is None:
             continue
@@ -512,6 +576,7 @@ def parse_plan(v: Version, items):
     track = None
     started = False
     unscheduled = False
+    repeat = 1
     for page, kind, value in items:
         if kind == "text":
             text = value
@@ -544,39 +609,57 @@ def parse_plan(v: Version, items):
         if unscheduled:
             course = parse_course_row(value)
             if course:
+                v.plan_relations.setdefault(course["code"], []).append(
+                    (course["name"], relations(course["note"])[0]))
                 m = re.search(r"HK\s*0?([1-8])\b", course["note"])
                 if m:
                     v.hints[course["code"]] = int(m.group(1))
             continue
         if semester is None:
             continue
+        if cells[0] == "Tổng" and len(cells) == 2:
+            v.totals.setdefault(semester, int(cells[1]))
         course = parse_course_row(value)
         if course is None:
             t = track_of(joined)
+            cells = without_ordinal(cells)
             credit = next((c for c in cells if CREDIT_RE.match(c)), None)
             if t and joined.lower().startswith("chuyên ngành") and \
                     not credit:
                 track = t
                 continue
-            if re.search(r"tự\s*chọn", joined, re.I) and credit and \
-                    not joined.startswith(("Tổng", "Tùy")) and \
-                    not re.search(r"\d\s*và\s*\d", joined):
+            # "Môn CN tự chọn 1 và 2 | 6" announces two courses for each
+            # track row below it; with 3 credits it is itself two courses.
+            both = re.search(r"\b1\s*và\s*2\b", joined)
+            if both and credit and int(CREDIT_RE.match(credit).group(1)) == 6:
+                repeat, track = 2, None
+            elif re.search(r"tự\s*chọn", joined, re.I) and credit and \
+                    not joined.startswith(("Tổng", "Tùy")):
                 label = next(c for c in cells
                              if re.search(r"tự\s*chọn|chuyên ngành", c, re.I))
                 credits = int(CREDIT_RE.match(credit).group(1))
-                v.plan_slot(semester, label, credits,
-                            phase_of(value, credit), t, slot_group(v, label, t))
+                for _ in range(2 if both else 1):
+                    v.plan_slot(semester, label, credits,
+                                phase_of(value, credit), t,
+                                slot_group(v, label, t))
             elif t and credit:
                 credits = int(CREDIT_RE.match(credit).group(1))
-                v.plan_slot(semester, f"Tự chọn chuyên ngành {t}", credits,
-                            phase_of(value, credit), t,
-                            slot_group(v, "chuyên ngành tự chọn", t))
+                for n in range(repeat):
+                    v.plan_slot(
+                        semester,
+                        f"Tự chọn chuyên ngành {t}"
+                        + (f" {n + 1}" if repeat > 1 else ""),
+                        credits, phase_of(value, credit), t,
+                        slot_group(v, "chuyên ngành tự chọn", t))
             elif re.match(r"^(Môn|Kiến thức)", joined):
                 track = None
             continue
         phase = phase_of(value, next(
-            (c for c in cells if CREDIT_RE.match(c) or HOURS_RE.match(c)),
+            (c for c in without_ordinal(cells)
+             if CREDIT_RE.match(c) or HOURS_RE.match(c)),
             None))
+        v.plan_relations.setdefault(course["code"], []).append(
+            (course["name"], relations(course["note"])[0]))
         v.plan_course(semester, course, phase, track)
 
 
@@ -622,16 +705,21 @@ def slot_group(v: Version, label: str, track: str | None):
 def finish(v: Version):
     data = v.data
     program = data["program"]
-    # Only CNPM/HTTT/TTNT are specializations of the faculty.
-    dropped = [g["code"] for g in data["groups"] if g["specialization"] == "MANM"]
+    # A track without a semester plan is not a specialization of the version
+    # (the CNTT-JP PDF still lists the K23 network electives).
+    tracks = WITH_SPECIALIZATIONS.get((program, data["effectiveYear"]), ())
+    dropped = [g["code"] for g in data["groups"]
+               if tracks and g["specialization"] not in (None, *tracks)]
     if dropped:
-        v.warnings.append(f"dropped track MANM groups {dropped}")
+        v.warnings.append(f"dropped groups without a plan {dropped}")
     data["groups"] = [g for g in data["groups"] if g["code"] not in dropped]
     for c in data["courses"]:
         c["groups"] = [m for m in c["groups"] if m["group"] not in dropped]
     data["courses"] = [c for c in data["courses"] if c["groups"]]
-    data["plan"] = [p for p in data["plan"] if p["specialization"] != "MANM"]
-    if program not in WITH_SPECIALIZATIONS:
+    if tracks:
+        data["plan"] = [p for p in data["plan"]
+                        if p["specialization"] in (None, *tracks)]
+    if not tracks:
         for g in data["groups"]:
             g["specialization"] = None
         for c in data["courses"]:
@@ -674,6 +762,17 @@ def finish(v: Version):
                     break
     for c in data["courses"]:
         c["isScheduled"] = c["semester"] is not None
+    # The programme tables are the source of prerequisites. Courses that print
+    # none there take them from the first plan table that does.
+    for printed, rows in v.plan_relations.items():
+        for name, pre in rows:
+            code = printed if printed in codes else resolve(printed, name)
+            course = codes.get(code)
+            if course is None or course["prerequisites"] or not pre:
+                continue
+            course["prerequisites"] = [p for p in pre if p != code]
+            v.warnings.append(f"{code}: prerequisites {pre} from the plan")
+            break
     # Prerequisite codes in the PDFs are often from another edition of the
     # same subject (INPR130285 vs INPR140285).
     for c in data["courses"]:
@@ -777,6 +876,12 @@ def resolver(courses):
     """Map a code printed elsewhere in the PDF to this version's course."""
     codes = {c["code"] for c in courses}
     by_digits, by_serial, by_name = {}, {}, {}
+    # "SOEN33067" / "VJEC33234": the last digit is missing in the PDF.
+    def truncated(code):
+        if re.fullmatch(r"[A-Z]{3,5}\d{5}", code):
+            cand = [c for c in codes if c[:-1] == code]
+            return cand[0] if len(cand) == 1 else None
+        return None
     for c in courses:
         by_digits.setdefault(c["code"][-6:], []).append(c["code"])
         by_serial.setdefault((c["code"][:4], c["code"][-4:]), []).append(c["code"])
@@ -791,8 +896,26 @@ def resolver(courses):
             cand = table.get(key, []) if key else []
             if len(cand) == 1:
                 return cand[0]
-        return None
+        return truncated(code)
     return resolve
+
+
+def check_totals(v: Version):
+    """The plan of every semester must add up to the total the PDF prints."""
+    data = v.data
+    counts = {c["code"]: c["countsTowardDegree"] for c in data["courses"]}
+    tracks = [s["code"] for s in data["specializations"]] or [None]
+    for track in tracks:
+        sums = {}
+        for p in data["plan"]:
+            if p["specialization"] in (None, track) and \
+                    counts.get(p["courseCode"], True):
+                sums[p["semester"]] = sums.get(p["semester"], 0) + p["credits"]
+        where = f"{data['program']}/{data['versionCode']} {track or ''}"
+        if sums != v.totals:
+            raise ValueError(f"{where}: plan {sums} but the PDF says {v.totals}")
+        if sum(sums.values()) != data["totalCreditsRequired"]:
+            raise ValueError(f"{where}: plan has {sum(sums.values())} credits")
 
 
 def name_key(name):
@@ -805,10 +928,11 @@ def build(src: Path):
         path = src / file
         sha = hashlib.sha256(path.read_bytes()).hexdigest()
         v = Version(program, year, admission, total, file, sha)
-        items = list(stream(path))
+        items = list(joined_rows(stream(path)))
         it = iter(items)
         (parse_k26 if year == 2026 else parse_k23)(v, it)
         finish(v)
+        check_totals(v)
         versions.append(v)
     return versions
 

@@ -15,4 +15,4 @@ When you are finished, you can shut down Serverpod with `Ctrl-C`, then stop Post
     docker compose stop
 
 For portable PDF curricula and linked development accounts/sections, configure
-`.env` and follow [the dev seed guide](docs/pdf_curriculum_database.md).
+`.env` and follow [the seed data guide](docs/seed_data.md).

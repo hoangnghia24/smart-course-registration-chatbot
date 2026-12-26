@@ -125,7 +125,7 @@ abstract class AcademicCourseProgressDto implements _i1.SerializableModel {
   /// Chi tiet trang thai, vi du PENDING_GRADE
   String? statusDetail;
 
-  /// Diem lan hoc moi nhat duoc phep xem; GPA van theo diem PUBLISHED cao nhat.
+  /// Diem lan hoc moi nhat duoc phep xem; GPA chi tinh mon da dat, theo diem dat cao nhat.
   double? score;
 
   /// AVAILABLE, NOT_PUBLISHED, NO_DATA

@@ -37,6 +37,8 @@ abstract class CourseSection
     this.gradeExtensionEndAt,
     this.gradeReopenStartAt,
     this.gradeReopenEndAt,
+    this.gradeFileUploadedAt,
+    this.gradeLockedAt,
   }) : reservedSeats = reservedSeats ?? 0,
        deliveryMode = deliveryMode ?? 'ONSITE';
 
@@ -62,6 +64,8 @@ abstract class CourseSection
     DateTime? gradeExtensionEndAt,
     DateTime? gradeReopenStartAt,
     DateTime? gradeReopenEndAt,
+    DateTime? gradeFileUploadedAt,
+    DateTime? gradeLockedAt,
   }) = _CourseSectionImpl;
 
   factory CourseSection.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -120,6 +124,16 @@ abstract class CourseSection
           ? null
           : _i1.DateTimeJsonExtension.fromJson(
               jsonSerialization['gradeReopenEndAt'],
+            ),
+      gradeFileUploadedAt: jsonSerialization['gradeFileUploadedAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gradeFileUploadedAt'],
+            ),
+      gradeLockedAt: jsonSerialization['gradeLockedAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gradeLockedAt'],
             ),
     );
   }
@@ -190,6 +204,13 @@ abstract class CourseSection
 
   DateTime? gradeReopenEndAt;
 
+  /// Lan tai file diem duy nhat cua lop (UTC); khac null thi khong tai duoc nua
+  DateTime? gradeFileUploadedAt;
+
+  /// Giang vien da luu chinh thuc va khoa diem (UTC). Gia han hoac Admin mo lai
+  /// thi xoa trong de sua tiep.
+  DateTime? gradeLockedAt;
+
   @override
   _i1.Table<int?> get table => t;
 
@@ -218,6 +239,8 @@ abstract class CourseSection
     DateTime? gradeExtensionEndAt,
     DateTime? gradeReopenStartAt,
     DateTime? gradeReopenEndAt,
+    DateTime? gradeFileUploadedAt,
+    DateTime? gradeLockedAt,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -250,6 +273,9 @@ abstract class CourseSection
         'gradeReopenStartAt': gradeReopenStartAt?.toJson(),
       if (gradeReopenEndAt != null)
         'gradeReopenEndAt': gradeReopenEndAt?.toJson(),
+      if (gradeFileUploadedAt != null)
+        'gradeFileUploadedAt': gradeFileUploadedAt?.toJson(),
+      if (gradeLockedAt != null) 'gradeLockedAt': gradeLockedAt?.toJson(),
     };
   }
 
@@ -284,6 +310,9 @@ abstract class CourseSection
         'gradeReopenStartAt': gradeReopenStartAt?.toJson(),
       if (gradeReopenEndAt != null)
         'gradeReopenEndAt': gradeReopenEndAt?.toJson(),
+      if (gradeFileUploadedAt != null)
+        'gradeFileUploadedAt': gradeFileUploadedAt?.toJson(),
+      if (gradeLockedAt != null) 'gradeLockedAt': gradeLockedAt?.toJson(),
     };
   }
 
@@ -342,6 +371,8 @@ class _CourseSectionImpl extends CourseSection {
     DateTime? gradeExtensionEndAt,
     DateTime? gradeReopenStartAt,
     DateTime? gradeReopenEndAt,
+    DateTime? gradeFileUploadedAt,
+    DateTime? gradeLockedAt,
   }) : super._(
          id: id,
          courseId: courseId,
@@ -364,6 +395,8 @@ class _CourseSectionImpl extends CourseSection {
          gradeExtensionEndAt: gradeExtensionEndAt,
          gradeReopenStartAt: gradeReopenStartAt,
          gradeReopenEndAt: gradeReopenEndAt,
+         gradeFileUploadedAt: gradeFileUploadedAt,
+         gradeLockedAt: gradeLockedAt,
        );
 
   /// Returns a shallow copy of this [CourseSection]
@@ -392,6 +425,8 @@ class _CourseSectionImpl extends CourseSection {
     Object? gradeExtensionEndAt = _Undefined,
     Object? gradeReopenStartAt = _Undefined,
     Object? gradeReopenEndAt = _Undefined,
+    Object? gradeFileUploadedAt = _Undefined,
+    Object? gradeLockedAt = _Undefined,
   }) {
     return CourseSection(
       id: id is int? ? id : this.id,
@@ -431,6 +466,12 @@ class _CourseSectionImpl extends CourseSection {
       gradeReopenEndAt: gradeReopenEndAt is DateTime?
           ? gradeReopenEndAt
           : this.gradeReopenEndAt,
+      gradeFileUploadedAt: gradeFileUploadedAt is DateTime?
+          ? gradeFileUploadedAt
+          : this.gradeFileUploadedAt,
+      gradeLockedAt: gradeLockedAt is DateTime?
+          ? gradeLockedAt
+          : this.gradeLockedAt,
     );
   }
 }
@@ -549,6 +590,18 @@ class CourseSectionUpdateTable extends _i1.UpdateTable<CourseSectionTable> {
         table.gradeReopenEndAt,
         value,
       );
+
+  _i1.ColumnValue<DateTime, DateTime> gradeFileUploadedAt(DateTime? value) =>
+      _i1.ColumnValue(
+        table.gradeFileUploadedAt,
+        value,
+      );
+
+  _i1.ColumnValue<DateTime, DateTime> gradeLockedAt(DateTime? value) =>
+      _i1.ColumnValue(
+        table.gradeLockedAt,
+        value,
+      );
 }
 
 class CourseSectionTable extends _i1.Table<int?> {
@@ -637,6 +690,14 @@ class CourseSectionTable extends _i1.Table<int?> {
       'gradeReopenEndAt',
       this,
     );
+    gradeFileUploadedAt = _i1.ColumnDateTime(
+      'gradeFileUploadedAt',
+      this,
+    );
+    gradeLockedAt = _i1.ColumnDateTime(
+      'gradeLockedAt',
+      this,
+    );
   }
 
   late final CourseSectionUpdateTable updateTable;
@@ -700,6 +761,13 @@ class CourseSectionTable extends _i1.Table<int?> {
 
   late final _i1.ColumnDateTime gradeReopenEndAt;
 
+  /// Lan tai file diem duy nhat cua lop (UTC); khac null thi khong tai duoc nua
+  late final _i1.ColumnDateTime gradeFileUploadedAt;
+
+  /// Giang vien da luu chinh thuc va khoa diem (UTC). Gia han hoac Admin mo lai
+  /// thi xoa trong de sua tiep.
+  late final _i1.ColumnDateTime gradeLockedAt;
+
   @override
   List<_i1.Column> get columns => [
     id,
@@ -723,6 +791,8 @@ class CourseSectionTable extends _i1.Table<int?> {
     gradeExtensionEndAt,
     gradeReopenStartAt,
     gradeReopenEndAt,
+    gradeFileUploadedAt,
+    gradeLockedAt,
   ];
 }
 

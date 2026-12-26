@@ -5,11 +5,14 @@ fields:
   results: List<StudentTermResultDto>
 
   ### GPA hoc ky dang chon, thang 10 (trong so tin chi); null khi chua co diem
-  ### cong bo. Chi tinh mon tinh vao tot nghiep, moi luot hoc trong hoc ky.
+  ### cong bo. Chi tinh mon tinh vao tot nghiep; hoc ky he gop vao hoc ky chinh.
   termGpa: double?
 
   ### GPA hoc ky thang 4 (quy doi HCMUTE tung mon), cung tap mon voi termGpa
   termGpa4: double?
+
+  ### Xep loai hoc luc hoc ky theo thang 4; null khi chua co diem cong bo
+  termClassification: String?
 
   ### AVAILABLE: moi ket qua tinh GPA da cong bo
   ### PARTIAL: mot phan da cong bo, GPA tam tinh tren phan da cong bo

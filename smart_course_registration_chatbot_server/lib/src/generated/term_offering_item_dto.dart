@@ -104,7 +104,7 @@ abstract class TermOfferingItemDto
 
   List<_i2.TermOfferingPhaseDto> phaseOptions;
 
-  /// Chi sinh vien dung tien do, chua hoc dat mon
+  /// Chi sinh vien dung tien do, chua hoc dat mon va da dat mon tien quyet
   int expectedStudents;
 
   List<_i3.TermOfferingCohortDto> cohorts;

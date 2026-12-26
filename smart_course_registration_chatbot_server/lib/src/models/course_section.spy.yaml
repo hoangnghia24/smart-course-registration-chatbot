@@ -58,6 +58,13 @@ fields:
   gradeReopenStartAt: DateTime?
   gradeReopenEndAt: DateTime?
 
+  ### Lan tai file diem duy nhat cua lop (UTC); khac null thi khong tai duoc nua
+  gradeFileUploadedAt: DateTime?
+
+  ### Giang vien da luu chinh thuc va khoa diem (UTC). Gia han hoac Admin mo lai
+  ### thi xoa trong de sua tiep.
+  gradeLockedAt: DateTime?
+
 indexes:
   ### Ma lop khong trung trong cung hoc ky
   course_section_term_code_unique_idx:

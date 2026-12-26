@@ -3,6 +3,7 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
 import '../services/academic_progress_service.dart';
+import '../services/academic_year_summary_service.dart';
 import '../services/app_errors.dart';
 
 class AcademicEndpoint extends Endpoint {
@@ -61,8 +62,7 @@ class AcademicEndpoint extends Endpoint {
       SELECT e.id, s.id, c.id, c.code, c.name,
         e."processScore", e."finalExamScore", e.score,
         e."gradeStatus", e."resultStatus",
-        class_scores.mean_score, COALESCE(class_scores.graded_count, 0),
-        c.credits
+        class_scores.mean_score, COALESCE(class_scores.graded_count, 0)
       FROM app_enrollment e
       JOIN app_course_section s ON s.id = e."sectionId"
       JOIN app_course c ON c.id = s."courseId"
@@ -93,9 +93,7 @@ class AcademicEndpoint extends Endpoint {
       }),
     );
     final results = <StudentTermResultDto>[];
-    final credits = <int, int>{};
     for (final row in rows) {
-      credits[row[0] as int] = row[12] as int;
       final count = row[11] as int;
       final published = row[8] == 'PUBLISHED';
       final available = published && row[7] != null && count >= 5;
@@ -111,7 +109,7 @@ class AcademicEndpoint extends Endpoint {
           totalScore: (row[7] as num?)?.toDouble(),
           gradeStatus: row[8] as String,
           resultStatus: published ? row[9] as String : 'PENDING',
-          classAverageScore: available ? (row[10] as num).toDouble() : null,
+          classAverageScore: available ? _round2(row[10] as num) : null,
           validGradedCount: count,
           comparisonStatus: _comparisonStatus(
             published: published,
@@ -122,52 +120,27 @@ class AcademicEndpoint extends Endpoint {
         ),
       );
     }
-    final termGpa = await _termGpa(session, student, results, credits);
+    // Cùng cách tính với bảng tổng kết theo năm học ở màn hình Kết quả học tập.
+    final summary = [
+      for (final year in await loadYearSummaries(session, student))
+        for (final term in year.terms)
+          if (term.termIds.contains(selectedId)) term,
+    ].firstOrNull;
     return StudentTermAnalyticsDto(
       terms: terms,
       selectedTermId: selectedId,
       results: results,
-      termGpa: termGpa.gpa,
-      termGpa4: termGpa.gpa4,
-      termGpaStatus: termGpa.status,
+      termGpa: summary?.gpa,
+      termGpa4: summary?.gpa4,
+      termClassification: summary?.classification,
+      termGpaStatus: summary?.status ?? 'NO_DATA',
       academicStatus: student.academicStatus,
       academicStatusLabel: statusLabel,
     );
   }
 
-  /// GPA hoc ky theo cung chinh sach GPA tich luy: bo mon khong tinh tot
-  /// nghiep (countsTowardDegree=false) va dung tin chi trong CTDT neu co.
-  static Future<({double? gpa, double? gpa4, String status})> _termGpa(
-    Session session,
-    Student student,
-    List<StudentTermResultDto> results,
-    Map<int, int> courseCredits,
-  ) async {
-    final versionId = student.curriculumVersionId;
-    final courseIds = {for (final r in results) r.courseId};
-    final items = versionId == null || courseIds.isEmpty
-        ? <CurriculumItem>[]
-        : await CurriculumItem.db.find(
-            session,
-            where: (t) =>
-                t.curriculumVersionId.equals(versionId) &
-                t.courseId.inSet(courseIds),
-          );
-    final itemByCourse = {for (final i in items) i.courseId: i};
-    return calculateTermGpa([
-      for (final r in results)
-        if (itemByCourse[r.courseId]?.countsTowardDegree ?? true)
-          (
-            score: r.totalScore,
-            credits:
-                itemByCourse[r.courseId]?.credits ??
-                courseCredits[r.enrollmentId]!,
-            published:
-                r.gradeStatus == 'PUBLISHED' &&
-                (r.resultStatus == 'PASSED' || r.resultStatus == 'FAILED'),
-          ),
-    ]);
-  }
+  /// Trung bình tính bằng số thực có thể ra 7.900000000000001.
+  static double _round2(num value) => (value * 100).round() / 100;
 
   static String _comparisonStatus({
     required bool published,

@@ -18,7 +18,7 @@ Các RPC dưới đây yêu cầu đăng nhập với vai trò `student`; ID sin
 
 ### `StudentEndpoint.registerSection(int sectionId) -> StudentEnrollmentDto`
 
-Chỉ đăng ký khi đang trong cửa sổ đăng ký hoặc điều chỉnh của học kỳ, môn đang hoạt động (`Course.isActive` do admin quản lý), lớp có trạng thái `OPEN`, môn thuộc CTĐT đã công bố của sinh viên, các môn tiên quyết đã có kết quả đạt và công bố, tổng tín chỉ học kỳ không vượt 28 hoặc mức thấp hơn do học kỳ quy định, lịch học không trùng với đăng ký hiệu lực, lớp còn chỗ, và sinh viên chưa đăng ký lớp hoặc môn đó trong kỳ. Ghi đăng ký với `status = ENROLLED`, `source = selfRegistered`.
+Chỉ đăng ký khi đang trong cửa sổ đăng ký hoặc điều chỉnh của học kỳ, môn đang hoạt động (`Course.isActive` do admin quản lý), lớp có trạng thái `OPEN`, môn thuộc CTĐT đã công bố của sinh viên, các môn tiên quyết đã có kết quả đạt và công bố (môn tiên quyết nằm cùng học kỳ trong CTĐT thì chỉ cần đang đăng ký trong kỳ), tổng tín chỉ học kỳ không vượt 28 hoặc mức thấp hơn do học kỳ quy định, lịch học không trùng với đăng ký hiệu lực, lớp còn chỗ, và sinh viên chưa đăng ký lớp hoặc môn đó trong kỳ. Ghi đăng ký với `status = ENROLLED`, `source = selfRegistered`.
 
 ### `StudentEndpoint.cancelRegistration(int enrollmentId) -> StudentEnrollmentDto`
 
@@ -38,7 +38,7 @@ Chỉ đọc, **không phụ thuộc đợt đăng ký**: dùng được cả sa
 
 ### `StudentEndpoint.getMyTimetable(int termId) -> List<StudentEnrollmentDto>`
 
-Trả các lớp đang đăng ký hiệu lực trong kỳ, gồm các tiết học và giảng viên.
+Trả các lớp sinh viên đang học hoặc đã học xong trong kỳ (lượt học `ENROLLED` hoặc `COMPLETED`, trừ lớp bị hủy), gồm các tiết học và giảng viên. `status` ở đây luôn là `ENROLLED`; kết quả học tập lấy từ Academic Progress.
 F18 giữ quyền truy vấn theo học kỳ kể cả sau khi đóng đăng ký.
 
 ### `StudentEndpoint.getRegistrationRecommendations(int termId) -> List<RegistrationRecommendationDto>`
@@ -76,6 +76,12 @@ Giảng viên phụ trách lớp và Admin xem được. Danh sách gồm sinh v
 }
 ```
 
+Quy tắc giữa các học kỳ:
+
+- `academicYear` có dạng `YYYY-YYYY` với hai năm liên tiếp (`INVALID_TERM`).
+- Chỉ một học kỳ được `ACTIVE`; phải đóng học kỳ cũ trước (`INVALID_TERM_STATUS`).
+- Thời gian các học kỳ không được trùng nhau (`TERM_DATES_OVERLAP`).
+
 ### `getTerms() -> List<AcademicTerm>`
 
 ### `getTermDetails(int termId) -> AcademicTerm`
@@ -88,7 +94,13 @@ Trạng thái học kỳ: `PLANNED`, `ACTIVE`, `CLOSED`, `COMPLETED`.
 
 ### `updateSection(CourseSectionInput input) -> CourseSectionDto`
 
+Đổi trạng thái bị chặn bằng `INVALID_SECTION_STATUS` (đọc `message` để biết lý do) khi: lớp đã hủy có đăng ký `SECTION_CANCELLED` được chuyển sang trạng thái khác (áp dụng cả với `openSection`, `closeSection`), hoặc lớp còn sinh viên được chuyển về `DRAFT`.
+
 `id` phải bỏ trống khi tạo và bắt buộc khi cập nhật. Cập nhật lớp sẽ thay toàn bộ danh sách `timetable` trong cùng transaction.
+
+- Mỗi ngày có 12 tiết; tiết ngoài khoảng 1–12 trả lỗi `INVALID_TIMETABLE`.
+- Không giảm `capacity` xuống dưới số sinh viên đang học lớp (`INVALID_CAPACITY`).
+- Đổi lịch, đợt học hoặc học kỳ mà trùng lịch lớp khác của sinh viên đang học lớp thì trả lỗi `STUDENT_TIMETABLE_CONFLICT`; `message` nêu MSSV và mã lớp bị trùng (tối đa 10 sinh viên).
 
 **Quy tắc bộ môn:** giảng viên chỉ được phân công dạy môn thuộc bộ môn của mình (xem [Bộ môn](#bộ-môn)). Khi tạo lớp, hoặc khi cập nhật lớp mà đổi giảng viên hay đổi môn, nếu sai bộ môn sẽ trả lỗi `LECTURER_DEPARTMENT_MISMATCH`. Lớp đã phân công từ trước khi có quy tắc vẫn sửa được các thông tin khác.
 
@@ -118,9 +130,10 @@ Các trường sĩ số trả về:
 
 - `currentEnrollment`: đếm Enrollment có trạng thái `ENROLLED` hoặc `COMPLETED` (sinh viên đã có điểm vẫn giữ chỗ).
 - `availableSeats = max(0, capacity - currentEnrollment)`.
+- Với sinh viên học đúng kế hoạch lần đầu, `getRegistrationPlan`, `getAvailableSections` và `searchAvailableSections` trả `availableSeats = max(0, capacity - reservedSeats - currentEnrollment)`, đúng số chỗ sinh viên đó đăng ký được.
 - `autoAssignmentCapacity = capacity - reservedSeats`.
 
-**Chốt điểm trước khi tạo lớp:** chỉ tạo được lớp (tạo một lớp, tạo hàng loạt, tạo cho cả kỳ, hoặc chuyển lớp cũ sang kỳ khác) khi học kỳ gần nhất có sinh viên học trước đó đã công bố điểm cho mọi sinh viên của mọi lớp không bị hủy. Còn thiếu thì trả lỗi `PREVIOUS_GRADES_NOT_FINAL`; `message` nêu số lớp và mã các lớp chưa chốt. Sửa hoặc mở lớp đã có thì không bị chặn.
+**Tạo lớp không cần chờ điểm kỳ trước.** Chỉ phân lớp tự động mới yêu cầu học kỳ gần nhất có sinh viên học trước đó đã công bố điểm cho mọi sinh viên của mọi lớp không bị hủy; còn thiếu thì trả lỗi `PREVIOUS_GRADES_NOT_FINAL`, `message` nêu số lớp và mã các lớp chưa chốt.
 
 ### `createSectionsBatch(CourseSectionBatchInput input) -> List<CourseSectionDto>`
 
@@ -177,11 +190,11 @@ Phòng đang hoạt động, dùng để chọn phòng khi sửa lịch.
 
 Chỉ dành cho Admin. Quy tắc và DTO chi tiết: [thiết kế mở lớp và phân lớp tự động](smart_course_registration_chatbot_server/docs/thiet-ke-mo-lop-va-phan-lop-tu-dong.md).
 
-1. `academicTerm.suggestTermOffering(termId)`: gợi ý môn và số lớp theo CTĐT, chỉ đếm sinh viên đúng tiến độ.
-2. `courseSection.previewTermSections(input)`: tạo bản nháp có lịch, phòng, giảng viên. Không ghi DB. Kỳ trước chưa chốt điểm thì vẫn xem trước được, nhưng `issues` có lỗi chặn `PREVIOUS_GRADES_NOT_FINAL` (không gắn `planKey`) và bước 4 không tạo lớp.
+1. `academicTerm.suggestTermOffering(termId)`: gợi ý môn và số lớp theo CTĐT, chỉ đếm sinh viên đúng tiến độ và đã đạt môn tiên quyết (`expectedStudents` có thể bằng 0). Môn tiên quyết cùng học kỳ trong CTĐT mà sinh viên học song song được thì vẫn tính; đang học môn tiên quyết của kỳ trước, chưa có điểm, thì chưa tính.
+2. `courseSection.previewTermSections(input)`: tạo bản nháp có lịch, phòng, giảng viên. Không ghi DB. Kỳ trước chưa chốt điểm thì vẫn xem trước được, `issues` có thêm **cảnh báo** `PREVIOUS_GRADES_NOT_FINAL` (không gắn `planKey`) vì số lớp gợi ý có thể ít hơn thực tế; bước 4 cần `acceptWarnings = true`.
 3. `courseSection.validateTermSections(draft)` và `getDraftLecturerOptions(draft, planKey)`: kiểm tra bản nháp đã sửa, lấy giảng viên đúng bộ môn và còn rảnh cho một dòng.
 4. `courseSection.createTermSections(draft)`: kiểm tra lại rồi tạo lớp `DRAFT`. Còn lỗi chặn, hoặc còn cảnh báo mà `acceptWarnings = false`, thì trả `committed = false` và không ghi gì.
-5. `openSections(termId, [])`, sau đó `previewTermAutoAssignment(termId)` / `confirmTermAutoAssignment(termId)` để phân lớp mọi môn của mọi khóa.
+5. `openSections(termId, [])`, sau đó `previewTermAutoAssignment(termId)` / `confirmTermAutoAssignment(termId)` để phân lớp mọi môn của mọi khóa. Sinh viên được xếp theo nhóm: cả nhóm có cùng một bộ lớp, chỉ môn chưa đạt tiên quyết bị bỏ ra (quy tắc R28).
 
 ### `closeSection(int sectionId) -> CourseSectionDto`
 
@@ -205,7 +218,7 @@ Mỗi giảng viên thuộc một bộ môn (`Lecturer.departmentId`). Mỗi mô
 - Môn không gắn bộ môn nào (đại cương, cơ sở ngành dùng chung): giảng viên nào đang hoạt động cũng được dạy.
 - Giảng viên chưa có bộ môn: chỉ dạy được môn không gắn bộ môn.
 
-Seed tạo 5 bộ môn CNPM, HTTT, TTNT, ATTT, KTDL. Môn được gắn bộ môn theo `data/curricula.json`: môn thuộc khối chuyên ngành CNTT gắn với chuyên ngành tương ứng; môn chỉ có trong CTĐT ATTT hoặc KTDL gắn với ATTT hoặc KTDL. Seed chỉ thêm phần còn thiếu, nên chỉnh sửa của Admin được giữ nguyên.
+Seed tạo 5 bộ môn CNPM, HTTT, TTNT, ATTT, KTDL. Môn được gắn bộ môn theo `data/curricula.json`: môn thuộc khối chuyên ngành CNTT gắn với chuyên ngành tương ứng; môn chỉ có trong CTĐT ATTT hoặc KTDL gắn với ATTT hoặc KTDL. Seed chỉ nạp vào cơ sở dữ liệu trống, nên chỉnh sửa của Admin được giữ nguyên.
 
 Tất cả các API dưới đây chỉ dành cho Admin (`DepartmentEndpoint`):
 
@@ -285,8 +298,9 @@ Hệ thống chỉ tự phân môn bắt buộc, có xếp lịch, tính vào t�
 
 ## Lỗi nghiệp vụ thường gặp
 
+- `INVALID_TERM`, `INVALID_TERM_STATUS`, `TERM_DATES_OVERLAP`.
 - `INVALID_TIME_RANGE`, `PHASE_OUTSIDE_TERM`, `TERM_PHASE_NOT_CONFIGURED`.
-- `INVALID_CAPACITY`, `INVALID_TIMETABLE`, `SECTION_TIMETABLE_CONFLICT`.
+- `INVALID_CAPACITY`, `INVALID_TIMETABLE`, `SECTION_TIMETABLE_CONFLICT`, `STUDENT_TIMETABLE_CONFLICT`.
 - `LECTURER_TIMETABLE_CONFLICT`, `SECTION_INCOMPLETE`.
 - `ROOM_CONFLICT`, `ROOM_NOT_AVAILABLE`, `ROOM_CAPACITY_EXCEEDED`, `ONLINE_NOT_ALLOWED`, `INVALID_DELIVERY_MODE`.
 - `TERM_PLAN_EMPTY`, `INVALID_TERM_PLAN`, `PHASE_CONFLICT_UNRESOLVED`, `NO_ACTIVE_ROOM`, `AUTO_ASSIGNMENT_CLOSED`, `PREVIOUS_GRADES_NOT_FINAL`.
@@ -308,15 +322,7 @@ dart run bin/main.dart --apply-migrations
 
 Migration của tính năng đã được tạo trong `migrations/20261128220310097-course-section-management`.
 
-Seed DEV chạy tự động khi server khởi động ở development. Để bật dữ liệu tài khoản/fixture DEV theo cơ chế hiện có:
-
-```powershell
-$env:APP_ENV = 'development'
-$env:ALLOW_DEV_SEED = 'true'
-dart run bin/main.dart --apply-migrations
-```
-
-Seed là idempotent, không xóa dữ liệu RAG hoặc dữ liệu sinh viên hiện hữu.
+Dữ liệu mẫu được nạp khi server khởi động ở development và cơ sở dữ liệu còn trống; cơ sở dữ liệu đã có dữ liệu thì không bị thay đổi. Xem [docs/seed_data.md](smart_course_registration_chatbot_server/docs/seed_data.md).
 
 Chạy test riêng của tính năng:
 

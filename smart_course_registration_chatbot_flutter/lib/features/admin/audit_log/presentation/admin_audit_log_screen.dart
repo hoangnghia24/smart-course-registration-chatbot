@@ -424,6 +424,7 @@ class _AdminAuditLogScreenState extends State<AdminAuditLogScreen> {
     'GRADE_IMPORTED' => 'Nhập điểm từ Excel',
     'GRADE_SUBMITTED' => 'Nộp bảng điểm',
     'GRADE_PUBLISHED' => 'Công bố điểm',
+    'GRADE_LOCKED' => 'Lưu chính thức và khóa điểm',
     'GRADE_WINDOW_UPDATED' => 'Cập nhật hạn nhập điểm',
     'GRADE_REOPEN_APPROVED' => 'Duyệt mở lại hạn nhập điểm',
     'GRADE_REOPEN_REJECTED' => 'Từ chối mở lại hạn nhập điểm',

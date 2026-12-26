@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/widgets/app_scaffold.dart';
 import '../../core/widgets/shared_app_header.dart';
 import 'academic_credit_presentation.dart';
+import 'academic_year_summary_card.dart';
 import 'data/academic_progress_repository.dart';
 import 'data/academic_progress_session_repository.dart';
 
@@ -241,11 +242,13 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
               Expanded(
                 child: _statCard(
                   keyName: 'f23-gpa',
-                  title: 'GPA',
+                  title: 'GPA tích lũy',
                   value: data.gpa != null ? _formatScore(data.gpa!) : '—',
                   subtext: data.gpa == null
                       ? _gpaExplanation(data.gpaStatus)
-                      : 'Theo dữ liệu học vụ',
+                      : data.gpa4 == null
+                      ? 'Theo dữ liệu học vụ'
+                      : 'Thang 4: ${data.gpa4!.toStringAsFixed(2)}',
                   icon: Icons.show_chart_rounded,
                   accent: _ThemeColors.primary,
                 ),
@@ -288,6 +291,28 @@ class _AcademicProgressScreenState extends State<AcademicProgressScreen> {
                 ),
               ),
             ),
+          if (data.years.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            const Text(
+              'Điểm trung bình và xếp loại',
+              key: ValueKey('f23-year-summaries'),
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+                color: _ThemeColors.ink,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Xếp loại theo thang 4. Môn chưa đạt vẫn được tính vào điểm '
+              'trung bình học kỳ và năm học, nhưng không tính vào GPA tích lũy.',
+              style: TextStyle(color: _ThemeColors.muted, fontSize: 11),
+            ),
+            for (final year in data.years) ...[
+              const SizedBox(height: 10),
+              AcademicYearSummaryCard(year: year),
+            ],
+          ],
           const SizedBox(height: 22),
           Row(
             children: [
@@ -701,7 +726,7 @@ String _formatComponentScore(double value) {
 
 String _gpaExplanation(String status) => switch (status) {
   'POLICY_PENDING' => 'Chờ quy chế tính GPA',
-  'NO_DATA' => 'Chưa có dữ liệu GPA',
+  'NO_DATA' => 'Chưa có môn nào đạt',
   _ => 'GPA chưa được cung cấp',
 };
 

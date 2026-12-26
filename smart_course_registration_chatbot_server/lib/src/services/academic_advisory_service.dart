@@ -5,6 +5,7 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import 'academic_progress_service.dart';
 import 'enrollment_rules.dart';
+import 'graduation_thesis_rules.dart';
 import 'prerequisite_rules.dart';
 import 'registration_plan_rules.dart';
 import 'student_registration_service.dart';
@@ -32,6 +33,8 @@ class StudentAcademicContext {
     this.currentPlannedSemester,
     this.currentTerm,
     this.openCourses = const [],
+    this.parallelPrerequisites = const {},
+    this.registeredCourseIds = const {},
   });
 
   final Student student;
@@ -39,7 +42,14 @@ class StudentAcademicContext {
   final Curriculum curriculum;
   final AcademicProgressDto progress;
   final Map<int, List<int>> prerequisites;
+
+  /// Phần của [prerequisites] mà CTĐT xếp cùng học kỳ với môn: được học song
+  /// song, chỉ cần đăng ký trong cùng học kỳ.
+  final Map<int, Set<int>> parallelPrerequisites;
   final Map<int, String> prerequisiteNames;
+
+  /// Môn sinh viên đã đăng ký trong học kỳ [sectionTerm].
+  final Set<int> registeredCourseIds;
   final double creditLimit;
   final String? sectionTerm;
   final Map<int, List<Map<String, Object?>>> availableSections;
@@ -290,9 +300,10 @@ class AcademicAdvisoryService {
       sectionsByCourse,
       gradeRecords,
       specialization,
+      history,
     ) = await (
       Curriculum.db.findById(session, version.curriculumId),
-      blockingPrerequisites(
+      prerequisiteRules(
         session,
         courseIds: courseIds,
         curriculumVersionId: student.curriculumVersionId,
@@ -314,6 +325,7 @@ class AcademicAdvisoryService {
       specializationId == null
           ? Future<Specialization?>.value(null)
           : Specialization.db.findById(session, specializationId),
+      loadStudentEnrollments(session, student.id!),
     ).wait;
     if (curriculum == null) return null;
     final facultyId = curriculum.facultyId;
@@ -352,28 +364,39 @@ class AcademicAdvisoryService {
       );
     }
     openCourses.sort((a, b) => a.code.compareTo(b.code));
-    final prerequisiteIds = prerequisites
-        .map((e) => e.prerequisiteCourseId)
-        .toSet();
+    final prerequisiteIds = {
+      for (final rules in prerequisites.values)
+        for (final rule in rules) rule.courseId,
+    };
     final prerequisiteCourses = prerequisiteIds.isEmpty
         ? <Course>[]
         : await Course.db.find(
             session,
             where: (t) => t.id.inSet(prerequisiteIds),
           );
-    final prerequisitesByCourse = <int, List<int>>{};
-    for (final row in prerequisites) {
-      if (!prerequisitesByCourse.containsKey(row.courseId)) {
-        prerequisitesByCourse[row.courseId] = [];
-      }
-      prerequisitesByCourse[row.courseId]!.add(row.prerequisiteCourseId);
-    }
     return StudentAcademicContext(
       student: student,
       version: version,
       curriculum: curriculum,
       progress: progress,
-      prerequisites: prerequisitesByCourse,
+      prerequisites: {
+        for (final MapEntry(:key, :value) in prerequisites.entries)
+          key: [for (final rule in value) rule.courseId],
+      },
+      parallelPrerequisites: {
+        for (final MapEntry(:key, :value) in prerequisites.entries)
+          key: {
+            for (final rule in value)
+              if (rule.parallel) rule.courseId,
+          },
+      },
+      registeredCourseIds: sectionTerm == null
+          ? const {}
+          : currentCourseIds(
+              history.enrollments,
+              history.sections,
+              sectionTerm.id!,
+            ),
       prerequisiteNames: {
         for (final course in prerequisiteCourses)
           if (course.id != null) course.id!: '${course.code} ${course.name}',
@@ -615,10 +638,15 @@ class AcademicAdvisoryService {
         .where((e) => e.status == 'IN_PROGRESS')
         .map((e) => e.courseId)
         .toSet();
+    final projectIds = {
+      for (final e in context.progress.courses)
+        if (GraduationThesisRules.isSpecialtyProject(e.course.name)) e.courseId,
+    };
+    var earned = context.progress.earnedCredits ?? 0;
     final plans = <AdvisoryTermPlan>[];
     for (var offset = 0; offset < termCount.clamp(1, 4); offset++) {
       final semester = targetSemester + offset;
-      final candidates = context.progress.courses
+      var candidates = context.progress.courses
           .where(
             (e) =>
                 e.isRequired &&
@@ -636,14 +664,35 @@ class AcademicAdvisoryService {
         final term = a.semester.compareTo(b.semester);
         return term != 0 ? term : a.course.code.compareTo(b.course.code);
       });
+      Set<int> parallelOf(int courseId) =>
+          context.parallelPrerequisites[courseId] ?? const {};
+      // Môn học trước được học song song phải được chọn trước môn cần nó.
+      candidates = parallelPrerequisitesFirst(
+        candidates,
+        courseIdOf: (e) => e.courseId,
+        rulesOf: (e) => [
+          for (final id in parallelOf(e.courseId))
+            (courseId: id, parallel: true),
+        ],
+      );
       final selected = <AdvisoryCourse>[];
       final blocked = <AdvisoryCourse>[];
+      // Môn học cùng học kỳ với kế hoạch này.
+      final together = {
+        if (semester == context.sectionPlannedSemester)
+          ...context.registeredCourseIds,
+      };
       var credits = 0;
       for (final course in candidates) {
         final prereqIds =
             context.prerequisites[course.courseId] ?? const <int>[];
         final missing = prereqIds
-            .where((id) => !completed.contains(id))
+            .where(
+              (id) =>
+                  !completed.contains(id) &&
+                  !(together.contains(id) &&
+                      parallelOf(course.courseId).contains(id)),
+            )
             .toList();
         final names = prereqIds
             .map((id) => context.prerequisiteNames[id] ?? 'ID $id')
@@ -653,6 +702,12 @@ class AcademicAdvisoryService {
               !context.prerequisiteNames.containsKey(id) ||
               !context.progress.courses.any((e) => e.courseId == id),
         );
+        final thesisProblem = GraduationThesisRules.isThesis(course.course.name)
+            ? GraduationThesisRules.describe(
+                projectDone: completed.any(projectIds.contains),
+                earned: earned,
+              )
+            : null;
         if (unknown) {
           blocked.add(
             AdvisoryCourse(
@@ -671,6 +726,15 @@ class AcademicAdvisoryService {
               prerequisites: names,
             ),
           );
+        } else if (thesisProblem != null) {
+          blocked.add(
+            AdvisoryCourse(
+              course,
+              'PREREQUISITE_NOT_MET',
+              thesisProblem,
+              prerequisites: names,
+            ),
+          );
         } else if (credits + course.course.credits > limit) {
           blocked.add(
             AdvisoryCourse(
@@ -684,12 +748,14 @@ class AcademicAdvisoryService {
           selected.add(
             _recommendedCourse(course, semester, names),
           );
+          together.add(course.courseId);
           credits += course.course.credits;
         }
       }
       plans.add(AdvisoryTermPlan(semester, selected, blocked));
       // Only later terms may assume successful completion of planned courses.
       completed.addAll(selected.map((e) => e.course.courseId));
+      earned += credits;
     }
     return plans;
   }
@@ -769,8 +835,10 @@ class AcademicAdvisoryService {
   static final _planPattern = RegExp(
     r'nên học|nen hoc|lộ trình|lo trinh|kỳ tiếp|ky tiep|kỳ tới|ky toi|'
     r'kỳ sau|ky sau|đăng ký|dang ky|học lại|hoc lai|học vượt|hoc vuot|'
-    r'kế hoạch|ke hoach|tiên quyết|tien quyet|chưa thể học|chua the hoc',
+    r'kế hoạch|ke hoach|tiên quyết|tien quyet|chưa thể học|chua the hoc|'
+    r'gợi ý|goi y|đề xuất|de xuat',
   );
+  static final _electivePattern = RegExp(r'tự chọn|tu chon');
   static final _reasonPattern = RegExp(
     r'tại sao|tai sao|vì sao|vi sao|lý do|ly do|so sánh|so sanh|nên|'
     r'cải thiện|cai thien|làm sao|lam sao|thế nào|the nao',
@@ -790,7 +858,8 @@ class AcademicAdvisoryService {
     r'đợt (này|đăng ký|1|2|một|hai)|dot (nay|dang ky|1|2|mot|hai)|'
     r'đăng ký được|dang ky duoc|có thể đăng ký|co the dang ky|'
     r'thời gian đăng ký|thoi gian dang ky|khi nào đăng ký|khi nao dang ky|'
-    r'mở đăng ký|mo dang ky|hạn đăng ký|han dang ky',
+    r'mở đăng ký|mo dang ky|hạn đăng ký|han dang ky|'
+    r'(gợi ý|goi y|đề xuất|de xuat|nên học|nen hoc).*\b(kỳ|ky) (này|nay)',
   );
 
   /// Câu hỏi về môn/lớp đang mở hoặc đợt đăng ký.
@@ -842,8 +911,8 @@ class AcademicAdvisoryService {
   static bool isProfileQuestion(String question) =>
       _profilePattern.hasMatch(question.toLowerCase());
 
-  /// Hồ sơ học vụ của sinh viên đưa vào prompt: ngành, khoa, chuyên ngành,
-  /// phiên bản CTĐT và vị trí hiện tại trong kế hoạch đào tạo.
+  /// Hồ sơ học vụ của sinh viên đưa vào prompt: ngành, khoa, chuyên ngành
+  /// và vị trí hiện tại trong kế hoạch đào tạo.
   static Map<String, Object?> studentProfile(StudentAcademicContext context) {
     final curriculum = context.curriculum;
     final majorName = curriculum.majorName?.trim();
@@ -862,8 +931,6 @@ class AcademicAdvisoryService {
         'trainingType': curriculum.trainingType,
       if (context.faculty != null) 'faculty': context.faculty!.name,
       'specialization': context.specialization?.name,
-      'curriculumVersion': context.version.versionCode,
-      'curriculumEffectiveYear': context.version.effectiveYear,
       if (context.currentPlannedSemester != null)
         'currentCurriculumSemester': context.currentPlannedSemester
       else
@@ -885,6 +952,48 @@ class AcademicAdvisoryService {
             _failedPattern.hasMatch(q)) &&
         !_planPattern.hasMatch(q) &&
         !_reasonPattern.hasMatch(q);
+  }
+
+  static final _creditBalancePattern = RegExp(
+    r'(con (thieu|lai|no|phai hoc|can)|thieu|can them|da (tich luy|hoc|dat|co)|'
+    r'tich luy)( duoc)? (bao nhieu|may) (tin chi|tc)\b|'
+    r'(bao nhieu|may) (tin chi|tc) (nua|con thieu|con lai|da tich luy)\b|'
+    r'\b(so )?tin chi (con thieu|con lai|da tich luy)\b',
+  );
+
+  /// Có thêm điều kiện (học kỳ, đăng ký, khối kiến thức, môn, ngành/khóa khác)
+  /// thì không phải tổng tín chỉ của CTĐT.
+  static final _creditScopePattern = RegExp(
+    r'\b(ky|hk\d*|dang ky|dot|khoi|nhom|tu chon|bat buoc|dai cuong|co so|'
+    r'chuyen nganh|mon|hoc phan|nganh|khoa|k2\d|nen|the chat|quoc phong|'
+    r'ke hoach|lo trinh|toi da|toi thieu)\b',
+  );
+
+  /// Câu hỏi "còn thiếu / đã tích lũy bao nhiêu tín chỉ" của toàn CTĐT.
+  static bool isCreditBalanceQuestion(String question) {
+    final q = foldText(question);
+    return _creditBalancePattern.hasMatch(q) &&
+        !_creditScopePattern.hasMatch(q);
+  }
+
+  /// Trả lời thẳng từ số backend đã tính; null nếu tín chỉ chưa xác nhận.
+  static String? creditBalanceAnswer(AcademicProgressDto progress) {
+    final earned = progress.earnedCredits;
+    final total = progress.totalCredits;
+    final remaining = progress.remainingCredits;
+    if (progress.creditStatus != 'CONFIRMED' ||
+        earned == null ||
+        total == null ||
+        remaining == null) {
+      return null;
+    }
+    final summary =
+        'Bạn đã tích lũy ${_number(earned)}/${_number(total)} tín chỉ của '
+        'chương trình đào tạo';
+    return remaining == 0
+        ? '$summary, đủ số tín chỉ yêu cầu.'
+        : '$summary, còn thiếu ${_number(remaining)} tín chỉ. Môn đang học '
+              'hoặc chưa công bố điểm chưa được tính.';
   }
 
   /// Câu trả lời dựng sẵn từ điểm đã công bố; null nếu câu hỏi cần LLM.
@@ -1082,15 +1191,15 @@ class AcademicAdvisoryService {
           : '${picked.length} môn có điểm $title của bạn:',
       ...picked.map(line),
       if (lowest && picked.any((r) => r.result == 'FAILED'))
-        'Điểm lấy theo lượt cao nhất của mỗi môn; môn rớt chưa học lại vẫn được tính.',
+        'Điểm lấy theo lượt cao nhất của mỗi môn, kể cả môn rớt chưa học lại.',
     ].join('\n');
   }
 
   static String _gpaLine(AcademicProgressDto progress) => progress.gpa == null
-      ? 'GPA: chưa có điểm tổng kết nào được công bố để tính.'
+      ? 'GPA tích lũy: chưa có môn nào đạt để tính.'
       : 'GPA tích lũy: ${progress.gpa!.toStringAsFixed(2)}/10'
             '${progress.gpa4 == null ? '' : ' (hệ 4: ${progress.gpa4!.toStringAsFixed(2)}/4)'} '
-            '(điểm cao nhất mỗi môn, trọng số tín chỉ, không tính GDTC/GDQP).';
+            '(chỉ tính môn đã đạt, điểm cao nhất mỗi môn, trọng số tín chỉ, không tính GDTC/GDQP).';
 
   static String _recordLine(
     GradeRecord r, {
@@ -1287,18 +1396,32 @@ class AcademicAdvisoryService {
       final prerequisiteIds = context.prerequisites[course.courseId] ?? [];
       final declaredNames = <String>[];
       final missingNames = <String>[];
+      final parallelNames = <String>[];
+      final parallelIds =
+          context.parallelPrerequisites[course.courseId] ?? const <int>{};
       var hasUnknownPrerequisite = false;
       for (final id in prerequisiteIds) {
         final name = context.prerequisiteNames[id] ?? 'ID $id';
         declaredNames.add(name);
         if (!passedIds.contains(id)) {
-          missingNames.add(name);
+          (parallelIds.contains(id) ? parallelNames : missingNames).add(name);
         }
         if (!context.prerequisiteNames.containsKey(id) ||
             !knownIds.contains(id)) {
           hasUnknownPrerequisite = true;
         }
       }
+
+      final thesisProblem = GraduationThesisRules.isThesis(course.course.name)
+          ? GraduationThesisRules.describe(
+              projectDone: all.any(
+                (e) =>
+                    e.status == 'PASSED' &&
+                    GraduationThesisRules.isSpecialtyProject(e.course.name),
+              ),
+              earned: context.progress.earnedCredits ?? 0,
+            )
+          : null;
 
       String? reasonCode;
       if (course.status == 'PASSED') {
@@ -1311,7 +1434,7 @@ class AcademicAdvisoryService {
         }
       } else if (hasUnknownPrerequisite) {
         reasonCode = 'PREREQUISITE_UNKNOWN';
-      } else if (missingNames.isNotEmpty) {
+      } else if (missingNames.isNotEmpty || thesisProblem != null) {
         reasonCode = 'PREREQUISITE_NOT_MET';
       }
 
@@ -1321,6 +1444,8 @@ class AcademicAdvisoryService {
         'reasonCode': reasonCode,
         'declaredPrerequisites': declaredNames,
         'missingPrerequisites': missingNames,
+        'graduationThesisCondition': ?thesisProblem,
+        if (parallelNames.isNotEmpty) 'parallelPrerequisites': parallelNames,
         'academicEligibility': reasonCode == null
             ? 'NO_KNOWN_BLOCK'
             : 'BLOCKED',
@@ -1403,6 +1528,17 @@ class AcademicAdvisoryService {
       'sectionTerm': isSectionSemester ? context.sectionTerm : null,
       'registration': registrationInfo(context),
       'openSections': openSections,
+      if (_electivePattern.hasMatch(normalized))
+        'electiveOptions': [
+          for (final course in all)
+            if (!course.isRequired && course.status == 'NOT_STARTED')
+              {
+                'code': course.course.code,
+                'name': course.course.name,
+                'credits': course.course.credits,
+                'semester': course.semester,
+              },
+        ],
       if (asksOpen) 'openCourses': openCourses,
       if (asksOpen) 'openCourseCount': context.openCourses.length,
       'statusCounts': statusCounts,
@@ -1416,8 +1552,8 @@ class AcademicAdvisoryService {
         'Lộ trình dự kiến có điều kiện; không xác nhận có thể đăng ký ngay.',
         'Điểm chỉ gồm kết quả đã công bố chính thức; lượt PENDING là đang học hoặc chờ công bố điểm.',
         context.progress.gpa == null
-            ? 'Chưa có điểm tổng kết đã công bố nên chưa có GPA; không tự tính.'
-            : 'gpa là GPA tích lũy thang 10, gpa4 là GPA thang 4 (quy đổi từng môn theo bảng HCMUTE), đều do backend tính (điểm cao nhất mỗi môn, trọng số tín chỉ, bỏ GDTC/GDQP); dùng đúng giá trị này, không tự tính lại.',
+            ? 'Chưa có môn nào đạt nên chưa có GPA tích lũy; không tự tính.'
+            : 'gpa là GPA tích lũy thang 10, gpa4 là GPA thang 4 (quy đổi từng môn theo bảng HCMUTE), đều do backend tính (chỉ môn đã đạt, điểm cao nhất mỗi môn, trọng số tín chỉ, bỏ GDTC/GDQP); dùng đúng giá trị này, không tự tính lại.',
         'Chưa có định mức từng nhóm tự chọn nên chưa xác định được nhóm tự chọn còn thiếu.',
         'Chỉ kiểm tra quan hệ tiên quyết đã khai báo; chưa xác nhận dữ liệu tiên quyết đã đầy đủ cho các môn không có khai báo.',
         'Học kỳ CTĐT và học kỳ lịch chưa có ánh xạ chính thức; thông tin lớp của kỳ lịch tiếp theo chỉ để tham khảo.',
@@ -1430,6 +1566,10 @@ class AcademicAdvisoryService {
         'Dữ liệu lớp chỉ tham khảo; chưa kiểm tra trùng lịch hoặc quyền đăng ký tại thời điểm hiện tại.',
         if (context.progress.creditStatus != 'CONFIRMED')
           'Chưa đủ quy tắc để xác nhận tín chỉ tích lũy và tín chỉ còn thiếu.',
+        if (namedCourseChecks.any(
+          (e) => e.containsKey('parallelPrerequisites'),
+        ))
+          'parallelPrerequisites là môn học trước chưa đạt nhưng CTĐT xếp cùng học kỳ: sinh viên được học song song, chỉ cần đăng ký môn đó trong cùng học kỳ.',
         if (context.prerequisites.isEmpty)
           'Chưa có quan hệ tiên quyết được khai báo trong database; không thể xác nhận dữ liệu tiên quyết đã đầy đủ.',
       ],

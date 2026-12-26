@@ -13,18 +13,119 @@ import 'curriculum_read_service.dart';
 class StudyRoadmapService {
   StudyRoadmapService._();
 
+  /// Lo trinh cua phien ban [versionId]. Sinh vien chua co chuyen nganh
+  /// ([specializationId] null) thay them mon rieng cua moi chuyen nganh, moi
+  /// chuyen nganh mot nhom trong hoc ky.
   static Future<StudyRoadmapResponse?> getByVersion(
     Session session,
     int? versionId, {
     int? specializationId,
   }) async {
+    final roadmap = await _build(session, versionId, specializationId);
+    if (roadmap == null || specializationId != null) return roadmap;
+    final specializations = await Specialization.db.find(
+      session,
+      where: (t) => t.curriculumVersionId.equals(versionId),
+      orderBy: (t) => t.id,
+    );
+    for (final specialization in specializations) {
+      final own = await _build(session, versionId, specialization.id);
+      _addSpecialization(roadmap, own!, specialization);
+    }
+    roadmap.semesters.sort(
+      (a, b) => a.semesterNumber.compareTo(b.semesterNumber),
+    );
+    return roadmap;
+  }
+
+  /// Them vao [common] nhung mon chi co trong lo trinh [own] cua chuyen nganh.
+  /// Khong dat `requiredCredits`: ung dung cong so nay cua moi nhom, trong khi
+  /// sinh vien chi hoc mot chuyen nganh.
+  static void _addSpecialization(
+    StudyRoadmapResponse common,
+    StudyRoadmapResponse own,
+    Specialization specialization,
+  ) {
+    final bySemester = {
+      for (final s in common.semesters) s.semesterNumber: s,
+    };
+    final title = 'Chuyên ngành ${specialization.name}';
+    for (final semester in own.semesters) {
+      final shared = bySemester[semester.semesterNumber];
+      final sharedIds = {
+        for (final c in shared?.requiredCourses ?? <StudyRoadmapCourse>[])
+          c.courseId,
+      };
+      final required = [
+        for (final c in semester.requiredCourses)
+          if (!sharedIds.contains(c.courseId)) c,
+      ];
+      final groups = [
+        if (required.isNotEmpty)
+          StudyRoadmapElectiveGroup(
+            groupName: '$title: học phần bắt buộc',
+            selectionNote:
+                'Bắt buộc nếu bạn học chuyên ngành ${specialization.name}.',
+            courses: required,
+          ),
+        for (final group in semester.electiveGroups)
+          if (_ownPart(group, shared) case final courses?)
+            StudyRoadmapElectiveGroup(
+              groupId: group.groupId,
+              groupName: '$title: học phần tự chọn',
+              minCourses: group.minCourses,
+              selectionNote: [
+                if (group.requiredCredits case final credits?)
+                  'Chọn $credits tín chỉ nếu bạn học chuyên ngành '
+                      '${specialization.name}.',
+                ?group.selectionNote,
+              ].join(' '),
+              courses: courses,
+            ),
+      ];
+      if (groups.isEmpty) continue;
+      if (shared != null) {
+        shared.electiveGroups.addAll(groups);
+      } else {
+        common.semesters.add(
+          semester.copyWith(requiredCourses: [], electiveGroups: groups),
+        );
+      }
+    }
+  }
+
+  /// Mon cua nhom [group] chua co trong hoc ky chung [shared]; null = nhom nay
+  /// la nhom chung, khong co gi rieng cua chuyen nganh.
+  static List<StudyRoadmapCourse>? _ownPart(
+    StudyRoadmapElectiveGroup group,
+    StudyRoadmapSemester? shared,
+  ) {
+    final same = (shared?.electiveGroups ?? <StudyRoadmapElectiveGroup>[])
+        .where(
+          (g) => g.groupId == group.groupId && g.groupName == group.groupName,
+        )
+        .firstOrNull;
+    if (same == null) return group.courses;
+    final sharedIds = {for (final c in same.courses) c.courseId};
+    final courses = [
+      for (final c in group.courses)
+        if (!sharedIds.contains(c.courseId)) c,
+    ];
+    return courses.isEmpty ? null : courses;
+  }
+
+  static Future<StudyRoadmapResponse?> _build(
+    Session session,
+    int? versionId,
+    int? specializationId,
+  ) async {
     if (versionId == null) return null;
     final snapshot = await CurriculumReadService.getByVersion(
       session,
       versionId,
     );
     if (snapshot == null) {
-      throw _invalid('Không tìm thấy phiên bản chương trình đã phân công.');
+      throw _invalid('Không tìm thấy chương trình đào tạo đã phân công.');
     }
 
     final curriculum = snapshot.curriculum;
@@ -41,7 +142,7 @@ class StudyRoadmapService {
     if (specializationId != null &&
         (specialization == null ||
             specialization.curriculumVersionId != versionId)) {
-      throw _invalid('Chuyên ngành không thuộc phiên bản chương trình đã gán.');
+      throw _invalid('Chuyên ngành không thuộc chương trình đào tạo đã gán.');
     }
 
     final groups = {for (final g in snapshot.groups) g.id!: g};
@@ -239,6 +340,7 @@ class StudyRoadmapService {
         courseName: item.courseName ?? course.name,
         credits: item.credits ?? course.credits,
         displayOrder: item.itemOrder,
+        countsTowardDegree: item.countsTowardDegree,
         theoryPeriods: item.theoryPeriods,
         practicePeriods: item.practicePeriods,
         prerequisiteCourses: references('PREREQUISITE'),
@@ -302,8 +404,6 @@ class StudyRoadmapService {
         majorCode: curriculum.majorCode,
         majorName: curriculum.majorName,
         curriculumVersionId: version.id,
-        curriculumVersionCode: version.versionCode,
-        effectiveYear: version.effectiveYear,
         facultyName: faculty?.name,
         totalCredits: version.totalCreditsRequired,
         specializationName: specialization?.name,
