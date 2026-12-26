@@ -32,11 +32,11 @@ class ChatbotState {
     Set<String> deletingConversationIds = const {},
     this.deleteError,
     this.isInitialized = false,
-  })  : conversations = List<ChatbotConversation>.unmodifiable(conversations),
-        messages = List<ChatbotMessage>.unmodifiable(messages),
-        deletingConversationIds = Set<String>.unmodifiable(
-          deletingConversationIds,
-        );
+  }) : conversations = List<ChatbotConversation>.unmodifiable(conversations),
+       messages = List<ChatbotMessage>.unmodifiable(messages),
+       deletingConversationIds = Set<String>.unmodifiable(
+         deletingConversationIds,
+       );
 
   static const Object _unset = Object();
 
@@ -113,10 +113,8 @@ class ChatbotState {
       conversations: conversations ?? this.conversations,
       conversationPage: conversationPage ?? this.conversationPage,
       totalConversations: totalConversations ?? this.totalConversations,
-      hasMoreConversations:
-          hasMoreConversations ?? this.hasMoreConversations,
-      conversationsStatus:
-          conversationsStatus ?? this.conversationsStatus,
+      hasMoreConversations: hasMoreConversations ?? this.hasMoreConversations,
+      conversationsStatus: conversationsStatus ?? this.conversationsStatus,
       isLoadingMoreConversations:
           isLoadingMoreConversations ?? this.isLoadingMoreConversations,
       conversationsError: identical(conversationsError, _unset)

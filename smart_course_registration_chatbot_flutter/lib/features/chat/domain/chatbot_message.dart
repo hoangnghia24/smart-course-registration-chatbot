@@ -2,6 +2,7 @@ import 'chatbot_related_course.dart';
 import 'chatbot_source.dart';
 
 enum ChatbotMessageRole { user, assistant }
+
 enum ChatbotEvidenceStatus { supported, partial, none }
 
 class ChatbotMessage {

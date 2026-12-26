@@ -10,7 +10,8 @@ class _InlineCoursesRepo implements CurriculumManagementRepository {
   final F07VersionStatus status;
 
   @override
-  Future<List<ManagedCurriculum>> listCurriculums({String query = ''}) async => [];
+  Future<List<ManagedCurriculum>> listCurriculums({String query = ''}) async =>
+      [];
 
   @override
   Future<ManagedCurriculumVersionDetail> getVersionById(int versionId) async =>
@@ -100,13 +101,15 @@ Future<void> _pumpScreen(
 ) async {
   await tester.binding.setSurfaceSize(const Size(390, 844));
   addTearDown(() => tester.binding.setSurfaceSize(null));
-  await tester.pumpWidget(MaterialApp(
-    home: CurriculumVersionScreen(
-      repository: _InlineCoursesRepo(status),
-      versionId: 102,
-      preview: true,
+  await tester.pumpWidget(
+    MaterialApp(
+      home: CurriculumVersionScreen(
+        repository: _InlineCoursesRepo(status),
+        versionId: 102,
+        preview: true,
+      ),
     ),
-  ));
+  );
   await tester.pumpAndSettle();
 }
 
@@ -138,19 +141,25 @@ Future<void> _tapVisibleBlockToggle(WidgetTester tester, int blockId) async {
 }
 
 void main() {
-  testWidgets('F07 mở sẵn học phần khối đầu theo Frame-24, không dùng bottom sheet',
-      (tester) async {
-    await _pumpScreen(tester, F07VersionStatus.published);
-    expect(find.byKey(const ValueKey('f07-inline-courses-1')), findsOneWidget);
-    expect(find.text('Triết học Mác – Lênin'), findsOneWidget);
-    expect(find.text('Anh văn 3'), findsOneWidget);
-    expect(find.byType(BottomSheet), findsNothing);
-    expect(find.byKey(const ValueKey('f07-edit-block-1')), findsNothing);
-    expect(find.byKey(const ValueKey('f07-save-draft')), findsNothing);
-  });
+  testWidgets(
+    'F07 mở sẵn học phần khối đầu theo Frame-24, không dùng bottom sheet',
+    (tester) async {
+      await _pumpScreen(tester, F07VersionStatus.published);
+      expect(
+        find.byKey(const ValueKey('f07-inline-courses-1')),
+        findsOneWidget,
+      );
+      expect(find.text('Triết học Mác – Lênin'), findsOneWidget);
+      expect(find.text('Anh văn 3'), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byKey(const ValueKey('f07-edit-block-1')), findsNothing);
+      expect(find.byKey(const ValueKey('f07-save-draft')), findsNothing);
+    },
+  );
 
-  testWidgets('F07 thu gọn và mở rộng học phần trực tiếp trong khối',
-      (tester) async {
+  testWidgets('F07 thu gọn và mở rộng học phần trực tiếp trong khối', (
+    tester,
+  ) async {
     await _pumpScreen(tester, F07VersionStatus.draft);
     await _tapVisibleBlockToggle(tester, 1);
     expect(find.byKey(const ValueKey('f07-inline-courses-1')), findsNothing);
@@ -164,8 +173,9 @@ void main() {
     expect(find.byKey(const ValueKey('f07-save-draft')), findsOneWidget);
   });
 
-  testWidgets('F07 hiển thị nhóm tự chọn trong nội dung khối mở rộng',
-      (tester) async {
+  testWidgets('F07 hiển thị nhóm tự chọn trong nội dung khối mở rộng', (
+    tester,
+  ) async {
     await _pumpScreen(tester, F07VersionStatus.draft);
     await _tapVisibleBlockToggle(tester, 3);
     expect(find.textContaining('Tự chọn chuyên ngành'), findsOneWidget);

@@ -9,18 +9,25 @@ import 'package:smart_course_registration_chatbot_flutter/features/chat/domain/c
 
 void main() {
   group('ServerpodChatbotDataSource & UUID v4 generator', () {
-    test('generateChatbotRequestUuidV4 creates valid RFC 4122 v4 UUIDs (36 chars, 1..128 limit)', () {
-      final uuidRegex = RegExp(
-        r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-      );
-      final generated = <String>{};
-      for (var i = 0; i < 32; i++) {
-        final id = generateChatbotRequestUuidV4();
-        expect(id.length, 36);
-        expect(uuidRegex.hasMatch(id), isTrue, reason: 'Invalid UUID v4: $id');
-        expect(generated.add(id), isTrue);
-      }
-    });
+    test(
+      'generateChatbotRequestUuidV4 creates valid RFC 4122 v4 UUIDs (36 chars, 1..128 limit)',
+      () {
+        final uuidRegex = RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        );
+        final generated = <String>{};
+        for (var i = 0; i < 32; i++) {
+          final id = generateChatbotRequestUuidV4();
+          expect(id.length, 36);
+          expect(
+            uuidRegex.hasMatch(id),
+            isTrue,
+            reason: 'Invalid UUID v4: $id',
+          );
+          expect(generated.add(id), isTrue);
+        }
+      },
+    );
 
     test(
       'first turn sends conversationId = null, receives ChatbotReplyDto(conversationId: 101, answer), and second turn sends conversationId = 101',
@@ -88,75 +95,84 @@ void main() {
       },
     );
 
-    test('generates non-empty UUID v4 clientRequestId when caller omits it', () async {
-      String? receivedRequestId;
-      final dataSource = ServerpodChatbotDataSource.fromRpc(
-        sendMessageRpc: (message, conversationId, clientRequestId) async {
-          receivedRequestId = clientRequestId;
-          return ChatbotReplyDto(conversationId: 205, answer: 'Câu trả lời.');
-        },
-      );
+    test(
+      'generates non-empty UUID v4 clientRequestId when caller omits it',
+      () async {
+        String? receivedRequestId;
+        final dataSource = ServerpodChatbotDataSource.fromRpc(
+          sendMessageRpc: (message, conversationId, clientRequestId) async {
+            receivedRequestId = clientRequestId;
+            return ChatbotReplyDto(conversationId: 205, answer: 'Câu trả lời.');
+          },
+        );
 
-      final result = await dataSource.sendMessage(
-        message: 'Câu hỏi kiểm tra requestId tự sinh',
-        conversationId: null,
-        clientRequestId: null,
-      );
+        final result = await dataSource.sendMessage(
+          message: 'Câu hỏi kiểm tra requestId tự sinh',
+          conversationId: null,
+          clientRequestId: null,
+        );
 
-      expect(receivedRequestId, isNotNull);
-      expect(receivedRequestId!.length, 36);
-      expect(result.conversation.id, '205');
-    });
+        expect(receivedRequestId, isNotNull);
+        expect(receivedRequestId!.length, 36);
+        expect(result.conversation.id, '205');
+      },
+    );
 
-    test('rejects clientRequestId longer than 128 characters without calling RPC', () async {
-      var rpcCalled = false;
-      final dataSource = ServerpodChatbotDataSource.fromRpc(
-        sendMessageRpc: (message, conversationId, clientRequestId) async {
-          rpcCalled = true;
-          return ChatbotReplyDto(conversationId: 1, answer: 'Không nên gọi');
-        },
-      );
+    test(
+      'rejects clientRequestId longer than 128 characters without calling RPC',
+      () async {
+        var rpcCalled = false;
+        final dataSource = ServerpodChatbotDataSource.fromRpc(
+          sendMessageRpc: (message, conversationId, clientRequestId) async {
+            rpcCalled = true;
+            return ChatbotReplyDto(conversationId: 1, answer: 'Không nên gọi');
+          },
+        );
 
-      await expectLater(
-        () => dataSource.sendMessage(
-          message: 'Câu hỏi hợp lệ',
-          clientRequestId: 'r' * 129,
-        ),
-        throwsA(
-          isA<ChatbotDataSourceException>().having(
-            (e) => e.code,
-            'code',
-            ChatbotFailureCode.validationError,
+        await expectLater(
+          () => dataSource.sendMessage(
+            message: 'Câu hỏi hợp lệ',
+            clientRequestId: 'r' * 129,
           ),
-        ),
-      );
-      expect(rpcCalled, isFalse);
-    });
-
-    test('rejects invalid non-local conversationId without calling RPC', () async {
-      var rpcCalled = false;
-      final dataSource = ServerpodChatbotDataSource.fromRpc(
-        sendMessageRpc: (message, conversationId, clientRequestId) async {
-          rpcCalled = true;
-          return ChatbotReplyDto(conversationId: 1, answer: 'Không nên gọi');
-        },
-      );
-
-      await expectLater(
-        () => dataSource.sendMessage(
-          message: 'Câu hỏi hợp lệ',
-          conversationId: 'fake-conversation-99',
-        ),
-        throwsA(
-          isA<ChatbotDataSourceException>().having(
-            (e) => e.code,
-            'code',
-            ChatbotFailureCode.validationError,
+          throwsA(
+            isA<ChatbotDataSourceException>().having(
+              (e) => e.code,
+              'code',
+              ChatbotFailureCode.validationError,
+            ),
           ),
-        ),
-      );
-      expect(rpcCalled, isFalse);
-    });
+        );
+        expect(rpcCalled, isFalse);
+      },
+    );
+
+    test(
+      'rejects invalid non-local conversationId without calling RPC',
+      () async {
+        var rpcCalled = false;
+        final dataSource = ServerpodChatbotDataSource.fromRpc(
+          sendMessageRpc: (message, conversationId, clientRequestId) async {
+            rpcCalled = true;
+            return ChatbotReplyDto(conversationId: 1, answer: 'Không nên gọi');
+          },
+        );
+
+        await expectLater(
+          () => dataSource.sendMessage(
+            message: 'Câu hỏi hợp lệ',
+            conversationId: 'fake-conversation-99',
+          ),
+          throwsA(
+            isA<ChatbotDataSourceException>().having(
+              (e) => e.code,
+              'code',
+              ChatbotFailureCode.validationError,
+            ),
+          ),
+        );
+        expect(rpcCalled, isFalse);
+      },
+    );
 
     test(
       'maps CHAT_REQUEST_CONFLICT and CHAT_CONVERSATION_EXPIRED through ChatbotRepositoryImpl',
@@ -185,7 +201,11 @@ void main() {
           ),
           throwsA(
             isA<ChatbotRepositoryException>()
-                .having((e) => e.code, 'code', ChatbotFailureCode.validationError)
+                .having(
+                  (e) => e.code,
+                  'code',
+                  ChatbotFailureCode.validationError,
+                )
                 .having((e) => e.isRetryable, 'isRetryable', isFalse),
           ),
         );
@@ -210,20 +230,23 @@ void main() {
       },
     );
 
-    test('returns empty conversation and message pages in single-session mode', () async {
-      final dataSource = ServerpodChatbotDataSource.fromRpc(
-        sendMessageRpc: (_, _, _) async =>
-            ChatbotReplyDto(conversationId: 1, answer: 'OK'),
-      );
+    test(
+      'returns empty conversation and message pages in single-session mode',
+      () async {
+        final dataSource = ServerpodChatbotDataSource.fromRpc(
+          sendMessageRpc: (_, _, _) async =>
+              ChatbotReplyDto(conversationId: 1, answer: 'OK'),
+        );
 
-      final convPage = await dataSource.getConversations();
-      expect(convPage.conversations, isEmpty);
-      expect(convPage.total, 0);
-      expect(convPage.hasMore, isFalse);
+        final convPage = await dataSource.getConversations();
+        expect(convPage.conversations, isEmpty);
+        expect(convPage.total, 0);
+        expect(convPage.hasMore, isFalse);
 
-      final msgPage = await dataSource.getMessages(conversationId: '101');
-      expect(msgPage.messages, isEmpty);
-      expect(msgPage.hasMore, isFalse);
-    });
+        final msgPage = await dataSource.getMessages(conversationId: '101');
+        expect(msgPage.messages, isEmpty);
+        expect(msgPage.hasMore, isFalse);
+      },
+    );
   });
 }

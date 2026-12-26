@@ -121,7 +121,7 @@ void main() {
   });
 
   test('Admin mo lai', () {
-    final base = (DateTime? rs, DateTime? re) => section(
+    CourseSection base(DateTime? rs, DateTime? re) => section(
       start: past,
       end: past,
       extensionActivatedAt: past,

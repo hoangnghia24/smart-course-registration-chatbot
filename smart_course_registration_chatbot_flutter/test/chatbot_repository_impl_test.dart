@@ -29,8 +29,10 @@ void main() {
       expect(result.conversation.title, 'Tôi cần tư vấn học phần');
       expect(result.conversation.messageCount, 2);
       expect(result.userMessage.content, 'Tôi cần tư vấn học phần');
-      expect(result.assistantMessage.content,
-          'Phản hồi mô phỏng: Tôi cần tư vấn học phần');
+      expect(
+        result.assistantMessage.content,
+        'Phản hồi mô phỏng: Tôi cần tư vấn học phần',
+      );
       expect(result.assistantMessage.evidenceStatus, isNotNull);
     });
 
@@ -67,34 +69,36 @@ void main() {
       expect(secondPage.hasMore, isFalse);
     });
 
-    test('returns newest messages first and supports older-message cursor',
-        () async {
-      final sent = await repository.sendMessage(message: 'Tin nhắn đầu');
-      await repository.sendMessage(
-        message: 'Tin nhắn tiếp theo',
-        conversationId: sent.conversation.id,
-      );
-      await repository.sendMessage(
-        message: 'Tin nhắn cuối',
-        conversationId: sent.conversation.id,
-      );
+    test(
+      'returns newest messages first and supports older-message cursor',
+      () async {
+        final sent = await repository.sendMessage(message: 'Tin nhắn đầu');
+        await repository.sendMessage(
+          message: 'Tin nhắn tiếp theo',
+          conversationId: sent.conversation.id,
+        );
+        await repository.sendMessage(
+          message: 'Tin nhắn cuối',
+          conversationId: sent.conversation.id,
+        );
 
-      final newest = await repository.getMessages(
-        conversationId: sent.conversation.id,
-        limit: 2,
-      );
-      final older = await repository.getMessages(
-        conversationId: sent.conversation.id,
-        cursor: newest.nextCursor,
-        limit: 2,
-      );
+        final newest = await repository.getMessages(
+          conversationId: sent.conversation.id,
+          limit: 2,
+        );
+        final older = await repository.getMessages(
+          conversationId: sent.conversation.id,
+          cursor: newest.nextCursor,
+          limit: 2,
+        );
 
-      expect(newest.messages, hasLength(2));
-      expect(newest.hasMore, isTrue);
-      expect(older.messages, hasLength(2));
-      expect(older.hasMore, isTrue);
-      expect(older.messages.first.content, 'Tin nhắn tiếp theo');
-    });
+        expect(newest.messages, hasLength(2));
+        expect(newest.hasMore, isTrue);
+        expect(older.messages, hasLength(2));
+        expect(older.hasMore, isTrue);
+        expect(older.messages.first.content, 'Tin nhắn tiếp theo');
+      },
+    );
 
     test('deletes a conversation and its messages', () async {
       final sent = await repository.sendMessage(message: 'Cần xóa');

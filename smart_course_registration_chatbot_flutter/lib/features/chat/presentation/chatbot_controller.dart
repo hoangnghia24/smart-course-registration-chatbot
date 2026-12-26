@@ -22,15 +22,14 @@ class ChatbotController extends ChangeNotifier {
     DateTime Function()? clock,
     String Function()? requestIdGenerator,
     this.faqDuplicateDebounce = const Duration(milliseconds: 350),
-  })  : _repository = repository,
-        _initialConversationId = initialConversationId,
-        _clock = clock ?? DateTime.now,
-        _requestIdGenerator =
-            requestIdGenerator ?? generateChatbotRequestUuidV4,
-        _faqs = List<ChatbotFaqItem>.unmodifiable(faqs),
-        _faqById = <String, ChatbotFaqItem>{
-          for (final item in faqs) item.id: item,
-        } {
+  }) : _repository = repository,
+       _initialConversationId = initialConversationId,
+       _clock = clock ?? DateTime.now,
+       _requestIdGenerator = requestIdGenerator ?? generateChatbotRequestUuidV4,
+       _faqs = List<ChatbotFaqItem>.unmodifiable(faqs),
+       _faqById = <String, ChatbotFaqItem>{
+         for (final item in faqs) item.id: item,
+       } {
     if (conversationPageSize < 1) {
       throw ArgumentError.value(
         conversationPageSize,
@@ -151,8 +150,9 @@ class ChatbotController extends ChangeNotifier {
         _state.copyWith(
           conversations: conversations,
           conversationPage: page.page,
-          totalConversations:
-              (page.total - removedCount).clamp(0, 1 << 30).toInt(),
+          totalConversations: (page.total - removedCount)
+              .clamp(0, 1 << 30)
+              .toInt(),
           hasMoreConversations: page.hasMore,
           conversationsStatus: ChatbotRequestStatus.loaded,
           isLoadingMoreConversations: false,
@@ -309,8 +309,8 @@ class ChatbotController extends ChangeNotifier {
     final failed = _failedSends[normalizedId];
     final retainedMessages =
         forceReload && _state.activeConversationId == normalizedId
-            ? _state.messages
-            : const <ChatbotMessage>[];
+        ? _state.messages
+        : const <ChatbotMessage>[];
     _emit(
       _state.copyWith(
         activeConversationId: normalizedId,
@@ -490,9 +490,9 @@ class ChatbotController extends ChangeNotifier {
 
     final clientRequestId =
         (clientRequestIdSnapshot != null &&
-                clientRequestIdSnapshot.trim().isNotEmpty)
-            ? clientRequestIdSnapshot.trim()
-            : _requestIdGenerator().trim();
+            clientRequestIdSnapshot.trim().isNotEmpty)
+        ? clientRequestIdSnapshot.trim()
+        : _requestIdGenerator().trim();
 
     _sendingKeys.add(contextKey);
     _failedSends.remove(contextKey);
@@ -521,10 +521,11 @@ class ChatbotController extends ChangeNotifier {
             _state.conversations,
             result.conversation,
           ),
-          totalConversations: _containsConversation(
-            _state.conversations,
-            result.conversation.id,
-          )
+          totalConversations:
+              _containsConversation(
+                _state.conversations,
+                result.conversation.id,
+              )
               ? _state.totalConversations
               : _state.totalConversations + 1,
           conversationsStatus: ChatbotRequestStatus.loaded,
@@ -790,14 +791,12 @@ class ChatbotController extends ChangeNotifier {
   List<ChatbotConversation> _upsertConversation(
     List<ChatbotConversation> current,
     ChatbotConversation conversation,
-  ) =>
-      _mergeConversations(current, [conversation]);
+  ) => _mergeConversations(current, [conversation]);
 
   bool _containsConversation(
     List<ChatbotConversation> conversations,
     String id,
-  ) =>
-      conversations.any((item) => item.id == id);
+  ) => conversations.any((item) => item.id == id);
 
   List<ChatbotMessage> _mergeMessages(
     List<ChatbotMessage> first,

@@ -344,7 +344,7 @@ void main() {
           setup,
           Enrollment(
             studentId: fixture.student.id!,
-            sectionId: created.id!,
+            sectionId: created.id,
             enrollmentType: 'REGULAR',
             status: status,
             registrationOrigin: RegistrationOrigin.initial,
