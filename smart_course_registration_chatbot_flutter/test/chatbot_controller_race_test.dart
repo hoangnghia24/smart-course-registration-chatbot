@@ -31,8 +31,9 @@ void main() {
               required cursor,
               required limit,
             }) {
-              if (conversationId == 'conversation-A')
+              if (conversationId == 'conversation-A') {
                 return firstResponse.future;
+              }
               return secondResponse.future;
             };
         controller = ChatbotController(repository: repository);

@@ -23,6 +23,9 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Install workspace dependencies
+        run: flutter pub get
+
       - name: Check Backend formatting
         working-directory: smart_course_registration_chatbot_server
         run: dart format --output=none --set-exit-if-changed lib test
