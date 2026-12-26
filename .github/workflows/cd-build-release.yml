@@ -1,0 +1,79 @@
+name: CD - Build Android APK & Web Bundle
+
+on:
+  push:
+    branches: [main, develop, test/appium-e2e]
+  workflow_dispatch:
+
+jobs:
+  verify-before-build:
+    name: Verify Flutter Tests before Delivery
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - working-directory: smart_course_registration_chatbot_flutter
+        run: flutter test --no-pub
+
+  build-android-apk:
+    name: Build Android APK (Debug for QA/Emulator)
+    needs: verify-before-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Build Android APK
+        working-directory: smart_course_registration_chatbot_flutter
+        run: flutter build apk --debug --android-skip-build-dependency-validation
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-course-android-apk
+          path: smart_course_registration_chatbot_flutter/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
+
+  build-web-app:
+    name: Build Flutter Web App (/app/)
+    needs: verify-before-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Build Flutter Web
+        working-directory: smart_course_registration_chatbot_flutter
+        run: flutter build web --base-href /app/
+
+      - name: Upload Web Bundle Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-course-web-bundle
+          path: smart_course_registration_chatbot_flutter/build/web
+          retention-days: 14

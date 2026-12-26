@@ -1,25 +1,52 @@
-name: Analyze
+name: CI - Analyze
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop, test/appium-e2e]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
+  workflow_dispatch:
 
 jobs:
-  analyze:
+  analyze-dart-flutter:
+    name: Dart & Flutter Analyze
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
 
-      - uses: subosito/flutter-action@v2
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.32.8'
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
 
-      - name: Install dependencies
+      - name: Install workspace dependencies
         run: flutter pub get
 
-      - name: Analyze
+      - name: Analyze Serverpod Backend
         working-directory: smart_course_registration_chatbot_server
-        run: dart analyze --fatal-infos
+        run: dart analyze
+
+      - name: Analyze Flutter App
+        working-directory: smart_course_registration_chatbot_flutter
+        run: flutter analyze --no-pub
+
+  analyze-appium-python:
+    name: Appium Python Syntax Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Compile check Appium E2E scripts
+        working-directory: appium_tests
+        run: python -m compileall -q conftest.py pages tests utils

@@ -6,23 +6,41 @@ import 'package:smart_course_registration_chatbot_flutter/features/admin/curricu
 
 class _FakeRepo implements CurriculumManagementRepository {
   @override
-  Future<List<ManagedCurriculum>> listCurriculums({String query = ''}) async => [
-    const ManagedCurriculum(id: 3, code: 'CNTT',
-      name: 'Công nghệ thông tin', majorCode: '7480201', versions: [
-        ManagedCurriculumVersionSummary(id: 12, curriculumId: 3,
-          versionCode: 'V2027', effectiveYear: 2027,
-          status: F07VersionStatus.draft, totalCreditsRequired: 150),
-      ]),
-  ];
+  Future<List<ManagedCurriculum>> listCurriculums({String query = ''}) async =>
+      [
+        const ManagedCurriculum(
+          id: 3,
+          code: 'CNTT',
+          name: 'Công nghệ thông tin',
+          majorCode: '7480201',
+          versions: [
+            ManagedCurriculumVersionSummary(
+              id: 12,
+              curriculumId: 3,
+              versionCode: 'V2027',
+              effectiveYear: 2027,
+              status: F07VersionStatus.draft,
+              totalCreditsRequired: 150,
+            ),
+          ],
+        ),
+      ];
 
   @override
   Future<ManagedCurriculumVersionDetail> getVersionById(int versionId) async {
     return const ManagedCurriculumVersionDetail(
-      summary: ManagedCurriculumVersionSummary(id: 12, curriculumId: 3,
-        versionCode: 'V2027', effectiveYear: 2027,
-        status: F07VersionStatus.draft, totalCreditsRequired: 150),
-      curriculumName: 'Công nghệ thông tin', curriculumCode: 'CNTT',
-      revision: 1, blocks: [],
+      summary: ManagedCurriculumVersionSummary(
+        id: 12,
+        curriculumId: 3,
+        versionCode: 'V2027',
+        effectiveYear: 2027,
+        status: F07VersionStatus.draft,
+        totalCreditsRequired: 150,
+      ),
+      curriculumName: 'Công nghệ thông tin',
+      curriculumCode: 'CNTT',
+      revision: 1,
+      blocks: [],
     );
   }
 
@@ -34,11 +52,14 @@ class _FakeRepo implements CurriculumManagementRepository {
 }
 
 void main() {
-  testWidgets('F07 list dùng SharedAppHeader và mở chi tiết phiên bản', (tester) async {
+  testWidgets('F07 list dùng SharedAppHeader và mở chi tiết phiên bản', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(MaterialApp(home:
-      CurriculumManagementScreen(repository: _FakeRepo())));
+    await tester.pumpWidget(
+      MaterialApp(home: CurriculumManagementScreen(repository: _FakeRepo())),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Quản trị hệ thống · Admin'), findsOneWidget);
     expect(find.text('Công nghệ thông tin'), findsOneWidget);

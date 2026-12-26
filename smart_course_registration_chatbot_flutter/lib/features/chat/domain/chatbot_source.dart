@@ -1,4 +1,10 @@
-enum ChatbotSourceType { courseCatalog, curriculum, academicProgress, regulation, other }
+enum ChatbotSourceType {
+  courseCatalog,
+  curriculum,
+  academicProgress,
+  regulation,
+  other,
+}
 
 class ChatbotSource {
   const ChatbotSource({

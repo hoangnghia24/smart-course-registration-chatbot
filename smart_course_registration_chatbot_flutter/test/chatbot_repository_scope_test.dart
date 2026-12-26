@@ -6,8 +6,9 @@ import 'package:smart_course_registration_chatbot_flutter/features/chat/data/fak
 import 'package:smart_course_registration_chatbot_flutter/features/chat/data/chatbot_repository.dart';
 
 void main() {
-  testWidgets('maybeOf returns the repository from the nearest scope',
-      (tester) async {
+  testWidgets('maybeOf returns the repository from the nearest scope', (
+    tester,
+  ) async {
     final repository = ChatbotRepositoryImpl(
       dataSource: FakeChatbotDataSource(),
     );

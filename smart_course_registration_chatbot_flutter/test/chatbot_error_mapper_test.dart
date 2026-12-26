@@ -167,7 +167,10 @@ void main() {
       expect(fromApp.isRetryable, isFalse);
 
       final fromHttp = mapChatbotDataSourceError(
-        ServerpodClientException('Server error', HttpStatus.internalServerError),
+        ServerpodClientException(
+          'Server error',
+          HttpStatus.internalServerError,
+        ),
       );
       expect(fromHttp.code, ChatbotFailureCode.internalError);
       expect(fromHttp.isRetryable, isFalse);

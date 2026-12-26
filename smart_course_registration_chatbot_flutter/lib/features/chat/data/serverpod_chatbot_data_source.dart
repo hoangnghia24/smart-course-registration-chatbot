@@ -11,11 +11,12 @@ import 'chatbot_data_source_exception.dart';
 import 'chatbot_error_mapper.dart';
 
 /// Chữ ký RPC mới tương ứng với `client.chatbot.sendMessage`.
-typedef ChatbotSendMessageRpc = Future<ChatbotReplyDto> Function(
-  String message,
-  int? conversationId,
-  String clientRequestId,
-);
+typedef ChatbotSendMessageRpc =
+    Future<ChatbotReplyDto> Function(
+      String message,
+      int? conversationId,
+      String clientRequestId,
+    );
 
 /// Sinh UUID v4 hợp lệ (36 ký tự, nằm trong giới hạn 1..128 ký tự của Backend)
 /// mà không cần thêm dependency bên ngoài.
@@ -65,19 +66,18 @@ class ServerpodChatbotDataSource implements ChatbotDataSource {
     DateTime Function()? clock,
     String Function()? requestIdGenerator,
   }) : this.fromRpc(
-          sendMessageRpc: client.chatbot.sendMessage,
-          clock: clock,
-          requestIdGenerator: requestIdGenerator,
-        );
+         sendMessageRpc: client.chatbot.sendMessage,
+         clock: clock,
+         requestIdGenerator: requestIdGenerator,
+       );
 
   ServerpodChatbotDataSource.fromRpc({
     required ChatbotSendMessageRpc sendMessageRpc,
     DateTime Function()? clock,
     String Function()? requestIdGenerator,
-  })  : _sendMessageRpc = sendMessageRpc,
-        _clock = clock ?? DateTime.now,
-        _requestIdGenerator =
-            requestIdGenerator ?? generateChatbotRequestUuidV4;
+  }) : _sendMessageRpc = sendMessageRpc,
+       _clock = clock ?? DateTime.now,
+       _requestIdGenerator = requestIdGenerator ?? generateChatbotRequestUuidV4;
 
   /// Tiền tố phân biệt ID nháp trong RAM của Flutter (nếu có) với ID số của PostgreSQL.
   static const String localSessionConversationPrefix = 'local-ram-session-';
@@ -119,8 +119,8 @@ class ServerpodChatbotDataSource implements ChatbotDataSource {
   String _resolveClientRequestId(String? clientRequestId) {
     final candidate =
         (clientRequestId == null || clientRequestId.trim().isEmpty)
-            ? _requestIdGenerator().trim()
-            : clientRequestId.trim();
+        ? _requestIdGenerator().trim()
+        : clientRequestId.trim();
     if (candidate.isEmpty || candidate.length > 128) {
       throw const ChatbotDataSourceException(
         code: ChatbotFailureCode.validationError,

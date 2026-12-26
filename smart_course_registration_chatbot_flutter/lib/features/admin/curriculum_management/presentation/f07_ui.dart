@@ -13,7 +13,11 @@ abstract final class F07Ui {
 }
 
 class F07Panel extends StatelessWidget {
-  const F07Panel({super.key, required this.child, this.padding = const EdgeInsets.all(16)});
+  const F07Panel({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+  });
   final Widget child;
   final EdgeInsetsGeometry padding;
 
@@ -42,10 +46,14 @@ class F07VersionPill extends StatelessWidget {
         color: isPublished ? F07Ui.paleGreen : F07Ui.paleBlue,
         borderRadius: BorderRadius.circular(24),
       ),
-      child: Text(status.label, style: TextStyle(
-        color: isPublished ? F07Ui.green : F07Ui.primary,
-        fontWeight: FontWeight.w700, fontSize: 12,
-      )),
+      child: Text(
+        status.label,
+        style: TextStyle(
+          color: isPublished ? F07Ui.green : F07Ui.primary,
+          fontWeight: FontWeight.w700,
+          fontSize: 12,
+        ),
+      ),
     );
   }
 }
@@ -58,10 +66,18 @@ class F07SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      Expanded(child: Text(title, style: const TextStyle(
-        fontSize: 20, fontWeight: FontWeight.w800, color: F07Ui.ink,
-      ))),
-      if (trailing != null) Text(trailing!, style: const TextStyle(color: F07Ui.muted)),
+      Expanded(
+        child: Text(
+          title,
+          style: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: F07Ui.ink,
+          ),
+        ),
+      ),
+      if (trailing != null)
+        Text(trailing!, style: const TextStyle(color: F07Ui.muted)),
     ],
   );
 }
