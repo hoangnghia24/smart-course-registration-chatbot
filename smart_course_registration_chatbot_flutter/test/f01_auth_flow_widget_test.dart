@@ -90,6 +90,7 @@ class _WidgetTestAuthGateway implements F01SessionListenableGateway {
     if (normalized.startsWith('admin')) {
       final admin = const F01User(
         accountId: 301,
+        adminCode: 'qt301',
         name: 'Nguyễn Ánh Admin',
         role: F01Role.admin,
         status: 'active',
@@ -136,6 +137,7 @@ class _ProgrammableCourseManagementRepo implements CourseManagementRepository {
   Future<List<AdminCourse>> getPage({
     required int page,
     int pageSize = 20,
+    bool? isActive,
   }) async {
     if (onGetPage != null) {
       return onGetPage!(page, pageSize);
@@ -156,6 +158,7 @@ class _ProgrammableCourseManagementRepo implements CourseManagementRepository {
     required String query,
     int page = 1,
     int pageSize = 20,
+    bool? isActive,
   }) => getPage(page: page, pageSize: pageSize);
 
   @override
@@ -362,7 +365,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(AdminDashboard), findsOneWidget);
         expect(_headerText('Nguyễn Ánh Admin'), findsOneWidget);
-        expect(_headerText('Mã tài khoản: 301'), findsOneWidget);
+        expect(_headerText('Mã quản trị: qt301'), findsOneWidget);
         expect(find.text('Quản trị viên #301'), findsNothing);
         expect(find.text('Lê Thanh Hùng'), findsNothing);
       },
@@ -463,6 +466,7 @@ void main() {
           ..setSignedInUser(
             const F01User(
               accountId: 301,
+              adminCode: 'qt301',
               role: F01Role.admin,
               status: 'active',
             ),
@@ -537,7 +541,7 @@ void main() {
         expect(find.byType(CourseManagementScreen), findsNothing);
         expect(_headerText('Nguyễn Ánh Hai'), findsOneWidget);
         expect(_headerText('MSSV: 23110002'), findsOneWidget);
-        expect(_headerText('Mã tài khoản: 301'), findsNothing);
+        expect(_headerText('Mã quản trị: qt301'), findsNothing);
 
         // Lỗi FORBIDDEN trên màn hình con KHÔNG được làm mất phiên đăng nhập
         await _openFromDrawer(tester, 'progress');

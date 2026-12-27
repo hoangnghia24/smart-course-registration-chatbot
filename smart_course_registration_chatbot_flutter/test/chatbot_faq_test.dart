@@ -68,11 +68,11 @@ void main() {
 
   group('Approved FAQ dataset & lookup by ID', () {
     test(
-      'contains 8 approved FAQs with unique IDs and revised academic guidance',
+      'contains 6 approved FAQs with unique IDs and revised academic guidance',
       () {
-        expect(kApprovedChatbotFaqs, hasLength(8));
+        expect(kApprovedChatbotFaqs, hasLength(6));
         final ids = kApprovedChatbotFaqs.map((e) => e.id).toSet();
-        expect(ids, hasLength(8));
+        expect(ids, hasLength(6));
 
         final faq3 = findChatbotFaqById('faq_check_progress')!;
         expect(faq3.answer, contains('Kết quả học tập'));
@@ -82,22 +82,16 @@ void main() {
         expect(faq4.answer, contains('mã học phần hoặc tên môn học'));
         expect(faq4.answer.contains('3 tín chỉ'), isFalse);
 
-        final faq6 = findChatbotFaqById('faq_label_eligible')!;
-        expect(faq6.answer, contains('Đủ điều kiện'));
-        expect(faq6.answer, contains('Chưa đủ điều kiện'));
-        expect(faq6.answer, contains('Chưa xác định'));
+        final roadmap = findChatbotFaqById('faq_use_recommendation')!;
+        expect(roadmap.answer, contains('Lộ trình học tập'));
 
-        final faq7 = findChatbotFaqById('faq_label_priority')!;
-        expect(faq7.answer, contains('khuyến nghị'));
-        expect(
-          faq7.answer,
-          contains('không đồng nghĩa học phần đó đã đủ điều kiện đăng ký'),
-        );
-
-        final faq8 = findChatbotFaqById('faq_use_recommendation')!;
-        expect(faq8.answer, contains('Cá nhân hóa'));
-        expect(faq8.answer, contains('Chờ đề xuất'));
-        expect(faq8.answer, contains('DEMO/Preview'));
+        // Không nhắc tới tính năng chưa có hoặc mã nội bộ.
+        for (final faq in kApprovedChatbotFaqs) {
+          expect(
+            '${faq.question} ${faq.answer}',
+            isNot(matches(RegExp(r'\bF\d{2}\b|Rule Engine|Backend|DEMO'))),
+          );
+        }
       },
     );
 
@@ -236,7 +230,7 @@ void main() {
         );
 
         final faqPriorityChip = find.byKey(
-          const Key('chatbot_faq_chip_faq_label_priority'),
+          const Key('chatbot_faq_chip_faq_use_recommendation'),
         );
         await scrollConversationUntilVisible(tester, faqPriorityChip);
         await tester.tap(faqPriorityChip);
@@ -246,7 +240,7 @@ void main() {
         expect(recordedBackendMessages, hasLength(1));
         await scrollConversationUntilVisible(
           tester,
-          find.textContaining('Nhãn "Nên ưu tiên" chỉ là khuyến nghị'),
+          find.textContaining('theo từng học kỳ, gồm học phần bắt buộc'),
         );
 
         // 4b. Gửi thêm câu hỏi AI thứ 2 sau khi đã chọn FAQ -> conversationId = 101 vẫn không bị FAQ làm thay đổi
@@ -454,7 +448,7 @@ void main() {
 
         // Tạo danh sách hội thoại có nhiều tin nhắn (kết hợp FAQ + AI)
         controller.selectFaqById('faq_check_progress');
-        controller.selectFaqById('faq_label_eligible');
+        controller.selectFaqById('faq_use_recommendation');
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
 

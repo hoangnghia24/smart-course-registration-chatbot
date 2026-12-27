@@ -7,3 +7,6 @@ fields:
   email: String
   ### Ca ho so giang vien va tai khoan deu dang hoat dong.
   isActive: bool
+  ### Bo mon cua giang vien; null neu chua phan bo mon.
+  departmentCode: String?
+  departmentName: String?

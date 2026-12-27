@@ -59,14 +59,11 @@ class LecturerEndpoint extends Endpoint {
       for (final row in rows) row[0] as int: (row[1] as int, row[2] as int),
     };
     final now = DateTime.now().toUtc();
+    final windows = await GradeService.windowStatuses(session, sections, now);
     final items = <LecturerSectionGradeSummaryDto>[];
-    for (final section in sections) {
+    for (final (index, section) in sections.indexed) {
       final (enrolled, submitted) = counts[section.id] ?? (0, 0);
-      final window = GradeService.windowStatus(
-        section,
-        now,
-        hasGrades: submitted > 0,
-      );
+      final window = windows[index];
       items.add(
         LecturerSectionGradeSummaryDto(
           sectionId: section.id!,
@@ -107,6 +104,7 @@ class LecturerEndpoint extends Endpoint {
     const from = '''
       FROM app_lecturer l
       JOIN app_user_account u ON u.id = l."userAccountId"
+      LEFT JOIN app_department d ON d.id = l."departmentId"
       WHERE u.role = 'lecturer'
         AND (l."lecturerCode" ILIKE @pattern
           OR u.name ILIKE @pattern OR u."schoolEmail" ILIKE @pattern)
@@ -121,7 +119,8 @@ class LecturerEndpoint extends Endpoint {
     final total = count.single[0] as int;
     final rows = await session.db.unsafeQuery(
       '''SELECT l.id, l."lecturerCode", COALESCE(u.name, u."schoolEmail"),
-                u."schoolEmail", (l."teachingStatus" = 'active' AND u.status = 'active')
+                u."schoolEmail", (l."teachingStatus" = 'active' AND u.status = 'active'),
+                d.code, d.name
          $from ORDER BY l."lecturerCode", l.id LIMIT @limit OFFSET @offset''',
       parameters: QueryParameters.named({
         ...parameters,
@@ -138,6 +137,8 @@ class LecturerEndpoint extends Endpoint {
             fullName: row[2] as String,
             email: row[3] as String,
             isActive: row[4] as bool,
+            departmentCode: row[5] as String?,
+            departmentName: row[6] as String?,
           ),
       ],
       page: page,

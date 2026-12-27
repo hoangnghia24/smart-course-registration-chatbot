@@ -95,7 +95,10 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
         settings: AppScreen.sectionStudents.settings,
         builder: (_) => F01RoleGuard(
           allowedRoles: const {F01Role.admin},
-          child: SectionStudentsScreen(section: section),
+          child: SectionStudentsScreen(
+            section: section,
+            repository: widget.repository,
+          ),
         ),
       ),
     );
@@ -104,13 +107,24 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
   Future<void> _changeStatus(SectionStatusAction action) async {
     final current = _section;
     if (current == null || _mutating || _loading) return;
-    final confirmed = await showSectionStatusConfirmDialog(
-      context,
-      action: action,
-      sectionCode: current.sectionCode,
-      currentEnrollment: current.currentEnrollment,
-    );
-    if (!confirmed || !mounted) return;
+    String? cancelReason;
+    if (action == SectionStatusAction.cancel) {
+      final result = await showSectionCancelConfirmDialog(
+        context,
+        sectionCode: current.sectionCode,
+        currentEnrollment: current.currentEnrollment,
+      );
+      if (!result.confirmed || !mounted) return;
+      cancelReason = result.reason;
+    } else {
+      final confirmed = await showSectionStatusConfirmDialog(
+        context,
+        action: action,
+        sectionCode: current.sectionCode,
+        currentEnrollment: current.currentEnrollment,
+      );
+      if (!confirmed || !mounted) return;
+    }
 
     setState(() => _mutating = true);
     try {
@@ -123,6 +137,7 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
         ),
         SectionStatusAction.cancel => await widget.repository.cancelSection(
           widget.sectionId,
+          reason: cancelReason,
         ),
       };
       if (!mounted) return;
@@ -310,6 +325,10 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
                 ),
               ),
             ),
+            if (section.isOnline) ...[
+              SectionUi.deliveryPill(section.deliveryMode),
+              const SizedBox(width: 6),
+            ],
             SectionUi.statusPill(section.status, isFull: section.isFull),
           ],
         ),
@@ -320,7 +339,10 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
         ),
         const SizedBox(height: 5),
         Text(
-          SectionUi.primarySchedule(section.timetable),
+          SectionUi.primarySchedule(
+            section.timetable,
+            isOnline: section.isOnline,
+          ),
           style: const TextStyle(fontSize: 12, color: SectionUi.ink),
         ),
         const SizedBox(height: 12),
@@ -359,8 +381,13 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
         _row(
           'Đã đăng ký / Còn trống',
           '${section.currentEnrollment} / ${section.availableSeats} SV',
-          divider: false,
+          divider:
+              section.status.toUpperCase() == 'CANCELLED' &&
+              (section.cancelReason?.trim().isNotEmpty ?? false),
         ),
+        if (section.status.toUpperCase() == 'CANCELLED' &&
+            (section.cancelReason?.trim().isNotEmpty ?? false))
+          _row('Lý do hủy', section.cancelReason!.trim(), divider: false),
       ],
     ),
   );
@@ -401,7 +428,11 @@ class _SectionDetailScreenState extends State<SectionDetailScreen> {
                         ),
                       ),
                       Text(
-                        'Phòng ${section.timetable[i].room}',
+                        section.isOnline
+                            ? 'Trực tuyến'
+                            : (section.timetable[i].room.trim().isEmpty
+                                  ? 'Chưa xếp phòng'
+                                  : 'Phòng ${section.timetable[i].room.trim()}'),
                         style: const TextStyle(
                           fontSize: 11,
                           color: SectionUi.secondary,

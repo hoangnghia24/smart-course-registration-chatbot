@@ -52,8 +52,8 @@ class AdminDashboardEndpoint extends Endpoint {
           };
 
           // One row per section in the CTE; the outer query returns one row.
-          // Canceled sections remain in the status and capacity denominator, but
-          // their enrollments are never official.
+          // Canceled and draft sections only count in the section total and
+          // per-status counts; capacity, fill rate and occupancy ignore them.
           final totals = (await session.db.unsafeQuery(
             '''
           WITH section_counts AS (
@@ -71,16 +71,18 @@ class AdminDashboardEndpoint extends Endpoint {
             WHERE s."termId" = @termId
             GROUP BY s.id
           )
-          SELECT COUNT(*), COALESCE(SUM(capacity), 0)::bigint,
-            COALESCE(SUM(official_count), 0)::bigint,
-            COUNT(*) FILTER (WHERE capacity > 0 AND official_count * 2 < capacity),
-            COUNT(*) FILTER (WHERE capacity > 0 AND official_count * 2 >= capacity
+          SELECT COUNT(*), COALESCE(SUM(capacity)
+              FILTER (WHERE status NOT IN ('CANCELLED', 'DRAFT')), 0)::bigint,
+            COALESCE(SUM(official_count)
+              FILTER (WHERE status NOT IN ('CANCELLED', 'DRAFT')), 0)::bigint,
+            COUNT(*) FILTER (WHERE status NOT IN ('CANCELLED', 'DRAFT') AND capacity > 0 AND official_count * 2 < capacity),
+            COUNT(*) FILTER (WHERE status NOT IN ('CANCELLED', 'DRAFT') AND capacity > 0 AND official_count * 2 >= capacity
               AND official_count * 5 < capacity * 4),
-            COUNT(*) FILTER (WHERE capacity > 0 AND official_count * 5 >= capacity * 4
+            COUNT(*) FILTER (WHERE status NOT IN ('CANCELLED', 'DRAFT') AND capacity > 0 AND official_count * 5 >= capacity * 4
               AND official_count < capacity),
-            COUNT(*) FILTER (WHERE capacity > 0 AND official_count = capacity),
-            COUNT(*) FILTER (WHERE capacity > 0 AND official_count > capacity),
-            COUNT(*) FILTER (WHERE capacity = 0),
+            COUNT(*) FILTER (WHERE status NOT IN ('CANCELLED', 'DRAFT') AND capacity > 0 AND official_count = capacity),
+            COUNT(*) FILTER (WHERE status NOT IN ('CANCELLED', 'DRAFT') AND capacity > 0 AND official_count > capacity),
+            COUNT(*) FILTER (WHERE status NOT IN ('CANCELLED', 'DRAFT') AND capacity = 0),
             COUNT(*) FILTER (WHERE status <> 'CANCELLED'
               AND (official_count = 0 OR submitted_count = 0)),
             COUNT(*) FILTER (WHERE status <> 'CANCELLED'

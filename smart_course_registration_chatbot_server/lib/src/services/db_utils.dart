@@ -25,6 +25,28 @@ Future<bool> lockSectionRow(Session session, Transaction tx, int id) =>
 Future<bool> lockTermRow(Session session, Transaction tx, int id) =>
     _lockRow(session, tx, 'app_academic_term', id);
 
+/// Khoa nhieu dong sinh vien trong mot truy van, theo id tang dan.
+Future<void> lockStudentRows(Session session, Transaction tx, Set<int> ids) =>
+    _lockRows(session, tx, 'app_student', ids);
+
+/// Khoa nhieu dong lop hoc phan trong mot truy van, theo id tang dan.
+Future<void> lockSectionRows(Session session, Transaction tx, Set<int> ids) =>
+    _lockRows(session, tx, 'app_course_section', ids);
+
+Future<void> _lockRows(
+  Session session,
+  Transaction tx,
+  String table,
+  Set<int> ids,
+) async {
+  if (ids.isEmpty) return;
+  await session.db.unsafeQuery(
+    'SELECT id FROM $table WHERE id = ANY(@ids) ORDER BY id FOR UPDATE',
+    transaction: tx,
+    parameters: QueryParameters.named({'ids': ids.toList()}),
+  );
+}
+
 Future<bool> _lockRow(
   Session session,
   Transaction tx,

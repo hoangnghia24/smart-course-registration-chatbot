@@ -16,6 +16,9 @@ class RecommendationCourse {
     this.reasonCode,
     this.reasonCodes = const [],
     this.explanations = const [],
+    this.conditions = const [],
+    this.evidence = const [],
+    this.sectionChecks = const [],
     this.priorityRank,
     this.score,
     this.availableClassCount,
@@ -49,6 +52,9 @@ class RecommendationCourse {
 
   /// Mô tả giải thích do BE cung cấp; không tự tạo từ mã.
   final List<String> explanations;
+  final List<RecommendationCondition> conditions;
+  final List<RecommendationEvidence> evidence;
+  final List<RecommendationSectionCheck> sectionChecks;
 
   /// Số thứ tự ưu tiên do BE xác định, không dùng groupOrder/itemOrder.
   final int? priorityRank;
@@ -61,13 +67,54 @@ class RecommendationCourse {
   final double? lastAcademicScore;
 }
 
+class RecommendationCondition {
+  const RecommendationCondition({
+    required this.code,
+    required this.title,
+    required this.status,
+    required this.isBlocking,
+    required this.message,
+    this.errorCode,
+  });
+
+  final String code;
+  final String title;
+  final String status;
+  final bool isBlocking;
+  final String message;
+  final String? errorCode;
+}
+
+class RecommendationEvidence {
+  const RecommendationEvidence({
+    required this.code,
+    required this.value,
+    this.sectionId,
+  });
+
+  final String code;
+  final String value;
+  final int? sectionId;
+}
+
+class RecommendationSectionCheck {
+  const RecommendationSectionCheck({
+    required this.sectionId,
+    required this.eligibilityStatus,
+    required this.conditions,
+  });
+
+  final int sectionId;
+  final String eligibilityStatus;
+  final List<RecommendationCondition> conditions;
+}
+
 class RecommendationOverview {
   const RecommendationOverview({
     required this.courses,
     required this.hasCurriculum,
     required this.hasProgress,
     this.curriculumName,
-    this.curriculumVersion,
     this.partialMessage,
     this.isOfficialRecommendation = false,
     this.registrationWindowClosed = false,
@@ -83,7 +130,6 @@ class RecommendationOverview {
   final bool hasCurriculum;
   final bool hasProgress;
   final String? curriculumName;
-  final String? curriculumVersion;
   final String? partialMessage;
 
   /// Chỉ true khi nguồn là API Rule Engine F24/F27 thật.

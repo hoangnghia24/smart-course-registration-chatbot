@@ -1,0 +1,9 @@
+### Khoi luong giang vien theo hai dot, chi de tham khao khi can doi.
+class: LecturerWorkloadDto
+fields:
+  lecturerId: int
+  lecturerCode: String
+  fullName: String
+  departmentCode: String?
+  phase1: LecturerPhaseLoadDto
+  phase2: LecturerPhaseLoadDto

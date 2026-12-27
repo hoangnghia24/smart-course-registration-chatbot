@@ -5,6 +5,7 @@ import 'package:smart_course_registration_chatbot_client/smart_course_registrati
 
 import '../data/grade_entry_repository.dart';
 import '../data/grade_entry_view_models.dart';
+import 'grade_error_text.dart';
 
 class GradeEntryController extends ChangeNotifier {
   GradeEntryController(this.repository, this.section);
@@ -14,6 +15,9 @@ class GradeEntryController extends ChangeNotifier {
   List<RegisteredStudentDto> students = [];
   GradeWindowStatus? window;
   GradePreview? preview;
+
+  /// Bảng điểm giảng viên đang sửa.
+  SectionGradeSheetDto? sheet;
   PickedGradeFile? selectedFile;
   String? busy;
   String? error;
@@ -45,12 +49,14 @@ class GradeEntryController extends ChangeNotifier {
     _ => null,
   };
 
-  bool get canUploadNow {
+  bool get canUploadNow => window?.canUpload == true && _beforeBoundary;
+
+  bool get canEditNow => window?.canEdit == true && _beforeBoundary;
+
+  bool get _beforeBoundary {
     final now = estimatedServerNow;
     final boundary = _boundary;
-    return window?.canUpload == true &&
-        now != null &&
-        (boundary == null || now.isBefore(boundary));
+    return now != null && (boundary == null || now.isBefore(boundary));
   }
 
   void _setWindow(GradeWindowStatus value) {
@@ -125,7 +131,59 @@ class GradeEntryController extends ChangeNotifier {
     if (file == null || preview?.isValid != true) return;
     // The server revalidates the complete file inside the write transaction.
     updatedCount = await repository.upload(section.id, file.bytes);
+    sheet = null;
+    await _refreshWindowAfterWrite();
   });
+
+  Future<void> loadSheet() async => _run('Đang tải bảng điểm...', () async {
+    sheet = await repository.sectionGrades(section.id);
+    if (window == null) _setWindow(await repository.status(section.id));
+  });
+
+  /// Lưu tạm các dòng đã sửa. Trả về true khi máy chủ đã lưu.
+  Future<bool> saveDrafts(List<GradeDraftInput> rows) =>
+      _write('Đang lưu tạm...', () async {
+        sheet = await repository.saveDrafts(section.id, rows);
+      });
+
+  /// Lưu tạm phần đang sửa (nếu có) rồi công bố và khóa điểm của lớp.
+  Future<bool> lock(List<GradeDraftInput> rows) =>
+      _write('Đang lưu chính thức...', () async {
+        if (rows.isNotEmpty) {
+          sheet = await repository.saveDrafts(section.id, rows);
+        }
+        await repository.lock(section.id);
+        await _refreshWindowAfterWrite();
+        try {
+          sheet = await repository.sectionGrades(section.id);
+        } catch (_) {
+          // Đã khóa xong; người dùng tải lại bảng điểm sau.
+        }
+      });
+
+  Future<bool> _write(String label, Future<void> Function() action) async {
+    if (_disposed || busy != null) return false;
+    var done = false;
+    await _run(label, () async {
+      try {
+        await action();
+        done = true;
+      } catch (_) {
+        // Có thể lớp vừa hết hạn hoặc bị khóa ở thiết bị khác.
+        await _refreshWindowAfterWrite();
+        rethrow;
+      }
+    });
+    return done;
+  }
+
+  Future<void> _refreshWindowAfterWrite() async {
+    try {
+      _setWindow(await repository.status(section.id));
+    } catch (_) {
+      // Giữ trạng thái cũ; bộ đếm thời hạn sẽ tự làm mới.
+    }
+  }
 
   Future<void> extend() async {
     if (_disposed || !canRequestExtension) return;
@@ -149,7 +207,7 @@ class GradeEntryController extends ChangeNotifier {
         error =
             'Lớp đã có điểm được nhập, không thể gia hạn. Tải lại trạng thái lớp.';
       } else {
-        error = e is AppException ? e.message : e.toString();
+        error = gradeErrorText(e);
       }
       try {
         _setWindow(await repository.status(section.id));
@@ -170,7 +228,7 @@ class GradeEntryController extends ChangeNotifier {
     try {
       await action();
     } catch (e) {
-      error = e is AppException ? e.message : e.toString();
+      error = gradeErrorText(e);
     } finally {
       busy = null;
       if (!_disposed) notifyListeners();

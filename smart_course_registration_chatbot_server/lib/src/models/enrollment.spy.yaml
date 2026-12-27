@@ -43,6 +43,13 @@ fields:
   processScore: double?
   finalExamScore: double?
 
+  ### Diem giang vien dang luu tam, chi giang vien cua lop thay. Khi khoa diem
+  ### thi chuyen sang ba cot chinh thuc o tren va xoa trong. Ca ba cot trong
+  ### nghia la khong co gi luu tam.
+  draftProcessScore: double?
+  draftFinalExamScore: double?
+  draftScore: double?
+
   ### Trang thai cong bo diem
   ### NOT_ENTERED, DRAFT, FINALIZED, PUBLISHED
   gradeStatus: String

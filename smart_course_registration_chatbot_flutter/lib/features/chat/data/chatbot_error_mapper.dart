@@ -147,8 +147,7 @@ ChatbotDataSourceException _mapAppException(
     case 'AI_LOCAL_API_ERROR':
       return ChatbotDataSourceException(
         code: ChatbotFailureCode.aiUnavailable,
-        message:
-            'Trợ lý AI hiện không khả dụng. Vui lòng thử lại sau ít phút.',
+        message: 'Trợ lý AI hiện không khả dụng. Vui lòng thử lại sau ít phút.',
         isRetryable: true,
         cause: error,
       );
@@ -170,8 +169,7 @@ ChatbotDataSourceException _mapAppException(
     case 'RAG_DUPLICATE_ID':
       return ChatbotDataSourceException(
         code: ChatbotFailureCode.contextUnavailable,
-        message:
-            'Dữ liệu tra cứu chương trình đào tạo hiện chưa sẵn sàng.',
+        message: 'Dữ liệu tra cứu chương trình đào tạo hiện chưa sẵn sàng.',
         isRetryable: false,
         cause: error,
       );

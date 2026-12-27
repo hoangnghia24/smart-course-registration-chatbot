@@ -29,6 +29,7 @@ abstract class StudentEnrollmentDto implements _i1.SerializableModel {
     required this.registrationOrigin,
     required this.registeredAt,
     this.cancelledAt,
+    this.cancelReason,
   });
 
   factory StudentEnrollmentDto({
@@ -41,6 +42,7 @@ abstract class StudentEnrollmentDto implements _i1.SerializableModel {
     required _i4.RegistrationOrigin registrationOrigin,
     required DateTime registeredAt,
     DateTime? cancelledAt,
+    String? cancelReason,
   }) = _StudentEnrollmentDtoImpl;
 
   factory StudentEnrollmentDto.fromJson(
@@ -70,6 +72,7 @@ abstract class StudentEnrollmentDto implements _i1.SerializableModel {
           : _i1.DateTimeJsonExtension.fromJson(
               jsonSerialization['cancelledAt'],
             ),
+      cancelReason: jsonSerialization['cancelReason'] as String?,
     );
   }
 
@@ -91,6 +94,9 @@ abstract class StudentEnrollmentDto implements _i1.SerializableModel {
 
   DateTime? cancelledAt;
 
+  /// Ly do huy lop khi status = SECTION_CANCELLED; null neu khong co
+  String? cancelReason;
+
   /// Returns a shallow copy of this [StudentEnrollmentDto]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -104,6 +110,7 @@ abstract class StudentEnrollmentDto implements _i1.SerializableModel {
     _i4.RegistrationOrigin? registrationOrigin,
     DateTime? registeredAt,
     DateTime? cancelledAt,
+    String? cancelReason,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -118,6 +125,7 @@ abstract class StudentEnrollmentDto implements _i1.SerializableModel {
       'registrationOrigin': registrationOrigin.toJson(),
       'registeredAt': registeredAt.toJson(),
       if (cancelledAt != null) 'cancelledAt': cancelledAt?.toJson(),
+      if (cancelReason != null) 'cancelReason': cancelReason,
     };
   }
 
@@ -140,6 +148,7 @@ class _StudentEnrollmentDtoImpl extends StudentEnrollmentDto {
     required _i4.RegistrationOrigin registrationOrigin,
     required DateTime registeredAt,
     DateTime? cancelledAt,
+    String? cancelReason,
   }) : super._(
          enrollmentId: enrollmentId,
          section: section,
@@ -150,6 +159,7 @@ class _StudentEnrollmentDtoImpl extends StudentEnrollmentDto {
          registrationOrigin: registrationOrigin,
          registeredAt: registeredAt,
          cancelledAt: cancelledAt,
+         cancelReason: cancelReason,
        );
 
   /// Returns a shallow copy of this [StudentEnrollmentDto]
@@ -166,6 +176,7 @@ class _StudentEnrollmentDtoImpl extends StudentEnrollmentDto {
     _i4.RegistrationOrigin? registrationOrigin,
     DateTime? registeredAt,
     Object? cancelledAt = _Undefined,
+    Object? cancelReason = _Undefined,
   }) {
     return StudentEnrollmentDto(
       enrollmentId: enrollmentId ?? this.enrollmentId,
@@ -177,6 +188,7 @@ class _StudentEnrollmentDtoImpl extends StudentEnrollmentDto {
       registrationOrigin: registrationOrigin ?? this.registrationOrigin,
       registeredAt: registeredAt ?? this.registeredAt,
       cancelledAt: cancelledAt is DateTime? ? cancelledAt : this.cancelledAt,
+      cancelReason: cancelReason is String? ? cancelReason : this.cancelReason,
     );
   }
 }

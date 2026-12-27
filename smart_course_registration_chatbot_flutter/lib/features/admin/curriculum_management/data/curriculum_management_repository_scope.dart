@@ -11,7 +11,9 @@ class CurriculumManagementRepositoryScope extends InheritedWidget {
 
   final CurriculumManagementRepository repository;
 
-  static CurriculumManagementRepository? maybeOf(BuildContext context) => context
+  static CurriculumManagementRepository? maybeOf(
+    BuildContext context,
+  ) => context
       .dependOnInheritedWidgetOfExactType<CurriculumManagementRepositoryScope>()
       ?.repository;
 

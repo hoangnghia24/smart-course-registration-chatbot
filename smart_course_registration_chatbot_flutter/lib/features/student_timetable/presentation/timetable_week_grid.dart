@@ -207,13 +207,15 @@ class _MeetingBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (background, foreground) = meetingColors(meeting.section.courseId);
+    final isOnline = meeting.section.deliveryMode.toUpperCase() == 'ONLINE';
+    final roomLabel = isOnline ? 'Trực tuyến' : meeting.slot.room;
     return Semantics(
       label: [
         meeting.section.courseName,
         if (meeting.section.teachingPhase == 1 ||
             meeting.section.teachingPhase == 2)
           'Đợt ${meeting.section.teachingPhase}',
-        meeting.slot.room,
+        roomLabel,
         if (meeting.lecturerName != null) meeting.lecturerName!,
       ].join(', '),
       child: Container(
@@ -258,7 +260,7 @@ class _MeetingBlock extends StatelessWidget {
                         ),
                         if (showRoom)
                           Text(
-                            meeting.slot.room,
+                            roomLabel,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(

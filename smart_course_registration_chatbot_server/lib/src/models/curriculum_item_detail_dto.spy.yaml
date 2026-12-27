@@ -3,6 +3,8 @@ fields:
   course: CourseItemDto
   semester: int
   isRequired: bool
+  ### false: không tính vào tín chỉ tốt nghiệp (GDTC, GDQP, chuyên đề bổ trợ)
+  countsTowardDegree: bool?
 
   groupCode: String?
   groupName: String?

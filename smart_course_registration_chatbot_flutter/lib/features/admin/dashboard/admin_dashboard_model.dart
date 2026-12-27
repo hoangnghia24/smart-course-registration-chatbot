@@ -7,9 +7,11 @@ class AdminDashboardSummary {
     this.lecturerCount,
     this.courseCount,
     this.curriculumCount,
+    this.totalSectionCount,
     this.sectionCountsByStatus,
     this.officialEnrollmentCount,
     this.totalCapacity,
+    this.fillRatePercent,
     this.occupancyBuckets,
     this.registrationStatus,
   });
@@ -19,23 +21,18 @@ class AdminDashboardSummary {
   final int? lecturerCount;
   final int? courseCount;
   final int? curriculumCount;
+  final int? totalSectionCount;
   final Map<String, int>? sectionCountsByStatus;
   final int? officialEnrollmentCount;
   final int? totalCapacity;
+  final double? fillRatePercent;
   final Map<String, int>? occupancyBuckets;
   final String? registrationStatus;
 
-  int? get sectionCount => sectionCountsByStatus?.values.fold<int>(
-    0,
-    (sum, count) => sum + count,
-  );
+  int? get sectionCount => totalSectionCount;
 
   double? get fillRatio =>
-      officialEnrollmentCount == null ||
-          totalCapacity == null ||
-          totalCapacity! <= 0
-      ? null
-      : officialEnrollmentCount! / totalCapacity!;
+      fillRatePercent == null ? null : fillRatePercent! / 100;
 }
 
 class AdminDashboardTerm {

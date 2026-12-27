@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 import 'package:smart_course_registration_chatbot_flutter/core/widgets/shared_app_header.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/academic_progress/academic_progress_screen.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/academic_progress/data/academic_progress_repository.dart';
@@ -113,6 +114,66 @@ Future<void> _scrollTo(
 }
 
 void main() {
+  testWidgets('hiện điểm trung bình và xếp loại từng học kỳ, cả năm', (
+    tester,
+  ) async {
+    final data = AcademicProgressDetails(
+      creditStatus: 'CONFIRMED',
+      gpa: 7.4,
+      gpa4: 2.94,
+      gpaStatus: 'AVAILABLE',
+      courses: const [],
+      years: [
+        AcademicYearSummaryDto(
+          academicYear: '2025-2026',
+          gpa: 7.41,
+          gpa4: 2.95,
+          classification: 'Khá',
+          status: 'PARTIAL',
+          registeredCredits: 36,
+          passedCredits: 15,
+          terms: [
+            AcademicTermSummaryDto(
+              termIds: [1],
+              termName: 'HK1',
+              gpa: 8.35,
+              gpa4: 3.62,
+              classification: 'Xuất sắc',
+              status: 'AVAILABLE',
+              registeredCredits: 18,
+              passedCredits: 15,
+            ),
+            AcademicTermSummaryDto(
+              termIds: [2],
+              termName: 'HK2',
+              status: 'PENDING',
+              registeredCredits: 18,
+              passedCredits: 0,
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AcademicProgressScreen(
+          repository: _FakeRepository(() async => data),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Cả năm'), 200);
+    expect(find.text('Thang 4: 2.94'), findsOneWidget);
+    expect(find.text('Năm học 2025-2026'), findsOneWidget);
+    expect(find.text('ĐTB 8.35 · thang 4: 3.62'), findsOneWidget);
+    expect(find.text('Xuất sắc'), findsOneWidget);
+    expect(find.text('Chưa có điểm công bố'), findsOneWidget);
+    expect(find.text('Đạt 0/18 tín chỉ · chờ công bố điểm'), findsOneWidget);
+    expect(find.text('ĐTB 7.41 · thang 4: 2.95'), findsOneWidget);
+    expect(find.text('Khá'), findsOneWidget);
+    expect(find.text('Đạt 15/36 tín chỉ · tạm tính'), findsOneWidget);
+  });
+
   testWidgets('F23 sử dụng SharedAppHeader dùng chung', (tester) async {
     await _show(tester, _FakeRepository(() async => _data));
     expect(find.byType(SharedAppHeader), findsOneWidget);
@@ -145,7 +206,7 @@ void main() {
     );
     await _show(tester, _FakeRepository(() async => nullCredits));
     expect(find.text('Tổng tín chỉ chưa xác định'), findsOneWidget);
-    expect(find.text('Chưa có dữ liệu GPA'), findsOneWidget);
+    expect(find.text('Chưa có môn nào đạt'), findsOneWidget);
     expect(find.text('86'), findsNothing);
     expect(find.text('150'), findsNothing);
   });
@@ -211,7 +272,7 @@ void main() {
     expect(find.text('0'), findsOneWidget);
     expect(find.text('Trong 150.5 tín chỉ CTĐT'), findsOneWidget);
     expect(find.text('Tín chỉ còn thiếu: 150.5'), findsOneWidget);
-    expect(find.text('Chưa có dữ liệu GPA'), findsOneWidget);
+    expect(find.text('Chưa có môn nào đạt'), findsOneWidget);
   });
 
   testWidgets('F23 hiển thị đầy đủ bốn trạng thái học phần', (tester) async {

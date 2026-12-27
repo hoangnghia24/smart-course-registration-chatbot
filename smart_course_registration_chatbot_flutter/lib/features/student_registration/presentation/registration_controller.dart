@@ -3,12 +3,16 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
+import '../../academic_progress/data/academic_progress_repository.dart';
 import '../../auth/f01_auth_controller.dart';
 import '../../student_timetable/student_timetable_changes.dart';
 import '../data/student_registration_repository.dart';
 import '../domain/registration_lecturer_formatter.dart';
+import '../domain/registration_plan_models.dart';
 import '../domain/registration_view_model.dart';
 import '../domain/registration_window_policy.dart';
+
+part 'registration_workflow_controller_part.dart';
 
 enum SwitchSectionResultKind {
   succeeded,
@@ -153,7 +157,35 @@ class RegistrationController extends ChangeNotifier {
   bool isCancelUncertain(int enrollmentId) =>
       _sessionStore.uncertainCancelIds.contains(enrollmentId);
 
+  RegistrationWorkflowTab activeTab = RegistrationWorkflowTab.planned;
+  OutsidePlanFilter outsidePlanFilter = OutsidePlanFilter.overview;
+  StudentRegistrationPlanDto? _rawPlanDto;
+  List<CourseSectionDto> _availableSectionsFallback = const [];
+  AcademicProgressDetails? _f23Progress;
+  bool f23Loading = false;
+  String? f23Error;
+  RegistrationPlanSnapshot? plan;
+  bool planLoading = false;
+  String? planError;
+  final Map<int, SelectedRegistrationItem> _selectedByCourseId =
+      <int, SelectedRegistrationItem>{};
+  final Set<int> _uncertainBatchCourseIds = <int>{};
+  bool batchSubmitting = false;
+  BatchRegistrationSummary? lastBatchSummary;
+  String outsideSearchQuery = '';
+  bool outsideSearchExecuted = false;
+  bool outsideSearchLoading = false;
+  String? outsideSearchError;
+  List<OutsideCurriculumSearchItem> outsideSearchResults = const [];
+  int outsideSearchPage = 1;
+  int outsideSearchTotalItems = 0;
+  bool outsideSearchHasMore = false;
+  VoidCallback? onAcademicDataMutated;
+
   int _epoch = 0;
+  int _planEpoch = 0;
+  int _catalogSearchEpoch = 0;
+  int _batchEpoch = 0;
   int _eligibilityEpoch = 0;
   int _registrationEpoch = 0;
   int _switchLoadEpoch = 0;
@@ -497,9 +529,32 @@ class RegistrationController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final sections = await repository
+      final curriculumSections = await repository
           .getAvailableSections(expectedTermId)
           .timeout(requestTimeout);
+      final allSections = <int, CourseSectionDto>{
+        for (final section in curriculumSections) section.id: section,
+      };
+      // getAvailableSections is curriculum-only. The official search also
+      // exposes outside-curriculum groups for the same course and term.
+      for (var page = 1; ; page++) {
+        final found = await repository
+            .searchAvailableSections(
+              expectedTermId,
+              current.section.courseCode,
+              scope: 'ALL',
+              page: page,
+              pageSize: 100,
+            )
+            .timeout(requestTimeout);
+        for (final item in found.items) {
+          final section = item.section;
+          if (section.courseId == current.section.courseId) {
+            allSections[section.id] = section;
+          }
+        }
+        if (!found.hasMore) break;
+      }
       if (_disposed ||
           loadEpoch != _switchLoadEpoch ||
           contextEpoch != _epoch ||
@@ -512,7 +567,7 @@ class RegistrationController extends ChangeNotifier {
         return;
       }
       switchCandidates = filterSwitchCandidates(
-        sections,
+        allSections.values.toList(),
         current: current,
         activeTermId: expectedTermId,
       ).where((section) => canEditPhase(section.teachingPhase)).toList();
@@ -712,6 +767,8 @@ class RegistrationController extends ChangeNotifier {
       );
     }
     if (!canEditPhase(current.section.teachingPhase) ||
+        !current.isOfficial ||
+        current.status.toUpperCase() != 'ENROLLED' ||
         current.enrollmentId <= 0 ||
         targetSectionId <= 0 ||
         targetSectionId == current.section.id) {
@@ -1339,6 +1396,7 @@ class RegistrationController extends ChangeNotifier {
     contextError = null;
     resultsError = null;
     results = null;
+    _resetWorkflowBeforeContextFetch();
     _windowDeadlineElapsed = null;
     window = const RegistrationWindowContext(
       status: RegistrationWindowStatus.closed,
@@ -1358,6 +1416,7 @@ class RegistrationController extends ChangeNotifier {
         _zeroRemainingGuardKey = null;
         contextLoading = false;
         window = resolved;
+        _clearWorkflowForClosedWindow();
         notifyListeners();
         final wait = resolved.windowStartAt!.difference(resolved.serverTime!);
         _boundaryTimer = Timer(wait.isNegative ? Duration.zero : wait, () {
@@ -1369,6 +1428,7 @@ class RegistrationController extends ChangeNotifier {
         _zeroRemainingGuardKey = null;
         contextLoading = false;
         window = resolved;
+        _clearWorkflowForClosedWindow();
         notifyListeners();
         return;
       }
@@ -1394,6 +1454,7 @@ class RegistrationController extends ChangeNotifier {
         window = const RegistrationWindowContext(
           status: RegistrationWindowStatus.closed,
         );
+        _clearWorkflowForClosedWindow();
         contextError =
             'Không thể xác nhận thời hạn mở đăng ký do độ trễ mạng. Vui lòng thử lại.';
         notifyListeners();
@@ -1403,11 +1464,18 @@ class RegistrationController extends ChangeNotifier {
       _windowDeadlineElapsed = timing.deadlineElapsed;
       contextLoading = false;
       window = resolved;
+      _pruneSelectionsForWindow(resolved);
       _scheduleBoundaryTimer(
         timing,
         triggeredByBoundary: triggeredByBoundary,
       );
       notifyListeners();
+      unawaited(
+        _loadPlan(
+          expectedTermId: resolved.term!.id!,
+          reverifyOnWindowError: reverifyOnWindowError,
+        ),
+      );
       await _loadResults(
         expectedTermId: resolved.term!.id!,
         reverifyOnWindowError: reverifyOnWindowError,
@@ -1419,6 +1487,7 @@ class RegistrationController extends ChangeNotifier {
       window = const RegistrationWindowContext(
         status: RegistrationWindowStatus.closed,
       );
+      _clearWorkflowForClosedWindow();
       contextError = registrationErrorMessage(error);
       notifyListeners();
     }
@@ -1453,6 +1522,7 @@ class RegistrationController extends ChangeNotifier {
 
       results = RegistrationViewModel(records, expectedTermId);
       _reconcileSessionSwitchFromLoadedResults(results!, expectedTermId);
+      _reconcileWorkflowFromLoadedResults(results!);
       for (final id in _sessionStore.uncertainCancelIds.toList()) {
         if (!results!.active.any((item) => item.enrollmentId == id)) {
           _sessionStore.uncertainCancelIds.remove(id);
@@ -1461,6 +1531,14 @@ class RegistrationController extends ChangeNotifier {
       }
       resultsLoading = false;
       notifyListeners();
+      if (outsideSearchExecuted) {
+        unawaited(
+          searchOutsideCurriculum(
+            outsideSearchQuery,
+            page: outsideSearchPage,
+          ),
+        );
+      }
     } catch (error) {
       if (!_isCurrent(epoch) || activeTerm?.id != expectedTermId) return;
 
@@ -1537,6 +1615,10 @@ class RegistrationController extends ChangeNotifier {
 
   bool _isCurrent(int epoch) => !_disposed && epoch == _epoch;
 
+  void _notifyWorkflowChanged() {
+    if (!_disposed) notifyListeners();
+  }
+
   void _reconcileSessionSwitchFromLoadedResults(
     RegistrationViewModel model,
     int expectedTermId,
@@ -1568,6 +1650,9 @@ class RegistrationController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _epoch++;
+    _planEpoch++;
+    _catalogSearchEpoch++;
+    _batchEpoch++;
     _eligibilityEpoch++;
     _registrationEpoch++;
     _switchLoadEpoch++;
@@ -1614,6 +1699,7 @@ String registrationErrorMessage(Object error) {
       case 'REGISTRATION_NOT_YET_OPEN':
       case 'PHASE_LOCKED':
       case 'PLANNED_SEATS_FULL':
+      case 'PARALLEL_COURSE_REGISTERED':
         return error.message.trim().isNotEmpty
             ? error.message.trim()
             : 'Bạn không thể thao tác lớp học phần này trong đợt hiện tại.';
@@ -1650,7 +1736,9 @@ String registrationErrorMessage(Object error) {
       case 'CREDIT_LIMIT_EXCEEDED':
         return 'Vượt quá giới hạn tín chỉ cho phép của học kỳ.';
       case 'PREREQUISITE_NOT_MET':
-        return 'Chưa đạt điều kiện môn tiên quyết.';
+        return error.message.trim().isNotEmpty
+            ? error.message.trim()
+            : 'Chưa đạt điều kiện môn tiên quyết.';
       case 'SECTION_INCOMPLETE':
         return 'Lớp học phần đích chưa có lịch học hoàn chỉnh.';
       case 'TERM_PHASE_NOT_CONFIGURED':

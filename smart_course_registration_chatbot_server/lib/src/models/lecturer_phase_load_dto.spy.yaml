@@ -1,0 +1,10 @@
+class: LecturerPhaseLoadDto
+fields:
+  ### Tiet/tuan cua lop da co trong DB
+  existingPeriods: int
+  ### Tiet/tuan cua lop trong ban nhap
+  plannedPeriods: int
+  totalPeriods: int
+  ### Phan cua total la uoc luong (lop chua co lich)
+  estimatedPeriods: int
+  sectionCount: int

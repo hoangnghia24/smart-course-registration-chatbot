@@ -13,7 +13,7 @@ import 'f06_figma_components.dart';
 enum _CourseFilter { all, active, hidden }
 
 /// F06: danh mục môn học theo SVG Admin - Danh sách.
-/// Lọc trạng thái chỉ áp dụng lên trang đang tải do RPC chưa có status filter.
+/// Lọc trạng thái do Backend thực hiện trên toàn bộ danh mục.
 class CourseManagementScreen extends StatefulWidget {
   const CourseManagementScreen({super.key, required this.repository});
   final CourseManagementRepository repository;
@@ -47,10 +47,10 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
     super.dispose();
   }
 
-  List<AdminCourse> get _visibleItems => switch (_filter) {
-    _CourseFilter.all => _items,
-    _CourseFilter.active => _items.where((course) => course.isActive).toList(),
-    _CourseFilter.hidden => _items.where((course) => !course.isActive).toList(),
+  bool? get _activeFilter => switch (_filter) {
+    _CourseFilter.all => null,
+    _CourseFilter.active => true,
+    _CourseFilter.hidden => false,
   };
 
   Future<void> _load({int? page}) async {
@@ -66,11 +66,13 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
           ? await widget.repository.getPage(
               page: targetPage,
               pageSize: _pageSize,
+              isActive: _activeFilter,
             )
           : await widget.repository.search(
               query: _query,
               page: targetPage,
               pageSize: _pageSize,
+              isActive: _activeFilter,
             );
       if (!mounted || request != _requestNumber) return;
       setState(() {
@@ -91,8 +93,13 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
     if (_loading || _mutating) return;
     setState(() {
       _query = _search.text.trim();
-      _filter = _CourseFilter.all;
     });
+    await _load(page: 1);
+  }
+
+  Future<void> _setFilter(_CourseFilter filter) async {
+    if (_mutating || _filter == filter) return;
+    setState(() => _filter = filter);
     await _load(page: 1);
   }
 
@@ -101,7 +108,6 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
     _search.clear();
     setState(() {
       _query = '';
-      _filter = _CourseFilter.all;
     });
     await _load(page: 1);
   }
@@ -217,8 +223,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                         const Expanded(
                           child: F06SectionHeading(
                             title: 'Quản lý môn học',
-                            subtitle:
-                                'Theo dõi danh mục môn học của nhà trường',
+                            subtitle: 'Theo dõi danh mục môn học của khoa',
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -299,13 +304,6 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                         _filterChip('Tạm ẩn', _CourseFilter.hidden),
                       ],
                     ),
-                    if (_filter != _CourseFilter.all) ...[
-                      const SizedBox(height: 5),
-                      const Text(
-                        'Bộ lọc trạng thái áp dụng cho trang đang xem (API chưa hỗ trợ lọc toàn bộ).',
-                        style: TextStyle(color: F06Ui.secondary, fontSize: 11),
-                      ),
-                    ],
                     const SizedBox(height: 20),
                     Row(
                       children: [
@@ -353,7 +351,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                           ),
                         ),
                       )
-                    else if (_visibleItems.isEmpty)
+                    else if (_items.isEmpty)
                       SizedBox(
                         height: 180,
                         child: Center(
@@ -368,7 +366,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                               const SizedBox(height: 8),
                               Text(
                                 _filter != _CourseFilter.all
-                                    ? 'Không có môn phù hợp trên trang này'
+                                    ? 'Không có môn học ở trạng thái này'
                                     : _query.isEmpty
                                     ? 'Chưa có môn học'
                                     : 'Không tìm thấy môn học',
@@ -384,7 +382,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                         ),
                       )
                     else ...[
-                      for (final course in _visibleItems) ...[
+                      for (final course in _items) ...[
                         _courseCard(course),
                         const SizedBox(height: 10),
                       ],
@@ -454,7 +452,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
       key: ValueKey('f06-filter-${value.name}'),
       label: Text(label),
       selected: selected,
-      onSelected: (_) => setState(() => _filter = value),
+      onSelected: _mutating ? null : (_) => _setFilter(value),
       backgroundColor: F06Ui.paleBlue,
       selectedColor: F06Ui.navy,
       side: BorderSide.none,
@@ -522,11 +520,6 @@ class _CourseManagementScreenState extends State<CourseManagementScreen> {
                       color: F06Ui.secondary,
                       fontSize: 12,
                     ),
-                  ),
-                  const SizedBox(height: 7),
-                  const Text(
-                    'Khoa phụ trách: chờ dữ liệu API',
-                    style: TextStyle(color: F06Ui.secondary, fontSize: 11),
                   ),
                   const SizedBox(height: 9),
                   Align(

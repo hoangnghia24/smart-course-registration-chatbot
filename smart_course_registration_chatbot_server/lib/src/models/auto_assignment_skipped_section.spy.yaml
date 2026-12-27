@@ -1,0 +1,5 @@
+class: AutoAssignmentSkippedSection
+fields:
+  sectionId: int
+  sectionCode: String
+  reason: String

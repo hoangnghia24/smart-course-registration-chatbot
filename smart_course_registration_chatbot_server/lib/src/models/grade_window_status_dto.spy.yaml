@@ -1,14 +1,21 @@
 ### state: unconfigured, upcoming, open, expired, extension,
-### reopenScheduled, reopened, awaitingAdmin, cancelled
+### reopenScheduled, reopened, awaitingAdmin, locked, cancelled
 class: GradeWindowStatusDto
 fields:
   sectionId: int
   state: String
   serverNow: DateTime
+  ### Con duoc tai file diem: dang trong han, chua khoa diem va chua tung tai file
   canUpload: bool
+  ### Duoc sua diem, luu tam va khoa diem tren ung dung
+  canEdit: bool, default=false
   canExtend: bool
   startAt: DateTime?
   endAt: DateTime?
   extensionEndAt: DateTime?
   reopenStartAt: DateTime?
   reopenEndAt: DateTime?
+  ### Luc tai file diem len (moi lop chi mot lan)
+  fileUploadedAt: DateTime?
+  ### Luc giang vien luu chinh thuc va khoa diem
+  lockedAt: DateTime?

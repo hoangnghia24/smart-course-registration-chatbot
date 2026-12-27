@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import 'academic_year_summary_service.dart';
 import 'curriculum/curriculum_rules.dart';
 import 'enrollment_rules.dart';
 
@@ -29,16 +30,7 @@ class AcademicProgressService {
         if (group.id != null) group.id!: group,
     };
     final memberships = await loadItemMemberships(session, allItems);
-    final items = allItems
-        .where(
-          (item) => belongsToSpecialization(
-            item,
-            memberships,
-            groupsById,
-            student.specializationId,
-          ),
-        )
-        .toList();
+    final items = _itemsForStudent(allItems, memberships, groupsById, student);
     final courseIds = items.map((e) => e.courseId).toSet();
     final coursesById = {
       if (courseIds.isNotEmpty)
@@ -71,7 +63,7 @@ class AcademicProgressService {
       historyByCourse.putIfAbsent(section.courseId, () => []).add(enrollment);
     }
 
-    // 3. Tien do tung mon; GPA lay diem cao nhat da cong bo cua moi mon.
+    // 3. Tien do tung mon; GPA lay diem dat cao nhat cua moi mon da dat.
     final progressCourses = <AcademicCourseProgressDto>[];
     final gpaCourses = <int, GpaCourse>{};
     for (final item in items) {
@@ -79,15 +71,20 @@ class AcademicProgressService {
       if (course == null) {
         throw StateError('Missing Course for courseId=${item.courseId}');
       }
-      final group = item.groupId == null ? null : groupsById[item.groupId];
-      if (item.groupId != null && group == null) {
+      if (item.groupId != null && !groupsById.containsKey(item.groupId)) {
         throw StateError(
           'Invalid CurriculumGroup for courseId=${item.courseId}',
         );
       }
+      final group = displayGroup(
+        item,
+        memberships,
+        groupsById,
+        student.specializationId,
+      );
       final history = historyByCourse[item.courseId] ?? <Enrollment>[];
       if (item.countsTowardDegree) {
-        final best = _bestOfficialScore(history);
+        final best = _bestPassedScore(history);
         if (best != null) {
           gpaCourses[item.courseId] = (
             score: best,
@@ -142,7 +139,12 @@ class AcademicProgressService {
       gpa: gpa,
       gpa4: gpa4,
       gpaStatus: gpa == null ? 'NO_DATA' : 'AVAILABLE',
+      academicStatus: student.academicStatus,
+      academicStatusLabel: academicStatusLabel(student.academicStatus),
       courses: progressCourses,
+      years: student.id == null
+          ? const []
+          : await loadYearSummaries(session, student),
     );
   }
 
@@ -153,10 +155,10 @@ class AcademicProgressService {
     courseCode: p.course.code,
   );
 
-  /// Diem cao nhat trong cac ket qua chinh thuc; null neu chua co.
-  static double? _bestOfficialScore(List<Enrollment> history) {
+  /// Diem cao nhat trong cac luot dat chinh thuc; null neu mon chua dat.
+  static double? _bestPassedScore(List<Enrollment> history) {
     double? best;
-    for (final enrollment in history.where(isOfficialResult)) {
+    for (final enrollment in history.where(isOfficiallyPassed)) {
       final score = enrollment.score;
       if (score != null && (best == null || score > best)) best = score;
     }
@@ -323,20 +325,23 @@ class AcademicProgressService {
 /// Membership bo sung cua cac hoc phan (mot hoc phan co the thuoc nhieu nhom).
 Future<List<CurriculumItemMembership>> loadItemMemberships(
   Session session,
-  List<CurriculumItem> items,
-) async => items.isEmpty
+  List<CurriculumItem> items, {
+  Transaction? transaction,
+}) async => items.isEmpty
     ? <CurriculumItemMembership>[]
     : await CurriculumItemMembership.db.find(
         session,
         where: (t) => t.curriculumItemId.inSet({for (final i in items) i.id!}),
+        transaction: transaction,
       );
 
 // 11. GPA tích lũy (F22), thang 10 và thang 4 (quy đổi HCMUTE):
-// - Chỉ dùng điểm tổng kết đã công bố chính thức.
+// - Chỉ tính môn đã đạt, theo điểm tổng kết đã công bố chính thức (khoản 1
+//   Điều 12, Quy chế đào tạo ban hành theo QĐ 3116/QĐ-ĐHSPKT ngày 22/8/2025).
+//   Môn chưa đạt vẫn tính vào điểm trung bình học kỳ và năm học.
 // - Môn học nhiều lần (học lại, cải thiện) lấy điểm cao nhất.
 // - Bỏ môn không tính vào tốt nghiệp (GDTC, GDQP...): countsTowardDegree=false.
-// - Trung bình có trọng số tín chỉ: Σ(điểm × tín chỉ) / Σ tín chỉ;
-//   môn rớt vẫn tính cho tới khi học lại đạt.
+// - Trung bình có trọng số tín chỉ: Σ(điểm × tín chỉ) / Σ tín chỉ.
 
 /// Tin chi toi thieu chuan cua HCMUTE khi phien ban CTDT chua ghi tong:
 /// he ky su 150, chuong trinh Viet - Nhat 160.
@@ -353,21 +358,71 @@ int defaultTotalCreditsFor(Curriculum? curriculum) {
 
 typedef GpaCourse = ({double score, int credits});
 
+/// Nhan tieng Viet cua trang thai hoc tap sinh vien; ma la -> giu nguyen ma.
+String? academicStatusLabel(String? status) => switch (status?.toUpperCase()) {
+  null => null,
+  'STUDYING' => 'Đang học',
+  'SUSPENDED' => 'Đình chỉ học tập',
+  'RESERVED' => 'Bảo lưu',
+  'GRADUATED' => 'Đã tốt nghiệp',
+  'DROPPED' => 'Thôi học',
+  _ => status,
+};
+
+/// Mot ket qua trong hoc ky de tinh GPA hoc ky.
+typedef TermGpaEntry = ({double? score, int credits, bool published});
+
+/// GPA hoc ky (F22 mo rong): trung binh trong so tin chi cua moi luot hoc
+/// trong hoc ky co diem tong ket da cong bo. Khong lay diem cao nhat giua cac
+/// hoc ky nhu GPA tich luy. Trang thai: AVAILABLE / PARTIAL / PENDING / NO_DATA.
+({double? gpa, double? gpa4, String status}) calculateTermGpa(
+  Iterable<TermGpaEntry> entries,
+) {
+  final counted = [
+    for (final e in entries)
+      if (e.credits > 0) e,
+  ];
+  if (counted.isEmpty) return (gpa: null, gpa4: null, status: 'NO_DATA');
+  final published = <GpaCourse>[
+    for (final e in counted)
+      if (e.published && e.score != null) (score: e.score!, credits: e.credits),
+  ];
+  final gpa = calculateGpa(published);
+  final gpa4 = calculateGpa4(published);
+  final status = published.isEmpty
+      ? 'PENDING'
+      : published.length == counted.length
+      ? 'AVAILABLE'
+      : 'PARTIAL';
+  return (gpa: gpa, gpa4: gpa4, status: status);
+}
+
 /// Quy đổi điểm học phần thang 10 sang thang 4 theo bảng mô tả điểm của
 /// HCMUTE: A+ 9.0-10 → 4.0, A 8.5-8.9 → 3.7, B+ 8.0-8.4 → 3.5,
 /// B 7.0-7.9 → 3.0, C+ 6.5-6.9 → 2.5, C 5.5-6.4 → 2.0, D+ 5.0-5.4 → 1.5,
 /// D 4.0-4.9 → 1.0, F < 4.0 → 0. Điểm làm tròn 1 chữ số trước khi quy đổi.
-double gradePoint4(double score10) {
+double gradePoint4(double score10) => _gradeBand(score10).point;
+
+/// Điểm chữ theo cùng bảng quy đổi với [gradePoint4].
+String letterGrade(double score10) => _gradeBand(score10).letter;
+
+const _gradeBands = [
+  (min: 9.0, letter: 'A+', point: 4.0),
+  (min: 8.5, letter: 'A', point: 3.7),
+  (min: 8.0, letter: 'B+', point: 3.5),
+  (min: 7.0, letter: 'B', point: 3.0),
+  (min: 6.5, letter: 'C+', point: 2.5),
+  (min: 5.5, letter: 'C', point: 2.0),
+  (min: 5.0, letter: 'D+', point: 1.5),
+  (min: 4.0, letter: 'D', point: 1.0),
+];
+
+({String letter, double point}) _gradeBand(double score10) {
   final s = (score10 * 10).round() / 10;
-  if (s >= 9.0) return 4.0;
-  if (s >= 8.5) return 3.7;
-  if (s >= 8.0) return 3.5;
-  if (s >= 7.0) return 3.0;
-  if (s >= 6.5) return 2.5;
-  if (s >= 5.5) return 2.0;
-  if (s >= 5.0) return 1.5;
-  if (s >= 4.0) return 1.0;
-  return 0.0;
+  for (final b in _gradeBands) {
+    if (s >= b.min) return (letter: b.letter, point: b.point);
+  }
+  return (letter: 'F', point: 0.0);
 }
 
 /// GPA tích lũy thang 4 = Σ(điểm hệ 4 × tín chỉ) / Σ tín chỉ, cùng tập môn
@@ -412,6 +467,29 @@ int? groupSpecialization(int groupId, Map<int, CurriculumGroup> groupsById) {
   return null;
 }
 
+/// Group under which [item] is shown to a student of [specializationId]. A
+/// course shared by several specializations keeps only one primary group, so a
+/// student of another one must see it under their own specialization.
+CurriculumGroup? displayGroup(
+  CurriculumItem item,
+  List<CurriculumItemMembership> memberships,
+  Map<int, CurriculumGroup> groupsById,
+  int? specializationId,
+) {
+  final primary = item.groupId;
+  if (primary != null && specializationId != null) {
+    final spec = groupSpecialization(primary, groupsById);
+    if (spec != null && spec != specializationId) {
+      for (final id in itemGroupIds(item, memberships)) {
+        if (groupSpecialization(id, groupsById) == specializationId) {
+          return groupsById[id];
+        }
+      }
+    }
+  }
+  return groupsById[primary];
+}
+
 /// True when the item is common to every student, or belongs to
 /// [specializationId] (a course can sit in several specializations).
 bool belongsToSpecialization(
@@ -447,7 +525,7 @@ int earnedDegreeCredits({
     if (!passedCourseIds.contains(item.courseId)) continue;
     if (!counted.add(item.courseId)) continue;
     final credits = creditsOf(item);
-    final cap = _electiveRoot(item, memberships, groupsById);
+    final cap = electiveRoot(item, memberships, groupsById);
     if (cap == null) {
       earned += credits;
       continue;
@@ -462,7 +540,51 @@ int earnedDegreeCredits({
 }
 
 /// Outermost elective block with a choice rule containing the item.
-CurriculumGroup? _electiveRoot(
+typedef ElectiveShortage = ({CurriculumGroup block, int earned});
+
+/// Elective blocks of [student] with fewer passed credits than required.
+Future<List<ElectiveShortage>> electiveShortages(
+  Session session,
+  Student student,
+  Set<int> passedCourseIds,
+) async {
+  final items = await studentPlanItems(session, student);
+  if (items.isEmpty) return const [];
+  final memberships = await loadItemMemberships(session, items);
+  final groupsById = {
+    for (final group in await CurriculumGroup.db.find(
+      session,
+      where: (t) => t.curriculumVersionId.equals(student.curriculumVersionId),
+    ))
+      group.id!: group,
+  };
+  final coursesById = {
+    for (final course in await Course.db.find(
+      session,
+      where: (t) => t.id.inSet(<int>{for (final i in items) i.courseId}),
+    ))
+      course.id!: course,
+  };
+  final earned = <int, int>{};
+  for (final item in items) {
+    if (!item.countsTowardDegree) continue;
+    final block = electiveRoot(item, memberships, groupsById);
+    if (block == null) continue;
+    earned[block.id!] =
+        (earned[block.id!] ?? 0) +
+        (passedCourseIds.contains(item.courseId)
+            ? item.credits ?? coursesById[item.courseId]!.credits
+            : 0);
+  }
+  return [
+    for (final MapEntry(key: id, value: credits) in earned.entries)
+      if (credits < (groupsById[id]!.requiredCredits ?? 0))
+        (block: groupsById[id]!, earned: credits),
+  ]..sort((a, b) => a.block.groupOrder.compareTo(b.block.groupOrder));
+}
+
+/// Khối tự chọn ngoài cùng có quy định số môn, chứa [item]; null nếu không có.
+CurriculumGroup? electiveRoot(
   CurriculumItem item,
   List<CurriculumItemMembership> memberships,
   Map<int, CurriculumGroup> groupsById,
@@ -483,3 +605,43 @@ CurriculumGroup? _electiveRoot(
   }
   return found;
 }
+
+/// Hoc phan trong ke hoach cua [student]: hoc phan chung va hoc phan cua chuyen
+/// nganh da chon. Rong neu chua duoc gan CTDT.
+Future<List<CurriculumItem>> studentPlanItems(
+  Session session,
+  Student student,
+) async {
+  final versionId = student.curriculumVersionId;
+  if (versionId == null) return const [];
+  final items = await CurriculumItem.db.find(
+    session,
+    where: (t) => t.curriculumVersionId.equals(versionId),
+  );
+  final groups = await CurriculumGroup.db.find(
+    session,
+    where: (t) => t.curriculumVersionId.equals(versionId),
+  );
+  return _itemsForStudent(
+    items,
+    await loadItemMemberships(session, items),
+    {for (final group in groups) group.id!: group},
+    student,
+  );
+}
+
+List<CurriculumItem> _itemsForStudent(
+  List<CurriculumItem> items,
+  List<CurriculumItemMembership> memberships,
+  Map<int, CurriculumGroup> groupsById,
+  Student student,
+) => [
+  for (final item in items)
+    if (belongsToSpecialization(
+      item,
+      memberships,
+      groupsById,
+      student.specializationId,
+    ))
+      item,
+];

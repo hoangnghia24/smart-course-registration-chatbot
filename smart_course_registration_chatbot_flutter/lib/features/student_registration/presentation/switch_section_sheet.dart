@@ -452,7 +452,7 @@ class _CurrentSectionBox extends StatelessWidget {
             else
               for (final slot in section.timetable)
                 Text(
-                  'Lịch học: ${formatRegistrationSchedule(slot)}',
+                  'Lịch học: ${formatRegistrationSchedule(slot, isOnline: section.deliveryMode.toUpperCase() == 'ONLINE')}',
                   style: const TextStyle(
                     color: AppColors.mutedText,
                     fontSize: 12,
@@ -608,7 +608,7 @@ class _CandidateRadioCard extends StatelessWidget {
                         else
                           for (final slot in section.timetable)
                             Text(
-                              'Lịch học: ${formatRegistrationSchedule(slot)}',
+                              'Lịch học: ${formatRegistrationSchedule(slot, isOnline: section.deliveryMode.toUpperCase() == 'ONLINE')}',
                               style: TextStyle(
                                 color: full
                                     ? const Color(0xFF9CA6B4)

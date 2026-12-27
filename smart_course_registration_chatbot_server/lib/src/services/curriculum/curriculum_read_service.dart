@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../../generated/protocol.dart';
+import '../academic_progress_service.dart' show displayGroup;
 import 'curriculum_rules.dart';
 
 /// Kho truy van CTDT dung chung cho Student, Admin va (sau nay) chatbot.
@@ -117,20 +118,33 @@ class CurriculumReadSnapshot {
     for (final group in groups) group.id!: group,
   };
 
-  /// DTO F04 hien co, khong thay doi wire format/API.
-  CurriculumDetailsDto toStudentDto() {
+  /// DTO F04 hien co, khong thay doi wire format/API. Mỗi sinh viên chỉ theo
+  /// một CTĐT nên không trả phiên bản và năm hiệu lực: hai trường đó còn trong
+  /// DTO (app đang đọc) nhưng luôn là chuỗi rỗng và 0.
+  ///
+  /// Môn thuộc nhiều chuyên ngành được xếp vào nhóm của [specializationId].
+  CurriculumDetailsDto toStudentDto({
+    int? specializationId,
+    List<CurriculumItemMembership> memberships = const [],
+  }) {
     final groupsById = _groupsById;
     final details = <CurriculumItemDetailDto>[];
 
     for (final item in items) {
       final course = coursesById[item.courseId]!;
-      final group = item.groupId == null ? null : groupsById[item.groupId];
+      final group = displayGroup(
+        item,
+        memberships,
+        groupsById,
+        specializationId,
+      );
 
       details.add(
         CurriculumItemDetailDto(
           course: courseItemDto(item, course),
           semester: item.semester,
           isRequired: item.isRequired,
+          countsTowardDegree: item.countsTowardDegree,
           groupCode: group?.groupCode,
           groupName: group?.groupName,
           groupOrder: group?.groupOrder,
@@ -154,8 +168,8 @@ class CurriculumReadSnapshot {
         majorCode: curriculum.majorCode,
       ),
       version: CurriculumVersionDto(
-        versionCode: version.versionCode,
-        effectiveYear: version.effectiveYear,
+        versionCode: '',
+        effectiveYear: 0,
         status: version.status,
       ),
       items: details,

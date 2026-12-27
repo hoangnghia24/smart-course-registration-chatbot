@@ -23,12 +23,16 @@ AcademicCourseProgressDto course(
 StudentAcademicContext context(
   List<AcademicCourseProgressDto> courses, {
   Map<int, List<int>> prerequisites = const {},
+  Map<int, Set<int>> parallel = const {},
   double limit = 28,
   String? sectionTerm,
   Map<int, List<Map<String, Object?>>> availableSections = const {},
   List<GradeRecord> gradeRecords = const [],
   double? gpa,
   double? gpa4,
+  double? earnedCredits,
+  RegistrationContextDto? registration,
+  List<OpenCourseOffer> openCourses = const [],
 }) => StudentAcademicContext(
   student: Student(
     userAccountId: 1,
@@ -53,11 +57,13 @@ StudentAcademicContext context(
     curriculumVersionId: 1,
     creditStatus: 'POLICY_PENDING',
     gpa: gpa,
+    earnedCredits: earnedCredits,
     gpa4: gpa4,
     gpaStatus: gpa == null ? 'NO_DATA' : 'AVAILABLE',
     courses: courses,
   ),
   prerequisites: prerequisites,
+  parallelPrerequisites: parallel,
   prerequisiteNames: {
     for (final item in courses) item.courseId: item.course.name,
   },
@@ -65,6 +71,8 @@ StudentAcademicContext context(
   sectionTerm: sectionTerm,
   availableSections: availableSections,
   gradeRecords: gradeRecords,
+  registration: registration,
+  openCourses: openCourses,
 );
 
 GradeRecord grade(
@@ -86,6 +94,63 @@ GradeRecord grade(
 );
 
 void main() {
+  test('the thesis is planned only after the project and 125 credits', () {
+    AcademicCourseProgressDto named(int id, int semester, String name) {
+      final item = course(id, semester, 'NOT_STARTED', credits: 5);
+      return item.copyWith(course: item.course.copyWith(name: name));
+    }
+
+    List<AdvisoryTermPlan> plan(double earned) =>
+        AcademicAdvisoryService.buildStudyPlan(
+          context([
+            named(1, 7, 'Tiểu luận chuyên ngành CNPM'),
+            named(2, 8, 'Khóa luận tốt nghiệp'),
+          ], earnedCredits: earned),
+          targetSemester: 7,
+          termCount: 2,
+        );
+    // 120 tín chỉ + 5 tín chỉ tiểu luận ở học kỳ 7 = 125.
+    expect(plan(120).last.courses.single.course.courseId, 2);
+    final blocked = plan(119).last.blocked.single;
+    expect(blocked.reasonCode, 'PREREQUISITE_NOT_MET');
+    expect(blocked.reasonMessage, contains('124/125'));
+  });
+
+  test('semester follows the calendar, not the furthest course studied', () {
+    StudentAcademicContext at({int? registering}) {
+      final base = context([course(1, 1, 'PASSED'), course(2, 7, 'PASSED')]);
+      return StudentAcademicContext(
+        student: base.student,
+        version: base.version,
+        curriculum: base.curriculum,
+        progress: base.progress,
+        prerequisites: const {},
+        prerequisiteNames: const {},
+        creditLimit: 28,
+        currentPlannedSemester: 5,
+        registrationPlannedSemester: registering,
+        registration: registering == null
+            ? null
+            : RegistrationContextDto(
+                status: 'OPEN',
+                serverTime: DateTime.utc(2026, 12, 21),
+              ),
+      );
+    }
+
+    expect(AcademicAdvisoryService.nextSemester(at()), 6);
+    final open = at(registering: 5);
+    int target(String q) =>
+        AcademicAdvisoryService.defaultTargetSemester(open, q);
+    expect(target('Tôi nên đăng ký môn gì?'), 5);
+    expect(target('Kỳ tới tôi nên học gì?'), 6);
+    expect(target('Học kỳ tôi đang học có môn gì?'), 5);
+    expect(
+      AcademicAdvisoryService.studentProfile(open)['currentCurriculumSemester'],
+      5,
+    );
+  });
+
   test('passed and currently enrolled courses are never recommended', () {
     final plans = AcademicAdvisoryService.buildStudyPlan(
       context([
@@ -137,6 +202,24 @@ void main() {
     },
   );
 
+  test('courses of one curriculum semester can be planned together', () {
+    final academic = context(
+      [course(1, 1, 'NOT_STARTED'), course(2, 1, 'NOT_STARTED')],
+      prerequisites: {
+        1: [2],
+      },
+      parallel: {
+        1: {2},
+      },
+    );
+    final plan = AcademicAdvisoryService.buildStudyPlan(
+      academic,
+      targetSemester: 1,
+    ).single;
+    expect(plan.courses.map((e) => e.course.courseId), [2, 1]);
+    expect(plan.blocked, isEmpty);
+  });
+
   test('credit cap and advance request are applied explicitly', () {
     final academic = context([
       course(1, 1, 'NOT_STARTED', credits: 3),
@@ -172,13 +255,144 @@ void main() {
               ),
             )
             as Map<String, dynamic>;
-    expect(prompt['curriculum'], 'Công nghệ thông tin');
+    expect(
+      (prompt['studentProfile'] as Map)['program'],
+      'Công nghệ thông tin',
+    );
     expect(prompt['earnedCredits'], isNull);
     expect((prompt['warnings'] as List).join(' '), contains('tự chọn'));
     expect(
       ((prompt['plans'] as List).single['recommendedCourses'] as List),
       isEmpty,
     );
+  });
+
+  test('prompt includes the student major profile without a study plan', () {
+    final academic = context([
+      course(1, 1, 'PASSED'),
+      course(2, 2, 'IN_PROGRESS'),
+      course(3, 3, 'NOT_STARTED'),
+    ]);
+    final prompt =
+        jsonDecode(
+              AcademicAdvisoryService.buildPromptData(
+                academic,
+                'tôi học ngành gì?',
+                targetSemester: 3,
+                termCount: 1,
+              ),
+            )
+            as Map<String, dynamic>;
+    final profile = prompt['studentProfile'] as Map<String, dynamic>;
+    expect(profile['major'], 'Công nghệ thông tin');
+    expect(profile['majorCode'], '7480201');
+    expect(profile, isNot(contains('curriculumVersion')));
+    expect(profile, isNot(contains('curriculumEffectiveYear')));
+    expect(profile['studentCode'], '26110001');
+    expect(profile['nextCurriculumSemester'], 3);
+    expect(prompt['plans'], isEmpty);
+  });
+
+  test('current and general course questions include course data', () {
+    final academic = context([
+      course(1, 1, 'PASSED'),
+      course(2, 2, 'IN_PROGRESS'),
+      course(3, 3, 'NOT_STARTED'),
+    ]);
+    List<String> codes(String question) =>
+        ((jsonDecode(
+                      AcademicAdvisoryService.buildPromptData(
+                        academic,
+                        question,
+                        targetSemester: 3,
+                        termCount: 1,
+                      ),
+                    )
+                    as Map<String, dynamic>)['knownCourses']
+                as List)
+            .map((e) => (e as Map)['code'] as String)
+            .toList();
+    expect(codes('Kỳ này tôi đang học môn gì?'), ['C2']);
+    expect(codes('Cho tôi xem các môn học của tôi'), ['C1', 'C2']);
+  });
+
+  test('open course questions include the round and open courses', () {
+    final courses = [course(1, 1, 'PASSED'), course(2, 2, 'NOT_STARTED')];
+    final term = AcademicTerm(
+      academicYear: '2026-2027',
+      termName: 'HK2',
+      status: 'PLANNED',
+      maxCreditsPerTerm: 28,
+      startAt: DateTime.utc(2027, 2, 1),
+      endAt: DateTime.utc(2027, 6, 30),
+    );
+    Map<String, Object?> section(String code, int seats) => {
+      'sectionCode': code,
+      'phase': 1,
+      'availableSeats': seats,
+      'status': 'OPEN',
+      'timetable': const [],
+    };
+    final academic = context(
+      courses,
+      sectionTerm: '2026-2027 HK2',
+      registration: RegistrationContextDto(
+        status: 'OPEN',
+        term: term,
+        serverTime: DateTime.utc(2027, 1, 10),
+        roundNumber: 1,
+        windowStartAt: DateTime.utc(2027, 1, 5),
+        windowEndAt: DateTime.utc(2027, 1, 15),
+        editablePhases: [1, 2],
+      ),
+      openCourses: [
+        OpenCourseOffer(
+          courseId: 2,
+          code: 'C2',
+          name: 'Môn 2',
+          credits: 3,
+          progress: courses[1],
+          sections: [section('C2_01', 10), section('C2_02', 5)],
+        ),
+        OpenCourseOffer(
+          courseId: 9,
+          code: 'X9',
+          name: 'Môn ngoài',
+          credits: 2,
+          sections: [section('X9_01', 0)],
+        ),
+      ],
+    );
+    Map<String, dynamic> prompt(String question) =>
+        jsonDecode(
+              AcademicAdvisoryService.buildPromptData(
+                academic,
+                question,
+                targetSemester: 2,
+                termCount: 1,
+              ),
+            )
+            as Map<String, dynamic>;
+
+    final all = prompt('Đợt này đang mở những môn nào?');
+    final registration = all['registration'] as Map<String, dynamic>;
+    expect(registration['status'], 'OPEN');
+    expect(registration['round'], 1);
+    expect(registration['registrationTerm'], '2026-2027 HK2');
+    final open = (all['openCourses'] as List).cast<Map<String, dynamic>>();
+    expect(open.map((e) => e['code']), ['C2', 'X9']);
+    expect(open.first['availableSeats'], 15);
+    expect(open.first['openSectionCount'], 2);
+    expect(open.last['inCurriculum'], false);
+    expect(open.first.containsKey('sections'), isFalse);
+    expect(all['plans'], isEmpty);
+
+    final named = prompt('Môn 2 còn lớp nào đang mở?');
+    final namedOpen = (named['openCourses'] as List).single as Map;
+    expect(namedOpen['code'], 'C2');
+    expect((namedOpen['sections'] as List), hasLength(2));
+
+    expect(prompt('Tôi đã rớt môn nào?').containsKey('openCourses'), isFalse);
   });
 
   test(
@@ -513,7 +727,7 @@ void main() {
       expect(answer, isNot(contains('C1')));
       expect(
         AcademicAdvisoryService.quickGradeAnswer(academic, 'Điểm trung bình?'),
-        contains('chưa có điểm tổng kết'),
+        contains('chưa có môn nào đạt'),
       );
     });
 
@@ -600,6 +814,24 @@ void main() {
       });
       // 8.45 lam tron 8.5 truoc khi quy doi.
       expect(gradePoint4(8.45), 3.7);
+    });
+
+    test('converts score to letter grade with the same bands', () {
+      final letters = {
+        9.0: 'A+',
+        8.5: 'A',
+        8.4: 'B+',
+        7.0: 'B',
+        6.5: 'C+',
+        5.5: 'C',
+        5.0: 'D+',
+        4.0: 'D',
+        3.9: 'F',
+      };
+      letters.forEach((score, letter) {
+        expect(letterGrade(score), letter, reason: 'score $score');
+      });
+      expect(letterGrade(8.45), 'A');
     });
 
     test('weights 4-point GPA by credits', () {

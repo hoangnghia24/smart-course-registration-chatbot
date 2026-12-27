@@ -151,12 +151,14 @@ class _FakeCourseRepo implements CourseManagementRepository {
   Future<List<AdminCourse>> getPage({
     required int page,
     int pageSize = 20,
+    bool? isActive,
   }) async => const [];
   @override
   Future<List<AdminCourse>> search({
     required String query,
     int page = 1,
     int pageSize = 20,
+    bool? isActive,
   }) async => const [];
   @override
   Future<AdminCourse> getById(int courseId) => throw UnimplementedError();
@@ -729,6 +731,7 @@ void main() {
       repo.pendingList = null;
       gateway.nextSignInUser = const F01User(
         accountId: 302,
+        adminCode: 'qt302',
         role: F01Role.admin,
         status: 'active',
       );
@@ -738,7 +741,7 @@ void main() {
       await login.onServerSignIn!('admin2@school.edu.vn', 'password');
       await tester.pumpAndSettle();
       expect(find.byType(AdminDashboard), findsOneWidget);
-      expect(find.textContaining('Mã tài khoản: 302'), findsOneWidget);
+      expect(find.textContaining('Mã quản trị: qt302'), findsOneWidget);
 
       // Request trễ của Admin 1 thất bại với AUTH_REQUIRED -> bị từ chối cho caller cũ nhưng KHÔNG đăng xuất Admin 2
       Completer<List<AdminAcademicTerm>>? captured;

@@ -25,6 +25,7 @@ abstract class StudyRoadmapCourse implements _i1.SerializableModel {
     this.theoryPeriods,
     this.practicePeriods,
     this.displayOrder,
+    this.countsTowardDegree,
     required this.prerequisiteCourses,
     required this.priorCourses,
     required this.equivalentCourses,
@@ -38,6 +39,7 @@ abstract class StudyRoadmapCourse implements _i1.SerializableModel {
     int? theoryPeriods,
     int? practicePeriods,
     int? displayOrder,
+    bool? countsTowardDegree,
     required List<_i2.StudyRoadmapCourseReference> prerequisiteCourses,
     required List<_i2.StudyRoadmapCourseReference> priorCourses,
     required List<_i2.StudyRoadmapCourseReference> equivalentCourses,
@@ -52,6 +54,11 @@ abstract class StudyRoadmapCourse implements _i1.SerializableModel {
       theoryPeriods: jsonSerialization['theoryPeriods'] as int?,
       practicePeriods: jsonSerialization['practicePeriods'] as int?,
       displayOrder: jsonSerialization['displayOrder'] as int?,
+      countsTowardDegree: jsonSerialization['countsTowardDegree'] == null
+          ? null
+          : _i1.BoolJsonExtension.fromJson(
+              jsonSerialization['countsTowardDegree'],
+            ),
       prerequisiteCourses: _i3.Protocol()
           .deserialize<List<_i2.StudyRoadmapCourseReference>>(
             jsonSerialization['prerequisiteCourses'],
@@ -81,6 +88,9 @@ abstract class StudyRoadmapCourse implements _i1.SerializableModel {
 
   int? displayOrder;
 
+  /// false: không tính vào tín chỉ tốt nghiệp (GDTC, GDQP, chuyên đề bổ trợ)
+  bool? countsTowardDegree;
+
   List<_i2.StudyRoadmapCourseReference> prerequisiteCourses;
 
   List<_i2.StudyRoadmapCourseReference> priorCourses;
@@ -98,6 +108,7 @@ abstract class StudyRoadmapCourse implements _i1.SerializableModel {
     int? theoryPeriods,
     int? practicePeriods,
     int? displayOrder,
+    bool? countsTowardDegree,
     List<_i2.StudyRoadmapCourseReference>? prerequisiteCourses,
     List<_i2.StudyRoadmapCourseReference>? priorCourses,
     List<_i2.StudyRoadmapCourseReference>? equivalentCourses,
@@ -113,6 +124,7 @@ abstract class StudyRoadmapCourse implements _i1.SerializableModel {
       if (theoryPeriods != null) 'theoryPeriods': theoryPeriods,
       if (practicePeriods != null) 'practicePeriods': practicePeriods,
       if (displayOrder != null) 'displayOrder': displayOrder,
+      if (countsTowardDegree != null) 'countsTowardDegree': countsTowardDegree,
       'prerequisiteCourses': prerequisiteCourses.toJson(
         valueToJson: (v) => v.toJson(),
       ),
@@ -140,6 +152,7 @@ class _StudyRoadmapCourseImpl extends StudyRoadmapCourse {
     int? theoryPeriods,
     int? practicePeriods,
     int? displayOrder,
+    bool? countsTowardDegree,
     required List<_i2.StudyRoadmapCourseReference> prerequisiteCourses,
     required List<_i2.StudyRoadmapCourseReference> priorCourses,
     required List<_i2.StudyRoadmapCourseReference> equivalentCourses,
@@ -151,6 +164,7 @@ class _StudyRoadmapCourseImpl extends StudyRoadmapCourse {
          theoryPeriods: theoryPeriods,
          practicePeriods: practicePeriods,
          displayOrder: displayOrder,
+         countsTowardDegree: countsTowardDegree,
          prerequisiteCourses: prerequisiteCourses,
          priorCourses: priorCourses,
          equivalentCourses: equivalentCourses,
@@ -168,6 +182,7 @@ class _StudyRoadmapCourseImpl extends StudyRoadmapCourse {
     Object? theoryPeriods = _Undefined,
     Object? practicePeriods = _Undefined,
     Object? displayOrder = _Undefined,
+    Object? countsTowardDegree = _Undefined,
     List<_i2.StudyRoadmapCourseReference>? prerequisiteCourses,
     List<_i2.StudyRoadmapCourseReference>? priorCourses,
     List<_i2.StudyRoadmapCourseReference>? equivalentCourses,
@@ -182,6 +197,9 @@ class _StudyRoadmapCourseImpl extends StudyRoadmapCourse {
           ? practicePeriods
           : this.practicePeriods,
       displayOrder: displayOrder is int? ? displayOrder : this.displayOrder,
+      countsTowardDegree: countsTowardDegree is bool?
+          ? countsTowardDegree
+          : this.countsTowardDegree,
       prerequisiteCourses:
           prerequisiteCourses ??
           this.prerequisiteCourses.map((e0) => e0.copyWith()).toList(),

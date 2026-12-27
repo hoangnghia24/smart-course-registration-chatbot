@@ -151,6 +151,7 @@ StudyRoadmapCourseInfo _mapCourseDto(StudyRoadmapCourse course) {
     theoryPeriods: course.theoryPeriods,
     practicePeriods: course.practicePeriods,
     displayOrder: course.displayOrder,
+    countsTowardDegree: course.countsTowardDegree ?? true,
     prerequisiteCourses: List.unmodifiable(
       _mapCourseRefDtos(course.prerequisiteCourses),
     ),
@@ -311,6 +312,7 @@ StudyRoadmapCourseInfo _mapCourse(Map<String, dynamic> map) {
     theoryPeriods: _asInt(map['theoryPeriods']),
     practicePeriods: _asInt(map['practicePeriods']),
     displayOrder: _asInt(map['displayOrder']),
+    countsTowardDegree: map['countsTowardDegree'] != false,
     prerequisiteCourses: List.unmodifiable(
       _mapCourseRefList(map['prerequisiteCourses']),
     ),

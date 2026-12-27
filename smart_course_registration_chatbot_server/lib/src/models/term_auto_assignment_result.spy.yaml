@@ -1,0 +1,17 @@
+### Ket qua phan lop tu dong cho ca hoc ky.
+class: TermAutoAssignmentResult
+fields:
+  termId: int
+  confirmed: bool
+  totalStudents: int
+  ### So luot sinh vien - mon xep duoc trong lan chay nay
+  assignedEnrollments: int
+  ### So luot da co lop tu truoc
+  alreadyEnrolledEnrollments: int
+  ### So LUOT chua xep duoc = unassigned.length
+  unassignedEnrollments: int
+  ### So SINH VIEN duy nhat trong unassigned
+  unassignedStudents: int
+  courses: List<TermAutoAssignmentCourseRow>
+  unassigned: List<TermAutoAssignmentUnassigned>
+  skippedSections: List<AutoAssignmentSkippedSection>

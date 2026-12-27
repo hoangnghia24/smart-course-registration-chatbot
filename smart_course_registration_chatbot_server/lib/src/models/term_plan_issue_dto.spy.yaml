@@ -1,0 +1,9 @@
+class: TermPlanIssueDto
+fields:
+  ### BLOCKING, WARNING
+  severity: String
+  code: String
+  message: String
+  planKey: String?
+  courseId: int?
+  lecturerId: int?

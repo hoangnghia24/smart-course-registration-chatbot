@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 import '../../../core/navigation/app_screen.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/dashboard_widgets.dart';
 import '../../../core/widgets/shared_app_header.dart';
 import '../../auth/f01_auth_scope.dart';
 import '../../auth/data/f01_auth_gateway.dart';
 import '../data/grade_entry_repository.dart';
 import '../data/grade_entry_view_models.dart';
+import 'admin_grade_sheet_tab.dart';
+import 'grade_error_text.dart';
 
 const _muted = Color(0xFF68788D);
 const _blue = Color(0xFF0D47A1);
@@ -22,6 +25,7 @@ class AdminGradeSectionsScreen extends StatefulWidget {
 }
 
 class _AdminGradeSectionsScreenState extends State<AdminGradeSectionsScreen> {
+  int _tab = 0;
   List<CourseSectionDto>? sections;
   Map<int, GradeWindowStatus> statuses = {};
   String? error;
@@ -41,10 +45,13 @@ class _AdminGradeSectionsScreenState extends State<AdminGradeSectionsScreen> {
     try {
       final loaded = await widget.repository.adminSections();
       final current = widget.repository.supportsF19Api
-          ? await Future.wait(
-              loaded.map((section) => widget.repository.status(section.id)),
-            )
-          : <GradeWindowStatus>[];
+          ? (await Future.wait(
+              loaded
+                  .map((section) => section.termId)
+                  .toSet()
+                  .map(widget.repository.termStatuses),
+            )).expand((items) => items)
+          : const <GradeWindowStatus>[];
       if (mounted) {
         setState(() {
           sections = loaded;
@@ -52,7 +59,7 @@ class _AdminGradeSectionsScreenState extends State<AdminGradeSectionsScreen> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted) setState(() => error = gradeErrorText(e));
     }
   }
 
@@ -74,103 +81,119 @@ class _AdminGradeSectionsScreenState extends State<AdminGradeSectionsScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Quản lý hạn nhập điểm',
-            style: TextStyle(
-              fontSize: 23,
-              color: _blue,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (!widget.repository.supportsF19Api)
-            const _AdminMessage(
-              'Backend chưa cung cấp trạng thái hạn, lịch sử và quyết định mở lại điểm F19.',
-              null,
-            ),
-          TextField(
-            onChanged: (value) => setState(() => query = value),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: 'Tìm lớp học phần...',
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 0, label: Text('Quản lý hạn nhập điểm')),
+                ButtonSegment(value: 1, label: Text('Bảng điểm lớp')),
+              ],
+              selected: {_tab},
+              onSelectionChanged: (value) => setState(() => _tab = value.first),
             ),
           ),
           const SizedBox(height: 16),
-          Text(
-            'DANH SÁCH LỚP HỌC PHẦN · ${visible?.length ?? 0} lớp',
-            style: const TextStyle(color: _muted, fontSize: 11),
-          ),
-          if (sections == null && error == null)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(),
+          if (_tab == 1)
+            AdminGradeSheetTab(repository: widget.repository)
+          else ...[
+            const Text(
+              'Quản lý hạn nhập điểm',
+              style: TextStyle(
+                fontSize: 23,
+                color: _blue,
+                fontWeight: FontWeight.w700,
               ),
-            )
-          else if (error != null)
-            _AdminMessage(error!, _load)
-          else if (visible!.isEmpty)
-            const _AdminMessage('Không có lớp học phần phù hợp.', null)
-          else
-            for (final section in visible)
-              Card(
-                color: Colors.white,
+            ),
+            const SizedBox(height: 12),
+            if (!widget.repository.supportsF19Api)
+              const _AdminMessage(
+                'Backend chưa cung cấp trạng thái hạn, lịch sử và quyết định mở lại điểm F19.',
+                null,
+              ),
+            TextField(
+              onChanged: (value) => setState(() => query = value),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Tìm lớp học phần...',
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'DANH SÁCH LỚP HỌC PHẦN · ${visible?.length ?? 0} lớp',
+              style: const TextStyle(color: _muted, fontSize: 11),
+            ),
+            if (sections == null && error == null)
+              const Center(
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        section.courseName,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      Text(
-                        '${section.sectionCode} · ${section.termName} ${section.academicYear}',
-                        style: const TextStyle(color: _muted),
-                      ),
-                      Text(
-                        widget.repository.supportsF19Api
-                            ? _stateLabel(
-                                statuses[section.id]?.state ?? 'unconfigured',
-                              )
-                            : 'Trạng thái F19 chưa có API',
-                        style: const TextStyle(
-                          color: _blue,
-                          fontWeight: FontWeight.w700,
+                  padding: EdgeInsets.all(24),
+                  child: CircularProgressIndicator(),
+                ),
+              )
+            else if (error != null)
+              _AdminMessage(error!, _load)
+            else if (visible!.isEmpty)
+              const _AdminMessage('Không có lớp học phần phù hợp.', null)
+            else
+              for (final section in visible)
+                Card(
+                  color: Colors.white,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          section.courseName,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        section.gradeEntryEndAt == null
-                            ? 'Chưa thiết lập thời hạn'
-                            : 'Hạn ban đầu: ${_vn(section.gradeEntryEndAt!)}',
-                      ),
-                      TextButton.icon(
-                        onPressed: () => Navigator.of(context)
-                            .push(
-                              MaterialPageRoute<void>(
-                                settings:
-                                    AppScreen.gradeDeadlineDetail.settings,
-                                builder: (_) => F01RoleGuard(
-                                  allowedRoles: const {F01Role.admin},
-                                  child: AdminGradeDetailScreen(
-                                    repository: widget.repository,
-                                    section: section,
+                        Text(
+                          '${section.sectionCode} · ${section.termName} ${section.academicYear}',
+                          style: const TextStyle(color: _muted),
+                        ),
+                        Text(
+                          widget.repository.supportsF19Api
+                              ? _stateLabel(
+                                  statuses[section.id]?.state ?? 'unconfigured',
+                                )
+                              : 'Trạng thái F19 chưa có API',
+                          style: const TextStyle(
+                            color: _blue,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          section.gradeEntryEndAt == null
+                              ? 'Chưa thiết lập thời hạn'
+                              : 'Hạn ban đầu: ${_vn(section.gradeEntryEndAt!)}',
+                        ),
+                        TextButton.icon(
+                          onPressed: () => Navigator.of(context)
+                              .push(
+                                MaterialPageRoute<void>(
+                                  settings:
+                                      AppScreen.gradeDeadlineDetail.settings,
+                                  builder: (_) => F01RoleGuard(
+                                    allowedRoles: const {F01Role.admin},
+                                    child: AdminGradeDetailScreen(
+                                      repository: widget.repository,
+                                      section: section,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            )
-                            .then((_) => _load()),
-                        icon: const Icon(Icons.edit_calendar_outlined),
-                        label: const Text('Thiết lập / điều chỉnh thời hạn'),
-                      ),
-                    ],
+                              )
+                              .then((_) => _load()),
+                          icon: const Icon(Icons.edit_calendar_outlined),
+                          label: const Text('Thiết lập / điều chỉnh thời hạn'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+          ],
         ],
       ),
     );
@@ -209,6 +232,10 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
   String? error;
   String? notice;
 
+  /// Kết quả lưu quyết định, hiện ngay trên nút lưu vì đầu trang đã cuộn khuất.
+  String? decisionError;
+  String? decisionNotice;
+
   @override
   void initState() {
     super.initState();
@@ -244,11 +271,18 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted) setState(() => error = gradeErrorText(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
+
+  /// Hạn ban đầu không sửa được khi lớp đã gia hạn hoặc đã khóa điểm.
+  bool get _windowFrozen =>
+      busy ||
+      (widget.repository.supportsF19Api && status == null) ||
+      status?.extensionEndAt != null ||
+      status?.isLocked == true;
 
   Future<DateTime?> _choose(DateTime? current) async {
     final today = (status?.serverNow ?? DateTime.now().toUtc()).toUtc().add(
@@ -256,6 +290,7 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
     );
     final vn = current?.toUtc().add(const Duration(hours: 7));
     if (!mounted) return null;
+    final isVi = Localizations.localeOf(context).languageCode == 'vi';
     final date = await showDatePicker(
       context: context,
       firstDate: DateTime(2020),
@@ -265,11 +300,15 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
         vn?.month ?? today.month,
         vn?.day ?? today.day,
       ),
+      cancelText: isVi ? 'Hủy' : null,
+      confirmText: isVi ? 'Xác nhận' : null,
     );
     if (date == null || !mounted) return null;
     final time = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(hour: vn?.hour ?? 8, minute: vn?.minute ?? 0),
+      cancelText: isVi ? 'Hủy' : null,
+      confirmText: isVi ? 'Xác nhận' : null,
     );
     if (time == null) return null;
     // Date/time entered by Admin is always Asia/Ho_Chi_Minh (UTC+07).
@@ -304,37 +343,59 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
     final input = reason.text;
     if (input.trim().isEmpty ||
         (decision && (start == null || end == null || !start.isBefore(end)))) {
-      setState(() => error = 'Nhập lý do và khoảng mở lại hợp lệ.');
+      setState(() {
+        decisionNotice = null;
+        decisionError = 'Nhập lý do và khoảng mở lại hợp lệ.';
+      });
       return;
     }
-    await _act(() async {
-      await widget.repository.decide(
-        widget.section.id,
-        decision,
-        input.trim(),
-        start,
-        end,
-      );
-      if (!mounted) return;
-      _savedApprove = decision;
-      _savedReopenStart = start;
-      _savedReopenEnd = end;
-      _savedReason = input;
-    }, 'Đã lưu quyết định của Admin.');
+    await _act(
+      () async {
+        await widget.repository.decide(
+          widget.section.id,
+          decision,
+          input.trim(),
+          start,
+          end,
+        );
+        if (!mounted) return;
+        _savedApprove = decision;
+        _savedReopenStart = start;
+        _savedReopenEnd = end;
+        _savedReason = input;
+      },
+      'Đã lưu quyết định của Admin.',
+      besideDecision: true,
+    );
   }
 
-  Future<void> _act(Future<void> Function() action, String success) async {
+  Future<void> _act(
+    Future<void> Function() action,
+    String success, {
+    bool besideDecision = false,
+  }) async {
     setState(() {
       busy = true;
       error = null;
       notice = null;
+      decisionError = null;
+      decisionNotice = null;
     });
     try {
       await action();
-      if (mounted) setState(() => notice = success);
+      if (mounted) {
+        setState(
+          () => besideDecision ? decisionNotice = success : notice = success,
+        );
+      }
       await _load();
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      final message = gradeErrorText(e);
+      if (mounted) {
+        setState(
+          () => besideDecision ? decisionError = message : error = message,
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -394,10 +455,7 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
                 _DateButton(
                   'Bắt đầu',
                   start,
-                  busy ||
-                          (widget.repository.supportsF19Api &&
-                              status == null) ||
-                          status?.extensionEndAt != null
+                  _windowFrozen
                       ? null
                       : () async {
                           final picked = await _choose(start);
@@ -407,10 +465,7 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
                 _DateButton(
                   'Kết thúc',
                   end,
-                  busy ||
-                          (widget.repository.supportsF19Api &&
-                              status == null) ||
-                          status?.extensionEndAt != null
+                  _windowFrozen
                       ? null
                       : () async {
                           final picked = await _choose(end);
@@ -418,22 +473,22 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
                         },
                 ),
                 const Text(
-                  'Trong thời gian này giảng viên được cập nhật Excel nhiều lần.',
+                  'Trong thời gian này giảng viên tải file điểm một lần, sửa điểm '
+                  'trên ứng dụng rồi lưu chính thức để khóa điểm.',
                   style: TextStyle(color: _muted),
                 ),
-                if (status?.extensionEndAt != null)
+                if (status?.isLocked == true)
+                  const Text(
+                    'Giảng viên đã khóa điểm. Muốn cho sửa tiếp, hãy mở lại ở phần bên dưới và ghi lý do.',
+                    style: TextStyle(color: Color(0xFFB42318)),
+                  )
+                else if (status?.extensionEndAt != null)
                   const Text(
                     'Lớp đã sử dụng gia hạn. Quyết định mở lại ở phần bên dưới và ghi lý do.',
                     style: TextStyle(color: Color(0xFFB42318)),
                   ),
                 FilledButton(
-                  onPressed:
-                      busy ||
-                          (widget.repository.supportsF19Api &&
-                              status == null) ||
-                          status?.extensionEndAt != null
-                      ? null
-                      : _saveWindow,
+                  onPressed: _windowFrozen ? null : _saveWindow,
                   child: const Text('Lưu thời hạn nhập điểm'),
                 ),
               ],
@@ -458,11 +513,16 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
                   ),
                   if (status!.extensionEndAt != null)
                     Text('Kết thúc gia hạn: ${_vn(status!.extensionEndAt!)}'),
+                  if (status!.fileUploadedAt case final uploadedAt?)
+                    Text('Tải file điểm: ${_vn(uploadedAt)}'),
+                  if (status!.lockedAt case final lockedAt?)
+                    Text('Khóa điểm: ${_vn(lockedAt)}'),
                 ],
               ),
             ),
           ),
-        if (status?.state == 'awaitingAdmin' ||
+        if (status?.state == 'locked' ||
+            status?.state == 'awaitingAdmin' ||
             status?.state == 'reopenScheduled' ||
             status?.state == 'reopened')
           Card(
@@ -512,6 +572,18 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
+                  if (decisionError ?? decisionNotice case final message?)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        message,
+                        style: TextStyle(
+                          color: decisionError != null
+                              ? const Color(0xFFB42318)
+                              : AppColors.green,
+                        ),
+                      ),
+                    ),
                   FilledButton(
                     onPressed: busy ? null : _decide,
                     child: const Text('Lưu quyết định của Admin'),
@@ -533,7 +605,7 @@ class _AdminGradeDetailScreenState extends State<AdminGradeDetailScreen> {
             child: ListTile(
               title: Text(_eventLabel(event.action)),
               subtitle: Text(
-                '${event.actorName ?? 'Tài khoản hệ thống'} · ${_vn(event.createdAt)}\n${event.details ?? ''}',
+                '${event.actorName ?? 'Tài khoản hệ thống'} · ${_vn(event.createdAt)}\n${formatGradeHistoryDetails(event.details)}',
               ),
             ),
           ),
@@ -580,21 +652,39 @@ String _vn(DateTime utc) {
   return '${two(value.day)}/${two(value.month)}/${value.year} · ${two(value.hour)}:${two(value.minute)}';
 }
 
+final RegExp _isoTimestampPattern = RegExp(
+  r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})',
+);
+
+/// Chuẩn hóa các chuỗi thời gian ISO-8601 UTC trong mô tả lịch sử sang giờ Việt Nam.
+/// Chỉ phục vụ hiển thị; không thay đổi dữ liệu UTC gửi Backend.
+String formatGradeHistoryDetails(String? details) {
+  if (details == null || details.isEmpty) return '';
+  return details.replaceAllMapped(_isoTimestampPattern, (match) {
+    final parsed = DateTime.tryParse(match.group(0)!);
+    return parsed == null ? match.group(0)! : _vn(parsed);
+  });
+}
+
 String _stateLabel(String state) => switch (state) {
   'open' => 'Đang trong hạn',
   'upcoming' => 'Chưa đến hạn',
   'expired' => 'Đã quá hạn · có thể gia hạn tự động',
-  'extension' => 'Đang trong 3 ngày gia hạn',
+  'extension' => 'Đang gia hạn',
   'reopened' => 'Được Admin mở lại',
   'reopenScheduled' => 'Đã lên lịch mở lại',
-  'awaitingAdmin' => 'Đã hết gia hạn · chờ quyết định Admin',
+  'awaitingAdmin' => 'Đã hết hạn · chờ quyết định Admin',
+  'locked' => 'Đã khóa điểm',
+  'cancelled' => 'Lớp đã hủy',
   _ => 'Chưa thiết lập thời hạn',
 };
 
 String _eventLabel(String action) => switch (action) {
   'WINDOW_SET' => 'Thiết lập thời hạn',
   'EXTENSION_ACTIVATED' => 'Kích hoạt gia hạn tự động',
-  'GRADES_UPLOADED' => 'Cập nhật bảng điểm',
+  'GRADES_UPLOADED' => 'Tải file điểm',
+  'GRADES_SAVED' => 'Lưu tạm điểm',
+  'GRADES_LOCKED' => 'Lưu chính thức và khóa điểm',
   'REOPEN_APPROVED' => 'Admin cho phép mở lại',
   'REOPEN_DENIED' => 'Admin không cho phép mở lại',
   _ => action,

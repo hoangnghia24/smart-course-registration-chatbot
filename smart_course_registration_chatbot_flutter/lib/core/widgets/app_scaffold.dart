@@ -270,12 +270,12 @@ class _RoleDrawer extends StatelessWidget {
     final code = switch (role) {
       F01Role.student => user?.studentCode?.trim(),
       F01Role.lecturer => user?.lecturerCode?.trim(),
-      F01Role.admin => user?.accountId.toString(),
+      F01Role.admin => user?.adminCode?.trim(),
     };
     final codeLabel = switch (role) {
       F01Role.student => 'MSSV',
       F01Role.lecturer => 'MSGV',
-      F01Role.admin => 'Mã tài khoản',
+      F01Role.admin => 'Mã quản trị',
     };
     final roleLabel = switch (role) {
       F01Role.student => 'SINH VIÊN',

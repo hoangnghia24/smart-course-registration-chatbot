@@ -24,7 +24,9 @@ abstract class CourseSection implements _i1.SerializableModel {
     required this.capacity,
     this.minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     required this.status,
+    this.cancelReason,
     required this.createdAt,
     this.updatedAt,
     this.gradeEntryStartAt,
@@ -34,7 +36,10 @@ abstract class CourseSection implements _i1.SerializableModel {
     this.gradeExtensionEndAt,
     this.gradeReopenStartAt,
     this.gradeReopenEndAt,
-  }) : reservedSeats = reservedSeats ?? 0;
+    this.gradeFileUploadedAt,
+    this.gradeLockedAt,
+  }) : reservedSeats = reservedSeats ?? 0,
+       deliveryMode = deliveryMode ?? 'ONSITE';
 
   factory CourseSection({
     int? id,
@@ -46,7 +51,9 @@ abstract class CourseSection implements _i1.SerializableModel {
     required int capacity,
     int? minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     required String status,
+    String? cancelReason,
     required DateTime createdAt,
     DateTime? updatedAt,
     DateTime? gradeEntryStartAt,
@@ -56,6 +63,8 @@ abstract class CourseSection implements _i1.SerializableModel {
     DateTime? gradeExtensionEndAt,
     DateTime? gradeReopenStartAt,
     DateTime? gradeReopenEndAt,
+    DateTime? gradeFileUploadedAt,
+    DateTime? gradeLockedAt,
   }) = _CourseSectionImpl;
 
   factory CourseSection.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -69,7 +78,9 @@ abstract class CourseSection implements _i1.SerializableModel {
       capacity: jsonSerialization['capacity'] as int,
       minimumEnrollment: jsonSerialization['minimumEnrollment'] as int?,
       reservedSeats: jsonSerialization['reservedSeats'] as int?,
+      deliveryMode: jsonSerialization['deliveryMode'] as String?,
       status: jsonSerialization['status'] as String,
+      cancelReason: jsonSerialization['cancelReason'] as String?,
       createdAt: _i1.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
       ),
@@ -113,6 +124,16 @@ abstract class CourseSection implements _i1.SerializableModel {
           : _i1.DateTimeJsonExtension.fromJson(
               jsonSerialization['gradeReopenEndAt'],
             ),
+      gradeFileUploadedAt: jsonSerialization['gradeFileUploadedAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gradeFileUploadedAt'],
+            ),
+      gradeLockedAt: jsonSerialization['gradeLockedAt'] == null
+          ? null
+          : _i1.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gradeLockedAt'],
+            ),
     );
   }
 
@@ -146,9 +167,15 @@ abstract class CourseSection implements _i1.SerializableModel {
   /// capacity - reservedSeats.
   int reservedSeats;
 
+  /// Hinh thuc hoc: ONSITE (truc tiep, can phong) hoac ONLINE
+  String deliveryMode;
+
   /// Trang thai lop hoc phan
   /// DRAFT, OPEN, CLOSED, IN_PROGRESS, COMPLETED, CANCELLED
   String status;
+
+  /// Ly do Admin huy lop (chi co khi status = CANCELLED), hien thi cho sinh vien
+  String? cancelReason;
 
   /// Thoi gian tao lop
   DateTime createdAt;
@@ -174,6 +201,13 @@ abstract class CourseSection implements _i1.SerializableModel {
 
   DateTime? gradeReopenEndAt;
 
+  /// Lan tai file diem duy nhat cua lop (UTC); khac null thi khong tai duoc nua
+  DateTime? gradeFileUploadedAt;
+
+  /// Giang vien da luu chinh thuc va khoa diem (UTC). Gia han hoac Admin mo lai
+  /// thi xoa trong de sua tiep.
+  DateTime? gradeLockedAt;
+
   /// Returns a shallow copy of this [CourseSection]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -187,7 +221,9 @@ abstract class CourseSection implements _i1.SerializableModel {
     int? capacity,
     int? minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     String? status,
+    String? cancelReason,
     DateTime? createdAt,
     DateTime? updatedAt,
     DateTime? gradeEntryStartAt,
@@ -197,6 +233,8 @@ abstract class CourseSection implements _i1.SerializableModel {
     DateTime? gradeExtensionEndAt,
     DateTime? gradeReopenStartAt,
     DateTime? gradeReopenEndAt,
+    DateTime? gradeFileUploadedAt,
+    DateTime? gradeLockedAt,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -211,7 +249,9 @@ abstract class CourseSection implements _i1.SerializableModel {
       'capacity': capacity,
       if (minimumEnrollment != null) 'minimumEnrollment': minimumEnrollment,
       'reservedSeats': reservedSeats,
+      'deliveryMode': deliveryMode,
       'status': status,
+      if (cancelReason != null) 'cancelReason': cancelReason,
       'createdAt': createdAt.toJson(),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
       if (gradeEntryStartAt != null)
@@ -227,6 +267,9 @@ abstract class CourseSection implements _i1.SerializableModel {
         'gradeReopenStartAt': gradeReopenStartAt?.toJson(),
       if (gradeReopenEndAt != null)
         'gradeReopenEndAt': gradeReopenEndAt?.toJson(),
+      if (gradeFileUploadedAt != null)
+        'gradeFileUploadedAt': gradeFileUploadedAt?.toJson(),
+      if (gradeLockedAt != null) 'gradeLockedAt': gradeLockedAt?.toJson(),
     };
   }
 
@@ -249,7 +292,9 @@ class _CourseSectionImpl extends CourseSection {
     required int capacity,
     int? minimumEnrollment,
     int? reservedSeats,
+    String? deliveryMode,
     required String status,
+    String? cancelReason,
     required DateTime createdAt,
     DateTime? updatedAt,
     DateTime? gradeEntryStartAt,
@@ -259,6 +304,8 @@ class _CourseSectionImpl extends CourseSection {
     DateTime? gradeExtensionEndAt,
     DateTime? gradeReopenStartAt,
     DateTime? gradeReopenEndAt,
+    DateTime? gradeFileUploadedAt,
+    DateTime? gradeLockedAt,
   }) : super._(
          id: id,
          courseId: courseId,
@@ -269,7 +316,9 @@ class _CourseSectionImpl extends CourseSection {
          capacity: capacity,
          minimumEnrollment: minimumEnrollment,
          reservedSeats: reservedSeats,
+         deliveryMode: deliveryMode,
          status: status,
+         cancelReason: cancelReason,
          createdAt: createdAt,
          updatedAt: updatedAt,
          gradeEntryStartAt: gradeEntryStartAt,
@@ -279,6 +328,8 @@ class _CourseSectionImpl extends CourseSection {
          gradeExtensionEndAt: gradeExtensionEndAt,
          gradeReopenStartAt: gradeReopenStartAt,
          gradeReopenEndAt: gradeReopenEndAt,
+         gradeFileUploadedAt: gradeFileUploadedAt,
+         gradeLockedAt: gradeLockedAt,
        );
 
   /// Returns a shallow copy of this [CourseSection]
@@ -295,7 +346,9 @@ class _CourseSectionImpl extends CourseSection {
     int? capacity,
     Object? minimumEnrollment = _Undefined,
     int? reservedSeats,
+    String? deliveryMode,
     String? status,
+    Object? cancelReason = _Undefined,
     DateTime? createdAt,
     Object? updatedAt = _Undefined,
     Object? gradeEntryStartAt = _Undefined,
@@ -305,6 +358,8 @@ class _CourseSectionImpl extends CourseSection {
     Object? gradeExtensionEndAt = _Undefined,
     Object? gradeReopenStartAt = _Undefined,
     Object? gradeReopenEndAt = _Undefined,
+    Object? gradeFileUploadedAt = _Undefined,
+    Object? gradeLockedAt = _Undefined,
   }) {
     return CourseSection(
       id: id is int? ? id : this.id,
@@ -318,7 +373,9 @@ class _CourseSectionImpl extends CourseSection {
           ? minimumEnrollment
           : this.minimumEnrollment,
       reservedSeats: reservedSeats ?? this.reservedSeats,
+      deliveryMode: deliveryMode ?? this.deliveryMode,
       status: status ?? this.status,
+      cancelReason: cancelReason is String? ? cancelReason : this.cancelReason,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt is DateTime? ? updatedAt : this.updatedAt,
       gradeEntryStartAt: gradeEntryStartAt is DateTime?
@@ -342,6 +399,12 @@ class _CourseSectionImpl extends CourseSection {
       gradeReopenEndAt: gradeReopenEndAt is DateTime?
           ? gradeReopenEndAt
           : this.gradeReopenEndAt,
+      gradeFileUploadedAt: gradeFileUploadedAt is DateTime?
+          ? gradeFileUploadedAt
+          : this.gradeFileUploadedAt,
+      gradeLockedAt: gradeLockedAt is DateTime?
+          ? gradeLockedAt
+          : this.gradeLockedAt,
     );
   }
 }

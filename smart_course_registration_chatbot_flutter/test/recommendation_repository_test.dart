@@ -21,9 +21,6 @@ const _curriculum = CurriculumDetails(
   code: 'CNTT',
   name: 'Công nghệ thông tin',
   majorCode: '7480201',
-  versionCode: '2025',
-  effectiveYear: 2025,
-  versionStatus: 'ACTIVE',
   items: [
     CurriculumCourse(
       code: 'CS101',
@@ -164,7 +161,10 @@ void main() {
       expect(data.hasCurriculum, true);
       expect(data.hasProgress, false);
       expect(data.courses[0].progressStatus, isNull);
-      expect(data.partialMessage, contains('F23'));
+      expect(
+        data.partialMessage,
+        contains('Chưa có thông tin tiến độ học tập.'),
+      );
     },
   );
 
@@ -176,7 +176,7 @@ void main() {
     expect(data!.courses.length, 2);
     expect(data.hasCurriculum, false);
     expect(data.hasProgress, true);
-    expect(data.partialMessage, contains('F04'));
+    expect(data.partialMessage, contains('Chưa có thông tin CTĐT.'));
   });
 
   test('Cả hai null: không giả lập danh sách môn', () async {
@@ -191,9 +191,6 @@ void main() {
       code: 'CNTT',
       name: 'CNTT',
       majorCode: '7480201',
-      versionCode: '2025',
-      effectiveYear: 2025,
-      versionStatus: 'ACTIVE',
       items: [],
     );
     final data = await _repo(

@@ -1,10 +1,11 @@
 import 'package:flutter/foundation.dart';
+import 'package:smart_course_registration_chatbot_client/smart_course_registration_chatbot_client.dart';
 
 import 'academic_progress_repository.dart';
 
 /// One snapshot and one in-flight request for the current authenticated session.
 class AcademicProgressSessionRepository extends ChangeNotifier
-    implements AcademicProgressRepository {
+    implements AcademicProgressRepository, StudentTermAnalyticsRepository {
   AcademicProgressSessionRepository(this._delegate);
 
   final AcademicProgressRepository _delegate;
@@ -15,6 +16,26 @@ class AcademicProgressSessionRepository extends ChangeNotifier
   Object? error;
   bool loading = false;
   bool hasLoaded = false;
+
+  @override
+  bool get supportsTermAnalytics {
+    final delegate = _delegate;
+    return delegate is StudentTermAnalyticsRepository &&
+        (delegate as StudentTermAnalyticsRepository).supportsTermAnalytics;
+  }
+
+  @override
+  Future<StudentTermAnalyticsDto> getMyTermAnalytics({int? termId}) {
+    final delegate = _delegate;
+    if (delegate is! StudentTermAnalyticsRepository) {
+      throw UnsupportedError(
+        'Repository hiện tại chưa hỗ trợ getMyTermAnalytics.',
+      );
+    }
+    return (delegate as StudentTermAnalyticsRepository).getMyTermAnalytics(
+      termId: termId,
+    );
+  }
 
   @override
   Future<AcademicProgressDetails?> getMyProgress() => _request ?? refresh();

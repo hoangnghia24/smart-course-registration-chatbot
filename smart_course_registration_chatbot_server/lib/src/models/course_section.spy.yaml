@@ -27,9 +27,15 @@ fields:
   ### capacity - reservedSeats.
   reservedSeats: int, default=0
 
+  ### Hinh thuc hoc: ONSITE (truc tiep, can phong) hoac ONLINE
+  deliveryMode: String, default='ONSITE'
+
   ### Trang thai lop hoc phan
   ### DRAFT, OPEN, CLOSED, IN_PROGRESS, COMPLETED, CANCELLED
   status: String
+
+  ### Ly do Admin huy lop (chi co khi status = CANCELLED), hien thi cho sinh vien
+  cancelReason: String?
 
   ### Thoi gian tao lop
   createdAt: DateTime
@@ -51,6 +57,13 @@ fields:
   ### Khoang mo lai do Admin quyet dinh (UTC)
   gradeReopenStartAt: DateTime?
   gradeReopenEndAt: DateTime?
+
+  ### Lan tai file diem duy nhat cua lop (UTC); khac null thi khong tai duoc nua
+  gradeFileUploadedAt: DateTime?
+
+  ### Giang vien da luu chinh thuc va khoa diem (UTC). Gia han hoac Admin mo lai
+  ### thi xoa trong de sua tiep.
+  gradeLockedAt: DateTime?
 
 indexes:
   ### Ma lop khong trung trong cung hoc ky

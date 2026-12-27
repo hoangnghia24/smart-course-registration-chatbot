@@ -69,6 +69,20 @@ class _TestAuthGateway implements F01SessionListenableGateway {
 }
 
 class _SpyRegistrationRepository implements StudentRegistrationRepository {
+  @override
+  Future<RegistrationSectionSearchPageDto> searchAvailableSections(
+    int termId,
+    String query, {
+    String scope = 'OUTSIDE_CURRICULUM',
+    int page = 1,
+    int pageSize = 20,
+  }) async => RegistrationSectionSearchPageDto(
+    items: [],
+    page: page,
+    pageSize: pageSize,
+    totalItems: 0,
+    hasMore: false,
+  );
   int writeCalls = 0;
 
   @override
@@ -112,6 +126,17 @@ class _SpyRegistrationRepository implements StudentRegistrationRepository {
   @override
   Future<List<CourseSectionDto>> getAvailableSections(int termId) async =>
       const [];
+
+  @override
+  Future<StudentRegistrationPlanDto> getRegistrationPlan(int termId) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<CourseDto>> searchCatalogCourses(
+    String query, {
+    int page = 1,
+    int pageSize = 50,
+  }) async => const [];
 }
 
 class _StubProgressRepo implements AcademicProgressRepository {

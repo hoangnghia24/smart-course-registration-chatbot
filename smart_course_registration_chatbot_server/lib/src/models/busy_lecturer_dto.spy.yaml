@@ -1,0 +1,6 @@
+class: BusyLecturerDto
+fields:
+  lecturerId: int
+  lecturerCode: String
+  fullName: String
+  conflictSectionCode: String

@@ -11,6 +11,7 @@ class LecturerTimetableEntry {
     required this.termId,
     required this.phase,
     required this.status,
+    this.deliveryMode = 'ONSITE',
     required this.slots,
   });
 
@@ -25,6 +26,7 @@ class LecturerTimetableEntry {
         termId: dto.termId,
         phase: dto.teachingPhase,
         status: dto.status,
+        deliveryMode: dto.deliveryMode,
         slots: List.unmodifiable(dto.timetable.map(LecturerSlot.fromDto)),
       );
 
@@ -37,7 +39,10 @@ class LecturerTimetableEntry {
   final int termId;
   final int phase;
   final String status;
+  final String deliveryMode;
   final List<LecturerSlot> slots;
+
+  bool get isOnline => deliveryMode.toUpperCase() == 'ONLINE';
 }
 
 class LecturerSlot {

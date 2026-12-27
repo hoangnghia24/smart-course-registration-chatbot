@@ -6,6 +6,10 @@ import '../services/ai/ai_service.dart';
 import '../services/ai/chatbot_conversation_rules.dart';
 import '../services/ai/rag_service.dart';
 import '../services/academic_advisory_service.dart';
+import '../services/academic_question_service.dart';
+import '../services/chatbot_scope_rules.dart';
+import '../services/registration_plan_rules.dart';
+import '../services/student_question_service.dart';
 
 typedef ChatbotAnswerGenerator =
     Future<String> Function(
@@ -32,11 +36,26 @@ class ChatbotEndpoint extends Endpoint {
   ) async {
     final student = await Student.db.findById(session, studentId);
 
+    // Dữ liệu của sinh viên khác, yêu cầu thao tác thay, học phí: trả lời cố
+    // định, không đọc dữ liệu và không gọi LLM.
+    final outOfScope = ChatbotScopeRules.answer(
+      question,
+      studentCode: student?.studentCode,
+    );
+    if (outOfScope != null) return outOfScope;
+
+    // Vào chuyên ngành cần gì, điểm trung bình và xếp loại từng học kỳ.
+    final academicResult = student == null
+        ? null
+        : await AcademicQuestionService.answer(session, student, question);
+    if (academicResult != null) return academicResult;
+
     // Câu hỏi chỉ liệt kê điểm/kết quả: backend tự trả lời, không gọi LLM.
     StudentAcademicContext? academic;
     if (student != null &&
         isPersonalAdvisory(question, const []) &&
         AcademicAdvisoryService.isGradeListQuestion(question) &&
+        !StudentQuestionService.asksRemainingCourses(question) &&
         !AiService.refersToHistory(question)) {
       academic = await AcademicAdvisoryService.getStudentAcademicContext(
         session,
@@ -48,10 +67,45 @@ class ChatbotEndpoint extends Endpoint {
       if (quick != null) return quick;
     }
 
+    // Tín chỉ còn thiếu/đã tích lũy: backend đã tính sẵn, LLM dễ đọc nhầm số.
+    if (student != null &&
+        AcademicAdvisoryService.isCreditBalanceQuestion(question)) {
+      academic ??= await AcademicAdvisoryService.getStudentAcademicContext(
+        session,
+        student,
+      );
+      final credits = academic == null
+          ? null
+          : AcademicAdvisoryService.creditBalanceAnswer(academic.progress);
+      if (credits != null) return credits;
+    }
+
+    // Môn học trước, lớp còn chỗ, môn đang đăng ký, điều kiện đăng ký: đáp án
+    // nằm trong database nên trả lời thẳng, không để LLM diễn đạt lại.
+    final factual = student == null
+        ? null
+        : await StudentQuestionService.answerFollowUp(
+                session,
+                student,
+                question,
+                history,
+              ) ??
+              await StudentQuestionService.answer(session, student, question);
+    if (factual != null) return factual;
+
     final retrievalQuery = await AiService.instance.rewriteRetrievalQuery(
       question,
       history,
     );
+    // Câu hỏi tiếp theo có thể chỉ rõ môn sau khi LLM viết lại.
+    if (student != null && retrievalQuery != question) {
+      final followUp = await StudentQuestionService.answer(
+        session,
+        student,
+        retrievalQuery,
+      );
+      if (followUp != null) return followUp;
+    }
     if (isPersonalAdvisory(retrievalQuery, history)) {
       if (student == null) {
         return 'Chưa tìm thấy hồ sơ sinh viên để lập lộ trình học tập.';
@@ -87,7 +141,7 @@ class ChatbotEndpoint extends Endpoint {
   ) {
     final target =
         _requestedSemester(retrievalQuery) ??
-        AcademicAdvisoryService.nextSemester(academic);
+        AcademicAdvisoryService.defaultTargetSemester(academic, question);
     final advisoryData = AcademicAdvisoryService.buildPromptData(
       academic,
       retrievalQuery,
@@ -126,9 +180,26 @@ class ChatbotEndpoint extends Endpoint {
     final program = _resolveRagProgram(curriculum, student?.studentCode);
     final cohort = _resolveRagCohort(student, version);
 
+    final profile = await _studentProfileHeader(
+      session,
+      curriculum,
+      student,
+      version,
+      courseFacts: student == null
+          ? null
+          : await StudentQuestionService.courseFacts(
+              session,
+              student,
+              retrievalQuery,
+            ),
+    );
+
     // Chỉ cache câu hỏi mở đầu hội thoại: câu trả lời không phụ thuộc lịch sử.
+    // Khóa gồm cả hồ sơ đã gửi cho LLM, nên chỉ sinh viên cùng ngành, khóa,
+    // chuyên ngành và học kỳ mới dùng chung câu trả lời.
     final cacheKey = history.isEmpty
-        ? '$program|$cohort|${AnswerCache.normalize(retrievalQuery)}'
+        ? '$program|$cohort|${version?.id}|$profile|'
+              '${AnswerCache.normalize(retrievalQuery)}'
         : null;
     final cached = cacheKey == null ? null : answerCache.get(cacheKey);
     if (cached != null) return cached;
@@ -144,14 +215,70 @@ class ChatbotEndpoint extends Endpoint {
       level: LogLevel.info,
     );
 
-    if (_requiresRagClarification(context)) return context;
-    final answer = await AiService.instance.generateAnswer(
-      question,
-      context,
-      history: history,
+    if (_requiresRagClarification(context) ||
+        context == RagService.outOfScopeAnswer) {
+      return context;
+    }
+    final answer = AiService.hideDocumentCohort(
+      await AiService.instance.generateAnswer(
+        question,
+        profile == null ? context : '$profile\n\n$context',
+        history: history,
+      ),
+      question: '$question $retrievalQuery',
     );
     if (cacheKey != null) answerCache.put(cacheKey, answer);
     return answer;
+  }
+
+  /// Ngành, khóa, chuyên ngành và học kỳ hiện tại của sinh viên, để LLM biết
+  /// CTĐT nào áp dụng và không hỏi lại. Không thêm MSSV, điểm hay môn đã học:
+  /// câu trả lời được dùng chung cho mọi sinh viên có cùng dòng hồ sơ này.
+  ///
+  /// Câu hỏi về môn cụ thể thì thay khóa, chuyên ngành và học kỳ bằng
+  /// [courseFacts]: LLM hay gán học kỳ và chuyên ngành của sinh viên cho môn.
+  static Future<String?> _studentProfileHeader(
+    Session session,
+    Curriculum? curriculum,
+    Student? student,
+    CurriculumVersion? version, {
+    required String? courseFacts,
+  }) async {
+    if (curriculum == null || student == null || version == null) return null;
+    final now = DateTime.now().toUtc();
+    final specializationId = student.specializationId;
+    final (terms, specialization) = await (
+      AcademicTerm.db.find(
+        session,
+        where: (t) => (t.startAt <= now) & (t.endAt >= now),
+        orderBy: (t) => t.startAt,
+      ),
+      specializationId == null
+          ? Future<Specialization?>.value(null)
+          : Specialization.db.findById(session, specializationId),
+    ).wait;
+    final term = AcademicAdvisoryService.ongoingTerm(terms, now);
+    final semester = term == null
+        ? null
+        : resolvePlannedSemester(student, version, term);
+    final majorName = curriculum.majorName?.trim();
+    final major = majorName == null || majorName.isEmpty
+        ? curriculum.name
+        : majorName;
+    final parts = [
+      'Ngành của sinh viên: $major (mã ngành ${curriculum.majorCode})',
+      'chương trình ${curriculum.name} (${curriculum.code})',
+      if (curriculum.trainingType != null) 'hệ ${curriculum.trainingType}',
+      if (courseFacts == null) ...[
+        if (student.admissionYear case final year?) 'khóa tuyển sinh $year',
+        'chuyên ngành: ${specialization?.name ?? 'chưa chọn'}',
+        if (semester != null) 'đang ở học kỳ $semester của CTĐT',
+      ],
+    ];
+    return [
+      'HỒ SƠ SINH VIÊN (backend): ${parts.join(', ')}.',
+      if (courseFacts != null) 'MÔN ĐƯỢC HỎI (backend): $courseFacts',
+    ].join('\n');
   }
 
   /// Câu hỏi cần dữ liệu cá nhân (tiến độ, điểm, lộ trình) của sinh viên.
@@ -170,13 +297,25 @@ class ChatbotEndpoint extends Endpoint {
     ).hasMatch(q)) {
       return true;
     }
+    // Lớp/môn đang mở và đợt đăng ký chỉ có trong database, không có trong RAG.
+    if (AcademicAdvisoryService.isOpenCourseQuestion(q)) return true;
     final personal = RegExp(
       r'\b(tôi|toi|mình|minh|em|của tôi|cua toi)\b',
     ).hasMatch(q);
+    // Hồ sơ (ngành, khoa, chuyên ngành, khóa, MSSV) và môn đang học/của mình.
+    if (personal &&
+        (AcademicAdvisoryService.isProfileQuestion(q) ||
+            RegExp(
+              r'đang học|dang hoc|(môn|học phần|hoc phan)[^?]{0,20}'
+              r'(của|cua) (tôi|toi|mình|minh|em)',
+            ).hasMatch(q))) {
+      return true;
+    }
     final intent = RegExp(
+      r'(phải|phai|cần|can) (học|hoc)|(học|hoc) (những |nhung |các |cac )?(môn|mon) (gì|gi|nào|nao)|'
       r'tín chỉ|tin chi|tiến độ|tien do|đã học|da hoc|còn thiếu|con thieu|'
       r'trượt|truot|rớt|học lại|hoc lai|điểm|diem|đậu|qua môn|qua mon|học xong|hoc xong|học vượt|hoc vuot|học trước|hoc truoc|tốt nghiệp sớm|tot nghiep som|'
-      r'nen hoc|nên học|đăng ký môn|dang ky mon|lộ trình|lo trinh|'
+      r'gợi ý|goi y|đề xuất|de xuat|nen hoc|nên học|đăng ký môn|dang ky mon|lộ trình|lo trinh|'
       r'ưu tiên|uu tien|đủ điều kiện|du dieu kien|chưa học|chua hoc|hoàn thành|hoan thanh|môn bắt buộc|mon bat buoc|chưa thể học|chua the hoc|tiên quyết|tien quyet|đợt 1|đợt 2|dot 1|dot 2',
     ).hasMatch(q);
     if (personal && intent) return true;
@@ -269,17 +408,14 @@ class ChatbotEndpoint extends Endpoint {
     Student? student,
     CurriculumVersion? version,
   ) {
+    // CTĐT đã gán cho tài khoản quyết định; năm nhập học chỉ dùng khi chưa gán.
+    final effectiveYear = version?.effectiveYear;
+    if (effectiveYear == 2023 || effectiveYear == 2026) return effectiveYear;
+
     final admissionYear =
         student?.admissionYear ?? _admissionYearFromCode(student?.studentCode);
-    if (admissionYear != null) {
-      if (admissionYear >= 2026) return 2026;
-      if (admissionYear >= 2023) return 2023;
-    }
-
-    final effectiveYear = version?.effectiveYear;
-    return effectiveYear == 2023 || effectiveYear == 2026
-        ? effectiveYear
-        : null;
+    if (admissionYear == null) return null;
+    return RagService.cohortForAdmissionYear(admissionYear);
   }
 
   static int? _admissionYearFromCode(String? studentCode) {

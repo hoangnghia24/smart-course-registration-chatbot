@@ -154,6 +154,14 @@ void main() {
       'Em đã qua môn Lập trình C chưa?',
       'môn tôi có điểm cao nhất',
       'Những môn có điểm dưới 5',
+      'Tôi học ngành gì?',
+      'Chuyên ngành của mình là gì?',
+      'Mình thuộc khoa nào?',
+      'Kỳ này tôi đang học những môn nào?',
+      'Các môn học của tôi',
+      'Kỳ này đang mở những môn nào?',
+      'Đợt 2 có lớp nào còn chỗ?',
+      'Khi nào mở đăng ký học phần?',
     ]) {
       expect(
         ChatbotEndpoint.isPersonalAdvisory(question, const []),

@@ -1,0 +1,9 @@
+class: DepartmentDto
+fields:
+  id: int
+  code: String
+  name: String
+  ### So giang vien thuoc bo mon
+  lecturerCount: int
+  ### So mon hoc gan voi bo mon
+  courseCount: int

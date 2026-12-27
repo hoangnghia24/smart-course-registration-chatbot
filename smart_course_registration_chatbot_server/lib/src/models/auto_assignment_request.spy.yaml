@@ -4,5 +4,7 @@ fields:
   courseId: int
   curriculumVersionId: int
   admissionYear: int
-  plannedSemester: int
+  ### null = server tu tinh theo khoa tuyen sinh va hoc ky
+  plannedSemester: int?
+  ### Rong = moi lop DRAFT/OPEN/CLOSED cua mon trong hoc ky
   sectionIds: List<int>

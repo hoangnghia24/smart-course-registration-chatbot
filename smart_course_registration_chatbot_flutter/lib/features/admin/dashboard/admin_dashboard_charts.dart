@@ -6,9 +6,10 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 
 class SectionStatusDonut extends StatelessWidget {
-  const SectionStatusDonut({super.key, required this.counts});
+  const SectionStatusDonut({super.key, required this.counts, this.total});
 
   final Map<String, int> counts;
+  final int? total;
 
   static const statuses = <(String, String, Color)>[
     ('DRAFT', 'Dự kiến', AppColors.amber),
@@ -21,14 +22,16 @@ class SectionStatusDonut extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final total = counts.values.fold<int>(0, (sum, count) => sum + count);
+    final total = this.total;
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact =
             constraints.maxWidth < 440 ||
             MediaQuery.textScalerOf(context).scale(1) > 1.4;
         final donut = Semantics(
-          label: 'Tổng $total lớp học phần theo trạng thái',
+          label: total == null
+              ? 'Số lớp học phần chưa được xác định'
+              : 'Tổng $total lớp học phần theo trạng thái',
           child: SizedBox.square(
             dimension: 166,
             child: Stack(
@@ -43,7 +46,7 @@ class SectionStatusDonut extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      '$total',
+                      total?.toString() ?? '—',
                       key: const ValueKey('admin-section-total'),
                       style: const TextStyle(
                         color: AppColors.primary,

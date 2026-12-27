@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+
+import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/shared_app_header.dart';
 import '../data/curriculum_management_repository.dart';
 import '../domain/managed_curriculum.dart';
+import 'f07_error_message.dart';
 import 'f07_ui.dart';
-
-import '../../../../core/widgets/app_scaffold.dart';
 
 class CurriculumVersionScreen extends StatefulWidget {
   const CurriculumVersionScreen({
@@ -27,8 +28,7 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
   ManagedCurriculumVersionDetail? _version;
   String? _error;
   bool _loading = true;
-  bool _saving = false;
-  bool _dirty = false;
+  int _loadGeneration = 0;
   final Set<int> _expandedBlockIds = <int>{};
 
   @override
@@ -37,151 +37,53 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant CurriculumVersionScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, widget.repository) ||
+        oldWidget.versionId != widget.versionId) {
+      final generation = ++_loadGeneration;
+      _version = null;
+      _error = null;
+      _loading = true;
+      _expandedBlockIds.clear();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && generation == _loadGeneration) _load();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _loadGeneration++;
+    super.dispose();
+  }
+
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final data = await widget.repository.getVersionById(widget.versionId);
-      if (mounted) {
-        setState(() {
-          _version = data;
-          _dirty = false;
-          // Frame-24: hiển thị sẵn học phần của khối đầu tiên.
-          _expandedBlockIds
-            ..clear()
-            ..addAll(
-              data.blocks.isEmpty ? <int>[] : <int>[data.blocks.first.id],
-            );
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => _error = 'Không tải được phiên bản: $e');
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _editBlock(ManagedKnowledgeBlock block) async {
-    final version = _version;
-    if (version == null || !version.isEditable) return;
-    final input = TextEditingController(text: block.name);
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Đổi tên khối kiến thức'),
-        content: TextField(
-          key: const ValueKey('f07-block-name-input'),
-          controller: input,
-          decoration: const InputDecoration(labelText: 'Tên khối kiến thức'),
-          maxLength: 150,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, input.text.trim()),
-            child: const Text('Áp dụng'),
-          ),
-        ],
-      ),
-    );
-    input.dispose();
-    if (!mounted || result == null || result.isEmpty) return;
-    final updated = version.blocks
-        .map((item) => item.id == block.id ? item.copyWith(name: result) : item)
-        .toList();
-    setState(() {
-      _version = version.copyWith(blocks: updated);
-      _dirty = true;
-    });
-  }
-
-  Future<void> _addBlock() async {
-    final version = _version;
-    if (version == null || !version.isEditable) return;
-    final input = TextEditingController();
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Thêm khối kiến thức'),
-        content: TextField(
-          controller: input,
-          decoration: const InputDecoration(labelText: 'Tên khối mới'),
-          maxLength: 150,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, input.text.trim()),
-            child: const Text('Thêm'),
-          ),
-        ],
-      ),
-    );
-    input.dispose();
-    if (!mounted || result == null || result.isEmpty) return;
-    final blocks = [...version.blocks];
-    final nextId =
-        blocks.fold<int>(
-          0,
-          (maxId, item) => item.id > maxId ? item.id : maxId,
-        ) +
-        1;
-    blocks.add(
-      ManagedKnowledgeBlock(
-        id: nextId,
-        code: 'DRAFT-$nextId',
-        name: result,
-        displayOrder: blocks.length + 1,
-        requiredCredits: 0,
-        items: const [],
-      ),
-    );
-    setState(() {
-      _version = version.copyWith(blocks: blocks);
-      _dirty = true;
-      _expandedBlockIds.add(nextId);
-    });
-  }
-
-  Future<void> _save() async {
-    final version = _version;
-    if (version == null || !version.isEditable || !_dirty || _saving) return;
-    setState(() => _saving = true);
-    try {
-      final saved = await widget.repository.saveDraftVersion(
-        version,
-        expectedRevision: version.revision,
-      );
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
-        _version = saved;
-        _dirty = false;
+        _version = data;
+        // Frame-24: hiển thị sẵn học phần của khối đầu tiên.
+        _expandedBlockIds
+          ..clear()
+          ..addAll(
+            data.blocks.isEmpty ? <int>[] : <int>[data.blocks.first.id],
+          );
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            widget.preview
-                ? 'Đã lưu vào dữ liệu mẫu (không phải Backend)'
-                : 'Đã lưu bản nháp',
-          ),
-        ),
-      );
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Lưu không thành công: $e')),
-        );
-      }
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() => _error = curriculumErrorMessage(e));
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -205,7 +107,7 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
                 children: [
                   const Text(
-                    'Quản lý phiên bản CTĐT',
+                    'Chi tiết phiên bản CTĐT',
                     style: TextStyle(
                       fontSize: 21,
                       fontWeight: FontWeight.w800,
@@ -248,26 +150,7 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
                       trailing: '${version.blocks.length} khối',
                     ),
                     const SizedBox(height: 12),
-                    for (final block in version.blocks)
-                      _blockCard(block, version.isEditable),
-                    const SizedBox(height: 15),
-                    if (version.isEditable)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: OutlinedButton.icon(
-                          key: const ValueKey('f07-add-block'),
-                          onPressed: _saving ? null : _addBlock,
-                          icon: const Icon(Icons.add),
-                          label: const Text('Thêm khối kiến thức'),
-                        ),
-                      ),
-                    const SizedBox(height: 14),
-                    Text(
-                      version.isEditable
-                          ? 'Chỉnh sửa trong bản nháp; chỉ lưu khi dữ liệu hợp lệ.'
-                          : 'Phiên bản đã công bố/lưu trữ chỉ được xem. Muốn thay đổi cần tạo bản nháp mới.',
-                      style: const TextStyle(fontSize: 12, color: F07Ui.muted),
-                    ),
+                    for (final block in version.blocks) _blockCard(block),
                     if (widget.preview)
                       const Padding(
                         padding: EdgeInsets.only(top: 8),
@@ -280,24 +163,6 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
                 ],
               ),
             ),
-            if (version != null && version.isEditable && !_loading)
-              Container(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  border: Border(top: BorderSide(color: F07Ui.outline)),
-                ),
-                width: double.infinity,
-                child: FilledButton(
-                  key: const ValueKey('f07-save-draft'),
-                  onPressed: _dirty && !_saving ? _save : null,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: F07Ui.primary,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  child: Text(_saving ? 'Đang lưu...' : 'Lưu cấu trúc CTĐT'),
-                ),
-              ),
           ],
         ),
       ),
@@ -341,7 +206,7 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
         ),
         const SizedBox(height: 10),
         Text(
-          'Tổng tín chỉ yêu cầu: ${version.summary.totalCreditsRequired} TC',
+          'Tổng tín chỉ yêu cầu: ${version.summary.totalCreditsRequired > 0 ? '${version.summary.totalCreditsRequired} TC' : 'Chưa cấu hình'}',
           style: const TextStyle(fontWeight: FontWeight.w600, color: F07Ui.ink),
         ),
       ],
@@ -358,7 +223,7 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
 
   /// Khối kiến thức mở rộng trực tiếp như Frame-24.svg.
   /// Không dùng bottom sheet; trạng thái hoàn thành của sinh viên không thuộc F07 Admin.
-  Widget _blockCard(ManagedKnowledgeBlock block, bool editable) {
+  Widget _blockCard(ManagedKnowledgeBlock block) {
     final expanded = _expandedBlockIds.contains(block.id);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -466,12 +331,6 @@ class _CurriculumVersionScreenState extends State<CurriculumVersionScreen> {
                   ),
                   label: Text(expanded ? 'Thu gọn học phần' : 'Xem học phần'),
                 ),
-                if (editable)
-                  TextButton(
-                    key: ValueKey('f07-edit-block-${block.id}'),
-                    onPressed: _saving ? null : () => _editBlock(block),
-                    child: const Text('Chỉnh sửa ›'),
-                  ),
               ],
             ),
             AnimatedSize(

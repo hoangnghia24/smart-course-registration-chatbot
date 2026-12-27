@@ -1,25 +1,35 @@
-name: Format
+name: CI - Format Check
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop, test/appium-e2e]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
+  workflow_dispatch:
 
 jobs:
   format:
+    name: Dart Format Check
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
 
-      - uses: subosito/flutter-action@v2
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.32.8'
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
 
-      - name: Install dependencies
+      - name: Install workspace dependencies
         run: flutter pub get
 
-      - name: Check formatting
+      - name: Check Backend formatting
         working-directory: smart_course_registration_chatbot_server
-        run: dart format --set-exit-if-changed .
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Check Flutter formatting
+        working-directory: smart_course_registration_chatbot_flutter
+        run: dart format --output=none --set-exit-if-changed lib test

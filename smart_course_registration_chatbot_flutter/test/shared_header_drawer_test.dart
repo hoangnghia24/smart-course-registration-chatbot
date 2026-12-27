@@ -55,7 +55,9 @@ void main() {
       'Quản lý môn học',
       'Quản lý học kỳ',
       'Quản lý hạn nhập điểm',
+      'Nhật ký quản trị',
       'Quản lý lớp học phần',
+      'Quản lý chương trình đào tạo',
     ],
     F01Role.lecturer: [
       'Tổng quan',
@@ -93,6 +95,7 @@ void main() {
           name: name,
           studentCode: role == F01Role.student ? 'MSSV42' : null,
           lecturerCode: role == F01Role.lecturer ? 'GV42' : null,
+          adminCode: role == F01Role.admin ? 'QT42' : null,
         ),
       );
       await tester.pumpWidget(SmartCourseApp(f01Gateway: gateway));
@@ -110,7 +113,7 @@ void main() {
       expect(
         _inHeader(
           find.text(switch (role) {
-            F01Role.admin => 'Mã tài khoản: 7',
+            F01Role.admin => 'Mã quản trị: QT42',
             F01Role.lecturer => 'MSGV: GV42',
             F01Role.student => 'MSSV: MSSV42',
           }),

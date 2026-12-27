@@ -9,6 +9,7 @@ String courseErrorMessage(Object error) {
         return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
       case 'ACCOUNT_INACTIVE':
       case 'ACCOUNT_NOT_PROVISIONED':
+      case 'ADMIN_NOT_FOUND':
       case 'FORBIDDEN':
         return 'Tài khoản không có quyền thực hiện thao tác này.';
       case 'COURSE_CODE_EXISTS':
@@ -21,8 +22,11 @@ String courseErrorMessage(Object error) {
       case 'ID_REQUIRED':
       case 'INVALID_ID':
       case 'INVALID_COURSE_ID':
+      case 'COURSE_NOT_FOUND':
       case 'NOT_FOUND':
         return 'Không tìm thấy môn học. Hãy tải lại danh sách.';
+      case 'DEPARTMENT_NOT_FOUND':
+        return 'Không tìm thấy bộ môn đã chọn. Vui lòng tải lại danh sách bộ môn.';
       case 'INVALID_PAGINATION':
         return 'Trang dữ liệu không hợp lệ.';
       case 'INVALID_SEARCH_QUERY':

@@ -113,9 +113,15 @@ class LecturerTimetableList extends StatelessWidget {
                           const Color(0xFF164C96),
                         ),
                         _chip(
-                          'Phòng ${lecturerRoom(meeting.slot.room)}',
-                          const Color(0xFFF1F4F8),
-                          const Color(0xFF586A80),
+                          meeting.entry.isOnline
+                              ? 'Trực tuyến'
+                              : 'Phòng ${lecturerRoom(meeting.slot.room)}',
+                          meeting.entry.isOnline
+                              ? const Color(0xFFE0F6EB)
+                              : const Color(0xFFF1F4F8),
+                          meeting.entry.isOnline
+                              ? const Color(0xFF087B52)
+                              : const Color(0xFF586A80),
                         ),
                         _chip(
                           lecturerPhase(meeting.entry.phase),

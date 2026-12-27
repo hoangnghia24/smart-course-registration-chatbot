@@ -21,6 +21,7 @@ abstract class Lecturer
     required this.userAccountId,
     required this.lecturerCode,
     required this.teachingStatus,
+    this.departmentId,
   });
 
   factory Lecturer({
@@ -28,6 +29,7 @@ abstract class Lecturer
     required int userAccountId,
     required String lecturerCode,
     required _i2.LecturerStatus teachingStatus,
+    int? departmentId,
   }) = _LecturerImpl;
 
   factory Lecturer.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -38,6 +40,7 @@ abstract class Lecturer
       teachingStatus: _i2.LecturerStatus.fromJson(
         (jsonSerialization['teachingStatus'] as String),
       ),
+      departmentId: jsonSerialization['departmentId'] as int?,
     );
   }
 
@@ -54,6 +57,10 @@ abstract class Lecturer
 
   _i2.LecturerStatus teachingStatus;
 
+  /// Bo mon giang vien thuoc ve; null = chua phan bo mon, chi duoc day mon
+  /// khong gan bo mon nao.
+  int? departmentId;
+
   @override
   _i1.Table<int?> get table => t;
 
@@ -65,6 +72,7 @@ abstract class Lecturer
     int? userAccountId,
     String? lecturerCode,
     _i2.LecturerStatus? teachingStatus,
+    int? departmentId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -74,6 +82,7 @@ abstract class Lecturer
       'userAccountId': userAccountId,
       'lecturerCode': lecturerCode,
       'teachingStatus': teachingStatus.toJson(),
+      if (departmentId != null) 'departmentId': departmentId,
     };
   }
 
@@ -120,11 +129,13 @@ class _LecturerImpl extends Lecturer {
     required int userAccountId,
     required String lecturerCode,
     required _i2.LecturerStatus teachingStatus,
+    int? departmentId,
   }) : super._(
          id: id,
          userAccountId: userAccountId,
          lecturerCode: lecturerCode,
          teachingStatus: teachingStatus,
+         departmentId: departmentId,
        );
 
   /// Returns a shallow copy of this [Lecturer]
@@ -136,12 +147,14 @@ class _LecturerImpl extends Lecturer {
     int? userAccountId,
     String? lecturerCode,
     _i2.LecturerStatus? teachingStatus,
+    Object? departmentId = _Undefined,
   }) {
     return Lecturer(
       id: id is int? ? id : this.id,
       userAccountId: userAccountId ?? this.userAccountId,
       lecturerCode: lecturerCode ?? this.lecturerCode,
       teachingStatus: teachingStatus ?? this.teachingStatus,
+      departmentId: departmentId is int? ? departmentId : this.departmentId,
     );
   }
 }
@@ -165,6 +178,11 @@ class LecturerUpdateTable extends _i1.UpdateTable<LecturerTable> {
     table.teachingStatus,
     value,
   );
+
+  _i1.ColumnValue<int, int> departmentId(int? value) => _i1.ColumnValue(
+    table.departmentId,
+    value,
+  );
 }
 
 class LecturerTable extends _i1.Table<int?> {
@@ -183,6 +201,10 @@ class LecturerTable extends _i1.Table<int?> {
       this,
       _i1.EnumSerialization.byName,
     );
+    departmentId = _i1.ColumnInt(
+      'departmentId',
+      this,
+    );
   }
 
   late final LecturerUpdateTable updateTable;
@@ -193,12 +215,17 @@ class LecturerTable extends _i1.Table<int?> {
 
   late final _i1.ColumnEnum<_i2.LecturerStatus> teachingStatus;
 
+  /// Bo mon giang vien thuoc ve; null = chua phan bo mon, chi duoc day mon
+  /// khong gan bo mon nao.
+  late final _i1.ColumnInt departmentId;
+
   @override
   List<_i1.Column> get columns => [
     id,
     userAccountId,
     lecturerCode,
     teachingStatus,
+    departmentId,
   ];
 }
 

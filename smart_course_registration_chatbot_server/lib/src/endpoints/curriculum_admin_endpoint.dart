@@ -4,8 +4,8 @@ import '../generated/protocol.dart';
 import '../security/account_guard.dart';
 import '../services/curriculum/curriculum_admin_service.dart';
 
-/// API Admin CTDT chi doc. Khong cung cap cac ham tao/sua/xoa/gan CTDT.
-/// CHU Y: thay the endpoint cu va chay serverpod generate.
+/// API Admin CTDT: doc va luu ban nhap (saveDraftVersion). Khong cung cap
+/// tao/cong bo/luu tru/xoa phien ban hay gan CTDT cho sinh vien.
 class CurriculumAdminEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
@@ -28,6 +28,21 @@ class CurriculumAdminEndpoint extends Endpoint {
   ) async {
     await _requireAdmin(session);
     return CurriculumAdminService.getVersionDetail(session, versionId);
+  }
+
+  /// Luu ban nhap CTDT: thay toan bo khoi kien thuc va hoc phan cua phien
+  /// ban DRAFT. Chong ghi de bang `expectedRevision` (sai -> VERSION_CONFLICT);
+  /// phien ban da cong bo/luu tru khong duoc sua.
+  Future<AdminCurriculumVersionDetailDto> saveDraftVersion(
+    Session session,
+    CurriculumDraftInput input,
+  ) async {
+    final actorId = await AccountGuard.requireAdminId(session);
+    return CurriculumAdminService.saveDraft(
+      session,
+      actorId: actorId,
+      input: input,
+    );
   }
 
   /// Chi xem phien ban phu hop theo khoa, khong thuc hien gan.

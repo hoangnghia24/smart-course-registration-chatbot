@@ -233,8 +233,11 @@ void main() {
       tester,
     ) async {
       await _show(tester, _Repo(() async => _fallback));
-      expect(find.byKey(const ValueKey('f24-disclaimer')), findsOneWidget);
-      expect(find.byKey(const ValueKey('f24-roadmap-empty')), findsOneWidget);
+      expect(
+        find.textContaining(RegExp(r'F24|F27|Rule Engine|Chờ')),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('f24-roadmap')), findsNothing);
       expect(find.byKey(const ValueKey('f24-step-CS101')), findsNothing);
       expect(find.text('Học phần trong CTĐT'), findsOneWidget);
       expect(find.text('Nên ưu tiên'), findsNothing);
@@ -290,10 +293,10 @@ void main() {
       find.textContaining('Điều kiện đăng ký: Đủ điều kiện'),
       findsOneWidget,
     );
-    expect(find.textContaining('Số lớp được API trả về'), findsNothing);
+    expect(find.textContaining('Số lớp học phần'), findsNothing);
     expect(
       find.textContaining('Danh sách lớp học phần chỉ được hiển thị'),
-      findsOneWidget,
+      findsNothing,
     );
   });
 
@@ -307,7 +310,7 @@ void main() {
     expect(find.textContaining('Điểm học phần'), findsNothing);
     expect(
       find.textContaining('Danh sách lớp học phần chỉ được hiển thị'),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.textContaining('Tiến độ học: Chưa đạt'), findsOneWidget);
   });
@@ -343,7 +346,7 @@ void main() {
       ),
     );
     expect(find.byKey(const ValueKey('f24-empty')), findsOneWidget);
-    expect(find.byKey(const ValueKey('f24-roadmap-empty')), findsOneWidget);
+    expect(find.byKey(const ValueKey('f24-roadmap')), findsNothing);
   });
 
   testWidgets('Lỗi mạng có nút thử lại', (tester) async {
@@ -419,7 +422,7 @@ void main() {
     await tester.pumpAndSettle();
     older.complete(_official);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('f24-roadmap-empty')), findsOneWidget);
+    expect(find.byKey(const ValueKey('f24-roadmap')), findsNothing);
     expect(find.byKey(const ValueKey('f24-step-CS101')), findsNothing);
   });
 

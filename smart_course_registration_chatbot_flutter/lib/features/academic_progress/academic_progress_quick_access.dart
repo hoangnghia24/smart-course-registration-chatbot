@@ -22,7 +22,7 @@ void openAcademicProgress(
   if (repository == null) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Chức năng F23 chưa được kết nối Serverpod.'),
+        content: Text('Kết quả học tập chưa được kết nối máy chủ.'),
       ),
     );
     return;

@@ -1,0 +1,7 @@
+### Ke hoach tao lop cho ca hoc ky.
+class: TermSectionPlanInput
+fields:
+  termId: int
+  autoSchedule: bool, default=true
+  ### Duy nhat theo (courseId, teachingPhase)
+  items: List<TermSectionPlanItem>

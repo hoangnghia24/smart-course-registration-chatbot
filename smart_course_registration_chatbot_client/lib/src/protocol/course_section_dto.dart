@@ -37,12 +37,14 @@ abstract class CourseSectionDto implements _i1.SerializableModel {
     required this.currentEnrollment,
     required this.availableSeats,
     required this.autoAssignmentCapacity,
+    String? deliveryMode,
     required this.status,
+    this.cancelReason,
     this.gradeEntryStartAt,
     this.gradeEntryEndAt,
     this.gradeExtensionRequestedAt,
     required this.timetable,
-  });
+  }) : deliveryMode = deliveryMode ?? 'ONSITE';
 
   factory CourseSectionDto({
     required int id,
@@ -64,7 +66,9 @@ abstract class CourseSectionDto implements _i1.SerializableModel {
     required int currentEnrollment,
     required int availableSeats,
     required int autoAssignmentCapacity,
+    String? deliveryMode,
     required String status,
+    String? cancelReason,
     DateTime? gradeEntryStartAt,
     DateTime? gradeEntryEndAt,
     DateTime? gradeExtensionRequestedAt,
@@ -93,7 +97,9 @@ abstract class CourseSectionDto implements _i1.SerializableModel {
       availableSeats: jsonSerialization['availableSeats'] as int,
       autoAssignmentCapacity:
           jsonSerialization['autoAssignmentCapacity'] as int,
+      deliveryMode: jsonSerialization['deliveryMode'] as String?,
       status: jsonSerialization['status'] as String,
+      cancelReason: jsonSerialization['cancelReason'] as String?,
       gradeEntryStartAt: jsonSerialization['gradeEntryStartAt'] == null
           ? null
           : _i1.DateTimeJsonExtension.fromJson(
@@ -154,7 +160,12 @@ abstract class CourseSectionDto implements _i1.SerializableModel {
 
   int autoAssignmentCapacity;
 
+  String deliveryMode;
+
   String status;
+
+  /// Ly do huy lop; null neu lop chua bi huy hoac Admin khong ghi ly do
+  String? cancelReason;
 
   DateTime? gradeEntryStartAt;
 
@@ -187,7 +198,9 @@ abstract class CourseSectionDto implements _i1.SerializableModel {
     int? currentEnrollment,
     int? availableSeats,
     int? autoAssignmentCapacity,
+    String? deliveryMode,
     String? status,
+    String? cancelReason,
     DateTime? gradeEntryStartAt,
     DateTime? gradeEntryEndAt,
     DateTime? gradeExtensionRequestedAt,
@@ -216,7 +229,9 @@ abstract class CourseSectionDto implements _i1.SerializableModel {
       'currentEnrollment': currentEnrollment,
       'availableSeats': availableSeats,
       'autoAssignmentCapacity': autoAssignmentCapacity,
+      'deliveryMode': deliveryMode,
       'status': status,
+      if (cancelReason != null) 'cancelReason': cancelReason,
       if (gradeEntryStartAt != null)
         'gradeEntryStartAt': gradeEntryStartAt?.toJson(),
       if (gradeEntryEndAt != null) 'gradeEntryEndAt': gradeEntryEndAt?.toJson(),
@@ -255,7 +270,9 @@ class _CourseSectionDtoImpl extends CourseSectionDto {
     required int currentEnrollment,
     required int availableSeats,
     required int autoAssignmentCapacity,
+    String? deliveryMode,
     required String status,
+    String? cancelReason,
     DateTime? gradeEntryStartAt,
     DateTime? gradeEntryEndAt,
     DateTime? gradeExtensionRequestedAt,
@@ -280,7 +297,9 @@ class _CourseSectionDtoImpl extends CourseSectionDto {
          currentEnrollment: currentEnrollment,
          availableSeats: availableSeats,
          autoAssignmentCapacity: autoAssignmentCapacity,
+         deliveryMode: deliveryMode,
          status: status,
+         cancelReason: cancelReason,
          gradeEntryStartAt: gradeEntryStartAt,
          gradeEntryEndAt: gradeEntryEndAt,
          gradeExtensionRequestedAt: gradeExtensionRequestedAt,
@@ -311,7 +330,9 @@ class _CourseSectionDtoImpl extends CourseSectionDto {
     int? currentEnrollment,
     int? availableSeats,
     int? autoAssignmentCapacity,
+    String? deliveryMode,
     String? status,
+    Object? cancelReason = _Undefined,
     Object? gradeEntryStartAt = _Undefined,
     Object? gradeEntryEndAt = _Undefined,
     Object? gradeExtensionRequestedAt = _Undefined,
@@ -338,7 +359,9 @@ class _CourseSectionDtoImpl extends CourseSectionDto {
       availableSeats: availableSeats ?? this.availableSeats,
       autoAssignmentCapacity:
           autoAssignmentCapacity ?? this.autoAssignmentCapacity,
+      deliveryMode: deliveryMode ?? this.deliveryMode,
       status: status ?? this.status,
+      cancelReason: cancelReason is String? ? cancelReason : this.cancelReason,
       gradeEntryStartAt: gradeEntryStartAt is DateTime?
           ? gradeEntryStartAt
           : this.gradeEntryStartAt,

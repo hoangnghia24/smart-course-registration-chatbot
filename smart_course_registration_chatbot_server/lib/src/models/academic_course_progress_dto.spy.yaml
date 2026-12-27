@@ -27,7 +27,7 @@ fields:
   ### Chi tiet trang thai, vi du PENDING_GRADE
   statusDetail: String?
 
-  ### Diem lan hoc moi nhat duoc phep xem; GPA van theo diem PUBLISHED cao nhat.
+  ### Diem lan hoc moi nhat duoc phep xem; GPA chi tinh mon da dat, theo diem dat cao nhat.
   score: double?
 
   ### AVAILABLE, NOT_PUBLISHED, NO_DATA

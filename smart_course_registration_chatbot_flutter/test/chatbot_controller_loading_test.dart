@@ -16,65 +16,78 @@ void main() {
       controller.dispose();
     });
 
-    test('conversation list loading is independent from message history loading',
-        () async {
-      final repository = TestChatbotRepository();
-      final conversations = Completer<ChatbotConversationPage>();
-      final messages = Completer<ChatbotMessagePage>();
-      repository.onGetConversations = ({required page, required pageSize}) =>
-          conversations.future;
-      repository.onGetMessages = ({
-        required conversationId,
-        required cursor,
-        required limit,
-      }) => messages.future;
-      controller = ChatbotController(repository: repository);
+    test(
+      'conversation list loading is independent from message history loading',
+      () async {
+        final repository = TestChatbotRepository();
+        final conversations = Completer<ChatbotConversationPage>();
+        final messages = Completer<ChatbotMessagePage>();
+        repository.onGetConversations = ({required page, required pageSize}) =>
+            conversations.future;
+        repository.onGetMessages =
+            ({
+              required conversationId,
+              required cursor,
+              required limit,
+            }) => messages.future;
+        controller = ChatbotController(repository: repository);
 
-      final initializing = controller.initialize();
-      expect(controller.state.conversationsStatus, ChatbotRequestStatus.loading);
-      expect(controller.state.messagesStatus, ChatbotRequestStatus.idle);
+        final initializing = controller.initialize();
+        expect(
+          controller.state.conversationsStatus,
+          ChatbotRequestStatus.loading,
+        );
+        expect(controller.state.messagesStatus, ChatbotRequestStatus.idle);
 
-      conversations.complete(
-        const ChatbotConversationPage(
-          conversations: [],
-          page: 1,
-          pageSize: 20,
-          total: 0,
-          hasMore: false,
-        ),
-      );
-      await initializing;
-      expect(controller.state.conversationsStatus, ChatbotRequestStatus.loaded);
-      expect(controller.state.isConversationListEmpty, isTrue);
+        conversations.complete(
+          const ChatbotConversationPage(
+            conversations: [],
+            page: 1,
+            pageSize: 20,
+            total: 0,
+            hasMore: false,
+          ),
+        );
+        await initializing;
+        expect(
+          controller.state.conversationsStatus,
+          ChatbotRequestStatus.loaded,
+        );
+        expect(controller.state.isConversationListEmpty, isTrue);
 
-      final loadingHistory = controller.selectConversation('conversation-1');
-      expect(controller.state.conversationsStatus, ChatbotRequestStatus.loaded);
-      expect(controller.state.messagesStatus, ChatbotRequestStatus.loading);
-      messages.complete(testMessagePage('conversation-1', const []));
-      await loadingHistory;
-      expect(controller.state.messagesStatus, ChatbotRequestStatus.loaded);
-    });
+        final loadingHistory = controller.selectConversation('conversation-1');
+        expect(
+          controller.state.conversationsStatus,
+          ChatbotRequestStatus.loaded,
+        );
+        expect(controller.state.messagesStatus, ChatbotRequestStatus.loading);
+        messages.complete(testMessagePage('conversation-1', const []));
+        await loadingHistory;
+        expect(controller.state.messagesStatus, ChatbotRequestStatus.loaded);
+      },
+    );
 
     test('conversation list failure can be retried', () async {
       final repository = TestChatbotRepository();
       var attempts = 0;
-      repository.onGetConversations = ({required page, required pageSize}) async {
-        attempts += 1;
-        if (attempts == 1) {
-          throw const ChatbotRepositoryException(
-            code: ChatbotFailureCode.networkUnavailable,
-            message: 'Mất kết nối mạng.',
-            isRetryable: true,
-          );
-        }
-        return const ChatbotConversationPage(
-          conversations: [],
-          page: 1,
-          pageSize: 20,
-          total: 0,
-          hasMore: false,
-        );
-      };
+      repository.onGetConversations =
+          ({required page, required pageSize}) async {
+            attempts += 1;
+            if (attempts == 1) {
+              throw const ChatbotRepositoryException(
+                code: ChatbotFailureCode.networkUnavailable,
+                message: 'Mất kết nối mạng.',
+                isRetryable: true,
+              );
+            }
+            return const ChatbotConversationPage(
+              conversations: [],
+              page: 1,
+              pageSize: 20,
+              total: 0,
+              hasMore: false,
+            );
+          };
       controller = ChatbotController(repository: repository);
 
       await controller.loadConversations();
@@ -90,21 +103,22 @@ void main() {
     test('message history failure can be retried independently', () async {
       final repository = TestChatbotRepository();
       var attempts = 0;
-      repository.onGetMessages = ({
-        required conversationId,
-        required cursor,
-        required limit,
-      }) async {
-        attempts += 1;
-        if (attempts == 1) {
-          throw const ChatbotRepositoryException(
-            code: ChatbotFailureCode.networkUnavailable,
-            message: 'Không tải được lịch sử.',
-            isRetryable: true,
-          );
-        }
-        return testMessagePage(conversationId, const []);
-      };
+      repository.onGetMessages =
+          ({
+            required conversationId,
+            required cursor,
+            required limit,
+          }) async {
+            attempts += 1;
+            if (attempts == 1) {
+              throw const ChatbotRepositoryException(
+                code: ChatbotFailureCode.networkUnavailable,
+                message: 'Không tải được lịch sử.',
+                isRetryable: true,
+              );
+            }
+            return testMessagePage(conversationId, const []);
+          };
       controller = ChatbotController(repository: repository);
 
       await controller.selectConversation('conversation-1');

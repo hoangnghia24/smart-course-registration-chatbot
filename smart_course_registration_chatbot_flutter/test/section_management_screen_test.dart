@@ -89,9 +89,39 @@ class _FakeSectionRepo implements SectionManagementRepository {
   int lastPage = 1;
   AdminCourseSection? lastCreated;
   AdminCourseSection? lastUpdated;
+  String? lastQuery;
+  bool bulkOpenEnabled = false;
+  bool roomCatalogEnabled = false;
+  List<AdminRoomOption> rooms = const [];
+  List<AdminRegisteredStudent> registeredStudents = const [];
+  Object? registeredStudentsError;
+  int registeredStudentsCalls = 0;
+  final List<(int, List<int>)> bulkOpenCalls = [];
+  BulkStatusResult? bulkOpenResponse;
 
   @override
   bool get supportsLecturerCatalog => lecturerCatalogEnabled;
+
+  @override
+  bool get supportsBatchCreation => lecturerCatalogEnabled;
+
+  @override
+  bool get supportsBulkOpen => bulkOpenEnabled;
+
+  @override
+  bool get supportsRoomCatalog => roomCatalogEnabled;
+
+  @override
+  Future<List<AdminRoomOption>> getRooms() async => rooms;
+
+  @override
+  Future<List<AdminRegisteredStudent>> getRegisteredStudents(
+    int sectionId,
+  ) async {
+    registeredStudentsCalls++;
+    if (registeredStudentsError != null) throw registeredStudentsError!;
+    return registeredStudents;
+  }
 
   @override
   bool get supportsAdminStudentList => false;
@@ -103,6 +133,7 @@ class _FakeSectionRepo implements SectionManagementRepository {
     int? courseId,
     int? lecturerId,
     String? status,
+    String? query,
     int page = 1,
     int pageSize = 20,
   }) async {
@@ -110,14 +141,20 @@ class _FakeSectionRepo implements SectionManagementRepository {
     lastTermId = termId;
     lastPhase = teachingPhase;
     lastStatus = status;
+    lastQuery = query;
     lastPage = page;
     if (failList) throw StateError('offline');
+    final q = query?.trim().toLowerCase() ?? '';
     final filtered = rows
         .where(
           (r) =>
               (termId == null || r.termId == termId) &&
               (teachingPhase == null || r.teachingPhase == teachingPhase) &&
-              (status == null || r.status == status),
+              (status == null || r.status == status) &&
+              (q.isEmpty ||
+                  r.sectionCode.toLowerCase().contains(q) ||
+                  r.courseCode.toLowerCase().contains(q) ||
+                  r.courseName.toLowerCase().contains(q)),
         )
         .toList();
     final start = (page - 1) * pageSize;
@@ -130,6 +167,33 @@ class _FakeSectionRepo implements SectionManagementRepository {
       page: page,
       pageSize: pageSize,
     );
+  }
+
+  @override
+  Future<BulkStatusResult> openSections(
+    int termId,
+    List<int> sectionIds,
+  ) async {
+    bulkOpenCalls.add((termId, List<int>.from(sectionIds)));
+    if (bulkOpenResponse != null) return bulkOpenResponse!;
+    final opened = <String>[];
+    for (var i = 0; i < rows.length; i++) {
+      final r = rows[i];
+      if (r.termId == termId &&
+          r.status == 'DRAFT' &&
+          (sectionIds.isEmpty || sectionIds.contains(r.id))) {
+        opened.add(r.sectionCode);
+        rows[i] = _sample(
+          id: r.id ?? 1,
+          code: r.sectionCode,
+          status: 'OPEN',
+          phase: r.teachingPhase,
+          termId: r.termId,
+          courseName: r.courseName,
+        );
+      }
+    }
+    return BulkStatusResult(opened: opened, skipped: const []);
   }
 
   @override
@@ -223,7 +287,7 @@ class _FakeSectionRepo implements SectionManagementRepository {
   }
 
   @override
-  Future<AdminCourseSection> cancelSection(int sectionId) {
+  Future<AdminCourseSection> cancelSection(int sectionId, {String? reason}) {
     cancelCalls++;
     return _mutateStatus(sectionId, 'CANCELLED');
   }
@@ -268,6 +332,17 @@ class _FakeSectionRepo implements SectionManagementRepository {
         )
         .toList();
   }
+
+  @override
+  Future<List<AdminCourseSection>> createSectionsBatch(
+    AdminSectionBatchInput input,
+  ) async => const [];
+
+  @override
+  Future<List<AdminSectionLecturerOption>> getEligibleLecturers({
+    required int courseId,
+    required int termId,
+  }) async => lecturerCatalogEnabled ? lecturers : const [];
 
   @override
   Future<List<AdminSectionLecturerOption>> getLecturers() async =>
@@ -536,22 +611,94 @@ void main() {
   );
 
   testWidgets(
-    'màn hình danh sách sinh viên hiển thị trạng thái BLOCKED cho Admin và không hiển thị dữ liệu giả',
+    'màn hình danh sách sinh viên Admin tải từ getRegisteredStudents: hiển thị ENROLLED & COMPLETED, tìm kiếm, trạng thái rỗng và lỗi/thử lại',
     (tester) async {
       _setPhoneViewport(tester);
-      final repo = _FakeSectionRepo()..rows = [_sample()];
+      final repo = _FakeSectionRepo()
+        ..registeredStudents = [
+          AdminRegisteredStudent(
+            studentId: 101,
+            studentCode: '22110001',
+            studentName: 'Nguyễn Văn An',
+            schoolEmail: '22110001@student.hcmute.edu.vn',
+            enrollmentId: 501,
+            registeredAt: DateTime(2026, 8, 15),
+            status: 'ENROLLED',
+          ),
+          AdminRegisteredStudent(
+            studentId: 102,
+            studentCode: '22110002',
+            studentName: 'Trần Thị Bình',
+            schoolEmail: '22110002@student.hcmute.edu.vn',
+            enrollmentId: 502,
+            registeredAt: DateTime(2026, 8, 16),
+            status: 'COMPLETED',
+          ),
+        ];
+
       await tester.pumpWidget(
         _adminWrap(SectionStudentsScreen(section: _sample()), repo),
       );
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('f11-students-blocked')),
-        findsOneWidget,
-      );
+
+      // Không còn placeholder BLOCKED
       expect(
         find.textContaining('Chưa hỗ trợ API danh sách sinh viên cho Admin'),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(repo.registeredStudentsCalls, 1);
+      expect(find.text('2/40 SV'), findsOneWidget);
+      expect(find.textContaining('Nguyễn Văn An'), findsOneWidget);
+      expect(find.textContaining('22110001'), findsWidgets);
+      expect(find.text('Đang học'), findsOneWidget);
+      // Không lọc mất COMPLETED
+      final completedCard = find.byKey(const ValueKey('f11-student-item-102'));
+      await tester.scrollUntilVisible(
+        completedCard,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.textContaining('Trần Thị Bình'), findsOneWidget);
+      expect(find.text('Đã hoàn thành'), findsOneWidget);
+
+      // Tìm kiếm theo MSSV
+      final searchField = find.byKey(const ValueKey('f11-students-search'));
+      await tester.scrollUntilVisible(
+        searchField,
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(searchField, '22110002');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Trần Thị Bình'), findsOneWidget);
+      expect(find.textContaining('Nguyễn Văn An'), findsNothing);
+
+      // Lớp trống
+      final emptyRepo = _FakeSectionRepo()..registeredStudents = const [];
+      await tester.pumpWidget(
+        _adminWrap(SectionStudentsScreen(section: _sample()), emptyRepo),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('f11-students-empty')), findsOneWidget);
+
+      // Lỗi API và thử lại thành công
+      final errorRepo = _FakeSectionRepo()
+        ..registeredStudentsError = AppException(
+          code: 'SECTION_NOT_FOUND',
+          message: 'Không tìm thấy lớp.',
+        );
+      await tester.pumpWidget(
+        _adminWrap(SectionStudentsScreen(section: _sample()), errorRepo),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('f11-students-error')), findsOneWidget);
+
+      errorRepo
+        ..registeredStudentsError = null
+        ..registeredStudents = repo.registeredStudents;
+      await tester.tap(find.byKey(const ValueKey('f11-students-retry')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Nguyễn Văn An'), findsOneWidget);
     },
   );
 
@@ -1031,6 +1178,127 @@ void main() {
         find.textContaining('Môn học đã ngừng hoạt động'),
         findsWidgets,
       );
+    },
+  );
+
+  testWidgets(
+    'TASK 28.2: tìm kiếm getSections(query) gửi lên Backend, giữ bộ lọc và xóa từ khóa tải lại trang 1',
+    (tester) async {
+      _setPhoneViewport(tester);
+      final repo = _FakeSectionRepo()
+        ..rows = [
+          _sample(
+            id: 1,
+            code: 'SEC_CS101_01',
+            courseName: 'Nhập môn lập trình',
+            termId: 10,
+            status: 'DRAFT',
+            phase: 1,
+          ),
+          _sample(
+            id: 2,
+            code: 'SEC_DB201_01',
+            courseName: 'Cơ sở dữ liệu',
+            termId: 10,
+            status: 'DRAFT',
+            phase: 1,
+          ),
+        ];
+
+      await tester.pumpWidget(
+        _adminWrap(SectionManagementScreen(repository: repo, termId: 10), repo),
+      );
+      await tester.pumpAndSettle();
+      expect(repo.lastQuery, isNull);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('f11-search')),
+        'DB201',
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+
+      expect(repo.lastQuery, 'DB201');
+      expect(repo.lastPage, 1);
+      expect(repo.lastTermId, 10);
+      expect(find.textContaining('SEC_DB201_01'), findsOneWidget);
+      expect(find.textContaining('SEC_CS101_01'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('f11-search-clear')));
+      await tester.pumpAndSettle();
+      expect(repo.lastQuery, isNull);
+      expect(repo.lastPage, 1);
+      expect(find.textContaining('SEC_CS101_01'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'TASK 28.2: chọn nhiều lớp DRAFT và mở hàng loạt hiển thị lớp đã mở, lớp bị bỏ qua và tải lại danh sách',
+    (tester) async {
+      _setPhoneViewport(tester);
+      final repo = _FakeSectionRepo()
+        ..bulkOpenEnabled = true
+        ..rows = [
+          _sample(id: 31, code: 'SEC_D1', status: 'DRAFT', termId: 10),
+          _sample(id: 32, code: 'SEC_D2', status: 'DRAFT', termId: 10),
+          _sample(id: 33, code: 'SEC_O1', status: 'OPEN', termId: 10),
+        ]
+        ..bulkOpenResponse = BulkStatusResult(
+          opened: ['SEC_D1'],
+          skipped: [
+            BulkStatusSkipped(
+              sectionId: 32,
+              sectionCode: 'SEC_D2',
+              reasonCode: 'MISSING_SCHEDULE',
+              reason: 'Lớp phải có lịch học trước khi mở.',
+            ),
+          ],
+        );
+
+      await tester.pumpWidget(
+        _adminWrap(SectionManagementScreen(repository: repo, termId: 10), repo),
+      );
+      await tester.pumpAndSettle();
+      final callsBefore = repo.listCalls;
+
+      // Chỉ lớp DRAFT có checkbox chọn
+      final listScroll = find.byType(Scrollable).first;
+      final cb31 = find.byKey(const ValueKey('f11-select-draft-31'));
+      final cb32 = find.byKey(const ValueKey('f11-select-draft-32'));
+      await tester.scrollUntilVisible(cb31, 200, scrollable: listScroll);
+      expect(cb31, findsOneWidget);
+      await tester.tap(cb31);
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(cb32, 200, scrollable: listScroll);
+      expect(cb32, findsOneWidget);
+      await tester.tap(cb32);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('f11-select-draft-33')), findsNothing);
+
+      final bulkOpenBtn = find.byKey(const ValueKey('f11-bulk-open-selected'));
+      await tester.scrollUntilVisible(
+        bulkOpenBtn,
+        -200,
+        scrollable: listScroll,
+      );
+      await tester.tap(bulkOpenBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('f11-bulk-open-confirm')));
+      await tester.pumpAndSettle();
+
+      expect(repo.bulkOpenCalls, hasLength(1));
+      expect(repo.bulkOpenCalls.single.$1, 10);
+      expect(repo.bulkOpenCalls.single.$2, [31, 32]);
+      expect(repo.listCalls, greaterThan(callsBefore));
+      expect(
+        find.byKey(const ValueKey('f11-bulk-open-result')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('1 đã mở, 1 bị bỏ qua'), findsOneWidget);
+      expect(find.textContaining('SEC_D1'), findsWidgets);
+      expect(find.textContaining('SEC_D2 (MISSING_SCHEDULE)'), findsOneWidget);
     },
   );
 }

@@ -106,6 +106,7 @@ class StudyRoadmapCourseInfo {
     this.theoryPeriods,
     this.practicePeriods,
     this.displayOrder,
+    this.countsTowardDegree = true,
     this.prerequisiteCourses = const [],
     this.priorCourses = const [],
     this.equivalentCourses = const [],
@@ -123,6 +124,9 @@ class StudyRoadmapCourseInfo {
   final int? practicePeriods;
 
   final int? displayOrder;
+
+  /// false: môn không tính vào tín chỉ tốt nghiệp (GDTC, GDQP, chuyên đề).
+  final bool countsTowardDegree;
   final List<StudyRoadmapCourseRef> prerequisiteCourses;
   final List<StudyRoadmapCourseRef> priorCourses;
   final List<StudyRoadmapCourseRef> equivalentCourses;

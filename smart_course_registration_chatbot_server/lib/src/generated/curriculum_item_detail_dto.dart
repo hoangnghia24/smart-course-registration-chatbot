@@ -22,6 +22,7 @@ abstract class CurriculumItemDetailDto
     required this.course,
     required this.semester,
     required this.isRequired,
+    this.countsTowardDegree,
     this.groupCode,
     this.groupName,
     this.groupOrder,
@@ -32,6 +33,7 @@ abstract class CurriculumItemDetailDto
     required _i2.CourseItemDto course,
     required int semester,
     required bool isRequired,
+    bool? countsTowardDegree,
     String? groupCode,
     String? groupName,
     int? groupOrder,
@@ -49,6 +51,11 @@ abstract class CurriculumItemDetailDto
       isRequired: _i1.BoolJsonExtension.fromJson(
         jsonSerialization['isRequired'],
       ),
+      countsTowardDegree: jsonSerialization['countsTowardDegree'] == null
+          ? null
+          : _i1.BoolJsonExtension.fromJson(
+              jsonSerialization['countsTowardDegree'],
+            ),
       groupCode: jsonSerialization['groupCode'] as String?,
       groupName: jsonSerialization['groupName'] as String?,
       groupOrder: jsonSerialization['groupOrder'] as int?,
@@ -61,6 +68,9 @@ abstract class CurriculumItemDetailDto
   int semester;
 
   bool isRequired;
+
+  /// false: không tính vào tín chỉ tốt nghiệp (GDTC, GDQP, chuyên đề bổ trợ)
+  bool? countsTowardDegree;
 
   String? groupCode;
 
@@ -77,6 +87,7 @@ abstract class CurriculumItemDetailDto
     _i2.CourseItemDto? course,
     int? semester,
     bool? isRequired,
+    bool? countsTowardDegree,
     String? groupCode,
     String? groupName,
     int? groupOrder,
@@ -89,6 +100,7 @@ abstract class CurriculumItemDetailDto
       'course': course.toJson(),
       'semester': semester,
       'isRequired': isRequired,
+      if (countsTowardDegree != null) 'countsTowardDegree': countsTowardDegree,
       if (groupCode != null) 'groupCode': groupCode,
       if (groupName != null) 'groupName': groupName,
       if (groupOrder != null) 'groupOrder': groupOrder,
@@ -103,6 +115,7 @@ abstract class CurriculumItemDetailDto
       'course': course.toJsonForProtocol(),
       'semester': semester,
       'isRequired': isRequired,
+      if (countsTowardDegree != null) 'countsTowardDegree': countsTowardDegree,
       if (groupCode != null) 'groupCode': groupCode,
       if (groupName != null) 'groupName': groupName,
       if (groupOrder != null) 'groupOrder': groupOrder,
@@ -123,6 +136,7 @@ class _CurriculumItemDetailDtoImpl extends CurriculumItemDetailDto {
     required _i2.CourseItemDto course,
     required int semester,
     required bool isRequired,
+    bool? countsTowardDegree,
     String? groupCode,
     String? groupName,
     int? groupOrder,
@@ -131,6 +145,7 @@ class _CurriculumItemDetailDtoImpl extends CurriculumItemDetailDto {
          course: course,
          semester: semester,
          isRequired: isRequired,
+         countsTowardDegree: countsTowardDegree,
          groupCode: groupCode,
          groupName: groupName,
          groupOrder: groupOrder,
@@ -145,6 +160,7 @@ class _CurriculumItemDetailDtoImpl extends CurriculumItemDetailDto {
     _i2.CourseItemDto? course,
     int? semester,
     bool? isRequired,
+    Object? countsTowardDegree = _Undefined,
     Object? groupCode = _Undefined,
     Object? groupName = _Undefined,
     Object? groupOrder = _Undefined,
@@ -154,6 +170,9 @@ class _CurriculumItemDetailDtoImpl extends CurriculumItemDetailDto {
       course: course ?? this.course.copyWith(),
       semester: semester ?? this.semester,
       isRequired: isRequired ?? this.isRequired,
+      countsTowardDegree: countsTowardDegree is bool?
+          ? countsTowardDegree
+          : this.countsTowardDegree,
       groupCode: groupCode is String? ? groupCode : this.groupCode,
       groupName: groupName is String? ? groupName : this.groupName,
       groupOrder: groupOrder is int? ? groupOrder : this.groupOrder,

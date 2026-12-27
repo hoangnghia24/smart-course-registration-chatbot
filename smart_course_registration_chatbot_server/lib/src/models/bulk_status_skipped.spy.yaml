@@ -1,0 +1,6 @@
+class: BulkStatusSkipped
+fields:
+  sectionId: int
+  sectionCode: String
+  reasonCode: String
+  reason: String

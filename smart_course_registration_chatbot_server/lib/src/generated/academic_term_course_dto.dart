@@ -24,7 +24,8 @@ abstract class AcademicTermCourseDto
     required this.credits,
     required this.isActive,
     required this.hasSections,
-  });
+    bool? canOpenOnline,
+  }) : canOpenOnline = canOpenOnline ?? false;
 
   factory AcademicTermCourseDto({
     required int courseId,
@@ -33,6 +34,7 @@ abstract class AcademicTermCourseDto
     required int credits,
     required bool isActive,
     required bool hasSections,
+    bool? canOpenOnline,
   }) = _AcademicTermCourseDtoImpl;
 
   factory AcademicTermCourseDto.fromJson(
@@ -47,6 +49,9 @@ abstract class AcademicTermCourseDto
       hasSections: _i1.BoolJsonExtension.fromJson(
         jsonSerialization['hasSections'],
       ),
+      canOpenOnline: jsonSerialization['canOpenOnline'] == null
+          ? null
+          : _i1.BoolJsonExtension.fromJson(jsonSerialization['canOpenOnline']),
     );
   }
 
@@ -62,6 +67,9 @@ abstract class AcademicTermCourseDto
 
   bool hasSections;
 
+  /// false: mon chi duoc mo lop truc tiep
+  bool canOpenOnline;
+
   /// Returns a shallow copy of this [AcademicTermCourseDto]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -72,6 +80,7 @@ abstract class AcademicTermCourseDto
     int? credits,
     bool? isActive,
     bool? hasSections,
+    bool? canOpenOnline,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -83,6 +92,7 @@ abstract class AcademicTermCourseDto
       'credits': credits,
       'isActive': isActive,
       'hasSections': hasSections,
+      'canOpenOnline': canOpenOnline,
     };
   }
 
@@ -96,6 +106,7 @@ abstract class AcademicTermCourseDto
       'credits': credits,
       'isActive': isActive,
       'hasSections': hasSections,
+      'canOpenOnline': canOpenOnline,
     };
   }
 
@@ -113,6 +124,7 @@ class _AcademicTermCourseDtoImpl extends AcademicTermCourseDto {
     required int credits,
     required bool isActive,
     required bool hasSections,
+    bool? canOpenOnline,
   }) : super._(
          courseId: courseId,
          code: code,
@@ -120,6 +132,7 @@ class _AcademicTermCourseDtoImpl extends AcademicTermCourseDto {
          credits: credits,
          isActive: isActive,
          hasSections: hasSections,
+         canOpenOnline: canOpenOnline,
        );
 
   /// Returns a shallow copy of this [AcademicTermCourseDto]
@@ -133,6 +146,7 @@ class _AcademicTermCourseDtoImpl extends AcademicTermCourseDto {
     int? credits,
     bool? isActive,
     bool? hasSections,
+    bool? canOpenOnline,
   }) {
     return AcademicTermCourseDto(
       courseId: courseId ?? this.courseId,
@@ -141,6 +155,7 @@ class _AcademicTermCourseDtoImpl extends AcademicTermCourseDto {
       credits: credits ?? this.credits,
       isActive: isActive ?? this.isActive,
       hasSections: hasSections ?? this.hasSections,
+      canOpenOnline: canOpenOnline ?? this.canOpenOnline,
     );
   }
 }

@@ -87,7 +87,8 @@ class _ChatbotSessionScopeState extends State<ChatbotSessionScope> {
       return;
     }
 
-    final shouldRecreate = _controller == null ||
+    final shouldRecreate =
+        _controller == null ||
         _activeSessionKey != nextKey ||
         !identical(_resolvedRepository, nextRepository);
 

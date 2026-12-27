@@ -21,7 +21,8 @@ abstract class Course implements _i1.TableRow<int?>, _i1.ProtocolSerialization {
     required this.credits,
     this.description,
     required this.isActive,
-  });
+    bool? onlineAllowed,
+  }) : onlineAllowed = onlineAllowed ?? true;
 
   factory Course({
     int? id,
@@ -30,6 +31,7 @@ abstract class Course implements _i1.TableRow<int?>, _i1.ProtocolSerialization {
     required int credits,
     String? description,
     required bool isActive,
+    bool? onlineAllowed,
   }) = _CourseImpl;
 
   factory Course.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -40,6 +42,9 @@ abstract class Course implements _i1.TableRow<int?>, _i1.ProtocolSerialization {
       credits: jsonSerialization['credits'] as int,
       description: jsonSerialization['description'] as String?,
       isActive: _i1.BoolJsonExtension.fromJson(jsonSerialization['isActive']),
+      onlineAllowed: jsonSerialization['onlineAllowed'] == null
+          ? null
+          : _i1.BoolJsonExtension.fromJson(jsonSerialization['onlineAllowed']),
     );
   }
 
@@ -60,6 +65,10 @@ abstract class Course implements _i1.TableRow<int?>, _i1.ProtocolSerialization {
 
   bool isActive;
 
+  /// false: mon chi hoc truc tiep du CTDT khong ghi tin chi thuc hanh
+  /// (the chat, quoc phong, thi nghiem). Chi dung de cam them.
+  bool onlineAllowed;
+
   @override
   _i1.Table<int?> get table => t;
 
@@ -73,6 +82,7 @@ abstract class Course implements _i1.TableRow<int?>, _i1.ProtocolSerialization {
     int? credits,
     String? description,
     bool? isActive,
+    bool? onlineAllowed,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -84,6 +94,7 @@ abstract class Course implements _i1.TableRow<int?>, _i1.ProtocolSerialization {
       'credits': credits,
       if (description != null) 'description': description,
       'isActive': isActive,
+      'onlineAllowed': onlineAllowed,
     };
   }
 
@@ -132,6 +143,7 @@ class _CourseImpl extends Course {
     required int credits,
     String? description,
     required bool isActive,
+    bool? onlineAllowed,
   }) : super._(
          id: id,
          code: code,
@@ -139,6 +151,7 @@ class _CourseImpl extends Course {
          credits: credits,
          description: description,
          isActive: isActive,
+         onlineAllowed: onlineAllowed,
        );
 
   /// Returns a shallow copy of this [Course]
@@ -152,6 +165,7 @@ class _CourseImpl extends Course {
     int? credits,
     Object? description = _Undefined,
     bool? isActive,
+    bool? onlineAllowed,
   }) {
     return Course(
       id: id is int? ? id : this.id,
@@ -160,6 +174,7 @@ class _CourseImpl extends Course {
       credits: credits ?? this.credits,
       description: description is String? ? description : this.description,
       isActive: isActive ?? this.isActive,
+      onlineAllowed: onlineAllowed ?? this.onlineAllowed,
     );
   }
 }
@@ -191,6 +206,11 @@ class CourseUpdateTable extends _i1.UpdateTable<CourseTable> {
     table.isActive,
     value,
   );
+
+  _i1.ColumnValue<bool, bool> onlineAllowed(bool value) => _i1.ColumnValue(
+    table.onlineAllowed,
+    value,
+  );
 }
 
 class CourseTable extends _i1.Table<int?> {
@@ -216,6 +236,11 @@ class CourseTable extends _i1.Table<int?> {
       'isActive',
       this,
     );
+    onlineAllowed = _i1.ColumnBool(
+      'onlineAllowed',
+      this,
+      hasDefault: true,
+    );
   }
 
   late final CourseUpdateTable updateTable;
@@ -230,6 +255,10 @@ class CourseTable extends _i1.Table<int?> {
 
   late final _i1.ColumnBool isActive;
 
+  /// false: mon chi hoc truc tiep du CTDT khong ghi tin chi thuc hanh
+  /// (the chat, quoc phong, thi nghiem). Chi dung de cam them.
+  late final _i1.ColumnBool onlineAllowed;
+
   @override
   List<_i1.Column> get columns => [
     id,
@@ -238,6 +267,7 @@ class CourseTable extends _i1.Table<int?> {
     credits,
     description,
     isActive,
+    onlineAllowed,
   ];
 }
 

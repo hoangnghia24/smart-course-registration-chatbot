@@ -8,3 +8,5 @@ fields:
   assignments: List<AutoAssignmentStudentResult>
   unassigned: List<AutoAssignmentStudentResult>
   confirmed: bool
+  ### Lop bi bo qua vi chua co lich hoac chua du dieu kien phong
+  skippedSections: List<AutoAssignmentSkippedSection>

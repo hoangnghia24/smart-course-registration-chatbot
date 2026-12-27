@@ -1,0 +1,16 @@
+### Phong hoc cua truong (ke ca san bai, nha thi dau). Du lieu nap san bang
+### seed tu data/rooms.json; du an khong co chuc nang them/sua phong.
+class: Room
+table: app_room
+
+fields:
+  ### Ma phong da chuan hoa: in hoa, khong khoang trang (vd A3-305)
+  code: String
+  building: String?
+  capacity: int
+  isActive: bool, default=true
+
+indexes:
+  app_room_code_unique_idx:
+    fields: code
+    unique: true

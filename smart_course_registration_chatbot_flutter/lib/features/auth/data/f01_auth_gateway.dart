@@ -14,6 +14,7 @@ class F01User {
     this.name,
     this.studentCode,
     this.lecturerCode,
+    this.adminCode,
   });
 
   final int accountId;
@@ -22,6 +23,7 @@ class F01User {
   final String? name;
   final String? studentCode;
   final String? lecturerCode;
+  final String? adminCode;
 
   String get displayName {
     final value = name?.trim();
@@ -198,6 +200,7 @@ class ServerpodF01AuthGateway
       name: me.name?.trim(),
       studentCode: me.studentCode,
       lecturerCode: me.lecturerCode,
+      adminCode: me.adminCode,
     );
   }
 

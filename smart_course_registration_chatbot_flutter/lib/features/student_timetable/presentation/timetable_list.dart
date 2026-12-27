@@ -109,7 +109,9 @@ class _MeetingCard extends StatelessWidget {
           ],
           const SizedBox(height: 6),
           Text(
-            'Tiết ${meeting.slot.startPeriod}–${meeting.slot.endPeriod} · Phòng ${meeting.slot.room}',
+            meeting.section.deliveryMode.toUpperCase() == 'ONLINE'
+                ? 'Tiết ${meeting.slot.startPeriod}–${meeting.slot.endPeriod} · Trực tuyến'
+                : 'Tiết ${meeting.slot.startPeriod}–${meeting.slot.endPeriod} · Phòng ${meeting.slot.room}',
             style: const TextStyle(fontSize: 12),
           ),
         ],

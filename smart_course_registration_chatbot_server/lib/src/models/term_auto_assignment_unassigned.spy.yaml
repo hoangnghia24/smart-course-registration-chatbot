@@ -1,0 +1,11 @@
+class: TermAutoAssignmentUnassigned
+fields:
+  studentId: int
+  studentCode: String
+  studentName: String?
+  courseId: int
+  courseCode: String
+  ### PREREQUISITE_NOT_MET, CREDIT_LIMIT, SCHEDULE_CONFLICT, NO_AUTO_SEAT,
+  ### NO_SECTION
+  reasonCode: String
+  reason: String

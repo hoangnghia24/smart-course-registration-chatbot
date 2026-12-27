@@ -3,6 +3,7 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../security/account_guard.dart';
 import '../services/academic_progress_service.dart';
+import '../services/academic_year_summary_service.dart';
 import '../services/app_errors.dart';
 
 class AcademicEndpoint extends Endpoint {
@@ -24,6 +25,8 @@ class AcademicEndpoint extends Endpoint {
     int? termId,
   }) async {
     final studentId = await AccountGuard.requireStudentId(session);
+    final student = (await Student.db.findById(session, studentId))!;
+    final statusLabel = academicStatusLabel(student.academicStatus);
     // Only terms containing a visible personal result are offered as choices.
     final termRows = await session.db.unsafeQuery('''
       SELECT DISTINCT s."termId"
@@ -44,7 +47,12 @@ class AcademicEndpoint extends Endpoint {
     if (termId != null) await requireTerm(session, termId);
     final selectedId = termId ?? (terms.isEmpty ? null : terms.first.id);
     if (selectedId == null) {
-      return StudentTermAnalyticsDto(terms: terms, results: []);
+      return StudentTermAnalyticsDto(
+        terms: terms,
+        results: [],
+        academicStatus: student.academicStatus,
+        academicStatusLabel: statusLabel,
+      );
     }
 
     // The mean is computed from published valid results in each section.
@@ -101,7 +109,7 @@ class AcademicEndpoint extends Endpoint {
           totalScore: (row[7] as num?)?.toDouble(),
           gradeStatus: row[8] as String,
           resultStatus: published ? row[9] as String : 'PENDING',
-          classAverageScore: available ? (row[10] as num).toDouble() : null,
+          classAverageScore: available ? _round2(row[10] as num) : null,
           validGradedCount: count,
           comparisonStatus: _comparisonStatus(
             published: published,
@@ -112,12 +120,27 @@ class AcademicEndpoint extends Endpoint {
         ),
       );
     }
+    // Cùng cách tính với bảng tổng kết theo năm học ở màn hình Kết quả học tập.
+    final summary = [
+      for (final year in await loadYearSummaries(session, student))
+        for (final term in year.terms)
+          if (term.termIds.contains(selectedId)) term,
+    ].firstOrNull;
     return StudentTermAnalyticsDto(
       terms: terms,
       selectedTermId: selectedId,
       results: results,
+      termGpa: summary?.gpa,
+      termGpa4: summary?.gpa4,
+      termClassification: summary?.classification,
+      termGpaStatus: summary?.status ?? 'NO_DATA',
+      academicStatus: student.academicStatus,
+      academicStatusLabel: statusLabel,
     );
   }
+
+  /// Trung bình tính bằng số thực có thể ra 7.900000000000001.
+  static double _round2(num value) => (value * 100).round() / 100;
 
   static String _comparisonStatus({
     required bool published,

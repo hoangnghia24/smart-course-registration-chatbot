@@ -22,6 +22,7 @@ abstract class CourseDto
     required this.credits,
     this.description,
     required this.isActive,
+    this.onlineAllowed,
   });
 
   factory CourseDto({
@@ -31,6 +32,7 @@ abstract class CourseDto
     required int credits,
     String? description,
     required bool isActive,
+    bool? onlineAllowed,
   }) = _CourseDtoImpl;
 
   factory CourseDto.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -41,6 +43,9 @@ abstract class CourseDto
       credits: jsonSerialization['credits'] as int,
       description: jsonSerialization['description'] as String?,
       isActive: _i1.BoolJsonExtension.fromJson(jsonSerialization['isActive']),
+      onlineAllowed: jsonSerialization['onlineAllowed'] == null
+          ? null
+          : _i1.BoolJsonExtension.fromJson(jsonSerialization['onlineAllowed']),
     );
   }
 
@@ -56,6 +61,9 @@ abstract class CourseDto
 
   bool isActive;
 
+  /// null khi cap nhat = giu nguyen danh dau cu (client cu khong gui)
+  bool? onlineAllowed;
+
   /// Returns a shallow copy of this [CourseDto]
   /// with some or all fields replaced by the given arguments.
   @_i1.useResult
@@ -66,6 +74,7 @@ abstract class CourseDto
     int? credits,
     String? description,
     bool? isActive,
+    bool? onlineAllowed,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -77,6 +86,7 @@ abstract class CourseDto
       'credits': credits,
       if (description != null) 'description': description,
       'isActive': isActive,
+      if (onlineAllowed != null) 'onlineAllowed': onlineAllowed,
     };
   }
 
@@ -90,6 +100,7 @@ abstract class CourseDto
       'credits': credits,
       if (description != null) 'description': description,
       'isActive': isActive,
+      if (onlineAllowed != null) 'onlineAllowed': onlineAllowed,
     };
   }
 
@@ -109,6 +120,7 @@ class _CourseDtoImpl extends CourseDto {
     required int credits,
     String? description,
     required bool isActive,
+    bool? onlineAllowed,
   }) : super._(
          id: id,
          code: code,
@@ -116,6 +128,7 @@ class _CourseDtoImpl extends CourseDto {
          credits: credits,
          description: description,
          isActive: isActive,
+         onlineAllowed: onlineAllowed,
        );
 
   /// Returns a shallow copy of this [CourseDto]
@@ -129,6 +142,7 @@ class _CourseDtoImpl extends CourseDto {
     int? credits,
     Object? description = _Undefined,
     bool? isActive,
+    Object? onlineAllowed = _Undefined,
   }) {
     return CourseDto(
       id: id is int? ? id : this.id,
@@ -137,6 +151,9 @@ class _CourseDtoImpl extends CourseDto {
       credits: credits ?? this.credits,
       description: description is String? ? description : this.description,
       isActive: isActive ?? this.isActive,
+      onlineAllowed: onlineAllowed is bool?
+          ? onlineAllowed
+          : this.onlineAllowed,
     );
   }
 }

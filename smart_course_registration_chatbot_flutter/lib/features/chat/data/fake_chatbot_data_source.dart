@@ -16,14 +16,15 @@ class FakeChatbotDataSource implements ChatbotDataSource {
     DateTime Function()? clock,
     String Function()? idGenerator,
     FakeChatbotAssistantResponder? assistantResponder,
-  })  : _clock = clock ?? DateTime.now,
-        _idGenerator = idGenerator,
-        _assistantResponder = assistantResponder ?? _defaultAssistantResponse;
+  }) : _clock = clock ?? DateTime.now,
+       _idGenerator = idGenerator,
+       _assistantResponder = assistantResponder ?? _defaultAssistantResponse;
 
   final DateTime Function() _clock;
   final String Function()? _idGenerator;
   final FakeChatbotAssistantResponder _assistantResponder;
-  final Map<String, _FakeConversationRecord> _records = <String, _FakeConversationRecord>{};
+  final Map<String, _FakeConversationRecord> _records =
+      <String, _FakeConversationRecord>{};
 
   int _generatedId = 0;
 
@@ -44,7 +45,8 @@ class FakeChatbotDataSource implements ChatbotDataSource {
   ChatbotDataSourceException _notFound(String conversationId) {
     return ChatbotDataSourceException(
       code: ChatbotFailureCode.conversationNotFound,
-      message: 'Không tìm thấy hội thoại "$conversationId" trong dữ liệu mô phỏng.',
+      message:
+          'Không tìm thấy hội thoại "$conversationId" trong dữ liệu mô phỏng.',
     );
   }
 
@@ -136,10 +138,9 @@ class FakeChatbotDataSource implements ChatbotDataSource {
       throw _validation('Số trang và kích thước trang phải lớn hơn 0.');
     }
 
-    final allConversations = _records.values
-        .map((record) => record.conversation)
-        .toList()
-      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final allConversations =
+        _records.values.map((record) => record.conversation).toList()
+          ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
     final total = allConversations.length;
     final start = (page - 1) * pageSize;

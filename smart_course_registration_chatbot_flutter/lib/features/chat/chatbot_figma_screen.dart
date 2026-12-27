@@ -1729,18 +1729,6 @@ class _ChatbotFigmaScreenState extends State<ChatbotFigmaScreen> {
                       borderRadius: BorderRadius.circular(32),
                       borderSide: const BorderSide(color: AppColors.primary),
                     ),
-                    suffixIcon: isUltraNarrow
-                        ? null
-                        : IconButton(
-                            tooltip: 'Đính kèm (chưa hỗ trợ)',
-                            onPressed: () => _showNonOperationalNotice(
-                              'Chức năng đính kèm chưa được triển khai.',
-                            ),
-                            icon: const Icon(
-                              Icons.attach_file_rounded,
-                              color: _muted,
-                            ),
-                          ),
                   ),
                 ),
               ),

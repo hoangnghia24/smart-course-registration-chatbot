@@ -1,0 +1,7 @@
+class: RegistrationSectionSearchItemDto
+fields:
+  section: CourseSectionDto
+  isInCurriculum: bool
+  canAttemptRegistration: bool
+  reasonCode: String?
+  reason: String?

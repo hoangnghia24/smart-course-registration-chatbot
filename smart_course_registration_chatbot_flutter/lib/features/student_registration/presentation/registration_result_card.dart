@@ -107,7 +107,13 @@ class RegistrationResultCard extends StatelessWidget {
               _line('Lịch học', 'Chưa có thông tin lịch học')
             else
               for (final slot in section.timetable)
-                _line('Lịch học', formatRegistrationSchedule(slot)),
+                _line(
+                  'Lịch học',
+                  formatRegistrationSchedule(
+                    slot,
+                    isOnline: section.deliveryMode.toUpperCase() == 'ONLINE',
+                  ),
+                ),
             const Divider(height: 22),
             Wrap(
               spacing: 8,

@@ -31,6 +31,9 @@ abstract class Enrollment
     this.score,
     this.processScore,
     this.finalExamScore,
+    this.draftProcessScore,
+    this.draftFinalExamScore,
+    this.draftScore,
     required this.gradeStatus,
     required this.resultStatus,
     this.publishedAt,
@@ -51,6 +54,9 @@ abstract class Enrollment
     double? score,
     double? processScore,
     double? finalExamScore,
+    double? draftProcessScore,
+    double? draftFinalExamScore,
+    double? draftScore,
     required String gradeStatus,
     required String resultStatus,
     DateTime? publishedAt,
@@ -88,6 +94,11 @@ abstract class Enrollment
       score: (jsonSerialization['score'] as num?)?.toDouble(),
       processScore: (jsonSerialization['processScore'] as num?)?.toDouble(),
       finalExamScore: (jsonSerialization['finalExamScore'] as num?)?.toDouble(),
+      draftProcessScore: (jsonSerialization['draftProcessScore'] as num?)
+          ?.toDouble(),
+      draftFinalExamScore: (jsonSerialization['draftFinalExamScore'] as num?)
+          ?.toDouble(),
+      draftScore: (jsonSerialization['draftScore'] as num?)?.toDouble(),
       gradeStatus: jsonSerialization['gradeStatus'] as String,
       resultStatus: jsonSerialization['resultStatus'] as String,
       publishedAt: jsonSerialization['publishedAt'] == null
@@ -143,6 +154,15 @@ abstract class Enrollment
 
   double? finalExamScore;
 
+  /// Diem giang vien dang luu tam, chi giang vien cua lop thay. Khi khoa diem
+  /// thi chuyen sang ba cot chinh thuc o tren va xoa trong. Ca ba cot trong
+  /// nghia la khong co gi luu tam.
+  double? draftProcessScore;
+
+  double? draftFinalExamScore;
+
+  double? draftScore;
+
   /// Trang thai cong bo diem
   /// NOT_ENTERED, DRAFT, FINALIZED, PUBLISHED
   String gradeStatus;
@@ -177,6 +197,9 @@ abstract class Enrollment
     double? score,
     double? processScore,
     double? finalExamScore,
+    double? draftProcessScore,
+    double? draftFinalExamScore,
+    double? draftScore,
     String? gradeStatus,
     String? resultStatus,
     DateTime? publishedAt,
@@ -199,6 +222,10 @@ abstract class Enrollment
       if (score != null) 'score': score,
       if (processScore != null) 'processScore': processScore,
       if (finalExamScore != null) 'finalExamScore': finalExamScore,
+      if (draftProcessScore != null) 'draftProcessScore': draftProcessScore,
+      if (draftFinalExamScore != null)
+        'draftFinalExamScore': draftFinalExamScore,
+      if (draftScore != null) 'draftScore': draftScore,
       'gradeStatus': gradeStatus,
       'resultStatus': resultStatus,
       if (publishedAt != null) 'publishedAt': publishedAt?.toJson(),
@@ -259,6 +286,9 @@ class _EnrollmentImpl extends Enrollment {
     double? score,
     double? processScore,
     double? finalExamScore,
+    double? draftProcessScore,
+    double? draftFinalExamScore,
+    double? draftScore,
     required String gradeStatus,
     required String resultStatus,
     DateTime? publishedAt,
@@ -277,6 +307,9 @@ class _EnrollmentImpl extends Enrollment {
          score: score,
          processScore: processScore,
          finalExamScore: finalExamScore,
+         draftProcessScore: draftProcessScore,
+         draftFinalExamScore: draftFinalExamScore,
+         draftScore: draftScore,
          gradeStatus: gradeStatus,
          resultStatus: resultStatus,
          publishedAt: publishedAt,
@@ -301,6 +334,9 @@ class _EnrollmentImpl extends Enrollment {
     Object? score = _Undefined,
     Object? processScore = _Undefined,
     Object? finalExamScore = _Undefined,
+    Object? draftProcessScore = _Undefined,
+    Object? draftFinalExamScore = _Undefined,
+    Object? draftScore = _Undefined,
     String? gradeStatus,
     String? resultStatus,
     Object? publishedAt = _Undefined,
@@ -322,6 +358,13 @@ class _EnrollmentImpl extends Enrollment {
       finalExamScore: finalExamScore is double?
           ? finalExamScore
           : this.finalExamScore,
+      draftProcessScore: draftProcessScore is double?
+          ? draftProcessScore
+          : this.draftProcessScore,
+      draftFinalExamScore: draftFinalExamScore is double?
+          ? draftFinalExamScore
+          : this.draftFinalExamScore,
+      draftScore: draftScore is double? ? draftScore : this.draftScore,
       gradeStatus: gradeStatus ?? this.gradeStatus,
       resultStatus: resultStatus ?? this.resultStatus,
       publishedAt: publishedAt is DateTime? ? publishedAt : this.publishedAt,
@@ -404,6 +447,23 @@ class EnrollmentUpdateTable extends _i1.UpdateTable<EnrollmentTable> {
         value,
       );
 
+  _i1.ColumnValue<double, double> draftProcessScore(double? value) =>
+      _i1.ColumnValue(
+        table.draftProcessScore,
+        value,
+      );
+
+  _i1.ColumnValue<double, double> draftFinalExamScore(double? value) =>
+      _i1.ColumnValue(
+        table.draftFinalExamScore,
+        value,
+      );
+
+  _i1.ColumnValue<double, double> draftScore(double? value) => _i1.ColumnValue(
+    table.draftScore,
+    value,
+  );
+
   _i1.ColumnValue<String, String> gradeStatus(String value) => _i1.ColumnValue(
     table.gradeStatus,
     value,
@@ -480,6 +540,18 @@ class EnrollmentTable extends _i1.Table<int?> {
       'finalExamScore',
       this,
     );
+    draftProcessScore = _i1.ColumnDouble(
+      'draftProcessScore',
+      this,
+    );
+    draftFinalExamScore = _i1.ColumnDouble(
+      'draftFinalExamScore',
+      this,
+    );
+    draftScore = _i1.ColumnDouble(
+      'draftScore',
+      this,
+    );
     gradeStatus = _i1.ColumnString(
       'gradeStatus',
       this,
@@ -537,6 +609,15 @@ class EnrollmentTable extends _i1.Table<int?> {
 
   late final _i1.ColumnDouble finalExamScore;
 
+  /// Diem giang vien dang luu tam, chi giang vien cua lop thay. Khi khoa diem
+  /// thi chuyen sang ba cot chinh thuc o tren va xoa trong. Ca ba cot trong
+  /// nghia la khong co gi luu tam.
+  late final _i1.ColumnDouble draftProcessScore;
+
+  late final _i1.ColumnDouble draftFinalExamScore;
+
+  late final _i1.ColumnDouble draftScore;
+
   /// Trang thai cong bo diem
   /// NOT_ENTERED, DRAFT, FINALIZED, PUBLISHED
   late final _i1.ColumnString gradeStatus;
@@ -566,6 +647,9 @@ class EnrollmentTable extends _i1.Table<int?> {
     score,
     processScore,
     finalExamScore,
+    draftProcessScore,
+    draftFinalExamScore,
+    draftScore,
     gradeStatus,
     resultStatus,
     publishedAt,

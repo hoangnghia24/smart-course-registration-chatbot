@@ -93,7 +93,7 @@ void run(List<String> args) async {
   // chờ đọc file embedding và nạp model vào GPU (~10 giây).
   unawaited(_warmUpChatbot());
 
-  // Sample data (docs/pdf_curriculum_database.md) after migrations: on by default in
+  // Sample data (docs/seed_data.md) after migrations: on by default in
   // development, opt-in with SEED_DATA=true in staging/production.
   if (AppSeed.isEnabled(pod.runMode, Platform.environment['SEED_DATA'])) {
     final session = await pod.createSession();

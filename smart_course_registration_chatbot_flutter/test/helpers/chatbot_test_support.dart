@@ -5,33 +5,38 @@ import 'package:smart_course_registration_chatbot_flutter/features/chat/domain/c
 import 'package:smart_course_registration_chatbot_flutter/features/chat/domain/chatbot_message.dart';
 import 'package:smart_course_registration_chatbot_flutter/features/chat/domain/chatbot_response.dart';
 
-typedef SendMessageCallback = Future<ChatbotSendMessageResult> Function({
-  required String message,
-  String? conversationId,
-  String? clientRequestId,
-});
+typedef SendMessageCallback =
+    Future<ChatbotSendMessageResult> Function({
+      required String message,
+      String? conversationId,
+      String? clientRequestId,
+    });
 
-typedef GetConversationsCallback = Future<ChatbotConversationPage> Function({
-  required int page,
-  required int pageSize,
-});
+typedef GetConversationsCallback =
+    Future<ChatbotConversationPage> Function({
+      required int page,
+      required int pageSize,
+    });
 
-typedef GetMessagesCallback = Future<ChatbotMessagePage> Function({
-  required String conversationId,
-  required String? cursor,
-  required int limit,
-});
+typedef GetMessagesCallback =
+    Future<ChatbotMessagePage> Function({
+      required String conversationId,
+      required String? cursor,
+      required int limit,
+    });
 
-typedef DeleteConversationCallback = Future<void> Function({
-  required String conversationId,
-});
+typedef DeleteConversationCallback =
+    Future<void> Function({
+      required String conversationId,
+    });
 
 /// Repository có thể thay từng response để kiểm thử loading và race condition.
 /// Các thao tác không được override sẽ chuyển tiếp sang FakeChatbotDataSource.
 class TestChatbotRepository implements ChatbotRepository {
   TestChatbotRepository({ChatbotRepository? fallback})
-      : _fallback = fallback ??
-            ChatbotRepositoryImpl(dataSource: FakeChatbotDataSource());
+    : _fallback =
+          fallback ??
+          ChatbotRepositoryImpl(dataSource: FakeChatbotDataSource());
 
   final ChatbotRepository _fallback;
 

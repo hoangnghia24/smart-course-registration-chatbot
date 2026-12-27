@@ -1,48 +1,106 @@
-name: Tests
+name: CI - Automated Tests & Coverage
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop, test/appium-e2e]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
+  workflow_dispatch:
 
 jobs:
-  test:
+  backend-tests:
+    name: Backend Unit & Integration Tests (Serverpod)
     runs-on: ubuntu-latest
+
+    services:
+      postgres-test:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: smart_course_registration_chatbot_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-postgres-password
+        ports:
+          - 9090:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d smart_course_registration_chatbot_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+
     env:
-      VERSION: '3.4.13'
-      SERVERPOD_PASSWORD_database: 'llNr1YiiNuK0mTRzd0LOxYMAQtbArths'
-      SERVERPOD_PASSWORD_redis: 'ZBiiS8g8u2-xQ8pXtXAvohDlHuuV1nDt'
-      POSTGRES_DB: smart-course-registration-chatbot
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ci-only-postgres-password
+      SERVERPOD_DATABASE_PASSWORD: ci-only-postgres-password
+      SERVERPOD_PASSWORD_database: ci-only-postgres-password
+      SERVERPOD_PASSWORD_redis: ci-only-redis-password
+      SERVERPOD_PASSWORD_serviceSecret: ci-only-service-secret-1234567890
+      SERVERPOD_PASSWORD_jwtRefreshTokenHashPepper: ci-only-jwt-refresh-pepper-123456
+      SERVERPOD_PASSWORD_jwtHmacSha512PrivateKey: ci-only-jwt-hmac-sha512-private-key-12345678901234567890
+      SERVERPOD_PASSWORD_emailSecretHashPepper: ci-only-email-secret-pepper-123456
+      SERVERPOD_PASSWORD_serverSideSessionKeyHashPepper: ci-only-session-pepper-123456
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
 
-      - uses: subosito/flutter-action@v2
+      - name: Setup Flutter & Dart
+        uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.32.8'
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
 
-      - name: Start containers
-        working-directory: smart_course_registration_chatbot_server
-        run: docker compose up --quiet-pull --build -d
-
-      - name: Install dependencies
+      - name: Install workspace dependencies
         run: flutter pub get
 
-      - name: Install Serverpod CLI
-        run: dart pub global activate serverpod_cli $VERSION
-
-      - name: Run Serverpod generator
+      - name: Prepare CI passwords.yaml
         working-directory: smart_course_registration_chatbot_server
-        run: serverpod generate
+        run: |
+          cat <<'EOF' > config/passwords.yaml
+          development:
+            database: 'ci-only-postgres-password'
+            serviceSecret: 'ci-only-service-secret-1234567890'
+            serverSideSessionKeyHashPepper: 'ci-only-session-pepper-123456'
+            jwtRefreshTokenHashPepper: 'ci-only-jwt-refresh-pepper-123456'
+            jwtHmacSha512PrivateKey: 'ci-only-jwt-hmac-sha512-private-key-12345678901234567890'
+            emailSecretHashPepper: 'ci-only-email-secret-pepper-123456'
+          test:
+            database: 'ci-only-postgres-password'
+            serviceSecret: 'ci-only-service-secret-1234567890'
+            serverSideSessionKeyHashPepper: 'ci-only-session-pepper-123456'
+            jwtRefreshTokenHashPepper: 'ci-only-jwt-refresh-pepper-123456'
+            jwtHmacSha512PrivateKey: 'ci-only-jwt-hmac-sha512-private-key-12345678901234567890'
+            emailSecretHashPepper: 'ci-only-email-secret-pepper-123456'
+          EOF
 
-      - name: Run tests
+      - name: Run Backend Tests
         working-directory: smart_course_registration_chatbot_server
-        run: dart test
+        run: dart test --concurrency=1 --reporter expanded
 
-      - name: Stop containers
+  flutter-tests:
+    name: Flutter Widget & Unit Tests + Coverage
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+
+      - name: Install workspace dependencies
+        run: flutter pub get
+
+      - name: Run Flutter Tests with Coverage
+        working-directory: smart_course_registration_chatbot_flutter
+        run: flutter test --coverage --reporter compact
+
+      - name: Upload Flutter Coverage Report
+        uses: actions/upload-artifact@v4
         if: always()
-        working-directory: smart_course_registration_chatbot_server
-        run: docker compose down -v
+        with:
+          name: flutter-coverage-lcov
+          path: smart_course_registration_chatbot_flutter/coverage/lcov.info
+          retention-days: 14

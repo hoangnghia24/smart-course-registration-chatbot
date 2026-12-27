@@ -10,12 +10,14 @@ class _Repo implements CourseManagementRepository {
   Future<List<AdminCourse>> getPage({
     required int page,
     int pageSize = 20,
+    bool? isActive,
   }) async => [];
   @override
   Future<List<AdminCourse>> search({
     required String query,
     int page = 1,
     int pageSize = 20,
+    bool? isActive,
   }) async => [];
   @override
   Future<AdminCourse> getById(int courseId) => throw UnimplementedError();

@@ -1,0 +1,7 @@
+class: DraftLecturerOptionsDto
+fields:
+  planKey: String
+  ### false = lop chua co lich, chua kiem tra duoc trung gio
+  scheduleKnown: bool
+  options: List<DraftLecturerOptionDto>
+  busyLecturers: List<BusyLecturerDto>

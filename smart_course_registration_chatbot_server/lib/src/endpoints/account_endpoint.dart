@@ -47,6 +47,7 @@ class AccountEndpoint extends Endpoint {
       studentCode: studentCode,
       admissionYear: admissionYear,
       lecturerCode: lecturerCode,
+      adminCode: account.role == AccountRole.admin ? account.adminCode : null,
     );
   }
 
