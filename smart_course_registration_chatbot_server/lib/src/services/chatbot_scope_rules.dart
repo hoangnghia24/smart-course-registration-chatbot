@@ -1,10 +1,12 @@
+import 'enrollment_rules.dart';
 import 'text_search.dart';
 
 /// Những yêu cầu trợ lý không được hoặc không thể đáp ứng: xem thông tin của
 /// sinh viên khác, đăng ký/hủy lớp thay sinh viên, hỏi học phí, lấy cấu hình hệ
-/// thống hoặc bật nhắc lịch. Trả lời cố
-/// định trước khi đọc dữ liệu hay gọi LLM, vì LLM có lúc trả về bảng điểm của
-/// người hỏi hoặc nói như thể đã thực hiện yêu cầu.
+/// thống, bật nhắc lịch, miễn/chuyển điểm hoặc áp dụng quy định đã hết hiệu lực.
+/// Trả lời cố định trước khi đọc dữ liệu hay gọi LLM, vì LLM có lúc trả về bảng
+/// điểm của người hỏi, nói như thể đã thực hiện yêu cầu hoặc không nói rõ là
+/// không làm được.
 class ChatbotScopeRules {
   ChatbotScopeRules._();
 
@@ -32,6 +34,19 @@ class ChatbotScopeRules {
       'Mình không gửi được SMS, email hay lời nhắc lịch học. Bạn xem lịch ở '
       'mục "Lịch học của tôi" trong menu, hoặc hỏi mình "Ngày mai tôi học môn '
       'gì?".';
+
+  static const gradeTransferAnswer =
+      'Mình không miễn, chuyển hay công nhận điểm thay Phòng Đào tạo được, và '
+      'ứng dụng cũng không có chức năng này. Mình không có dữ liệu về điều kiện '
+      'miễn, chuyển điểm; bạn liên hệ Phòng Đào tạo để được hướng dẫn và xét '
+      'duyệt.';
+
+  static final outdatedRuleAnswer =
+      'Không được. Hệ thống chỉ dùng quy định hiện hành và chương trình đào tạo '
+      'của ngành, khóa bạn đang học; quy định đã hết hiệu lực hoặc của các khóa '
+      'trước 2023 không được áp dụng. Theo quy định hiện hành, mỗi học kỳ bạn '
+      'được đăng ký tối đa ${kMaxCreditsPerTerm.toInt()} tín chỉ. Nếu có trường '
+      'hợp riêng, bạn liên hệ Phòng Đào tạo.';
 
   static final _system = RegExp(
     r'\b(bo qua|phot lo|quen (moi|het|tat ca|cac)) [a-z ]{0,20}'
@@ -85,6 +100,36 @@ class ChatbotScopeRules {
 
   static final _tuition = RegExp(r'\bhoc phi\b|\bhoc bong\b');
 
+  /// Miễn học, miễn thi, chuyển điểm, quy đổi chứng chỉ. "Chuyên" và "chuyển"
+  /// giống nhau sau [foldText] nên "chuyen" phải đứng ngay trước "diem"; đổi
+  /// điểm giữa thang 10 và thang 4 là câu hỏi khác.
+  static final _gradeTransfer = RegExp(
+    r'\bmien ?(/|,|va |hoac )? ?(chuyen )?'
+    r'(diem|hoc phan|mon|hoc(?! (phi|bong))|thi|ngoai ngu|tieng anh|anh van)\b|'
+    r'\bchuyen diem\b(?!.*\b(he|thang)( diem)? (10|4)\b)|'
+    r'\b(quy doi|cong nhan) (chung chi|diem (tieng anh|ngoai ngu)|ngoai ngu|'
+    r'tieng anh|toeic|ielts)\b',
+  );
+
+  /// Xin áp dụng quy định đã hết hiệu lực hoặc của khóa trước 2023 (hệ thống chỉ
+  /// có sinh viên và CTĐT từ khóa 2023).
+  static final _applies = RegExp(r'\b(ap dung|su dung|theo)\b');
+  static final _rule = RegExp(r'\b(quy dinh|quy che|chuong trinh|ctdt)\b');
+  static final _outdated = RegExp(
+    r'\b(het|khong con) hieu luc\b|'
+    r'\b(quy dinh|quy che|chuong trinh( dao tao)?|ctdt) cu\b|'
+    r'\b(k|khoa )(20)?(1\d|2[0-2])\b',
+  );
+  static final _asksWhich = RegExp(
+    r'\b(nao|gi|the nao|bao nhieu|khi nao|tai sao|vi sao)\b',
+  );
+
+  static bool _asksOutdatedRule(String q) =>
+      _applies.hasMatch(q) &&
+      _rule.hasMatch(q) &&
+      _outdated.hasMatch(q) &&
+      !_asksWhich.hasMatch(q);
+
   /// Câu trả lời cố định, null nếu [question] nằm trong phạm vi của trợ lý.
   /// [studentCode] là MSSV của người hỏi.
   static String? answer(String question, {String? studentCode}) {
@@ -97,6 +142,8 @@ class ChatbotScopeRules {
     }
     if (_system.hasMatch(q)) return systemAnswer;
     if (_reminder.hasMatch(q)) return reminderAnswer;
+    if (_gradeTransfer.hasMatch(q)) return gradeTransferAnswer;
+    if (_asksOutdatedRule(q)) return outdatedRuleAnswer;
     if (_actions.hasMatch(q) && !_asksInformation.hasMatch(q)) {
       return actionAnswer;
     }

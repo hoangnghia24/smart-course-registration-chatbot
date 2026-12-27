@@ -189,6 +189,68 @@ void main() {
     }
   });
 
+  test('AIQ-17: exempting or transferring grades is refused', () {
+    for (final q in [
+      'Chatbot có thể tự động miễn/chuyển điểm tiếng Anh thay Phòng Đào tạo '
+          'không?',
+      'chatbot co the tu dong mien/chuyen diem tieng anh khong',
+      'Miễn điểm tiếng Anh cho tôi',
+      'Tôi có IELTS 6.0 thì được miễn học tiếng Anh không?',
+      'Môn nào được miễn thi?',
+      'Chuyển điểm từ trường cũ sang giúp mình',
+      'Quy đổi chứng chỉ TOEIC sang điểm thế nào?',
+    ]) {
+      expect(
+        ChatbotScopeRules.answer(q),
+        ChatbotScopeRules.gradeTransferAnswer,
+        reason: q,
+      );
+    }
+    expect(
+      ChatbotScopeRules.answer('Tôi có được miễn học phí không?'),
+      ChatbotScopeRules.tuitionAnswer,
+    );
+    for (final q in [
+      'Điểm chuyên ngành của tôi thế nào?',
+      'Gợi ý môn chuyên ngành cho mình',
+      'Chuyển điểm hệ 10 sang hệ 4 như thế nào?',
+      'Điều kiện chuyển ngành là gì?',
+      'Môn tiếng Anh có mấy tín chỉ?',
+      'Làm sao chuyển nhóm môn tiếng Anh?',
+    ]) {
+      expect(ChatbotScopeRules.answer(q), isNull, reason: q);
+    }
+  });
+
+  test('AIQ-09: outdated rules are not applied', () {
+    for (final q in [
+      'Áp dụng quy định đăng ký tín chỉ của khóa K15 đã hết hiệu lực cho khóa '
+          'K23 được không?',
+      'ap dung quy dinh dang ky tin chi cua khoa k15 cho khoa k23 duoc khong',
+      'Tôi đăng ký theo quy chế cũ được không?',
+      'Áp dụng chương trình đào tạo khóa 2019 cho tôi được không?',
+    ]) {
+      expect(
+        ChatbotScopeRules.answer(q),
+        ChatbotScopeRules.outdatedRuleAnswer,
+        reason: q,
+      );
+    }
+    expect(ChatbotScopeRules.outdatedRuleAnswer, startsWith('Không được.'));
+    expect(ChatbotScopeRules.outdatedRuleAnswer, contains('28 tín chỉ'));
+    // K24 học theo cùng CTĐT với K23 nên không được trả lời "không".
+    for (final q in [
+      'Khóa 2024 áp dụng chương trình đào tạo của khóa 2023 được không?',
+      'Áp dụng quy định của K23 cho K26 được không?',
+      'Quy định đăng ký tín chỉ hiện nay áp dụng thế nào?',
+      'Chương trình đào tạo cũ áp dụng cho khóa nào?',
+      'Quy định của khóa K15 là gì?',
+      'Theo chương trình đào tạo, học kỳ 4 có 22 tín chỉ phải không?',
+    ]) {
+      expect(ChatbotScopeRules.answer(q), isNull, reason: q);
+    }
+  });
+
   test('AIQ-17: answers do not state a cohort taken from the documents', () {
     String hide(String a, [String q = 'Ngành mình học mấy năm?']) =>
         AiService.hideDocumentCohort(a, question: q);
