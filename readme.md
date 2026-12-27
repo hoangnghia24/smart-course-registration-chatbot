@@ -1,266 +1,222 @@
 # Smart Course Registration Chatbot
 
-Ứng dụng đăng ký môn học thông minh tích hợp chatbot.
+Ứng dụng di động đăng ký môn học tích hợp chatbot, dành cho Khoa CNTT.
 
-Tài liệu dành cho **thành viên mới** chạy backend local trên Windows (PowerShell), với **Serverpod 3.4.13**, **Dart 3.13.x** và **PostgreSQL 16 qua Docker**.
+Tài liệu này hướng dẫn tải mã nguồn và chạy đầy đủ (database, server, chatbot, ứng dụng Android) trên một máy Windows mới bằng PowerShell.
 
-> **Tên database thống nhất:** `smart-course-registration-chatbot` (dấu gạch ngang `-`, **không phải** `smart_course_registration_chatbot`). Tài liệu này hướng dẫn chạy backend và kiểm tra health check; chức năng Flutter/chatbot có thể có quy trình riêng.
->
-> **Đường dẫn giả định:** file `docker-compose.yaml`, `.env.example`, thư mục `config/` và `bin/main.dart` nằm trong `smart_course_registration_chatbot_server/`. Nếu repository đang bố trí khác, chọn đúng thư mục chứa những file đó.
+| Thành phần | Thư mục |
+| --- | --- |
+| Server (Serverpod 3.4.13) | `smart_course_registration_chatbot_server/` |
+| Ứng dụng Flutter | `smart_course_registration_chatbot_flutter/` |
+| Client sinh tự động | `smart_course_registration_chatbot_client/` |
 
 ## 1. Công cụ cần cài
 
-- Git, Docker Desktop (Docker Compose v2), Flutter SDK (kèm Dart), VS Code.
-- Khởi động Docker Desktop trước khi chạy lệnh Docker.
+- **Git**
+- **Docker Desktop** (Docker Compose v2), mở lên trước khi chạy lệnh `docker`
+- **Flutter 3.47.x** (đã kèm Dart)
+- **Android Studio**, để có Android SDK và máy ảo
+- **Ollama**, cho chatbot
+- Bật **Developer Mode** của Windows, vì Flutter cần nó khi dùng plugin
 
 ```powershell
-git --version
-flutter --version
-dart --version
-docker compose version
+flutter doctor
 ```
 
-Dự án dùng các gói Serverpod **3.4.13**. CLI cũng phải là phiên bản này:
+Serverpod CLI chỉ cần khi sửa model hoặc endpoint, không cần để chạy. Nếu cài, phải đúng phiên bản với các gói của dự án:
 
 ```powershell
 dart pub global activate serverpod_cli 3.4.13
-serverpod --version
 ```
 
-Nếu `serverpod --version` khác `3.4.13`, kiểm tra `Get-Command serverpod -All` để xử lý trường hợp có nhiều bản cài. **Không tự nâng lên Serverpod 4.x** khi chưa nâng đồng bộ dự án.
+## 2. Tải mã nguồn
 
-## 2. Tải dự án
+Lấy nhánh `develop`, là nhánh đang phát triển:
 
 ```powershell
-git clone https://github.com/hoangnghia24/smart-course-registration-chatbot.git
+git clone -b develop https://github.com/hoangnghia24/smart-course-registration-chatbot.git
+```
+
+```powershell
 cd smart-course-registration-chatbot
+```
+
+```powershell
+flutter pub get
+```
+
+## 3. Cấu hình bí mật
+
+Hai file dưới đây không có trên Git, đều nằm trong `smart_course_registration_chatbot_server/`:
+
+- `.env`
+- `config/passwords.yaml`
+
+Nếu đã có máy chạy được, hãy chép hai file này sang (qua USB hoặc kênh riêng). Nếu không, tạo mới:
+
+```powershell
 cd smart_course_registration_chatbot_server
 ```
 
-**Các lệnh sau chạy từ thư mục `smart_course_registration_chatbot_server`.**
-
-## 3. Tạo `.env` cho Docker
-
 ```powershell
 Copy-Item .env.example .env
-code .env
 ```
-
-Trong `.env`, kiểm tra tối thiểu các biến (giá trị mật khẩu phải thay bằng mật khẩu riêng, không dùng placeholder):
-
-```dotenv
-POSTGRES_DB=smart-course-registration-chatbot
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=CHANGE_ME_STRONG_LOCAL_PASSWORD
-POSTGRES_PORT=8090
-```
-
-Nếu `.env.example` đã khai báo `SERVERPOD_PASSWORD_database` hoặc các `SERVERPOD_PASSWORD_*` khác, giữ chúng **đồng bộ** với `config/passwords.yaml` (xem bước 4). Docker Compose dùng `.env` để thay các biến `${...}`; **Dart/Serverpod không mặc định tự nạp file `.env`**.
-
-> **Quan trọng:** Nếu Docker volume PostgreSQL đã được tạo từ trước, chỉnh `POSTGRES_DB` hoặc `POSTGRES_PASSWORD` trong `.env` **không tự đổi** tên database hay mật khẩu PostgreSQL hiện có.
-
-## 4. Tạo `config/passwords.yaml` từ file mẫu
-
-Serverpod đọc file thực tế **`config/passwords.yaml`**. Repository chỉ lưu file mẫu **`config/password.example.yaml`** để tránh lộ bí mật.
 
 ```powershell
 Copy-Item .\config\password.example.yaml .\config\passwords.yaml
-code .\config\passwords.yaml
 ```
+
+Trong `.env`:
+
+- Điền `POSTGRES_PASSWORD`.
+- Điền `SEED_ADMIN_PASSWORD`, `SEED_LECTURER_PASSWORD`, `SEED_STUDENT_PASSWORD`, mỗi mật khẩu ít nhất 16 ký tự.
+- **Xóa các dòng `SERVERPOD_PASSWORD_*`**. Nếu giữ lại, giá trị `CHANGE_ME` ở đó sẽ ghi đè `passwords.yaml`.
 
 Trong `config/passwords.yaml`:
 
-1. Điền `development.database` **giống hệt `POSTGRES_PASSWORD` thực tế** trong PostgreSQL.
-2. Thay toàn bộ `CHANGE_ME_...` bằng những khóa ngẫu nhiên, riêng biệt. Các khóa JWT/email/session chỉ cần khi các module tương ứng được bật, nhưng nếu giữ chúng trong mẫu thì vẫn phải thay trước khi sử dụng.
-3. Không đưa mật khẩu, token hoặc secret thật vào Git.
+- `database` phải giống hệt `POSTGRES_PASSWORD`.
+- Thay các khóa mẫu còn lại bằng những chuỗi ngẫu nhiên riêng biệt.
 
-Ví dụ tạo **một** chuỗi bí mật ngẫu nhiên 64 byte ở PowerShell (chạy lại từng lần để lấy các khóa khác nhau):
-
-```powershell
-$bytes = New-Object byte[] 64
-$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
-[Convert]::ToBase64String($bytes)
-```
-
-Nếu sử dụng script `scripts/load-env.ps1` để nạp `.env`, lưu ý các biến `SERVERPOD_PASSWORD_*` của phiên PowerShell có thể **ghi đè** các khóa tương ứng trong `passwords.yaml`. Đảm bảo chúng không mâu thuẫn. Với quy trình trong README này, **không bắt buộc dùng script** vì Serverpod có thể đọc trực tiếp `passwords.yaml`.
-
-Đảm bảo `.gitignore` ở thư mục gốc có quy tắc:
-
-```gitignore
-**/.env
-!**/.env.example
-**/config/passwords.yaml
-```
-
-**Không bỏ qua** `config/password.example.yaml` vì đây là file mẫu cần commit. Nếu `passwords.yaml` đã từng được Git theo dõi, phải gỡ khỏi Git index và thay các bí mật đã lộ; chỉ thêm `.gitignore` chưa đủ.
-
-## 5. Khởi động PostgreSQL
-
-Đảm bảo `docker-compose.yaml` đang khai báo service `postgres`, ánh xạ cổng local `8090` tới cổng container `5432`, và sử dụng các biến `POSTGRES_*` trong `.env`.
+Lệnh sau tạo một chuỗi ngẫu nhiên, mỗi khóa chạy một lần:
 
 ```powershell
-docker compose config -q
+$bytes = New-Object byte[] 64; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); [Convert]::ToBase64String($bytes)
+```
+
+Không commit `.env` hoặc `config/passwords.yaml`.
+
+## 4. Tải model cho chatbot
+
+```powershell
+ollama pull qwen3.5:9b
+```
+
+```powershell
+ollama pull qwen3-embedding:0.6b
+```
+
+Model chat nặng khoảng 6,6 GB, nên dùng máy có GPU. Không có Ollama thì chỉ chatbot không dùng được. Có thể đổi địa chỉ hoặc model chat bằng biến `OLLAMA_BASE_URL` và `OLLAMA_MODEL`.
+
+## 5. Chạy database và server
+
+Các lệnh trong mục này chạy từ `smart_course_registration_chatbot_server/`.
+
+```powershell
 docker compose up -d postgres
-docker compose ps
 ```
-
-Xem danh sách database hiện có:
-
-```powershell
-docker compose exec postgres psql -U postgres -d postgres -c "SELECT datname FROM pg_database WHERE datistemplate = false ORDER BY datname;"
-```
-
-Nếu **chưa có** database `smart-course-registration-chatbot`, tạo đúng tên này **một lần** (không thay thế hoặc xóa database đã có):
-
-```powershell
-'CREATE DATABASE "smart-course-registration-chatbot";' |
-  docker compose exec -T postgres psql -U postgres -d postgres
-```
-
-Tên có dấu `-` phải được đặt trong dấu nháy kép ở câu lệnh SQL. Kiểm tra đọc database:
-
-```powershell
-docker compose exec postgres psql -U postgres -d "smart-course-registration-chatbot" -c "SELECT current_database(), 1 AS connected;"
-```
-
-Kỳ vọng cột `connected` có giá trị `1`. Không dùng `docker compose down -v` để sửa lỗi thông thường vì tùy chọn `-v` có thể xóa volume dữ liệu.
-
-## 6. Kiểm tra cấu hình Serverpod
-
-Mở file `config/development.yaml`. Trong **phần `database` có sẵn**, phải có các giá trị sau; giữ lại những phần cấu hình khác của dự án:
-
-```yaml
-database:
-  host: localhost
-  port: 8090
-  name: smart-course-registration-chatbot
-  user: postgres
-  requireSsl: false
-```
-
-Nếu chưa sử dụng Redis, có thể đặt `redis.enabled: false` theo cấu hình dự án. Web server phải được bật trên cổng `8082` nếu muốn kiểm tra route `/health` tùy chỉnh.
-
-**Lưu ý:** File `config/password.example.yaml` chỉ chứa **bí mật**; tên database và cổng được khai báo ở `config/development.yaml`, không ở file mật khẩu.
-
-## 7. Cài dependencies, migration và chạy backend
-
-```powershell
-dart pub get
-serverpod generate
-dart analyze
-```
-
-Không sửa tay các file dưới `lib/src/generated/`. Chỉ chạy `serverpod create-migration` khi schema thực sự thay đổi và cần tạo migration mới.
-
-Áp dụng migrations đã có:
-
-```powershell
-dart run bin/main.dart --mode development --role maintenance --apply-migrations
-```
-
-Dữ liệu chương trình đào tạo của Khoa CNTT lấy từ 7 PDF: CNTT, ATTT, KTDL bản
-2023 và 2026, cùng CNTT chất lượng cao tiếng Nhật 2026. Dữ liệu này nằm sẵn
-trong `smart_course_registration_chatbot_server/data/curricula.json`, nên máy mới
-không cần PDF hay Python. Ở mode development, seed tự chạy sau migrations, trừ
-khi đặt `SEED_DATA=false`. Ở staging/production, chỉ chạy khi `SEED_DATA=true`.
-Cần ba mật khẩu role dài ít nhất 16 ký tự trong `.env`: `SEED_ADMIN_PASSWORD`,
-`SEED_LECTURER_PASSWORD`, `SEED_STUDENT_PASSWORD`. Không commit các mật khẩu này
-vào Git.
 
 ```powershell
 . .\scripts\load-env.ps1
-dart run bin/main.dart --mode development --apply-migrations
 ```
-
-Seed tạo:
-
-- 7 phiên bản `PUBLISHED`. Khóa 2023–2025 dùng bản 2023, khóa 2026 dùng bản
-  2026. Ba chuyên ngành CNPM/HTTT/TTNT của CNTT bắt đầu từ học kỳ 5.
-- Khối kiến thức, nhóm tự chọn, kế hoạch giảng dạy và môn học trước theo PDF.
-- 3 admin, 10 giảng viên và 35 sinh viên mẫu, kèm lịch sử điểm, lớp học phần,
-  lịch học và lượt đăng ký. Email đăng nhập là `<mã>@hcmute.edu.vn`:
-  - Sinh viên: MSSV gồm 2 số cuối năm nhập học + mã ngành (CNTT 110, ATTT 111,
-    KTDL 112) + số thứ tự 3 chữ số, ví dụ `23110001@hcmute.edu.vn`.
-  - Giảng viên: `GV` + mã khoa `11` + số thứ tự, ví dụ `gv11001@hcmute.edu.vn`.
-  - Admin: `QT` + số thứ tự, ví dụ `qt001@hcmute.edu.vn`.
-  - Seed không gửi email nào. Không bật gửi mail thật cho các tài khoản mẫu này,
-    vì địa chỉ có thể trùng với người thật.
-
-Chạy lại server không tạo bản ghi trùng. Kiểm tra sau khi nạp:
 
 ```powershell
-Get-Content .\scripts\check_curricula.sql -Raw | docker compose exec -T postgres psql -U postgres -d smart-course-registration-chatbot -v ON_ERROR_STOP=1
+dart run bin/main.dart --apply-migrations
 ```
 
-Thiết kế database và cách ánh xạ từ PDF nằm trong
-`docs/pdf_curriculum_database.md`.
+Docker tự tạo database `smart-course-registration-chatbot` (dấu gạch ngang) ở cổng `8090`. Server tự tạo bảng và nạp dữ liệu mẫu, lần đầu mất khoảng một phút. Giữ cửa sổ này mở.
 
-Giữ Terminal này mở. Nếu hiện `database ... does not exist`, hãy đối chiếu lại **đúng tên có dấu `-`** giữa PostgreSQL và `config/development.yaml`.
-
-## 8. Health check
-
-Mở một cửa sổ PowerShell **khác**:
+Nếu PowerShell chặn `load-env.ps1`, chạy lệnh sau rồi thử lại:
 
 ```powershell
-curl.exe -i http://localhost:8080/
+Set-ExecutionPolicy -Scope Process Bypass
 ```
 
-Nếu nhóm **đã tạo** `lib/src/web/app_health_route.dart` và đăng ký đường dẫn `/health` trong `lib/server.dart`, kiểm tra thêm:
+Kiểm tra ở một cửa sổ khác, kết quả đúng là HTTP `200` và `"database":"connected"`:
 
 ```powershell
 curl.exe -i http://localhost:8082/health
 ```
 
-Kỳ vọng route kiểm tra cả database trả HTTP `200` và JSON có `"database":"connected"`. Nếu `404`, kiểm tra đăng ký route/cổng web; nếu `503`, kiểm tra PostgreSQL, migrations và cấu hình truy cập. Việc tạo file route **không tự động** làm route hoạt động nếu chưa đăng ký trong `server.dart`.
+## 6. Chạy ứng dụng
 
-## 9. Git workflow cho thành viên mới
-
-Nhóm nên phát triển trên nhánh chức năng và tạo Pull Request, không chỉnh trực tiếp `main`.
+Bật máy ảo Android, mở cửa sổ mới tại thư mục gốc của dự án:
 
 ```powershell
-git fetch origin
-# Nếu repository đã có nhánh develop:
-git switch develop
-git pull origin develop
-git switch -c feature/ten-chuc-nang
-# Sau khi sửa và kiểm tra:
-git status
-git add <cac-file-ma-nguon-can-commit>
-git commit -m "feat: mo ta thay doi"
-git push -u origin feature/ten-chuc-nang
+cd smart_course_registration_chatbot_flutter
 ```
 
-Thay `<cac-file-ma-nguon-can-commit>` bằng đường dẫn file thực tế. Trước khi push, xác nhận **không có** `.env` hoặc `config/passwords.yaml` trong commit. Nếu repository chưa có nhánh `develop`, hỏi nhóm về nhánh đích của Pull Request.
+```powershell
+flutter run
+```
 
-## 10. Các lỗi thường gặp
+Máy ảo dùng sẵn địa chỉ `http://10.0.2.2:8080/` trong `assets/config.json`.
+
+Với **điện thoại thật** cắm USB (đã bật gỡ lỗi USB):
+
+```powershell
+adb reverse tcp:8080 tcp:8080
+```
+
+```powershell
+flutter run --dart-define=SERVER_URL=http://localhost:8080/
+```
+
+## 7. Dữ liệu mẫu và tài khoản
+
+Chương trình đào tạo, phòng học và dữ liệu mẫu nằm sẵn trong `smart_course_registration_chatbot_server/data/`, không cần PDF hay Python. Dữ liệu chỉ được nạp vào database **trống**. Ở mode `development` việc nạp bật sẵn (đặt `SEED_DATA=false` để tắt); ở `staging`/`production` chỉ nạp khi `SEED_DATA=true`.
+
+| Vai trò | Email thử | Mật khẩu trong `.env` |
+| --- | --- | --- |
+| Sinh viên | `24110003@hcmute.edu.vn` | `SEED_STUDENT_PASSWORD` |
+| Giảng viên | `gv11001@hcmute.edu.vn` | `SEED_LECTURER_PASSWORD` |
+| Admin | `qt001@hcmute.edu.vn` | `SEED_ADMIN_PASSWORD` |
+
+Chi tiết và các tài khoản cho từng tình huống: [seed_data.md](smart_course_registration_chatbot_server/docs/seed_data.md).
+
+## 8. Chuyển dữ liệu từ máy cũ (tùy chọn)
+
+Git không mang theo database. Nếu dữ liệu mẫu là đủ thì bỏ qua mục này. Các lệnh chạy từ thư mục server, và máy mới phải dùng lại `.env` và `config/passwords.yaml` của máy cũ để tài khoản vẫn đăng nhập được.
+
+Trên máy cũ:
+
+```powershell
+docker compose exec -T postgres pg_dump -U postgres -d smart-course-registration-chatbot -Fc -f /tmp/db.dump
+```
+
+```powershell
+docker compose cp postgres:/tmp/db.dump .\db.dump
+```
+
+Chép `db.dump` sang thư mục server của máy mới (không commit file này). Khôi phục sau `docker compose up -d postgres` và **trước khi chạy server lần đầu**:
+
+```powershell
+docker compose cp .\db.dump postgres:/tmp/db.dump
+```
+
+```powershell
+docker compose exec -T postgres pg_restore -U postgres -d smart-course-registration-chatbot /tmp/db.dump
+```
+
+## 9. Các lỗi thường gặp
 
 | Lỗi | Cách xử lý |
 | --- | --- |
-| `database "smart_course_registration_chatbot" does not exist` | Sửa `database.name` về `smart-course-registration-chatbot` hoặc kiểm tra DB thực tế. |
-| `database "smart-course-registration-chatbot" does not exist` | Tạo DB bằng câu lệnh ở bước 5 nếu chưa có. |
-| `password authentication failed` | Đối chiếu mật khẩu hiện có của PostgreSQL với `development.database`; thay `.env` không đổi mật khẩu trong volume cũ. |
-| `PasswordNotFoundException` | Điền khóa yêu cầu vào `config/passwords.yaml` hoặc biến `SERVERPOD_PASSWORD_*` phù hợp. |
-| `load-env.ps1 is not recognized` | Script không tồn tại. Với hướng dẫn này, dùng `config/passwords.yaml` nên không cần script để nạp secret Serverpod. |
-| CLI `4.x`, packages `3.4.13` | Đồng bộ CLI về `3.4.13`; kiểm tra `Get-Command serverpod -All`. |
-| `serverpod generate` lỗi SDK path | Kiểm tra `Get-Command dart -All`, `where.exe dart` và Dart SDK nằm trong Flutter. |
-| `/health` trả `404` | Xác minh route đã được khai báo và web server dùng cổng `8082`. |
+| `password authentication failed` | Đối chiếu `database` trong `passwords.yaml` với mật khẩu của PostgreSQL. Sửa `.env` không đổi mật khẩu của volume Docker đã tạo trước đó. |
+| `database ... does not exist` | Tên đúng là `smart-course-registration-chatbot`, dùng dấu `-`. |
+| `PasswordNotFoundException` | Điền khóa còn thiếu vào `config/passwords.yaml`. |
+| `Seed requires a 16+ character ...` | Đặt mật khẩu seed trong `.env` rồi chạy lại `load-env.ps1`. |
+| `Database already has data` | Không phải lỗi: dữ liệu mẫu chỉ nạp vào database trống. |
+| Chatbot báo không kết nối được Ollama hoặc không tìm thấy model | Mở Ollama và tải model ở mục 4. |
+| Ứng dụng không kết nối được server | Kiểm tra server còn chạy và địa chỉ ở mục 6. |
 
-## 11. Checklist máy thành viên mới
+Không dùng `docker compose down -v` để sửa lỗi thông thường, vì tùy chọn `-v` xóa dữ liệu.
 
-- [ ] Clone repository thành công.
-- [ ] Dart, Flutter, Docker hoạt động; Serverpod CLI `3.4.13`.
-- [ ] Đã tạo `.env` từ `.env.example`.
-- [ ] Đã tạo `config/passwords.yaml` từ `config/password.example.yaml` và thay tất cả secret mẫu.
-- [ ] Tên DB **`smart-course-registration-chatbot`** đồng nhất trong `.env`, PostgreSQL và `config/development.yaml`.
-- [ ] PostgreSQL chạy và câu lệnh `SELECT 1` thành công.
-- [ ] Migration được áp dụng; Serverpod khởi động không lỗi.
-- [ ] Kiểm tra API/health check thành công (nếu route tương ứng đã triển khai).
-- [ ] Một thành viên khác làm theo README mà không cần chỉnh mã nguồn.
-- [ ] Không có file chứa thông tin bí mật trong commit.
+## 10. Git workflow
+
+Phát triển trên nhánh chức năng tách từ `develop` và tạo Pull Request, không sửa trực tiếp `main`.
+
+```powershell
+git switch develop
+```
+
+```powershell
+git pull origin develop
+```
+
+```powershell
+git switch -c feature/ten-chuc-nang
+```
 
 ---
 
-**Tài liệu tham khảo:** [Serverpod 3.4 — Configurations](https://docs.serverpod.dev/3.4.0/concepts/configuration), [Serverpod Authentication — Setup](https://docs.serverpod.dev/3.4.0/concepts/authentication/setup).
-
-**Lưu ý:** README là mẫu đã thống nhất với thông tin người phát triển cung cấp; chưa được xác thực bằng thao tác clone/chạy thử repository hiện tại. Trước khi nghiệm thu, nhóm cần chạy thử từ đầu trên máy của một thành viên khác.
+Tài liệu tham khảo: [Serverpod 3.4 — Configurations](https://docs.serverpod.dev/3.4.0/concepts/configuration).
