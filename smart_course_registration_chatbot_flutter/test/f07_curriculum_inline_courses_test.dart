@@ -169,8 +169,9 @@ void main() {
     expect(find.byKey(const ValueKey('f07-inline-courses-2')), findsOneWidget);
     expect(find.text('Nhập môn lập trình'), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
-    expect(find.byKey(const ValueKey('f07-edit-block-2')), findsOneWidget);
-    expect(find.byKey(const ValueKey('f07-save-draft')), findsOneWidget);
+    // Giao diện chỉ xem, kể cả với bản nháp.
+    expect(find.byKey(const ValueKey('f07-edit-block-2')), findsNothing);
+    expect(find.byKey(const ValueKey('f07-save-draft')), findsNothing);
   });
 
   testWidgets('F07 hiển thị nhóm tự chọn trong nội dung khối mở rộng', (

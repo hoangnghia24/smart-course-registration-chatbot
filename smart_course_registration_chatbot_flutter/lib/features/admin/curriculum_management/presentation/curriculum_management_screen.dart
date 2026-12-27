@@ -208,7 +208,7 @@ class _CurriculumManagementScreenState
                     ..._curriculums.map(_curriculumCard),
                   const SizedBox(height: 18),
                   const Text(
-                    'Chọn phiên bản để xem cấu trúc học phần; chỉ phiên bản Bản nháp được phép chỉnh sửa.',
+                    'Chọn phiên bản để xem cấu trúc học phần.',
                     style: TextStyle(color: F07Ui.muted, fontSize: 12),
                   ),
                 ],

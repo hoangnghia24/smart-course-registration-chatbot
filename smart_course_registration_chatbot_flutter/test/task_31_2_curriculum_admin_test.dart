@@ -20,21 +20,12 @@ class _FakeCurriculumRepo implements CurriculumManagementRepository {
   _FakeCurriculumRepo({
     this.listLoader,
     this.versionLoader,
-    this.saveHandler,
   });
 
   Future<List<ManagedCurriculum>> Function(String query)? listLoader;
   Future<ManagedCurriculumVersionDetail> Function(int versionId)? versionLoader;
-  Future<ManagedCurriculumVersionDetail> Function(
-    ManagedCurriculumVersionDetail version,
-    int expectedRevision,
-  )?
-  saveHandler;
-
   final List<String> listQueries = [];
   final List<int> versionRequests = [];
-  final List<({ManagedCurriculumVersionDetail version, int expectedRevision})>
-  saveCalls = [];
 
   @override
   Future<List<ManagedCurriculum>> listCurriculums({String query = ''}) {
@@ -53,8 +44,7 @@ class _FakeCurriculumRepo implements CurriculumManagementRepository {
     ManagedCurriculumVersionDetail version, {
     required int expectedRevision,
   }) {
-    saveCalls.add((version: version, expectedRevision: expectedRevision));
-    return saveHandler!.call(version, expectedRevision);
+    throw UnimplementedError('Giao diện không còn lưu bản nháp.');
   }
 }
 
@@ -62,7 +52,6 @@ ManagedCurriculumVersionDetail _sampleDetail({
   int id = 12,
   F07VersionStatus status = F07VersionStatus.draft,
   int revision = 3,
-  String blockName = 'Kiến thức đại cương',
 }) => ManagedCurriculumVersionDetail(
   summary: ManagedCurriculumVersionSummary(
     id: id,
@@ -79,7 +68,7 @@ ManagedCurriculumVersionDetail _sampleDetail({
     ManagedKnowledgeBlock(
       id: 1,
       code: 'DC',
-      name: blockName,
+      name: 'Kiến thức đại cương',
       displayOrder: 1,
       requiredCredits: 6,
       items: const [
@@ -383,25 +372,15 @@ void main() {
   });
 
   group(
-    'TASK 31.2 — DRAFT save, revision conflict, PUBLISHED read-only, late response',
+    'TASK 31.2 — read-only detail, late response',
     () {
-      testWidgets(
-        'DRAFT saves with expectedRevision, updates revision after save, and blocks double submit',
-        (tester) async {
-          final saveCompleter = Completer<ManagedCurriculumVersionDetail>();
-          var saveCount = 0;
-
+      for (final status in F07VersionStatus.values) {
+        testWidgets('${status.name} version has no editing controls', (
+          tester,
+        ) async {
           final repo = _FakeCurriculumRepo(
-            versionLoader: (_) async => _sampleDetail(revision: 3),
-            saveHandler: (version, expectedRevision) {
-              saveCount++;
-              if (saveCount == 1) return saveCompleter.future;
-              return Future.value(
-                version.copyWith(revision: expectedRevision + 1),
-              );
-            },
+            versionLoader: (_) async => _sampleDetail(status: status),
           );
-
           await tester.pumpWidget(
             MaterialApp(
               home: CurriculumVersionScreen(repository: repo, versionId: 12),
@@ -409,172 +388,12 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          // Edit block name -> enables save button
-          await tester.tap(find.byKey(const ValueKey('f07-edit-block-1')));
-          await tester.pumpAndSettle();
-          await tester.enterText(
-            find.byKey(const ValueKey('f07-block-name-input')),
-            'Đại cương cập nhật',
-          );
-          await tester.tap(find.text('Áp dụng'));
-          await tester.pumpAndSettle();
-
-          // Tap save twice while in-flight -> only 1 RPC call
-          final saveBtn = find.byKey(const ValueKey('f07-save-draft'));
-          await tester.tap(saveBtn);
-          await tester.pump();
-          await tester.tap(saveBtn);
-          await tester.pump();
-          expect(repo.saveCalls, hasLength(1));
-          expect(repo.saveCalls.single.expectedRevision, 3);
-
-          // Complete save -> updates revision to 4
-          saveCompleter.complete(
-            repo.saveCalls.single.version.copyWith(revision: 4),
-          );
-          await tester.pumpAndSettle();
-          expect(find.text('Đã lưu bản nháp'), findsOneWidget);
-          ScaffoldMessenger.of(tester.element(saveBtn)).hideCurrentSnackBar();
-          await tester.pumpAndSettle();
-
-          // Second edit -> must send updated expectedRevision = 4
-          await tester.tap(find.byKey(const ValueKey('f07-edit-block-1')));
-          await tester.pumpAndSettle();
-          await tester.enterText(
-            find.byKey(const ValueKey('f07-block-name-input')),
-            'Đại cương lần 2',
-          );
-          await tester.tap(find.text('Áp dụng'));
-          await tester.pumpAndSettle();
-          await tester.tap(saveBtn);
-          await tester.pumpAndSettle();
-
-          expect(repo.saveCalls, hasLength(2));
-          expect(repo.saveCalls.last.expectedRevision, 4);
-        },
-      );
-
-      testWidgets(
-        'VERSION_CONFLICT shows confirmation dialog, keeps draft on keep, and reloads on confirm',
-        (tester) async {
-          var loadCount = 0;
-          final repo = _FakeCurriculumRepo(
-            versionLoader: (_) async {
-              loadCount++;
-              return _sampleDetail(
-                revision: loadCount == 1 ? 3 : 4,
-                blockName: loadCount == 1
-                    ? 'Kiến thức đại cương'
-                    : 'Tên mới từ Admin khác',
-              );
-            },
-            saveHandler: (_, _) async {
-              throw AppException(
-                code: 'VERSION_CONFLICT',
-                message: 'Phiên bản đã thay đổi.',
-              );
-            },
-          );
-
-          await tester.pumpWidget(
-            MaterialApp(
-              home: CurriculumVersionScreen(repository: repo, versionId: 12),
-            ),
-          );
-          await tester.pumpAndSettle();
-
-          // Modify block name
-          await tester.tap(find.byKey(const ValueKey('f07-edit-block-1')));
-          await tester.pumpAndSettle();
-          await tester.enterText(
-            find.byKey(const ValueKey('f07-block-name-input')),
-            'Bản sửa chưa lưu',
-          );
-          await tester.tap(find.text('Áp dụng'));
-          await tester.pumpAndSettle();
-
-          // Save -> conflict dialog appears, no auto-retry
-          await tester.tap(find.byKey(const ValueKey('f07-save-draft')));
-          await tester.pumpAndSettle();
-          expect(
-            find.byKey(const ValueKey('f07-revision-conflict-dialog')),
-            findsOneWidget,
-          );
-          expect(repo.saveCalls, hasLength(1));
-
-          // Choose keep -> unsaved draft preserved
-          await tester.tap(find.byKey(const ValueKey('f07-conflict-keep')));
-          await tester.pumpAndSettle();
-          expect(find.text('Bản sửa chưa lưu'), findsOneWidget);
-
-          // Save again -> conflict dialog -> choose reload -> loads revision 4
-          await tester.tap(find.byKey(const ValueKey('f07-save-draft')));
-          await tester.pumpAndSettle();
-          await tester.tap(find.byKey(const ValueKey('f07-conflict-reload')));
-          await tester.pumpAndSettle();
-          expect(find.text('Tên mới từ Admin khác'), findsOneWidget);
-          expect(find.text('Bản sửa chưa lưu'), findsNothing);
-          expect(repo.versionRequests, [12, 12]);
-        },
-      );
-
-      testWidgets(
-        'generic save error preserves unsaved draft; PUBLISHED version is strictly read-only',
-        (tester) async {
-          final draftRepo = _FakeCurriculumRepo(
-            versionLoader: (_) async => _sampleDetail(
-              status: F07VersionStatus.draft,
-              revision: 1,
-            ),
-            saveHandler: (_, _) async => throw Exception('timeout'),
-          );
-
-          await tester.pumpWidget(
-            MaterialApp(
-              home: CurriculumVersionScreen(
-                repository: draftRepo,
-                versionId: 12,
-              ),
-            ),
-          );
-          await tester.pumpAndSettle();
-
-          await tester.tap(find.byKey(const ValueKey('f07-edit-block-1')));
-          await tester.pumpAndSettle();
-          await tester.enterText(
-            find.byKey(const ValueKey('f07-block-name-input')),
-            'Giữ lại khi lỗi mạng',
-          );
-          await tester.tap(find.text('Áp dụng'));
-          await tester.pumpAndSettle();
-
-          await tester.tap(find.byKey(const ValueKey('f07-save-draft')));
-          await tester.pumpAndSettle();
-          expect(find.text('Giữ lại khi lỗi mạng'), findsOneWidget);
-
-          // Switch to PUBLISHED repository -> read-only mode
-          final publishedRepo = _FakeCurriculumRepo(
-            versionLoader: (_) async => _sampleDetail(
-              status: F07VersionStatus.published,
-              revision: 2,
-            ),
-          );
-          await tester.pumpWidget(
-            MaterialApp(
-              home: CurriculumVersionScreen(
-                repository: publishedRepo,
-                versionId: 12,
-              ),
-            ),
-          );
-          await tester.pumpAndSettle();
-
+          expect(find.text(status.label), findsOneWidget);
           expect(find.byKey(const ValueKey('f07-save-draft')), findsNothing);
           expect(find.byKey(const ValueKey('f07-add-block')), findsNothing);
           expect(find.byKey(const ValueKey('f07-edit-block-1')), findsNothing);
-          expect(find.text('Hiệu lực'), findsOneWidget);
-        },
-      );
+        });
+      }
 
       testWidgets(
         'CurriculumManagementScreen handles error + retry and drops stale response on repository/account switch',

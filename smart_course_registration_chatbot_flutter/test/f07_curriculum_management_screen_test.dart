@@ -65,7 +65,7 @@ void main() {
     expect(find.text('Công nghệ thông tin'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('f07-version-12')));
     await tester.pumpAndSettle();
-    expect(find.text('Quản lý phiên bản CTĐT'), findsOneWidget);
-    expect(find.byKey(const ValueKey('f07-save-draft')), findsOneWidget);
+    expect(find.text('Chi tiết phiên bản CTĐT'), findsOneWidget);
+    expect(find.byKey(const ValueKey('f07-save-draft')), findsNothing);
   });
 }
