@@ -76,7 +76,7 @@ void main() {
       expect(find.text('Cơ sở dữ liệu'), findsOneWidget);
       expect(find.textContaining('Khoa'), findsNothing);
       await tester.scrollUntilVisible(
-        find.text('Chưa hỗ trợ liên kết CTĐT'),
+        find.text('Tạm ẩn môn học'),
         150,
         scrollable: find
             .descendant(
@@ -85,7 +85,10 @@ void main() {
             )
             .first,
       );
-      expect(find.text('Chưa hỗ trợ liên kết CTĐT'), findsOneWidget);
+      expect(find.text('Tạm ẩn môn học'), findsOneWidget);
+      expect(find.text('Liên kết chương trình đào tạo'), findsNothing);
+      expect(find.text('Quản lý điều kiện tiên quyết'), findsNothing);
+      expect(find.textContaining('đang được phát triển'), findsNothing);
     },
   );
 

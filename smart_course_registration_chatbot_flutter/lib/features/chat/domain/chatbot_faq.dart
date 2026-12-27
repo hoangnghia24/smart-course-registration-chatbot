@@ -62,29 +62,14 @@ const List<ChatbotFaqItem> kApprovedChatbotFaqs = <ChatbotFaqItem>[
     question:
         'Làm sao để biết điều kiện tiên quyết hoặc môn học trước của một học phần?',
     answer:
-        'Bạn có thể xem mô tả học phần tại mục "Tra cứu học phần", kiểm tra trạng thái điều kiện tại mục "Lộ trình học tập", hoặc nhập trực tiếp câu hỏi kèm mã/tên môn học vào ô chat bên dưới để mình tra cứu quy định trong chương trình đào tạo giúp bạn.',
-  ),
-  ChatbotFaqItem(
-    id: 'faq_label_eligible',
-    category: ChatbotFaqCategory.recommendation,
-    question:
-        'Nhãn "Đủ điều kiện", "Chưa đủ điều kiện" và "Chưa xác định" có ý nghĩa gì?',
-    answer:
-        'Trong mục "Lộ trình học tập", nhãn "Đủ điều kiện" chỉ hiển thị khi Backend đã có kết quả đánh giá chính thức xác nhận học phần thỏa điều kiện đăng ký. Nhãn "Chưa đủ điều kiện" cho biết kết quả đánh giá xác định học phần còn thiếu điều kiện học trước, tiên quyết hoặc quy định liên quan. Nếu hệ thống chưa có kết quả đánh giá chính thức từ Rule Engine, trạng thái điều kiện đăng ký sẽ là "Chưa xác định" (hoặc chỉ hiển thị học phần tham khảo trong chương trình đào tạo) và không được xem là đã đủ điều kiện đăng ký.',
-  ),
-  ChatbotFaqItem(
-    id: 'faq_label_priority',
-    category: ChatbotFaqCategory.recommendation,
-    question: 'Nhãn "Nên ưu tiên" trong gợi ý học phần có ý nghĩa gì?',
-    answer:
-        'Nhãn "Nên ưu tiên" chỉ là khuyến nghị về thứ tự học tập khi hệ thống có kết quả xếp hạng ưu tiên từ Rule Engine. Nhãn này giúp bạn tham khảo môn nên cân nhắc trước trong kế hoạch học tập, hoàn toàn không đồng nghĩa với điều kiện tiên quyết bắt buộc và không đồng nghĩa học phần đó đã đủ điều kiện đăng ký.',
+        'Bạn có thể xem mô tả học phần tại mục "Tra cứu học phần", hoặc nhập trực tiếp câu hỏi kèm mã/tên môn học vào ô chat bên dưới để mình tra cứu quy định trong chương trình đào tạo giúp bạn.',
   ),
   ChatbotFaqItem(
     id: 'faq_use_recommendation',
     category: ChatbotFaqCategory.recommendation,
-    question: 'Cách sử dụng chức năng Lộ trình học tập và gợi ý học phần?',
+    question: 'Cách xem Lộ trình học tập?',
     answer:
-        'Tại Dashboard Sinh viên, bạn mở mục "Lộ trình học tập". Khi Backend đã cung cấp kết quả đề xuất chính thức từ Rule Engine, màn hình hiển thị nhãn "Cá nhân hóa" cùng thứ tự bước học và danh sách gợi ý kỳ tiếp theo. Trường hợp chức năng gợi ý F24/F27 chưa kết nối Rule Engine chính thức, màn hình hiển thị trạng thái "Chờ đề xuất" (tham khảo dữ liệu chương trình đào tạo và tiến độ hiện có, không tự suy diễn thứ tự ưu tiên hay điều kiện đăng ký); còn các bản xem trước giao diện (DEMO/Preview) chỉ dùng dữ liệu minh họa và không phải kết luận học vụ thực tế.',
+        'Từ menu, bạn mở mục "Lộ trình học tập". Màn hình này hiển thị các học phần trong chương trình đào tạo của bạn theo từng học kỳ, gồm học phần bắt buộc và nhóm học phần tự chọn. Bạn có thể chọn nhanh một học kỳ, hoặc mở rộng và thu gọn tất cả học kỳ. Nếu muốn được gợi ý môn nên học, bạn nhập câu hỏi vào ô chat bên dưới.',
   ),
 ];
 

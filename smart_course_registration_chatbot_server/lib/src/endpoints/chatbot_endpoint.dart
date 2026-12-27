@@ -8,6 +8,7 @@ import '../services/ai/rag_service.dart';
 import '../services/academic_advisory_service.dart';
 import '../services/academic_question_service.dart';
 import '../services/chatbot_scope_rules.dart';
+import '../services/registration_plan_rules.dart';
 import '../services/student_question_service.dart';
 
 typedef ChatbotAnswerGenerator =
@@ -83,13 +84,28 @@ class ChatbotEndpoint extends Endpoint {
     // nằm trong database nên trả lời thẳng, không để LLM diễn đạt lại.
     final factual = student == null
         ? null
-        : await StudentQuestionService.answer(session, student, question);
+        : await StudentQuestionService.answerFollowUp(
+                session,
+                student,
+                question,
+                history,
+              ) ??
+              await StudentQuestionService.answer(session, student, question);
     if (factual != null) return factual;
 
     final retrievalQuery = await AiService.instance.rewriteRetrievalQuery(
       question,
       history,
     );
+    // Câu hỏi tiếp theo có thể chỉ rõ môn sau khi LLM viết lại.
+    if (student != null && retrievalQuery != question) {
+      final followUp = await StudentQuestionService.answer(
+        session,
+        student,
+        retrievalQuery,
+      );
+      if (followUp != null) return followUp;
+    }
     if (isPersonalAdvisory(retrievalQuery, history)) {
       if (student == null) {
         return 'Chưa tìm thấy hồ sơ sinh viên để lập lộ trình học tập.';
@@ -164,9 +180,25 @@ class ChatbotEndpoint extends Endpoint {
     final program = _resolveRagProgram(curriculum, student?.studentCode);
     final cohort = _resolveRagCohort(student, version);
 
+    final profile = await _studentProfileHeader(
+      session,
+      curriculum,
+      student,
+      version,
+      courseFacts: student == null
+          ? null
+          : await StudentQuestionService.courseFacts(
+              session,
+              student,
+              retrievalQuery,
+            ),
+    );
+
     // Chỉ cache câu hỏi mở đầu hội thoại: câu trả lời không phụ thuộc lịch sử.
+    // Khóa gồm cả hồ sơ đã gửi cho LLM, nên chỉ sinh viên cùng ngành, khóa,
+    // chuyên ngành và học kỳ mới dùng chung câu trả lời.
     final cacheKey = history.isEmpty
-        ? '$program|$cohort|${version?.id}|'
+        ? '$program|$cohort|${version?.id}|$profile|'
               '${AnswerCache.normalize(retrievalQuery)}'
         : null;
     final cached = cacheKey == null ? null : answerCache.get(cacheKey);
@@ -187,7 +219,6 @@ class ChatbotEndpoint extends Endpoint {
         context == RagService.outOfScopeAnswer) {
       return context;
     }
-    final profile = _studentProfileHeader(curriculum);
     final answer = AiService.hideDocumentCohort(
       await AiService.instance.generateAnswer(
         question,
@@ -200,11 +231,36 @@ class ChatbotEndpoint extends Endpoint {
     return answer;
   }
 
-  /// Ngành và chương trình của sinh viên, để LLM biết CTĐT nào áp dụng
-  /// khi trả lời câu hỏi chung. Không chứa dữ liệu riêng của từng sinh viên
-  /// vì câu trả lời được cache theo ngành/khóa/phiên bản.
-  static String? _studentProfileHeader(Curriculum? curriculum) {
-    if (curriculum == null) return null;
+  /// Ngành, khóa, chuyên ngành và học kỳ hiện tại của sinh viên, để LLM biết
+  /// CTĐT nào áp dụng và không hỏi lại. Không thêm MSSV, điểm hay môn đã học:
+  /// câu trả lời được dùng chung cho mọi sinh viên có cùng dòng hồ sơ này.
+  ///
+  /// Câu hỏi về môn cụ thể thì thay khóa, chuyên ngành và học kỳ bằng
+  /// [courseFacts]: LLM hay gán học kỳ và chuyên ngành của sinh viên cho môn.
+  static Future<String?> _studentProfileHeader(
+    Session session,
+    Curriculum? curriculum,
+    Student? student,
+    CurriculumVersion? version, {
+    required String? courseFacts,
+  }) async {
+    if (curriculum == null || student == null || version == null) return null;
+    final now = DateTime.now().toUtc();
+    final specializationId = student.specializationId;
+    final (terms, specialization) = await (
+      AcademicTerm.db.find(
+        session,
+        where: (t) => (t.startAt <= now) & (t.endAt >= now),
+        orderBy: (t) => t.startAt,
+      ),
+      specializationId == null
+          ? Future<Specialization?>.value(null)
+          : Specialization.db.findById(session, specializationId),
+    ).wait;
+    final term = AcademicAdvisoryService.ongoingTerm(terms, now);
+    final semester = term == null
+        ? null
+        : resolvePlannedSemester(student, version, term);
     final majorName = curriculum.majorName?.trim();
     final major = majorName == null || majorName.isEmpty
         ? curriculum.name
@@ -213,8 +269,16 @@ class ChatbotEndpoint extends Endpoint {
       'Ngành của sinh viên: $major (mã ngành ${curriculum.majorCode})',
       'chương trình ${curriculum.name} (${curriculum.code})',
       if (curriculum.trainingType != null) 'hệ ${curriculum.trainingType}',
+      if (courseFacts == null) ...[
+        if (student.admissionYear case final year?) 'khóa tuyển sinh $year',
+        'chuyên ngành: ${specialization?.name ?? 'chưa chọn'}',
+        if (semester != null) 'đang ở học kỳ $semester của CTĐT',
+      ],
     ];
-    return 'HỒ SƠ SINH VIÊN (backend): ${parts.join(', ')}.';
+    return [
+      'HỒ SƠ SINH VIÊN (backend): ${parts.join(', ')}.',
+      if (courseFacts != null) 'MÔN ĐƯỢC HỎI (backend): $courseFacts',
+    ].join('\n');
   }
 
   /// Câu hỏi cần dữ liệu cá nhân (tiến độ, điểm, lộ trình) của sinh viên.
@@ -248,6 +312,7 @@ class ChatbotEndpoint extends Endpoint {
       return true;
     }
     final intent = RegExp(
+      r'(phải|phai|cần|can) (học|hoc)|(học|hoc) (những |nhung |các |cac )?(môn|mon) (gì|gi|nào|nao)|'
       r'tín chỉ|tin chi|tiến độ|tien do|đã học|da hoc|còn thiếu|con thieu|'
       r'trượt|truot|rớt|học lại|hoc lai|điểm|diem|đậu|qua môn|qua mon|học xong|hoc xong|học vượt|hoc vuot|học trước|hoc truoc|tốt nghiệp sớm|tot nghiep som|'
       r'gợi ý|goi y|đề xuất|de xuat|nen hoc|nên học|đăng ký môn|dang ky mon|lộ trình|lo trinh|'

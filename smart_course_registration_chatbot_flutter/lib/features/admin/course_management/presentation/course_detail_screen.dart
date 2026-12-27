@@ -301,29 +301,12 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                       ),
                       const SizedBox(height: 18),
                     ],
-                    const F06SectionHeading(
-                      title: 'Liên kết chương trình đào tạo',
-                    ),
-                    const SizedBox(height: 10),
-                    const F06ReadonlyNote(
-                      title: 'Chưa hỗ trợ liên kết CTĐT',
-                      description:
-                          'Hệ thống chưa cung cấp danh sách phiên bản chương trình đào tạo liên kết với môn học này.',
-                    ),
-                    const SizedBox(height: 18),
                     const F06SectionHeading(title: 'Thao tác quản lý'),
                     const SizedBox(height: 12),
                     _actionRow(
                       Icons.edit_outlined,
                       'Chỉnh sửa thông tin môn',
                       _edit,
-                    ),
-                    const SizedBox(height: 9),
-                    _actionRow(
-                      Icons.account_tree_outlined,
-                      'Quản lý điều kiện tiên quyết',
-                      null,
-                      note: 'Chức năng đang được phát triển',
                     ),
                     const SizedBox(height: 9),
                     _actionRow(

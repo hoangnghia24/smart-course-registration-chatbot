@@ -24,6 +24,11 @@ enum StudentQuestionKind {
   termPlan,
   prerequisiteHelp,
   retakes,
+  termCourses,
+  specializationList,
+  graduation,
+  openCourses,
+  courseCredits,
 }
 
 /// Trả lời thẳng từ database những câu hỏi có đáp án xác định (môn học trước,
@@ -183,6 +188,64 @@ class StudentQuestionService {
     r'\bkhoa \d|\bk2\d\b',
   );
 
+  /// "Học kỳ này mình phải học môn gì?": các môn CTĐT xếp vào học kỳ hiện tại.
+  static final _thisTerm = RegExp(r'\b(ky|hk) nay\b');
+  static final _coursesToTake = RegExp(
+    r'(?<!\bdang )\bhoc ((nhung|cac) )?((mon|hoc phan) )?(gi|nao)\b|'
+    r'\b(mon|hoc phan) (gi|nao) ((toi|minh|em) )?(phai|can) hoc\b',
+  );
+
+  /// Ngành của mình có những chuyên ngành nào.
+  static final _ownProgram = RegExp(
+    r'\b(?<!chuyen )(nganh|ctdt|chuong trinh( dao tao)?) (hoc )?(cua )?(toi|minh|em|ban)\b',
+  );
+  static final _specializationList = RegExp(
+    r'\b(nhung|cac|may|bao nhieu|danh sach) chuyen nganh\b|'
+    r'\bchuyen nganh (nao|gi)\b',
+  );
+  static final _notSpecializationList = RegExp(
+    r'\bmon\b|hoc phan|\bnen\b|so sanh|khac (nhau|gi)|phu hop|dang ky|\bthi\b|'
+    r'tin chi|\bdiem\b|\bgpa\b|\bthuoc\b|\bdang\b|\bda\b|'
+    r'\b(toi|minh|em) (hoc|chon|theo|vao|o)\b|(?<!chuyen )\bnganh\b|'
+    r'chuong trinh|\bctdt\b|\bkhoa \d|\bk2\d\b',
+  );
+
+  /// Bao giờ tốt nghiệp, có tốt nghiệp sớm được không.
+  static final _graduation = RegExp(
+    r'\b(tot nghiep|ra truong) (som|dung han|duoc chua)\b|'
+    r'\b(khi nao|bao gio|bao lau)\b.{0,25}\b(tot nghiep|ra truong)\b|'
+    r'\b(co the|du dieu kien) (de )?(duoc )?(tot nghiep|ra truong)\b',
+  );
+  static final _notGraduation = RegExp(
+    r'khoa luan|xep loai|\bbang\b|\b(tai|vi) sao\b',
+  );
+
+  /// Danh sách môn còn chỗ, không kèm yêu cầu riêng về buổi, giảng viên, khối.
+  static final _openCourses = RegExp(
+    r'\bcon (lop|cho|slot)\b|\bdang mo\b|\b(duoc )?mo (lop|mon)\b|\blop mo\b|'
+    r'\bmo ((nhung|cac) )?(mon|lop|hoc phan)\b|'
+    r'\b(mon|lop|hoc phan) (gi|nao).{0,15}\bmo\b',
+  );
+  static final _openConstraint = RegExp(
+    r'\d|tu chon|chuyen nganh|bat buoc|hoc lai|\bbuoi\b|\bsang\b|\bchieu\b|'
+    r'\blich\b|\bthu\b|giang vien|\bday\b|truc tuyen|online|\bdot\b|'
+    r'\b(mon|hoc phan) (do|nay|ay)\b|'
+    r'khi nao|bao gio|\b(tai|vi) sao\b|\bkhoi\b|\bnhom\b|\btrung\b|'
+    r'\b(ky|hk) (toi|sau|tiep|ke|truoc)\b',
+  );
+
+  /// Số tín chỉ hoặc học kỳ của môn được nêu tên.
+  static final _courseCredits = RegExp(
+    r'(?<!\bmo )(?<!\btrong )\b(o )?(hoc )?ky (may|nao)\b|'
+    r'\b(may|bao nhieu|so) (tin chi|tc)\b|\btin chi la (may|bao nhieu)\b',
+  );
+
+  /// Hỏi thêm điều khác ngoài số tín chỉ của môn.
+  static final _notCourseCredits = RegExp(
+    r'noi dung|\bhoc (nhung |ve )?gi\b|\bve gi\b|gioi thieu|\blich\b|'
+    r'giang vien|\bdang\b|\bda\b|dang ky|\bcon\b|\bthieu\b|\b(tai|vi) sao\b',
+  );
+
   /// [foldText], nhưng "tôi đã" thành "minh da" để không lẫn với "tối đa".
   static String _fold(String question) => foldText(
     question.replaceAll(
@@ -203,8 +266,25 @@ class StudentQuestionService {
         !_notCourseList.hasMatch(q)) {
       return StudentQuestionKind.specializationCourses;
     }
+    final aboutOwn = q.replaceAll(_ownProgram, '');
+    if (!namesCourse &&
+        _specializationList.hasMatch(aboutOwn) &&
+        !_notSpecializationList.hasMatch(aboutOwn)) {
+      return StudentQuestionKind.specializationList;
+    }
     if (_asksSchedule(q, namesCourse: namesCourse)) {
       return StudentQuestionKind.schedule;
+    }
+    if (!namesCourse &&
+        _thisTerm.hasMatch(q) &&
+        _coursesToTake.hasMatch(q) &&
+        !_advice.hasMatch(q) &&
+        !_planRequest.hasMatch(q) &&
+        !_planConstraint.hasMatch(q) &&
+        !_openCourses.hasMatch(q) &&
+        !_eligibility.hasMatch(q) &&
+        !_otherProgram.hasMatch(q)) {
+      return StudentQuestionKind.termCourses;
     }
     if (!namesCourse &&
         _planRequest.hasMatch(q) &&
@@ -231,6 +311,20 @@ class StudentQuestionService {
         !_otherProgram.hasMatch(q)) {
       return StudentQuestionKind.prerequisiteHelp;
     }
+    if (!namesCourse &&
+        _personal.hasMatch(q) &&
+        _graduation.hasMatch(q) &&
+        !_notGraduation.hasMatch(q) &&
+        !_otherProgram.hasMatch(q)) {
+      return StudentQuestionKind.graduation;
+    }
+    if (!namesCourse &&
+        _openCourses.hasMatch(q) &&
+        !_openConstraint.hasMatch(q) &&
+        !_eligibility.hasMatch(q) &&
+        !_otherProgram.hasMatch(q)) {
+      return StudentQuestionKind.openCourses;
+    }
     if (!namesCourse) {
       final asksMine =
           _myRegistrations.hasMatch(q) &&
@@ -246,6 +340,11 @@ class StudentQuestionService {
     }
     if (_eligibility.hasMatch(q)) return StudentQuestionKind.eligibility;
     if (_openSections.hasMatch(q)) return StudentQuestionKind.openSections;
+    if (_courseCredits.hasMatch(q) &&
+        !_notCourseCredits.hasMatch(q) &&
+        !_otherProgram.hasMatch(q)) {
+      return StudentQuestionKind.courseCredits;
+    }
     return null;
   }
 
@@ -323,6 +422,72 @@ class StudentQuestionService {
     );
   }
 
+  static final _courseReference = RegExp(
+    r'(?<![\p{L}\d])(?:môn|học phần|mon|hoc phan) (?:đó|này|ấy|do|nay|ay)(?![\p{L}\d])',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// Thay "môn đó" bằng tên môn mà sinh viên vừa hỏi. Null nếu [question]
+  /// không trỏ tới môn nào, hoặc không chắc đó là môn nào.
+  static String? resolveCourseReference(
+    String question,
+    List<String> earlierQuestions,
+    List<Course> courses,
+  ) {
+    if (!_courseReference.hasMatch(question)) return null;
+    for (final earlier in earlierQuestions.reversed) {
+      final named = _byName(namedCourses(earlier, courses)).toList();
+      if (named.length == 1) {
+        return question.replaceAll(
+          _courseReference,
+          'môn ${named.single.first.name}',
+        );
+      }
+      // Câu trước cũng chỉ nói "môn đó" thì xem câu trước nữa.
+      if (named.isNotEmpty || !_courseReference.hasMatch(earlier)) return null;
+    }
+    return null;
+  }
+
+  /// Như [answer] cho câu hỏi tiếp theo "môn đó ..." trong hội thoại.
+  static Future<String?> answerFollowUp(
+    Session session,
+    Student student,
+    String question,
+    List<ChatbotMessage> history,
+  ) async {
+    if (!_courseReference.hasMatch(question)) return null;
+    final resolved = resolveCourseReference(
+      question,
+      [
+        for (final m in history)
+          if (m.role == ChatbotMessageRole.user) m.content,
+      ],
+      await Course.db.find(session, where: (t) => t.isActive.equals(true)),
+    );
+    return resolved == null ? null : answer(session, student, resolved);
+  }
+
+  static List<Course> _askedCourses(String question, List<Course> courses) => [
+    for (final course in namedCourses(question, courses))
+      if (!namesSpecialization(question, course)) course,
+  ];
+
+  /// Mã, số tín chỉ, loại và học kỳ của các môn nêu trong [question] theo CTĐT
+  /// của sinh viên, để đưa cho LLM; null nếu câu hỏi không nêu môn nào.
+  static Future<String?> courseFacts(
+    Session session,
+    Student student,
+    String question,
+  ) async {
+    final named = _askedCourses(
+      question,
+      await Course.db.find(session, where: (t) => t.isActive.equals(true)),
+    );
+    return named.isEmpty ? null : _courseCreditsAnswer(session, student, named);
+  }
+
   /// Câu trả lời; null nếu câu hỏi cần LLM hoặc chưa đủ dữ liệu.
   static Future<String?> answer(
     Session session,
@@ -334,11 +499,12 @@ class StudentQuestionService {
       where: (t) => t.isActive.equals(true),
       orderBy: (t) => t.code,
     );
-    final named = [
-      for (final course in namedCourses(question, courses))
-        if (!namesSpecialization(question, course)) course,
-    ];
-    final own = withoutOwnCohort(question, student.admissionYear);
+    final named = _askedCourses(question, courses);
+    // "trong CTĐT của mình" vẫn là CTĐT của sinh viên, không phải ngành khác.
+    final own = withoutOwnCohort(
+      question,
+      student.admissionYear,
+    ).replaceAll(_ownProgram, '');
     if (_thesisCondition.hasMatch(own) && _otherProgram.hasMatch(own)) {
       return _generalThesisAnswer;
     }
@@ -365,11 +531,15 @@ class StudentQuestionService {
         session,
         student,
       ),
-      StudentQuestionKind.prerequisites => _prerequisitesAnswer(
+      StudentQuestionKind.prerequisites => switch (await _prerequisitesAnswer(
         session,
         student,
         named,
-      ),
+      )) {
+        final answer? when _courseCredits.hasMatch(own) =>
+          '${await _courseCreditsAnswer(session, student, named)}\n\n$answer',
+        final answer => answer,
+      },
       StudentQuestionKind.eligibility => _eligibilityAnswer(
         session,
         student,
@@ -387,6 +557,18 @@ class StudentQuestionService {
       ),
       StudentQuestionKind.prerequisiteHelp => prerequisiteHelpAnswer,
       StudentQuestionKind.retakes => _retakesAnswer(session, student),
+      StudentQuestionKind.termCourses => _termCoursesAnswer(session, student),
+      StudentQuestionKind.specializationList => _specializationListAnswer(
+        session,
+        student,
+      ),
+      StudentQuestionKind.graduation => _graduationAnswer(session, student),
+      StudentQuestionKind.openCourses => _openCoursesAnswer(session, student),
+      StudentQuestionKind.courseCredits => _courseCreditsAnswer(
+        session,
+        student,
+        named,
+      ),
       null => null,
     };
   }
@@ -738,9 +920,270 @@ class StudentQuestionService {
                 'học tập".',
         ].join('\n'),
       ?await electiveShortageText(session, student, progress),
-      if (student.specializationId == null)
+      if (student.specializationId == null &&
+          await Specialization.db.count(
+                session,
+                where: (t) => t.curriculumVersionId.equals(
+                  progress.curriculumVersionId,
+                ),
+              ) >
+              0)
         'Danh sách chưa gồm môn chuyên ngành vì bạn chưa có chuyên ngành.',
     ].join('\n\n');
+  }
+
+  /// Các môn CTĐT xếp vào học kỳ hiện tại, và môn bắt buộc còn nợ từ trước.
+  static Future<String?> _termCoursesAnswer(
+    Session session,
+    Student student,
+  ) async {
+    final context = await AcademicAdvisoryService.getStudentAcademicContext(
+      session,
+      student,
+    );
+    final semester = context?.currentPlannedSemester;
+    if (context == null || semester == null) return null;
+    final required = [
+      for (final c in context.progress.courses)
+        if (c.isRequired) c,
+    ];
+    final own = required.where((c) => c.semester == semester).toList();
+    final overdue = [
+      for (final c in required)
+        if (c.semester < semester &&
+            c.status != 'PASSED' &&
+            c.status != 'IN_PROGRESS')
+          c,
+    ]..sort((a, b) => a.semester.compareTo(b.semester));
+    String line(AcademicCourseProgressDto c) =>
+        '- ${c.course.name} (${c.course.code}): ${c.course.credits} tín chỉ'
+        '${c.semester == semester ? '' : ', học kỳ ${c.semester}'}'
+        '${c.status == 'NOT_STARTED' ? ', chưa học' : _statusLabel(c.status)}';
+    final term = '${context.currentTerm} (học kỳ $semester trong CTĐT của bạn)';
+    return [
+      own.isEmpty
+          ? 'Ở $term không có môn bắt buộc nào.'
+          : [
+              'Ở $term có ${own.length} môn bắt buộc, '
+                  '${own.fold(0, (sum, c) => sum + c.course.credits)} tín chỉ:',
+              ...own.map(line),
+            ].join('\n'),
+      if (overdue.isNotEmpty)
+        [
+          'Môn bắt buộc từ các học kỳ trước bạn chưa đạt:',
+          ...overdue.map(line),
+        ].join('\n'),
+      ?await electiveShortageText(session, student, context.progress),
+    ].join('\n\n');
+  }
+
+  static Future<String?> _specializationListAnswer(
+    Session session,
+    Student student,
+  ) async {
+    final versionId = student.curriculumVersionId;
+    if (versionId == null) return null;
+    final all = await Specialization.db.find(
+      session,
+      where: (t) => t.curriculumVersionId.equals(versionId),
+      orderBy: (t) => t.name,
+    );
+    if (all.isEmpty) return 'CTĐT của bạn không chia chuyên ngành.';
+    final own = all.where((s) => s.id == student.specializationId).firstOrNull;
+    return [
+      'CTĐT của bạn có ${all.length} chuyên ngành:',
+      for (final s in all) '- ${s.name}',
+      own == null
+          ? 'Bạn chưa chọn chuyên ngành.'
+          : 'Bạn đang thuộc chuyên ngành ${own.name}.',
+    ].join('\n');
+  }
+
+  /// Số học kỳ ít nhất để học xong [ids], theo quan hệ học trước [before]:
+  /// độ dài chuỗi môn phải học lần lượt dài nhất.
+  static int longestChain(Set<int> ids, Map<int, Set<int>> before) {
+    final depth = <int, int>{};
+    int visit(int id, Set<int> path) {
+      if (depth[id] case final known?) return known;
+      var longest = 0;
+      for (final other in before[id] ?? const <int>{}) {
+        if (!ids.contains(other) || path.contains(other)) continue;
+        final length = visit(other, {...path, other});
+        if (length > longest) longest = length;
+      }
+      return depth[id] = longest + 1;
+    }
+
+    return ids.fold(0, (longest, id) {
+      final length = visit(id, {id});
+      return length > longest ? length : longest;
+    });
+  }
+
+  /// Sớm nhất khi nào tốt nghiệp được, tính từ tín chỉ còn thiếu, mức tối đa
+  /// mỗi học kỳ và chuỗi môn học trước. Đây là cận dưới, không phải lịch học.
+  static Future<String?> _graduationAnswer(
+    Session session,
+    Student student,
+  ) async {
+    final context = await AcademicAdvisoryService.getStudentAcademicContext(
+      session,
+      student,
+    );
+    if (context == null) return null;
+    final progress = context.progress;
+    final remaining = progress.remainingCredits;
+    final semester = context.currentPlannedSemester;
+    if (progress.creditStatus != 'CONFIRMED' || remaining == null) return null;
+    final studying = progress.courses.where((c) => c.status == 'IN_PROGRESS');
+    final missing = [
+      for (final c in progress.courses)
+        if (c.isRequired && c.status != 'PASSED' && c.status != 'IN_PROGRESS')
+          c,
+    ];
+    final thesis = missing.where(
+      (c) => GraduationThesisRules.isThesis(c.course.name),
+    );
+    String? timeline;
+    if (semester != null && remaining > 0 && progress.courses.isNotEmpty) {
+      final studyingCredits = studying.fold(
+        0,
+        (sum, c) => sum + c.course.credits,
+      );
+      final projects = {
+        for (final c in missing)
+          if (GraduationThesisRules.isSpecialtyProject(c.course.name))
+            c.courseId,
+      };
+      final chain = longestChain(
+        {for (final c in missing) c.courseId},
+        {
+          for (final c in missing)
+            c.courseId: {
+              for (final id
+                  in context.prerequisites[c.courseId] ?? const <int>[])
+                if (!(context.parallelPrerequisites[c.courseId]?.contains(id) ??
+                    false))
+                  id,
+              if (GraduationThesisRules.isThesis(c.course.name)) ...projects,
+            },
+        },
+      );
+      final limit = context.creditLimit;
+      final byCredits = ((remaining - studyingCredits) / limit).ceil();
+      final terms = byCredits > chain ? byCredits : chain;
+      final earliest = semester + (terms < 0 ? 0 : terms);
+      final planned = progress.courses
+          .map((c) => c.semester)
+          .reduce((a, b) => a > b ? a : b);
+      timeline = [
+        'Bạn đang ở học kỳ $semester, CTĐT của bạn xếp trong $planned học kỳ.',
+        '${studyingCredits == 0 ? '' : 'Nếu đạt hết các môn đang học ($studyingCredits tín chỉ) thì '}'
+            '${studyingCredits == 0 ? 'Sớm' : 'sớm'} nhất bạn học xong ở học '
+            'kỳ $earliest, tính theo tối đa ${limit.toInt()} tín chỉ mỗi học '
+            'kỳ và thứ tự môn học trước.',
+        earliest < planned
+            ? 'Như vậy bạn có thể tốt nghiệp sớm hơn kế hoạch, nếu các môn cần '
+                  'học có lớp mở.'
+            : earliest == planned
+            ? 'Như vậy bạn không tốt nghiệp sớm hơn kế hoạch được, nhưng vẫn '
+                  'kịp đúng kế hoạch nếu các môn cần học có lớp mở.'
+            : 'Như vậy bạn chưa thể tốt nghiệp sớm, và sẽ muộn hơn kế hoạch '
+                  'ít nhất ${earliest - planned} học kỳ.',
+      ].join(' ');
+    }
+    return [
+      ?timeline,
+      ?await _remainingAnswer(session, student),
+      if (thesis.isNotEmpty)
+        'Khóa luận tốt nghiệp chỉ đăng ký được khi đã hoàn thành tiểu luận '
+            'chuyên ngành và đạt ít nhất ${GraduationThesisRules.minCredits} '
+            'tín chỉ.',
+    ].join('\n\n');
+  }
+
+  /// Các môn đang có lớp còn chỗ. LLM liệt kê thì dài quá và bị cắt giữa chừng.
+  static Future<String?> _openCoursesAnswer(
+    Session session,
+    Student student,
+  ) async {
+    final context = await AcademicAdvisoryService.getStudentAcademicContext(
+      session,
+      student,
+    );
+    if (context == null) return null;
+    final term = context.sectionTerm;
+    if (term == null || context.openCourses.isEmpty) {
+      return 'Hiện chưa có lớp học phần nào đang mở.';
+    }
+    const shown = 30;
+    final available = [
+      for (final offer in context.openCourses)
+        if (offer.availableSeats > 0) offer,
+    ];
+    final own = [
+      for (final offer in available)
+        if (offer.progress != null &&
+            offer.progress!.status != 'PASSED' &&
+            offer.progress!.status != 'IN_PROGRESS' &&
+            !context.registeredCourseIds.contains(offer.courseId))
+          offer,
+    ]..sort((a, b) => a.progress!.semester.compareTo(b.progress!.semester));
+    final others = available.length - own.length;
+    return [
+      if (context.registration?.status != 'OPEN')
+        'Hiện bạn chưa trong thời gian đăng ký học phần, danh sách dưới đây chỉ '
+            'để tham khảo.',
+      own.isEmpty
+          ? 'Ở $term không còn lớp nào có chỗ cho môn bạn chưa học trong CTĐT.'
+          : [
+              'Ở $term có ${own.length} môn trong CTĐT mà bạn chưa học hoặc '
+                  'chưa đạt đang còn chỗ:',
+              for (final offer in own.take(shown))
+                '- ${offer.name} (${offer.code}): ${offer.credits} tín chỉ, '
+                    'còn ${offer.availableSeats} chỗ',
+              if (own.length > shown)
+                'Còn ${own.length - shown} môn nữa, bạn xem đủ ở mục "Đăng ký '
+                    'học phần".',
+            ].join('\n'),
+      if (others > 0)
+        'Ngoài ra có $others môn khác còn chỗ, là môn bạn đã đạt, đang học hoặc '
+            'không thuộc CTĐT của bạn.',
+      'Đăng ký được hay không còn tùy điều kiện môn học trước và lịch học. Bạn '
+          'hỏi kèm tên môn để xem từng lớp.',
+    ].join('\n\n');
+  }
+
+  static Future<String> _courseCreditsAnswer(
+    Session session,
+    Student student,
+    List<Course> named,
+  ) async {
+    final versionId = student.curriculumVersionId;
+    final courses = await _preferCurriculum(session, versionId, named);
+    final items = versionId == null
+        ? <int, CurriculumItem>{}
+        : {
+            for (final item in await CurriculumItem.db.find(
+              session,
+              where: (t) =>
+                  t.curriculumVersionId.equals(versionId) &
+                  t.courseId.inSet({for (final c in courses) c.id!}),
+            ))
+              item.courseId: item,
+          };
+    return [
+      for (final course in courses)
+        () {
+          final item = items[course.id];
+          final title = '${course.name} (${course.code})';
+          return item == null
+              ? '$title có ${course.credits} tín chỉ, không thuộc CTĐT của bạn.'
+              : '$title có ${item.credits ?? course.credits} tín chỉ, là môn '
+                    '${item.isRequired ? 'bắt buộc' : 'tự chọn'} ở học kỳ '
+                    '${item.semester} trong CTĐT của bạn.';
+        }(),
+    ].join('\n');
   }
 
   static Future<String?> _retakesAnswer(

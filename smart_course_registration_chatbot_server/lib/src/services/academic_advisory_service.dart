@@ -27,6 +27,7 @@ class StudentAcademicContext {
     this.gradeRecords = const [],
     this.faculty,
     this.specialization,
+    this.specializations = const [],
     this.registration,
     this.registrationPlannedSemester,
     this.sectionPlannedSemester,
@@ -62,6 +63,9 @@ class StudentAcademicContext {
 
   /// Chuyên ngành sinh viên đã chọn; null nếu chưa chọn.
   final Specialization? specialization;
+
+  /// Các chuyên ngành của CTĐT; rỗng nếu CTĐT không chia chuyên ngành.
+  final List<Specialization> specializations;
 
   /// Đợt đăng ký hiện tại của sinh viên (cùng quy tắc với màn đăng ký).
   final RegistrationContextDto? registration;
@@ -282,14 +286,7 @@ class AcademicAdvisoryService {
         sectionTerm = planned.first;
       }
     }
-    AcademicTerm? currentTerm;
-    for (final term in terms) {
-      if (term.status == 'CLOSED' || term.status == 'COMPLETED') continue;
-      if (!now.isBefore(term.startAt) && !now.isAfter(term.endAt)) {
-        currentTerm = term;
-        break;
-      }
-    }
+    final currentTerm = ongoingTerm(terms, now);
 
     const limit = kMaxCreditsPerTerm;
     final courseIds = progress.courses.map((e) => e.courseId).toSet();
@@ -299,7 +296,7 @@ class AcademicAdvisoryService {
       prerequisites,
       sectionsByCourse,
       gradeRecords,
-      specialization,
+      specializations,
       history,
     ) = await (
       Curriculum.db.findById(session, version.curriculumId),
@@ -322,9 +319,11 @@ class AcademicAdvisoryService {
             if (term.id != null) term.id!: term,
         },
       ),
-      specializationId == null
-          ? Future<Specialization?>.value(null)
-          : Specialization.db.findById(session, specializationId),
+      Specialization.db.find(
+        session,
+        where: (t) => t.curriculumVersionId.equals(version.id!),
+        orderBy: (t) => t.name,
+      ),
       loadStudentEnrollments(session, student.id!),
     ).wait;
     if (curriculum == null) return null;
@@ -411,7 +410,10 @@ class AcademicAdvisoryService {
       },
       gradeRecords: gradeRecords,
       faculty: faculty,
-      specialization: specialization,
+      specialization: specializations
+          .where((s) => s.id == specializationId)
+          .firstOrNull,
+      specializations: specializations,
       registration: registration,
       registrationPlannedSemester: registration.term == null
           ? null
@@ -428,6 +430,18 @@ class AcademicAdvisoryService {
       openCourses: openCourses,
     );
   }
+
+  /// Học kỳ lịch đang diễn ra lúc [now]; null nếu không có.
+  static AcademicTerm? ongoingTerm(List<AcademicTerm> terms, DateTime now) =>
+      terms
+          .where(
+            (t) =>
+                t.status != 'CLOSED' &&
+                t.status != 'COMPLETED' &&
+                !now.isBefore(t.startAt) &&
+                !now.isAfter(t.endAt),
+          )
+          .firstOrNull;
 
   /// Lịch sử học tập theo cùng quy tắc với `AcademicProgressService`: bỏ lượt
   /// hủy, chỉ đưa điểm đã công bố chính thức, lượt khác là PENDING.
@@ -930,7 +944,15 @@ class AcademicAdvisoryService {
       if (curriculum.trainingType != null)
         'trainingType': curriculum.trainingType,
       if (context.faculty != null) 'faculty': context.faculty!.name,
-      'specialization': context.specialization?.name,
+      'specialization':
+          context.specialization?.name ??
+          (context.specializations.isEmpty
+              ? 'CTĐT không chia chuyên ngành'
+              : 'chưa chọn'),
+      if (context.specializations.isNotEmpty)
+        'availableSpecializations': [
+          for (final s in context.specializations) s.name,
+        ],
       if (context.currentPlannedSemester != null)
         'currentCurriculumSemester': context.currentPlannedSemester
       else
@@ -1523,6 +1545,7 @@ class AcademicAdvisoryService {
       'studentProfile': studentProfile(context),
       'creditStatus': context.progress.creditStatus,
       'earnedCredits': context.progress.earnedCredits,
+      'totalCredits': context.progress.totalCredits,
       'remainingCredits': context.progress.remainingCredits,
       'creditLimit': context.creditLimit,
       'sectionTerm': isSectionSemester ? context.sectionTerm : null,

@@ -161,7 +161,10 @@ void main() {
       expect(data.hasCurriculum, true);
       expect(data.hasProgress, false);
       expect(data.courses[0].progressStatus, isNull);
-      expect(data.partialMessage, contains('F23'));
+      expect(
+        data.partialMessage,
+        contains('Chưa có thông tin tiến độ học tập.'),
+      );
     },
   );
 
@@ -173,7 +176,7 @@ void main() {
     expect(data!.courses.length, 2);
     expect(data.hasCurriculum, false);
     expect(data.hasProgress, true);
-    expect(data.partialMessage, contains('F04'));
+    expect(data.partialMessage, contains('Chưa có thông tin CTĐT.'));
   });
 
   test('Cả hai null: không giả lập danh sách môn', () async {

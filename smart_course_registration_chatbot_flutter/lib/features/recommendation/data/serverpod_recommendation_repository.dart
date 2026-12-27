@@ -285,13 +285,15 @@ class ServerpodRecommendationRepository
     }
 
     final notes = <String>[];
-    if (curriculumFailed) notes.add('Không tải được chương trình đào tạo F04.');
-    if (progressFailed) notes.add('Không tải được tiến độ học tập F23.');
-    if (curriculumDetails == null) notes.add('Chưa có thông tin CTĐT từ F04.');
-    if (progressDetails == null) notes.add('Chưa có thông tin tiến độ từ F23.');
+    if (curriculumFailed) notes.add('Không tải được chương trình đào tạo.');
+    if (progressFailed) notes.add('Không tải được tiến độ học tập.');
+    if (curriculumDetails == null) notes.add('Chưa có thông tin CTĐT.');
+    if (progressDetails == null) {
+      notes.add('Chưa có thông tin tiến độ học tập.');
+    }
     if (duplicateProgressCodes.isNotEmpty) {
       notes.add(
-        'Một số mã môn trùng trong F23 nên trạng thái học tập chưa được ghép.',
+        'Một số mã môn trùng nên trạng thái học tập chưa được ghép.',
       );
     }
 

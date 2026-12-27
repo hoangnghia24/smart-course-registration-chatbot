@@ -201,7 +201,7 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
                   if (overview.registrationWindowClosed) ...[
                     const SizedBox(height: 10),
                     _softNotice(
-                      'Ngoài thời gian đăng ký học phần. Gợi ý F24 sẽ có khi Backend mở cửa sổ đăng ký.',
+                      'Ngoài thời gian đăng ký học phần. Gợi ý sẽ có khi đợt đăng ký mở.',
                       key: const ValueKey('f24-window-closed'),
                     ),
                   ],
@@ -211,27 +211,18 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
                       'Dữ liệu minh họa giao diện, không phải kết luận học vụ thực tế.',
                       key: const ValueKey('f24-preview-notice'),
                     ),
-                  ] else if (!overview.isOfficialRecommendation) ...[
-                    const SizedBox(height: 10),
-                    _softNotice(
-                      'Đang dùng dữ liệu chương trình đào tạo và tiến độ học tập. '
-                      'Chưa có kết quả đề xuất chính thức từ Rule Engine F24/F27.',
-                      key: const ValueKey('f24-disclaimer'),
-                    ),
                   ],
-                  const SizedBox(height: 22),
-                  _sectionTitle(
-                    'Thứ tự môn học đề xuất',
-                    widget.isPreview
-                        ? 'Ví dụ minh họa'
-                        : (overview.isOfficialRecommendation
-                              ? ordered.isEmpty
-                                    ? 'Chờ F27'
-                                    : 'Theo Rule Engine'
-                              : 'Chưa có gợi ý'),
-                  ),
-                  const SizedBox(height: 10),
-                  _roadmap(overview, ordered),
+                  if (ordered.isNotEmpty) ...[
+                    const SizedBox(height: 22),
+                    _sectionTitle(
+                      'Thứ tự môn học đề xuất',
+                      widget.isPreview
+                          ? 'Ví dụ minh họa'
+                          : '${ordered.length} môn',
+                    ),
+                    const SizedBox(height: 10),
+                    _roadmap(ordered),
+                  ],
                   const SizedBox(height: 22),
                   _nextSectionHeading(overview, recommendations.length),
                   const SizedBox(height: 10),
@@ -328,21 +319,22 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
           ),
         ),
       ),
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-        decoration: BoxDecoration(
-          color: const Color(0xFFE5EFFD),
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Text(
-          overview.isOfficialRecommendation ? 'Cá nhân hóa' : 'Chờ đề xuất',
-          style: const TextStyle(
-            color: _navy,
-            fontWeight: FontWeight.w800,
-            fontSize: 13,
+      if (overview.isOfficialRecommendation)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+          decoration: BoxDecoration(
+            color: const Color(0xFFE5EFFD),
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: const Text(
+            'Cá nhân hóa',
+            style: TextStyle(
+              color: _navy,
+              fontWeight: FontWeight.w800,
+              fontSize: 13,
+            ),
           ),
         ),
-      ),
     ],
   );
 
@@ -403,19 +395,13 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
             spacing: 20,
             runSpacing: 10,
             children: [
-              _dotLabel(
-                widget.isPreview
-                    ? 'Học theo thứ tự phù hợp'
-                    : overview.isOfficialRecommendation &&
-                          overview.courses.any(
-                            (course) => course.priorityRank != null,
-                          )
-                    ? 'Thứ tự học được đề xuất'
-                    : overview.isOfficialRecommendation
-                    ? 'Chưa có thứ tự ưu tiên F27'
-                    : 'Chưa có thứ tự gợi ý',
-                const Color(0xFF2D6EC7),
-              ),
+              if (widget.isPreview || _orderedCourses(overview).isNotEmpty)
+                _dotLabel(
+                  widget.isPreview
+                      ? 'Học theo thứ tự phù hợp'
+                      : 'Thứ tự học được đề xuất',
+                  const Color(0xFF2D6EC7),
+                ),
               _dotLabel(
                 failed == null
                     ? 'Chưa có dữ liệu môn chưa đạt'
@@ -476,10 +462,7 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
     ],
   );
 
-  Widget _roadmap(
-    RecommendationOverview overview,
-    List<RecommendationCourse> ordered,
-  ) {
+  Widget _roadmap(List<RecommendationCourse> ordered) {
     return Container(
       key: const ValueKey('f24-roadmap'),
       padding: const EdgeInsets.all(15),
@@ -487,46 +470,40 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
       ),
-      child: ordered.isEmpty
-          ? _emptyInCard(
-              overview.isOfficialRecommendation
-                  ? 'Backend chưa cung cấp thứ tự ưu tiên F27 để lập lộ trình.'
-                  : 'Chưa có thứ tự đề xuất từ Rule Engine. Không dùng thứ tự CTĐT để suy ra môn nên học trước.',
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < ordered.length; i++) ...[
-                  _roadmapStep(ordered[i], i, ordered.length),
-                  if (i < ordered.length - 1)
-                    const Padding(
-                      padding: EdgeInsets.only(left: 21, top: 0, bottom: 0),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Icon(
-                          Icons.south_rounded,
-                          size: 30,
-                          color: Color(0xFF9CB4D7),
-                        ),
-                      ),
-                    ),
-                ],
-                const SizedBox(height: 13),
-                const Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.info_outline, size: 17, color: _navy),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Thứ tự gợi ý không đồng nghĩa điều kiện tiên quyết.',
-                        style: TextStyle(color: _muted, fontSize: 12),
-                      ),
-                    ),
-                  ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < ordered.length; i++) ...[
+            _roadmapStep(ordered[i], i, ordered.length),
+            if (i < ordered.length - 1)
+              const Padding(
+                padding: EdgeInsets.only(left: 21, top: 0, bottom: 0),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Icon(
+                    Icons.south_rounded,
+                    size: 30,
+                    color: Color(0xFF9CB4D7),
+                  ),
                 ),
-              ],
-            ),
+              ),
+          ],
+          const SizedBox(height: 13),
+          const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.info_outline, size: 17, color: _navy),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Thứ tự gợi ý không đồng nghĩa điều kiện tiên quyết.',
+                  style: TextStyle(color: _muted, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -675,22 +652,6 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
     ],
   );
 
-  Widget _emptyInCard(String message) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-    child: Column(
-      key: const ValueKey('f24-roadmap-empty'),
-      children: [
-        const Icon(Icons.route_outlined, size: 32, color: _muted),
-        const SizedBox(height: 9),
-        Text(
-          message,
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: _muted, height: 1.5),
-        ),
-      ],
-    ),
-  );
-
   Widget _emptySection(String message) => Container(
     key: const ValueKey('f24-empty'),
     padding: const EdgeInsets.all(22),
@@ -816,16 +777,16 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
                         'Tiến độ học',
                         _progressText(course.progressStatus),
                       ),
-                      _detailRow(
-                        'Điều kiện đăng ký',
-                        _eligibilityText(course, official),
-                      ),
-                      _detailRow(
-                        'Thứ tự ưu tiên',
-                        course.priorityRank == null
-                            ? 'Chưa xác định'
-                            : 'Nên ưu tiên · hạng ${course.priorityRank}',
-                      ),
+                      if (official)
+                        _detailRow(
+                          'Điều kiện đăng ký',
+                          _eligibilityText(course),
+                        ),
+                      if (course.priorityRank != null)
+                        _detailRow(
+                          'Thứ tự ưu tiên',
+                          'Nên ưu tiên · hạng ${course.priorityRank}',
+                        ),
                       if (official && course.explanations.isNotEmpty)
                         _detailRow(
                           'Lý do gợi ý',
@@ -869,7 +830,7 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
                       if (official && course.evidence.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         const Text(
-                          'Dữ liệu đánh giá từ Backend',
+                          'Dữ liệu đánh giá',
                           style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                         for (final item in course.evidence)
@@ -882,15 +843,9 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
                       ],
                       if (official && course.availableClassCount != null)
                         _detailRow(
-                          'Số lớp được API trả về',
+                          'Số lớp học phần',
                           '${course.availableClassCount}',
                         ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Danh sách lớp học phần chỉ được hiển thị khi API F05 '
-                        'được tích hợp. Hiện chưa thể tra cứu lớp đang mở từ màn hình này.',
-                        style: TextStyle(color: _muted, fontSize: 12),
-                      ),
                       const SizedBox(height: 14),
                       Align(
                         alignment: Alignment.centerRight,
@@ -918,8 +873,7 @@ class _RecommendationScreenState extends State<RecommendationScreen> {
     ),
   );
 
-  String _eligibilityText(RecommendationCourse course, bool official) {
-    if (!official) return 'Chưa có dữ liệu từ F24/F27';
+  String _eligibilityText(RecommendationCourse course) {
     if (course.eligible == true) return 'Đủ điều kiện';
     if (course.eligible == false) return 'Chưa đủ điều kiện';
     return course.eligibilityStatus ?? 'Chưa xác định';

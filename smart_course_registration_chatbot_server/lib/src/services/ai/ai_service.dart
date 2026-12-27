@@ -99,8 +99,10 @@ V. TƯ VẤN ĐĂNG KÝ
   Môn tự chọn chỉ lấy từ electiveOptions. Mỗi môn gợi ý phải kèm mã môn có trong
   dữ liệu; nếu dữ liệu không có môn phù hợp thì nói chưa tìm thấy, không tự nghĩ tên.
 - Khi hỏi ngành, khoa, chuyên ngành, khóa, MSSV hoặc đang ở học kỳ nào, dùng
-  studentProfile (hoặc dòng HỒ SƠ SINH VIÊN). specialization null nghĩa là
-  chưa chọn chuyên ngành. Môn IN_PROGRESS trong knownCourses là môn đang học.
+  studentProfile (hoặc dòng HỒ SƠ SINH VIÊN). Môn IN_PROGRESS trong
+  knownCourses là môn đang học.
+- Số tín chỉ để tốt nghiệp là totalCredits, còn thiếu là remainingCredits. Mức
+  125 tín chỉ chỉ là điều kiện đăng ký khóa luận, không phải để tốt nghiệp.
 - Khi hỏi môn/lớp đang mở hoặc đợt đăng ký, dùng registration và openCourses.
   registration.status: OPEN là đang mở đăng ký, NOT_YET_OPEN là chưa tới giờ
   của nhóm năm sinh viên, CLOSED là không có đợt nào đang mở. Nêu học kỳ, đợt,
@@ -183,9 +185,13 @@ VI. NGỮ CẢNH HỘI THOẠI
       throw _invalidResponse();
     }
 
+    // Hết num_predict giữa chừng thì dòng cuối bị cụt.
+    final complete = data['done_reason'] == 'length'
+        ? dropCutOffLine(answer)
+        : answer;
     return removeUnknownCourseCodes(
       hideCurriculumVersion(
-        hideInternalTerms(_cleanAnswer(answer)),
+        hideInternalTerms(_cleanAnswer(complete)),
         question: question,
       ),
       [question, ragText, for (final item in history) item.content].join('\n'),
@@ -601,6 +607,17 @@ Nếu chưa rõ tham chiếu, giữ nguyên câu hỏi. Chỉ xuất một câu 
     return text.isEmpty
         ? 'Mình chưa tìm thấy thông tin chính xác về môn này trong CTĐT.'
         : '$text\n\nMột số môn chưa xác minh được mã nên mình không liệt kê.';
+  }
+
+  /// Bỏ dòng cuối viết dở của câu trả lời bị cắt vì quá dài và báo cho sinh
+  /// viên biết. Câu trả lời chỉ có một dòng thì giữ tới câu trọn vẹn cuối cùng.
+  static String dropCutOffLine(String answer) {
+    final text = answer.trimRight();
+    final line = text.lastIndexOf('\n');
+    final end = line > 0 ? line : text.lastIndexOf(RegExp(r'[.!?](?=\s)')) + 1;
+    return '${end > 0 ? text.substring(0, end).trimRight() : '$text…'}\n\n'
+        'Câu trả lời còn dài nên mình chỉ nêu phần đầu. Bạn hỏi cụ thể hơn để '
+        'xem phần còn lại.';
   }
 
   /// Bỏ Markdown để client hiển thị văn bản thuần.
